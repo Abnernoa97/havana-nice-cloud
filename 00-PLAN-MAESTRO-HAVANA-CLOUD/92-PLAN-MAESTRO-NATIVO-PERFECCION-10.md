@@ -1,6 +1,6 @@
 # HAVANA CLOUD — Plan Maestro 92 · Perfección nativa 10/10
 Fecha de inicio: 10 diciembre 2026, hora México (11 diciembre UTC).
-Estado: PLAN ACTIVO · 4/48 criterios nuevos certificados · NO DEPLOY.
+Estado: PLAN ACTIVO · 7/48 criterios nuevos certificados · NO DEPLOY.
 
 ## 0. Punto de partida cerrado
 El propietario cierra la etapa anterior como base funcional, no como certificación de perfección. No reabrir planes 63, 65–72 o 74–91 por rutina ni repetir sus benchmarks. Las excepciones operativas aún no resueltas pasan exclusivamente a este plan. Valoración de partida 8.2/10 (juicio de auditoría, no métrica instrumental); 10/10 es objetivo de aceptación, no garantía de ausencia de fallos.
@@ -24,20 +24,20 @@ Drime será proveedor principal de nuevas fotos/videos elegibles, con Google com
 - [x] A1 Inventario de admisión real: Android, Worker, bridge y proveedor; comparar elegibilidad, tipo, límites, capacidad y estados. Reproducir casos de 100 KiB, 1, 4.7, 5, 6 y 64 MiB con fixtures. Gate: mapa de llamadas y causa de límites, sin cambios en datos.
 - [x] A2 Verificar modalidad privada de archivo pequeño: PUT único o multipart de una parte final si proveedor lo soporta; prueba acotada de creación, confirmación, recibo e integridad con identidad única. Gate: protocolo documentado, sin suponer que basta bajar mínimo.
 - [x] A3 Integrar estrategia pequeña en Direct V2: mismo ID, propietario, hash, registro y recuperación; mantener geometría de sesiones previas. Gate: tests de frontera 5 y 64 MiB, 0 bytes rechazados, sin segunda creación ante timeout.
-- [ ] A4 Prioridad Drime para fotos/videos nuevos elegibles; Google alternativo antes del primer intento irreversible, cuando política explícita o capacidad/acceso verificado lo justifique. Gate: 2 TB no se confunde con espacio libre; reservas atómicas; errores distinguidos; sin migración.
+- [x] A4 Prioridad Drime para fotos/videos nuevos elegibles; Google alternativo antes del primer intento irreversible, cuando política explícita o capacidad/acceso verificado lo justifique. Gate: 2 TB no se confunde con espacio libre; reservas atómicas; errores distinguidos; sin migración.
 - [ ] A5 Optimizar uso cotidiano: lotes 5/10/30 fotos, video corto, mezcla; preparación acotada, memoria y batería, red lenta/rápida; 5/64 MiB conservados salvo evidencia. Gate: medición p50/p95 y bytes reales, sin pérdida ni incremento de bloque durante una sesión.
 - [ ] A6 Consolidar entrada Drime y aislar legacy para sesiones viejas; inventario de reservas y sesiones antiguas. Gate: cero admisiones nuevas legacy para el alcance validado; compatibilidad con clientes anteriores y rollback; retiro físico solo F/H con evidencia.
 
 ## B — Recuperación automática de datos y confirmaciones (6)
 - [x] B1 Matriz de fallos antes/después de begin, PUT, complete, register y catalog; offline, 429/503/504, expiración, respuesta perdida y muerte de proceso. Gate: estados y transiciones verificables.
-- [ ] B2 Reconciliar bloques y PUT ambiguo por identidad exacta, hash/ETag y tamaño; renovación acotada y misma sesión; no retransmitir confirmados. Gate: pruebas de respuesta perdida y restauración del journal.
+- [x] B2 Reconciliar bloques y PUT ambiguo por identidad exacta, hash/ETag y tamaño; renovación acotada y misma sesión; no retransmitir confirmados. Gate: pruebas de respuesta perdida y restauración del journal.
 - [ ] B3 Resolver creación/finalización ambiguas, registro y catálogo idempotentes con evidencia del proveedor; si API no demuestra estado, conservar evidencia y ofrecer acción segura, nunca éxito falso ni segunda creación. Gate: casos de ambigüedad real/sintética y clasificación explícita de bloqueo.
 - [ ] B4 Reintentos automáticos acotados según estado, conectividad y Retry-After; despertar seguro de WorkManager sin duplicar jobs; impedir bucles y tormentas SQL. Gate: reanudación tras reconexión/app cerrada y sin tocar AUDIO.
 - [ ] B5 UI fiel: bytes enviados vs confirmados, etapa de verificación, explicación legible, progreso conservado, error accionable y resumen descartable sin perder journal. Gate: no se oculta error ni muestra subida activa cuando está detenida.
 - [ ] B6 Cancelación explícita de trabajo detenido, retener tombstone/journal/recibo y conciliar reserva segura (F); evitar carrera con job activo. Gate: prueba equivalente a lote 9+1, cero pérdida de confirmados y ningún borrado remoto implícito.
 
 ## C — Miniaturas, HD y portadas desde Drime/R2 privado (6)
-- [ ] C1 Auditar representación actual original/thumbnail/HD/poster en Google y Drime; distinguir objetos privados R2 del proveedor de caché local. Gate: identidad y derivado separados, sin copias extra de originales.
+- [x] C1 Auditar representación actual original/thumbnail/HD/poster en Google y Drime; distinguir objetos privados R2 del proveedor de caché local. Gate: identidad y derivado separados, sin copias extra de originales.
 - [ ] C2 Integrar generación/registro de miniatura en Direct V2 y en ruta pequeña; aprovechar mecanismo existente, etapa idempotente independiente de confirmar el original. Gate: no duplica derivados, un fallo visual no resube original.
 - [ ] C3 Portadas de video y HD verificadas; usar derivado existente/permitido, mismos controles de orientación y MIME. Gate: imagen válida, relación padre-hijo privada y tamaños acotados.
 - [ ] C4 Importar/leer derivado de R2 privado por ruta autorizada sin SQL con descriptor exacto; si falta, recuperación acotada de foto activa o derivado proveedor. Gate: no token público ni fallback a archivo masivo.
@@ -85,11 +85,11 @@ Drime será proveedor principal de nuevas fotos/videos elegibles, con Google com
 - [ ] H6 Acta final y punto de reanudación cerrado, 48/48 únicamente con evidencia; tabla Google vs Drime medida y excepciones explícitas. Gate: aceptación del propietario; no declarar infalibilidad ni 10/10 si falta prueba.
 
 ## 2. Tablero de seguimiento
-A 3/6 · B 1/6 · C 0/6 · D 0/6 · E 0/6 · F 0/6 · G 0/6 · H 0/6. Total 4/48.
+A 4/6 · B 2/6 · C 1/6 · D 0/6 · E 0/6 · F 0/6 · G 0/6 · H 0/6. Total 7/48.
 Baseline 8.2/10 orientativa: Google 8.8, Drime 7.5, arquitectura 8.5. No convertir avance de casillas en puntuación de calidad. Para 10/10: gates críticos aceptados, integridad sin pérdida, funcionamiento cotidiano con dos teléfonos, paridad medida y conformidad del propietario. Si la API externa limita un criterio, registrar bloqueo y no fingir cierre.
 
 ## 3. PUNTO DE REANUDACIÓN
-Siguiente: validar candidato A4–A6. A3 aprobado en QA y compilación no-debug; A5 conserva pendiente la medición física de lotes, memoria y batería, y A6 la verificación de compatibilidad y sesiones antiguas. Sin despliegue ni cambio de datos personales.
+Siguiente: C2–C6, desde la integración de derivados con Direct V2. C1 auditado. A4/B2 aprobados a nivel de código; A5/A6 y B3–B6 conservan sus gates pendientes de evidencia física, compatibilidad y proveedor según corresponda. Sin despliegue ni cambio de datos personales.
 
 ## 4. Evidencias históricas de base
 - [Publicación Android 1.1.39](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/48720233121)
@@ -123,3 +123,27 @@ B1 inventario de estados reales de begin, reconcile, issue, renew y finish, work
 | cancelación explícita | solo QUEUED sin ID remoto conocido, conservar tombstone local y journals remotos | sin abort ni borrado ni liberar cuota sin evidencia |
 
 B2 prueba candidata de parte única con PUT aceptado y respuesta perdida: mismo motor, 1 envío, recupera recibo. B3 candidato: lease transaccional de prueba remota, cooldown de lectura y mensajes de etapa seguros, sin cambio de reglas de integridad ni repetición de mutación; creación/cierre ambiguos sin prueba exacta siguen bloqueos legítimos. B4 candidato: pausado Drime al terminar llamada interrumpida, conserva progreso, sin segundo worker ni reconfigurar Google. B5 candidato: estado transferState backward-compatible en bridge/observador, muestra espera y permite cerrar solo resumen cancelado sin error; UI PWA limitada al banner nativo. B6 candidato: cancelación local de Direct V2 detenido, tombstone atómico separado del resumen (ID, hash, tamaño, geometría, bytes confirmados; no credenciales ni originales), reserva remota pendiente F4. No se modifica ninguna biblioteca. B2–B6 requieren CI; B3, B4, B6 todavía requieren pruebas físicas y evidencia de proveedor donde aplica. Siguiente: validar candidato B y corregir cualquier regresión, luego C. Total 4/48 certificados (B1 auditoría documental de código). Sin producción ni APK publicado.
+
+## Corte de validación A/B y C1 · 11 diciembre 2026 UTC
+CI 48724903250 success (principal y extendido), Android non-debug 48724650716 success, Android interno 48724650665 success. Las tres aserciones antiguas del CI 48724650661 se actualizaron en 2c7e927ae765d86cd2c79dfd20dc098b64f546fd para comprobar el checksum en Direct V2, cuota en el módulo extraído mediante ejecución real y ruta resume-only sin debilitar contratos. El no-growth guard queda vigente. A4 y B2 aceptados en alcance de código y regresión, no benchmark físico. A5/A6, B3–B6 siguen pendientes de gates aplicables; no afirmar recuperación automática total.
+
+### C1 — Mapa de derivados y dependencias
+| Representación | Google | Drime existente | Direct V2 candidato |
+|---|---|---|---|
+| Original | Identidad cuenta + remoteId, motor nativo Google | Identidad drime:primary + remoteId/remoteHash/size, entrega original autenticada | Mismo original privado, identidad y SHA comprobados en finish |
+| Miniatura | Endpoint thumbnail del Worker, ruta Google con caché existente | readThumbnail del proveedor; o JPEG privado <=128 KiB generado por NativeDrimeThumbnail y verificado por readStoredThumbnail | finish.ts no incorpora el journal/registro de la miniatura Legacy |
+| HD pantalla | rutas de preview originales de Google | display-preview.ts: JPEG privado distinto <=1 MiB con journal, SHA y vínculo al original | ruta actual /upload/display exige getDrimeUpload legacy catalogued; no acredita Direct V2 |
+| Poster video | ruta thumbnail existente del proveedor | NativeDrimeThumbnail usa MediaMetadataRetriever; descriptor poster autenticado | mismo vacío de derivado que fotos, si provider no ofrece thumbnail |
+| Caché | local Android/WebView y OPFS según representación | descriptor exacto, entrega autenticada, caché de respuesta acotada existente y almacenamiento local | conservar caché local; no duplicar original en R2 propio |
+
+Fuentes: NativeDrimeThumbnail.kt, integrations/drime/coordinator.ts (safeDrimeThumbnail/verifiedDrimeThumbnail/catalogDrimeThumbnail), integrations/drime/direct/finish.ts, integrations/drime/delivery.ts, integrations/drime/display-preview.ts, integrations/drime/transport.mjs (readThumbnail/readStoredThumbnail/readBoundedThumbnailResponse), worker/index.ts (finishDrimeUpload, upload/display, deleteDrimeMedia, entrega thumbnail), src/features/drime/thumbnail.ts. La lectura directa de miniatura/HD existente exige descriptor exacto y autenticación; no implica que todo histórico tenga descriptor. No medir velocidad ni declarar C2 aprobado por inventario.
+
+### C2–C3 — Contrato de integración antes de mutaciones
+1. Confirmar el original Direct V2 primero, con recibo durable y catálogo. Derivado opcional no puede impedir DONE ni iniciar una nueva transferencia de original.
+2. Reusar JPEG nativo acotado existente (128 KiB), mismo nombre de derivado ligado al remoteId y SHA; preservar formato/rotación y revisar poster. HD sigue su límite y contrato separados. No subir original duplicado.
+3. Admisión autenticada ligada al propietario de sesión Direct V2 y recibo exacto, con cuerpo binario acotado separado del JSON de control de 8 KiB. No aumentar indiscriminadamente el tamaño de todos los comandos. Mantener compatibilidad Legacy/PWA.
+4. Journal durable de derivado separado (creating/saved/verified/attached), reserva atómica, única mutación, comprobación de identidad distinta y digest, relectura segura después de timeout; si no hay prueba, conservar journal y reserva y nunca resubir a ciegas. Catálogo/índice original no se sustituye.
+5. Guardar y verificar la miniatura de forma independiente al recibo original; adjuntar descriptor mediante transacción que verifica la identidad actual y ausencia de intención de borrado. Integrar guard de papelera permanente antes de habilitar nuevas escrituras: no permitir borrar original con derivado pendiente ambiguo. El borrado lógico no se altera y no se ejecuta borrado real.
+6. C4–C6: usar rutas privadas existentes con descriptor exacto, cachear localmente cuando exista, recuperación bajo demanda, medir lotes sin escaneo histórico. Validar fallos de JPEG, respuesta perdida, carrera entre dos dispositivos y papelera, sin afectar originales. No se ha conectado aún ninguna nueva escritura de derivado.
+
+PUNTO DE REANUDACIÓN ACTUAL: C2, integración real del journal de derivado y ruta Direct V2, junto con su protección de papelera; C3–C6 después. Total 7/48 certificados. Ninguna mutación en producción.
