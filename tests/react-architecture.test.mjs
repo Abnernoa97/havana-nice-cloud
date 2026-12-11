@@ -58,7 +58,7 @@ test('one real separated App and bootstrap retain 40 CSS imports, one root and o
   assert.equal((main.match(/^import .*\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
   assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1);
   assert.equal((main.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1);
-  assert.equal((read('src/features/ai/visual-analysis.ts').match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
+  assert.equal(((read('src/features/ai/visual-analysis.ts')+read('src/features/ai/visual-fingerprint.ts')).match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
 });
 
 test('one home composition delegates isolated effect/state lifecycles to actual owners', () => {
@@ -131,7 +131,7 @@ test('one real AI feature owns semantic search, inference workers and pure revie
   assert.match(semantic,/canAutoSyncOnWifi: \(\) => boolean/);
   assert.match(main,/canAutoSyncOnWifi=\{canAutoSyncOnWifi\}/);
   assert.ok(semantic.includes("import '../../styles/ai/semantic-search.css'"));
-  assert.equal((read('src/features/ai/visual-analysis.ts').match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
+  assert.equal(((read('src/features/ai/visual-analysis.ts')+read('src/features/ai/visual-fingerprint.ts')).match(/new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) || []).length, 2);
   assert.ok(read('src/features/ai/semantic-search.worker.ts').includes("const DB_NAME = 'hn_semantic_visual_search_v1'"));
   assert.ok(read('src/features/media/native-video-cache-recovery.ts').includes("NATIVE_VIDEO_OFFLINE_OPEN_STORAGE = 'hn-native-video-offline-open-v1'"));
 });
@@ -599,7 +599,12 @@ test('remaining root UI modules live in their true feature owners without proxie
 });
 
 test('visual fingerprint workers and group scheduling have one AI feature owner without changing safety limits', () => {
-  const engine=read('src/features/ai/visual-analysis.ts');
+  const grouping=read('src/features/ai/visual-analysis.ts');
+  const fingerprint=read('src/features/ai/visual-fingerprint.ts');
+  const engine=grouping+fingerprint;
+  assert.match(grouping,/import\('\.\/visual-fingerprint'\)/);
+  assert.doesNotMatch(grouping,/const aiSharedImageJobs/);
+  assert.match(fingerprint,/const aiSharedImageJobs/);
   assert.match(main,/from '\.\.\/features\/ai\/visual-analysis'/);
   assert.doesNotMatch(main,/new Worker\(|function createVisualFingerprint\(|const aiSharedImageJobs/);
   assert.match(engine,/export async function createSharedVisualFingerprint\(/);
