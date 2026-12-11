@@ -1,0 +1,72 @@
+# Native-only release candidate. No cloud mutations, no credentials.
+name: HAVANA CLOUD · Native backend release candidate (NO DEPLOY)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/native-backend-release-candidate.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    if: ${{ github.event.head_commit.message == 'Prepare native-only backend rollout from approved source' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Pin approved runtime and preserve currently deployed PWA source
+        shell: bash
+        run: |
+          set -euo pipefail
+          APPROVED=4490d02cf84b548e15deaeb7e3191dc1385b2b04
+          STABLE=c3c5ddac0f4e10fe4c1619ffbfbec3728191478f
+          test "$(git rev-parse HEAD^)" = "$APPROVED"
+          git diff --exit-code "$APPROVED" HEAD -- worker integrations android src public package.json package-lock.json vite.config.ts wrangler.jsonc
+          git diff --exit-code "$STABLE" "$APPROVED" -- public package.json package-lock.json vite.config.ts wrangler.jsonc
+          # Restore PWA source only; never restore the new backend.
+          git restore --source="$STABLE" --staged --worktree -- src
+          git diff --exit-code "$STABLE" -- src public
+          git diff --exit-code "$APPROVED" -- worker integrations android
+          echo "Stable PWA source $STABLE; approved native backend $APPROVED"
+      - name: Install exact lock and compile stable-PWA combination
+        run: |
+          npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
+          npx tsc --noEmit -p tsconfig.app.json
+          npx tsc --noEmit -p tsconfig.worker.json
+          npm run build
+      - name: Check direct admission, private transport and finish regressions
+        run: node --test tests/drime-direct-authorization.test.mjs tests/drime-direct-reconciliation.test.mjs tests/drime-direct-provider.test.mjs tests/drime-direct-reservation.test.mjs tests/drime-direct-control.test.mjs tests/drime-direct-finish.test.mjs tests/drime-private-provider.test.mjs
+      - name: Bundle private bridge without deployment
+        run: npx wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/native-bridge"
+      - name: Record exact runtime provenance
+        run: |
+          printf '%s\n' '4490d02cf84b548e15deaeb7e3191dc1385b2b04' > "$RUNNER_TEMP/native-bridge/backend-source.txt"
+          printf '%s\n' 'c3c5ddac0f4e10fe4c1619ffbfbec3728191478f' > "$RUNNER_TEMP/native-bridge/pwa-source.txt"
+          (cd "$RUNNER_TEMP/native-bridge" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-private-bridge-approved-candidate
+          path: ${{ runner.temp }}/native-bridge/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: native-backend-stable-pwa-candidate
+          path: |
+            dist/client/
+            dist/havana_nice_cloud/
+      - name: Check deployment credential availability only (no mutation)
+        env:
+          HAVANA_CLOUD_CF_API_TOKEN: ${{ secrets.HAVANA_CLOUD_CF_API_TOKEN }}
+          HAVANA_CLOUD_CLOUDFLARE_API_TOKEN: ${{ secrets.HAVANA_CLOUD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const present=['HAVANA_CLOUD_CF_API_TOKEN','HAVANA_CLOUD_CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_TOKEN','CF_API_TOKEN'].some(k=>Boolean(process.env[k]?.trim()));
+          console.log(present?'REPOSITORY_CF_CREDENTIAL_PRESENT':'REPOSITORY_CF_CREDENTIAL_ABSENT');
+          NODE
