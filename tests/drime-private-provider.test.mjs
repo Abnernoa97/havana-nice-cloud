@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from '../integrations/drime/transport.mjs';
 import { probeStoredThumbnail } from '../integrations/drime/thumbnail-probe.mjs';
+import { createDirectProvider } from '../integrations/drime/direct/provider.mjs';
 const read = p => readFileSync(p,'utf8');
 const main=read('worker/index.ts');
 const remote=read('integrations/drime/worker.mjs');
@@ -34,15 +35,15 @@ test('quota is visible inside profile but not counted as upload-ready capacity',
 
 test('quota diagnostics classify actual provider failures without exposing response bodies or credentials',async()=>{
   const logs=[];
-  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace("import { runDisplayLiveProbe } from './display-probe.mjs';","").replace('export default class','return class');
+  const code=remote.replace("import { WorkerEntrypoint } from 'cloudflare:workers';","").replace("import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs';","").replace("import { probeStoredThumbnail } from './thumbnail-probe.mjs';","").replace("import { runDisplayLiveProbe } from './display-probe.mjs';","").replace("import { createDirectProvider } from './direct/provider.mjs';","").replace('export default class','return class');
   class Base { constructor(env){ this.env=env; } }
   async function run(reply, token='test-token') {
     const calls=[];
-    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport','PART_BYTES','probeStoredThumbnail','normalizeDrimeQuota',code)(Base,async(url,opts)=>{
+    const Cls=new Function('WorkerEntrypoint','fetch','console','DrimeTransport','PART_BYTES','probeStoredThumbnail','normalizeDrimeQuota','createDirectProvider',code)(Base,async(url,opts)=>{
       calls.push({url,opts});
       if(reply instanceof Error)throw reply;
       return reply;
-    },{info:(...args)=>logs.push(args)},DrimeTransport,PART_BYTES,probeStoredThumbnail,normalizeDrimeQuota);
+    },{info:(...args)=>logs.push(args)},DrimeTransport,PART_BYTES,probeStoredThumbnail,normalizeDrimeQuota,createDirectProvider);
     return {result:await new Cls({DRIME_API_TOKEN:token}).getQuota(),calls};
   }
   const redirected=await run({ok:false,status:302});
