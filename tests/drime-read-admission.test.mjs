@@ -601,7 +601,7 @@ test('decoded gallery pixels survive catalog recovery transition with unchanged 
  const base={key:'drime:one',name:'a.jpg',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:10,mimeType:'image/jpeg'};
  const records=[base,{...base,key:'drime:two',drimeThumbnail:{}},{...base,key:'drime:three',remoteHash:undefined},{...base,key:'drime:four',size:0,mimeType:'video/mp4'},{...base,key:'drime:five',storageProvider:undefined,mimeType:'audio/mpeg'},{...base,trashedAt:'now'},{...base,driveTrashed:true},{...base,key:'google:one',storageProvider:'google-drive',accountId:'google'}];
  const before=JSON.stringify(records);
- assert.deepEqual(countDrimeReadLocators(records),{total:5,direct:2,missing:3,directWithoutThumbnail:1,images:1,videos:1,other:1});
+ assert.deepEqual(countDrimeReadLocators(records),{total:5,direct:2,missing:3,directWithoutThumbnail:1,images:1,videos:1,other:1,identityFields:1,remoteIds:0,hashes:1,sizes:1});
  assert.equal(JSON.stringify(records),before);
  assert.doesNotMatch(audit,/fetch\(|localStorage|indexedDB/);
  });
@@ -798,4 +798,24 @@ test('D3 combined bridge thumbnail is one RPC; old bridge metadata response reta
  const bridge=readFileSync('integrations/drime/worker.mjs','utf8');
  assert.match(bridge,/readDirectThumbnail\(identity,canonicalInlineMime\)/);
  assert.match(bridge,/mode==='thumbnail'/);
+});
+
+test('D2 definitive absence avoids a second legacy SQL lookup; invalid existing records and quota remain distinct',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const m=new DrimeReadCatalogMemory();let reads=0;
+ const key='drime:missing',read=(at,fn)=>m.read(key,1,()=>true,async()=>{reads++;return fn();},e=>e.message==='quota',at);
+ assert.deepEqual(await read(1000,()=>null),{record:null,unavailable:false,missing:true});
+ assert.deepEqual(await read(2000,()=>{throw Error('must not read');}),{record:null,unavailable:false,missing:true});
+ assert.equal(reads,1);
+ assert.deepEqual(await read(7000,()=>({key,storageProvider:'drime',accountId:'drime:primary',remoteId:'1',size:4})),{record:null,unavailable:false});
+ assert.equal(reads,2);
+ const unavailable=await read(8000,()=>{throw Error('quota');});
+ assert.equal(unavailable.unavailable,true);assert.equal(unavailable.missing,undefined);
+ const w=readFileSync('worker/index.ts','utf8');
+ const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);
+ const route=w.slice(start,end);
+ assert.ok(route.indexOf('if(resolved.unavailable)')<route.indexOf('if(resolved.missing)'));
+ assert.ok(route.indexOf('if(resolved.missing)')<route.indexOf('media=resolved.record??await store.getMedia(mediaKey)'));
+ assert.match(route,/if\(resolved.missing\)return json\(\{error:'media_not_found'\},\{status:404,headers:\{'cache-control':'private, no-store'\}\}\)/);
+ assert.match(route,/else media = await store.getMedia\(mediaKey\)/);
 });

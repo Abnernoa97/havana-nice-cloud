@@ -53,7 +53,7 @@ export class DrimeReadCatalogMemory {
   this.quotaUntil=0;
  }
  async read(key:string,generation:number,stable:()=>boolean,load:()=>Promise<MediaRecord|null>,
-   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item';quota?:true}>{
+   quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item';quota?:true;missing?:true}>{
   this.sync(generation);
   const stamp=this.epoch;
   const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.epoch&&generation===this.generation&&stable();
@@ -65,7 +65,7 @@ export class DrimeReadCatalogMemory {
    if(!entry)return unavailable;
    if(now>=entry.until){this.rows.delete(key);return unavailable;}
    this.rows.delete(key);this.rows.set(key,entry);
-   return {record:structuredClone(entry.record),unavailable:false};
+   return entry.record===null?{record:null,unavailable:false,missing:true as const}:{record:structuredClone(entry.record),unavailable:false};
   };
   // Authenticated, server-owned cache hit: no SQLite lookup and no TTL extension.
   const cached=fallback();
@@ -87,7 +87,8 @@ export class DrimeReadCatalogMemory {
    if(!current())return unavailable;
    this.rows.delete(key);
    if(!record||!this.visible(record,key)){
-    if(!record)this.remember(null,now,key);
+    if(!record){this.remember(null,now,key);return {record:null,unavailable:false,missing:true};}
+    // Existing but ineligible records retain the legacy content path.
     return {record:null,unavailable:false};
    }
    this.remember(record,now);

@@ -132,6 +132,7 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
       'Sin ruta directa: '+locators.missing,
       'Sin miniatura propia pero con ruta directa: '+locators.directWithoutThumbnail,
       'Sin ruta directa (fotos / videos / otros): '+locators.images+' / '+locators.videos+' / '+locators.other,
+      'Motivos de ruta faltante (pueden coincidir): proveedor/cuenta/clave '+locators.identityFields+'; ID '+locators.remoteIds+'; hash '+locators.hashes+'; tamaño '+locators.sizes,
       'Alcance: catálogo disponible en este teléfono; puede ser una versión anterior. No verifica archivos remotos ni certifica cobertura total.',
     ]:['Catálogo no suministrado al diagnóstico.']),
     '',

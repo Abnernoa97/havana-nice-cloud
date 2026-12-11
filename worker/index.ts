@@ -4028,6 +4028,7 @@ export default {
         if(mediaKey.startsWith('drime:')){
           const resolved=await store.getDrimeReadableMedia(mediaKey);
           if(resolved.unavailable)return drimeCatalogUnavailableResponse(resolved);
+          if(resolved.missing)return json({error:'media_not_found'},{status:404,headers:{'cache-control':'private, no-store'}});
           // A current server-owned descriptor avoids SQL for every byte range.
           // Preserve existing explicit access to trash through the original SQL route.
           media=resolved.record??await store.getMedia(mediaKey);
