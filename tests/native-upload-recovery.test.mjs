@@ -187,7 +187,9 @@ test('new transfers use the shared Drive WorkManager scheduler and safely retire
  assert.doesNotMatch(scheduler,/NativeUploadJobService\.(schedule|scheduled)/);
  assert.match(scheduler,/fun enqueue\(context: Context\)[\s\S]*?ExistingWorkPolicy\.APPEND_OR_REPLACE/);
  assert.match(scheduler,/fun ensureRunning\(context: Context\)[\s\S]*?ExistingWorkPolicy\.KEEP/);
- assert.match(job,/if \(Build.VERSION.SDK_INT < 34\) return false/);
+ const retire=job.slice(job.indexOf("fun retirePending(context: Context)"));
+ assert.match(retire,/if \(Build.VERSION.SDK_INT < 34\) return\s*\n/);
+ assert.ok(retire.indexOf("if (Build.VERSION.SDK_INT < 34) return")<retire.indexOf("getSystemService(JobScheduler::class.java).cancel(JOB_ID)"));
  assert.match(job,/params.stopReason != JobParameters.STOP_REASON_USER/);
  assert.doesNotMatch(job,/UploadStore\.update|clearCompletedBatches|cancelQueued|\.delete\(/);
  assert.equal((worker.match(/val attempted = mutableSetOf<String>\(\)/g)||[]).length,1);
