@@ -9,7 +9,7 @@ const coordinator=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drim
 const admission=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/upload-admission.ts','utf8'),{mode:'strip'}).replace("'./coordinator'","'"+coordinator+"'"));
 const finish=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/direct/finish.ts','utf8'),{mode:'strip'}).replace("'../coordinator'","'"+coordinator+"'").replace("'../upload-admission'","'"+admission+"'"));
 const src=raw.replace("'./finish'","'"+finish+"'").replace("'../upload-admission'","'"+admission+"'").replace("'./authorization.mjs'","'"+new URL('../integrations/drime/direct/authorization.mjs',import.meta.url).href+"'").replace("'./reconciliation.mjs'","'"+new URL('../integrations/drime/direct/reconciliation.mjs',import.meta.url).href+"'");
-const {directControl}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const {directControl,handleDirectV2Request}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),size=5*MiB+64,partBytes=5*MiB,now=Date.parse('2026-12-11T01:00:00Z');
 const key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture';
 const grant=(partNumber,time=now)=>({partNumber,url:'https://synthetic-lab.r2.cloudflarestorage.com/fixture/'+key+'?partNumber='+partNumber+'&uploadId='+uploadId+'&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+'a'.repeat(64)+'&X-Amz-Date='+new Date(time).toISOString().replace(/[-:]/g,'').replace('.000','')+'&X-Amz-Expires=86400&X-Amz-SignedHeaders=host'});
@@ -137,4 +137,23 @@ test('stale unreturned renewal is fenced by reconcile without discarding prior i
  assert.deepEqual(later.snapshot.held,[1]);assert.deepEqual(later.snapshot.renewable,[{part:1,attempt:initial.window.attempt,notBefore:time,remaining:1}]);
  assert.equal(h.read().parts[1].renewal,undefined);assert.equal(h.read().parts[1].phase,'issued');
  proceed();assert.equal((await pending).status,'pending');
+});
+
+test('direct HTTP owner is derived from private per-upload proof and not body owner',async()=>{
+ const secret='f'.repeat(64),calls=[];
+ const store={reserveDrimeDirectV2:async(s,o,p)=>{calls.push({s,o,p});return {status:'ready'};},controlDrimeDirectV2:async(i,o,c)=>{calls.push({i,o,c});return {status:'pending'};}};
+ const request=(body,proof=secret,origin='https://fixture.example')=>new Request('https://fixture.example/api/drime/upload/direct-v2',{method:'POST',headers:{origin,'content-type':'application/json','x-havana-native-drime':'1','x-hn-direct-proof':proof},body:JSON.stringify(body)});
+ const spec={action:'begin',id,name:'fixture.mp4',size,mime:'video/mp4',sha256:sourceHash,folderKey:null,eventName:'Test',partBytes,owner:'spoofed'};
+ assert.equal((await handleDirectV2Request(request(spec),false,store)).status,404);assert.equal(calls.length,0);
+ assert.equal((await handleDirectV2Request(request(spec,secret,'https://other.example'),true,store)).status,403);
+ assert.equal((await handleDirectV2Request(request(spec,'bad'),true,store)).status,403);
+ assert.equal((await handleDirectV2Request(request(spec),true,store)).status,200);
+ assert.equal(calls[0].s.owner,undefined);assert.match(calls[0].o,/^[a-f0-9]{64}$/);
+ await handleDirectV2Request(request({id,action:'finish',owner:'spoofed'}),true,store);
+ assert.equal(calls[1].o,calls[0].o);
+ await handleDirectV2Request(request({id,action:'finish'},'e'.repeat(64)),true,store);
+ assert.notEqual(calls[2].o,calls[0].o);
+ assert.equal((await handleDirectV2Request(request({id,action:'reconcile',receipts:[{part:1,size:1,etag:'"x"',sha256:sourceHash}]}),true,store)).status,400);
+ assert.equal((await handleDirectV2Request(request({id,action:'finish',padding:'x'.repeat(8192)}),true,store)).status,413);
+ assert.equal(calls.length,3);
 });

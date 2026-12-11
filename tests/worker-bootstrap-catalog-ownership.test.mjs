@@ -287,6 +287,12 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.match(v2Owner,/if\(commit\.change\)catalog\.changed\(commit\.change\.from,commit\.change\.to,commit\.change\.key\)/);
  assert.ok(v2Owner.indexOf('await tx.put(catalog.revisionKey,to)')<v2Owner.indexOf('if(commit.change)catalog.changed('));
  assert.doesNotMatch(w,/store\.controlDrimeDirectV2\(/);
+ const directRoute=w.indexOf("if(url.pathname==='/api/drime/upload/direct-v2')");
+ assert.ok(directRoute>w.indexOf('if (!authenticated)'));
+ assert.match(w,/handleDirectV2Request\(request,env\.DRIME_WRITE_ENABLED==='1'&&env\.DRIME_NATIVE_WRITE_ENABLED==='1'&&env\.DRIME_DIRECT_V2_ENABLED==='1',googleStore\(env\)\)/);
+ assert.match(v2Control,/request\.headers\.get\('x-hn-direct-proof'\)/);
+ assert.match(v2Control,/crypto\.subtle\.digest\('SHA-256',new TextEncoder\(\)\.encode\('hn-direct-v2:'\+id\+':'\+secret\)\)/);
+ assert.match(v2Control,/store\.controlDrimeDirectV2\(id,owner,command\)/);
  assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,7);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);

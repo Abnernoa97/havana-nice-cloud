@@ -75,3 +75,54 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
   return {status:'pending'} as const;
  }
 }
+
+// Authenticated same-origin candidate endpoint. The app's shared session
+// authenticates the workspace; a random per-upload secret independently
+// binds the durable journal to its initiating client across session renewal.
+// No caller-supplied owner digest, remote key or uploadId is accepted.
+type DirectRouteStore={
+ reserveDrimeDirectV2(spec:import('../coordinator').DrimeUploadSpec,owner:string,partBytes:number):Promise<unknown>;
+ controlDrimeDirectV2(id:string,owner:string,command:DirectCommand):Promise<unknown>;
+};
+export async function handleDirectV2Request(request:Request,enabled:boolean,store:DirectRouteStore):Promise<Response>{
+ const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
+ if(!enabled)return reply({status:'disabled'},404);
+ if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin||
+    request.headers.get('x-havana-native-drime')!=='1'||request.headers.get('content-type')?.split(';')[0]!=='application/json')
+   return reply({status:'invalid'},403);
+ const secret=request.headers.get('x-hn-direct-proof')??'';
+ if(!HASH.test(secret))return reply({status:'invalid'},403);
+ // Bounded streaming JSON; never accept a media body here.
+ const reader=request.body?.getReader();
+ if(!reader)return reply({status:'invalid'},400);
+ let body:Record<string,unknown>;
+ try{
+  const bytes=new Uint8Array(8192);let length=0;
+  for(;;){const {done,value}=await reader.read();if(done)break;if(length+value.length>bytes.length)return reply({status:'invalid'},413);bytes.set(value,length);length+=value.length;}
+  const data:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));
+  if(!data||typeof data!=='object'||Array.isArray(data))return reply({status:'invalid'},400);
+  body=data as Record<string,unknown>;
+ }catch{return reply({status:'invalid'},400);}
+ finally{await reader.cancel().catch(()=>{});}
+ const id=body.id;
+ if(typeof id!=='string'||!UUID.test(id))return reply({status:'invalid'},400);
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hn-direct-v2:'+id+':'+secret));
+ const owner=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+ try{
+  if(body.action==='begin'){
+   const spec={id,name:body.name,size:body.size,mime:body.mime,sha256:body.sha256,folderKey:body.folderKey,eventName:body.eventName} as import('../coordinator').DrimeUploadSpec;
+   if(body.partBytes!==5*1024*1024||typeof spec.size!=='number'||spec.size<body.partBytes||spec.size>128*1024*1024)return reply({status:'invalid'},400);
+   return reply(await store.reserveDrimeDirectV2(spec,owner,body.partBytes));
+  }
+  let command:DirectCommand;
+  if(body.action==='issue'&&Array.isArray(body.numbers)&&body.numbers.length>=1&&body.numbers.length<=2&&body.numbers.every(n=>Number.isSafeInteger(n)&&n>0)&&new Set(body.numbers).size===body.numbers.length)command={action:'issue',numbers:body.numbers};
+  else if(body.action==='reconcile'&&Array.isArray(body.receipts)&&body.receipts.length<=2){
+   if(!body.receipts.every(r=>r&&Number.isSafeInteger(r.part)&&r.part>0&&Number.isSafeInteger(r.size)&&r.size>0&&typeof r.etag==='string'&&r.etag.length<=130&&HASH.test(r.sha256)&&UUID.test(r.attempt)))return reply({status:'invalid'},400);
+   command={action:'reconcile',receipts:body.receipts.map(({part,size,etag,sha256,attempt})=>({part,size,etag,sha256,attempt}))};
+  }
+  else if(body.action==='renew'&&typeof body.part==='number'&&Number.isSafeInteger(body.part)&&body.part>0&&typeof body.expectedHash==='string'&&HASH.test(body.expectedHash))command={action:'renew',part:body.part,expectedHash:body.expectedHash};
+  else if(body.action==='finish')command={action:'finish'};
+  else return reply({status:'invalid'},400);
+  return reply(await store.controlDrimeDirectV2(id,owner,command));
+ }catch{return reply({status:'pending'});}
+}

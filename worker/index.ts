@@ -17,7 +17,7 @@ import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
 import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2 } from '../integrations/drime/upload-admission';
-import { directControl, type DirectCommand } from '../integrations/drime/direct/control';
+import { directControl, handleDirectV2Request, type DirectCommand } from '../integrations/drime/direct/control';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, deliverDrimeDirectThumbnail, drimeDirectIdentity, type DrimeReadService } from '../integrations/drime/delivery';
@@ -1509,9 +1509,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       rows};
   }
 
-  // Read-only recovery admission before Android reads a multi-GB file.
-  // No reservation, Google account scan, or remote mutation. begin rechecks
-  // live quota and transactionally reserves the actual bytes.
   async checkDrimeRecovery(spec:DrimeUploadSpec){
     return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX);
   }
@@ -4355,9 +4352,10 @@ export default {
       }
     }
 
+    if(url.pathname==='/api/drime/upload/direct-v2')return handleDirectV2Request(request,env.DRIME_WRITE_ENABLED==='1'&&env.DRIME_NATIVE_WRITE_ENABLED==='1'&&env.DRIME_DIRECT_V2_ENABLED==='1',googleStore(env));
     if (url.pathname === '/api/drime/upload/capability' && request.method === 'GET') {
       const enabled=env.DRIME_WRITE_ENABLED==='1'&&Boolean(env.DRIME_STORAGE);
-      return json({enabled,nativeEnabled:enabled&&env.DRIME_NATIVE_WRITE_ENABLED==='1',displayEnabled:enabled&&env.DRIME_DISPLAY_PREVIEW_ENABLED==='1'},{headers:{'cache-control':'private, no-store'}});
+      return json({enabled,nativeEnabled:enabled&&env.DRIME_NATIVE_WRITE_ENABLED==='1',directEnabled:enabled&&env.DRIME_NATIVE_WRITE_ENABLED==='1'&&env.DRIME_DIRECT_V2_ENABLED==='1',displayEnabled:enabled&&env.DRIME_DISPLAY_PREVIEW_ENABLED==='1'},{headers:{'cache-control':'private, no-store'}});
     }
     if (url.pathname.startsWith('/api/drime/upload/') && request.method === 'POST') {
       const headers={'cache-control':'private, no-store'};
@@ -4376,10 +4374,6 @@ export default {
       if(path==='/api/drime/upload/begin'){
         const spec=await request.json().catch(()=>null) as DrimeUploadSpec|null;
         if(!spec||!validDrimeSpec(spec))return json({error:'invalid_drime_upload'},{status:400,headers});
-        // Reversible native pilot, default 128 MiB; only explicit tested steps.
-        // This is not a throughput guarantee.
-        // Existing journals remain recoverable, even if the gate is disabled
-        // or their size exceeds the pilot. PWA admission is unchanged.
         const nativeRequest=request.headers.get('x-havana-native-drime')==='1';
         const nativePilotAllowsNew=nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size);
         if(nativeRequest&&!nativePilotAllowsNew&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
@@ -4388,7 +4382,6 @@ export default {
         return json(result,{status:result.error?409:200,headers});
       }
       if(path==='/api/drime/upload/display'){
-        // Optional PWA pilot, only an already confirmed upload, not a historical sweep.
         if(env.DRIME_DISPLAY_PREVIEW_ENABLED!=='1')return json({status:'rejected'},{status:404,headers});
         const id=request.headers.get('x-drime-upload-id')||'';
         const sha=request.headers.get('x-drime-sha256')||'';
