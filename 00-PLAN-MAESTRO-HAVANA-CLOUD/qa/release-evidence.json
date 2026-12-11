@@ -79,8 +79,7 @@
     "Physical provider comparison and offline update acceptance pending",
     "Explicit safe provider selection in isolated test not confirmed",
     "Live F4 inventory and legacy compatibility restrictions remain",
-    "Separate owner authorization for coordinated production release required",
-    "Reproducible rebuild not completed; final activation gate remains closed"
+    "Separate owner authorization for coordinated production release required"
   ],
   "forbidden": [
     "deploy",
@@ -144,9 +143,23 @@
       "bridge": {
         "syntaxCheck": "Node 22 --check passed"
       },
-      "reproducibleRebuild": false,
+      "reproducibleRebuild": true,
       "physicalTests": false,
-      "productionAccess": false
+      "productionAccess": false,
+      "reproducibleRebuildScope": "Core/PWA and bridge; generated README timestamp exception only; APK not rebuilt"
+    },
+    "reproducibility": {
+      "source": "de5b16e404a974c41890c03bcd6613b220bec0f5",
+      "run": 48868381993,
+      "job": 150277833267,
+      "artifact": 16565409782,
+      "compared": 56,
+      "exactMatches": 55,
+      "validatedTimestampOnly": 1,
+      "unexpectedDifferences": 0,
+      "scope": "Core/PWA and bridge; APK not rebuilt",
+      "deployment": false,
+      "conclusion": "success"
     }
   }
 }
