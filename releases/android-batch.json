@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.42",
-  "versionCode": 44,
+  "version": "1.1.43",
+  "versionCode": 45,
   "variant": "non-debug",
-  "buildRun": 48741349168,
-  "qualityRun": 48742003585,
-  "artifact": "HAVANA-CLOUD-v1.1.42-non-debug-candidate",
-  "notes": "Owner-authorized upload-only stability physical checkpoint; restore common WorkManager scheduling and safely recover empty creation reservations. Core 1400 adeffe1c-7d69-46e8-b0a3-963af0c0481b active 100%; bridge 60 active; 18 bindings, runtime, and existing assets retained; source 1990ac13080dc5b35b0c1f42086cc3cf4002a27d. Non-debug existing signer, preserve queues and offline data. No physical parity claim. Do not cancel or resubmit existing uploads."
+  "buildRun": 48745920036,
+  "qualityRun": 48745919906,
+  "artifact": "HAVANA-CLOUD-v1.1.43-non-debug-candidate",
+  "notes": "Owner-approved visual repair checkpoint; original transfer engine unchanged. Existing Drime thumbnail protocol scheduled independently after confirmed original, retained completed queue recovery on resume; no HD, no original deletion, no cache clearing. Active viewer no longer waits for missing derivative. Core/PWA 1402 active and verified; bridge 60 unchanged. Physical gallery and throughput validation pending."
 }
