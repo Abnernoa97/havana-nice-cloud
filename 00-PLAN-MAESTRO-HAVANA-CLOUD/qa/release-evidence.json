@@ -32,7 +32,7 @@
       "run": 48849921660,
       "artifact": 16556804175,
       "zipSha256": "7f32b51bb7214fc142d17b2ff16e4214bd21cf3beeb6e0f86422ded74b7330a1",
-      "apkSha256": null,
+      "apkSha256": "b199bfd34c475d2c163622bdc248f0976e0001b8c75dc966ae71d8a7a2476292",
       "signerSha256": "c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36",
       "nonDebug": true
     }
@@ -47,8 +47,8 @@
       "core": "08493c59-5e3a-47b4-8c51-dd849b90653c",
       "bridge": "3a614a04-1fb6-4523-b35e-37ef16ab8dea"
     },
-    "candidateCoreModuleSha256": null,
-    "candidateBridgeModuleSha256": null,
+    "candidateCoreModuleSha256": "af86f36c8dce04bbe86c457d736d8bb22f53e9cad6b243264fe1a8e7f31ea1fe",
+    "candidateBridgeModuleSha256": "49eafff2768e4e5b7cee543417d608786a30ad3342a3af180ad14257000e02d7",
     "liveVerificationRequiredBeforeActivation": true
   },
   "gitBlobs": {
@@ -76,12 +76,11 @@
   },
   "blockers": [
     "Owner reports active personal upload; both queues must be verified idle before any activation",
-    "No exact integrated handoff artifact or module SHA256 confirmed",
-    "No individual candidate APK SHA256 confirmed",
     "Physical provider comparison and offline update acceptance pending",
     "Explicit safe provider selection in isolated test not confirmed",
     "Live F4 inventory and legacy compatibility restrictions remain",
-    "Separate owner authorization for coordinated production release required"
+    "Separate owner authorization for coordinated production release required",
+    "Independent artifact review and reproducible rebuild not completed; final activation gate remains closed"
   ],
   "forbidden": [
     "deploy",
@@ -97,5 +96,22 @@
     "technical": 29,
     "certified": 7,
     "total": 48
+  },
+  "integratedHandoff": {
+    "source": "d8ab7ee076e738b1f15c4309d95b7289d6c7436a",
+    "run": 48866389568,
+    "job": 150270734617,
+    "artifact": 16565402087,
+    "zipSha256": "9b2fa5a58fecd6fb5614939fb6c448f83358f3fbdeeb5d23e30e633f82c6495f",
+    "zipBytes": 16271376,
+    "checksummedFiles": 58,
+    "tests": {
+      "passed": 91,
+      "failed": 0
+    },
+    "conclusion": "success",
+    "bridgeBuild": "wrangler --dry-run",
+    "verification": "GitHub runner verified per-file checksums and downloaded artifact digests; no independent local extraction or reproducible rebuild claimed",
+    "deployment": "none"
   }
 }
