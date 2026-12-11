@@ -179,8 +179,14 @@ export default function GalleryThumbnail({
   // Separate URL and no stored-JPEG proof: never cache vendor bytes as that receipt.
   const vendorFallbackSrc=isDrime&&canReadDirect&&vendorFallbackIdentity===identity&&nearby&&!!item.drimeThumbnail&&!item.trashedAt&&!item.driveTrashed
     ? thumbnailBase+'&v='+revision+'&retry=vendor' : undefined;
-  const candidateSrc=vendorFallbackSrc||normalCandidateSrc;
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, !directFallbackSrc && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, vendorFallbackSrc?null:useHd?hdProof:proof, recoveringCatalog, vendorFallbackSrc||useHd?undefined:authenticatedItem, vendorFallbackSrc?undefined:item);
+  // A verified local image always wins over a previously selected network fallback.
+  // A fallback is not a new cache owner and must not hide pixels already available.
+  const localCandidateReady=!!normalCandidateSrc&&normalCandidateSrc.startsWith('blob:')&&
+    (normalCandidateSrc===sessionUrl||normalCandidateSrc===localUrl);
+  const activeVendorFallback=localCandidateReady?undefined:vendorFallbackSrc;
+  const activeDirectFallback=localCandidateReady?undefined:directFallbackSrc;
+  const candidateSrc=activeVendorFallback||normalCandidateSrc;
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, !activeDirectFallback && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, activeVendorFallback?null:useHd?hdProof:proof, recoveringCatalog, activeVendorFallback||useHd?undefined:authenticatedItem, activeVendorFallback?undefined:item);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
@@ -188,7 +194,7 @@ export default function GalleryThumbnail({
     if(useHd)setUnavailableHd(fallbackKey);
     else if(unavailableHd!==fallbackKey)setHdFallback(fallbackKey);
   },[useHd,fallbackKey,unavailableHd,drimeRemote.httpStatus]);
-  const src = directFallbackSrc || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
+  const src = activeDirectFallback || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
 
   const visualStart=useRef<{src:string;at:number}|null>(null);
   useEffect(()=>{if(src)visualStart.current={src,at:performance.now()};else visualStart.current=null;},[src]);
@@ -281,7 +287,7 @@ export default function GalleryThumbnail({
       onError={()=>{
         // Native image errors do not expose HTTP status. The original endpoint
         // performs its own session and exact live identity authorization.
-        if(directFallbackSrc||vendorFallbackSrc){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
+        if(activeDirectFallback||activeVendorFallback){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
         if(isDrime&&canReadDirect&&nearby&&item.drimeThumbnail&&!item.trashedAt&&!item.driveTrashed&&
            !useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&src&&src===drimeRemote.url&&!src.startsWith('blob:')){
           setDecodedSrc(null);recordDiagnosticAction('thumbnailError');setVendorFallbackIdentity(identity);return;

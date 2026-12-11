@@ -672,8 +672,19 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
   assert.equal(run(),base+'&v=v1&retry=vendor');
   assert.equal(run(false),undefined);assert.equal(run(true,false),undefined);assert.equal(run(true,true,'b'),undefined);assert.equal(run(true,true,'a',false),undefined);
   for(const item of [{},{drimeThumbnail:{},trashedAt:'now'},{drimeThumbnail:{},driveTrashed:true}])assert.equal(run(true,true,'a',true,item),undefined);
-  assert.match(g,/vendorFallbackSrc\?null:useHd\?hdProof:proof/);
-  assert.match(g,/vendorFallbackSrc\?undefined:item/);
-  assert.match(g,/if\(directFallbackSrc\|\|vendorFallbackSrc\)\{[^}]*return;\}/);
+  assert.match(g,/activeVendorFallback\?null:useHd\?hdProof:proof/);
+  assert.match(g,/activeVendorFallback\?undefined:item/);
+  assert.match(g,/if\(activeDirectFallback\|\|activeVendorFallback\)\{[^}]*return;\}/);
   assert.match(g,/setVendorFallbackIdentity\(identity\);return;/);
+ });
+
+ test('verified local session and device pixels take precedence over stale Drime remote fallback',()=>{
+ const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const begin=g.indexOf('  const localCandidateReady='),end=g.indexOf('  const drimeRemote =',begin);
+ assert.ok(begin>=0&&end>begin);
+ const choose=new Function('normalCandidateSrc','sessionUrl','localUrl','vendorFallbackSrc','directFallbackSrc',g.slice(begin,end)+';return {candidateSrc,activeVendorFallback,activeDirectFallback};');
+ for(const [normal,session,local] of [['blob:session','blob:session',undefined],['blob:device',undefined,'blob:device']]){
+ assert.deepEqual(choose(normal,session,local,'/vendor','/content'),{candidateSrc:normal,activeVendorFallback:undefined,activeDirectFallback:undefined});}
+ for(const normal of [undefined,'/thumb','blob:unrelated'])assert.deepEqual(choose(normal,'blob:other','blob:device','/vendor','/content'),{candidateSrc:'/vendor',activeVendorFallback:'/vendor',activeDirectFallback:'/content'});
+ assert.match(g,/const src = activeDirectFallback \|\|/);
  });

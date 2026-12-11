@@ -227,3 +227,13 @@ test('original-only checkpoint does not wait for optional image derivatives or c
  assert.doesNotMatch(thumb,/setInitialDelay\(/);
  assert.doesNotMatch(thumb,/\.result\.get|UploadStore\.update|UploadStore\.markDone|NativeDrimeDirectUpload\(/);
  });
+
+ test('retained completed items reconcile a remote thumbnail receipt before re-reading original bytes',()=>{
+ const thumb=read(root+'providers/drime/direct/NativeDrimeThumbnailWorker.kt');
+ assert.match(thumb,/runAttemptCount > 0 \|\| inputData\.getBoolean\("recoverReceiptFirst", false\)/);
+ assert.match(thumb,/recoverCompleted\(context: Context\)[\s\S]*?enqueue\(context, it, recoverReceiptFirst = true\)/);
+ assert.match(thumb,/recoverReceiptFirst: Boolean = false/);
+ assert.match(thumb,/"recoverReceiptFirst" to recoverReceiptFirst/);
+ assert.ok(thumb.indexOf('if (recovered in setOf("attached", "already"))')<thumb.indexOf('.checksum() != hash'));
+ assert.match(thumb,/if \(NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\) != hash\)/);
+ });

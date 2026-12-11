@@ -43,7 +43,9 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
                 ?: return@withContext Result.retry()
             // On recovery first look for the exact prior sidecar receipt.
-            val recovered = if (runAttemptCount > 0)
+            // A retained DONE item may have lost only its local receipt (process death,
+            // previous WorkManager history pruned). Recover the remote proof first.
+            val recovered = if (runAttemptCount > 0 || inputData.getBoolean("recoverReceiptFirst", false))
                 NativeDrimeDirectApi.recoverDerivative(applicationContext, id, "thumbnail", cookie)
             else "new"
             if (recovered in setOf("attached", "already")) {
@@ -81,12 +83,13 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             item.uri.startsWith("content://") && NativeDrimeDerivativeRecoveryWorker.valid(item.id, "thumbnail")
 
         // Enqueue is best effort, never wait for its result from the original runner.
-        internal fun enqueue(context: Context, item: QueueItem) {
+        internal fun enqueue(context: Context, item: QueueItem, recoverReceiptFirst: Boolean = false) {
             if (!eligible(item) || done(context, item.id)) return
             runCatching {
                 val request = OneTimeWorkRequestBuilder<NativeDrimeThumbnailWorker>()
                     .setInputData(workDataOf("id" to item.id, "uri" to item.uri, "mime" to item.mimeType,
-                        "size" to item.size, "hash" to item.drimeSha256, "remoteId" to item.remoteId))
+                        "size" to item.size, "hash" to item.drimeSha256, "remoteId" to item.remoteId,
+                        "recoverReceiptFirst" to recoverReceiptFirst))
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                     .setBackoffCriteria(BackoffPolicy.LINEAR, 10L, TimeUnit.SECONDS).build()
                 WorkManager.getInstance(context).enqueueUniqueWork("hn-drime-thumbnail-${item.id}", ExistingWorkPolicy.KEEP, request)
@@ -95,7 +98,7 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
 
         // Migration for the completed items still retained by the existing local queue.
         internal fun recoverCompleted(context: Context) {
-            UploadStore.readAll(context).filter(::eligible).forEach { enqueue(context, it) }
+            UploadStore.readAll(context).filter(::eligible).forEach { enqueue(context, it, recoverReceiptFirst = true) }
         }
     }
 }

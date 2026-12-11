@@ -145,10 +145,10 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 // no cache bypass of 401/403, no original or inactive-neighbor escalation.
 assert.match(grid,/const recoveringCatalog = localMode === 'offline'/);
 assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
-assert.match(grid,/vendorFallbackSrc\?null:useHd\?hdProof:proof, recoveringCatalog, vendorFallbackSrc\|\|useHd\?undefined:authenticatedItem, vendorFallbackSrc\?undefined:item/);
+assert.match(grid,/activeVendorFallback\?null:useHd\?hdProof:proof, recoveringCatalog, activeVendorFallback\|\|useHd\?undefined:authenticatedItem, activeVendorFallback\?undefined:item/);
 assert.match(viewer,/recoveringCatalog && isActive && navigator.onLine !== false/);
 assert.match(queue,/headers:\{\.\.\.\(job.networkOnly\?\{'x-hn-offline-sync':'1'\}:revalidate\?\{'x-hn-drime-revalidate':'1'\}:\{\}\),\.\.\.\(job.snapshotHint\?\{'x-hn-drime-snapshot':job.snapshotHint\}:\{\}\)\}/);
-assert.match(grid,/vendorFallbackSrc\|\|useHd\?undefined:authenticatedItem, vendorFallbackSrc\?undefined:item\)/);
+assert.match(grid,/activeVendorFallback\|\|useHd\?undefined:authenticatedItem, activeVendorFallback\?undefined:item\)/);
 assert.match(viewer,/recoveringCatalog, authenticatedItem, item\)/);
 assert.match(queue,/const authorized=memoryKey&&!networkOnly\?/);
 assert.match(queue,/job.networkOnly&&!isDirectSource\(job.src\)&&response.status===503/);
@@ -363,7 +363,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.match(grid,/else if\(unavailableHd!==fallbackKey\)setHdFallback\(fallbackKey\)/);
  assert.match(grid,/const displayBase=mediaSourceUrl\(item,'display',navigator.onLine!==false\)/);
  assert.match(grid,/const remoteSrc = useHd\s*\? \x60\$\{displayBase\}/);
- assert.match(grid,/vendorFallbackSrc\?null:useHd\?hdProof:proof, recoveringCatalog, vendorFallbackSrc\|\|useHd\?undefined:authenticatedItem, vendorFallbackSrc\?undefined:item/);
+ assert.match(grid,/activeVendorFallback\?null:useHd\?hdProof:proof, recoveringCatalog, activeVendorFallback\|\|useHd\?undefined:authenticatedItem, activeVendorFallback\?undefined:item/);
  assert.match(grid,/retainDecodedDrimeThumbnail\(authenticatedItem,sessionThumb.blob,generation\)/);
  const source=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(source,/\(thumbnail\|preview\|display\)/);
