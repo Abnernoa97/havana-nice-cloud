@@ -99,3 +99,17 @@ test('worker delegates notification duties, keeping the same per-worker throttle
  assert.match(notifications,/lastProgressNotification < 500L/);
  assert.doesNotMatch(notifications,/UploadStore\.update|UploadScheduler|OkHttpClient|CookieManager/);
 });
+
+
+test('explicit local cancellation of a failed legacy Drime item preserves receipts and live sessions',()=>{
+ const store=read(root+'uploads/UploadStore.kt');
+ const policy=store.slice(store.indexOf('internal fun canCancelFailedLegacyDrime'),store.indexOf('private fun canCancelPending'));
+ assert.match(policy,/item\.category == "gallery" && item\.state == "QUEUED"/);
+ assert.match(policy,/item\.storageProvider == "drime" && !item\.drimeDirectV2/);
+ assert.match(policy,/item\.remoteId\.isNullOrBlank\(\) && item\.sessionUrl\.isNullOrBlank\(\)/);
+ assert.match(policy,/item\.error == "Drime: subida pendiente de confirmación/);
+ const cancel=store.slice(store.indexOf('fun cancelQueued'),store.indexOf('fun markDone'));
+ assert.match(cancel,/item\.copy\(state = "CANCELLED", error = null\)/);
+ assert.match(cancel,/writeAll\(context, updated, durable = true\)/);
+ assert.doesNotMatch(cancel,/abort|delete|remove|fetch|remoteId\s*=/);
+});

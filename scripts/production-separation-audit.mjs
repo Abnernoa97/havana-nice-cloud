@@ -145,7 +145,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/QueueItem.kt": "4b33b63567bda97f73ae271f5914f43e86e35e15",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "a801202edd71a74fb44e755b645463a72e7b2c59",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt": "6f3b88c98f6cea0ac512082b80e971076f022a5b",
-  "android/app/src/main/java/com/havananice/cloud/uploads/UploadStore.kt": "eb933cc9a3be68403af3f7cc8806924f025088e4",
+  "android/app/src/main/java/com/havananice/cloud/uploads/UploadStore.kt": "3ad6d481384ae1c1f5281d599be5963ef9c28f0e",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "1f257817f75d8b2e23f873215ad9e13a49be0214",
   "android/app/src/main/java/com/havananice/cloud/uploads/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/diagnostics/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",

@@ -1,11 +1,11 @@
 {
-  "version": "1.1.38",
-  "versionCode": 40,
+  "version": "1.1.39",
+  "versionCode": 41,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
-  "nativeDrimeProductionMaxBytes": 4294967296,
-  "plannedNativeMaxBytes": 20000000000,
+  "nativeDrimeProductionMaxBytes": 10000000000,
+  "plannedNativeMaxBytes": 10000000000,
   "checkpoint": {
     "name": "pre-drime-direct-transfer",
     "approvedSourceCommit": "b6f0c00d39c08ad6ee4d98814191ce985987e78c",

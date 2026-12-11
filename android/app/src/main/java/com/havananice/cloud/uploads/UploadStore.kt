@@ -22,8 +22,18 @@ object UploadStore {
 
     private fun isPending(item: QueueItem) = item.state == "QUEUED" || item.state == "UPLOADING"
 
+    // A failed legacy Drime job can be dismissed locally by explicit user action.
+    // Never abort a remote session, delete an object, cancel a running job, or
+    // discard a known remote receipt. Keep its server journal for reconciliation.
+    internal fun canCancelFailedLegacyDrime(item: QueueItem) =
+        item.category == "gallery" && item.state == "QUEUED" &&
+            item.storageProvider == "drime" && !item.drimeDirectV2 &&
+            item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() &&
+            item.error == "Drime: subida pendiente de confirmación. Se reanudará automáticamente."
+
     private fun canCancelPending(item: QueueItem) =
-        item.state == "QUEUED" && item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() && item.storageProvider != "drime"
+        item.state == "QUEUED" && item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() &&
+            (item.storageProvider != "drime" || canCancelFailedLegacyDrime(item))
 
     @Synchronized
     fun enqueueBatch(
@@ -124,10 +134,10 @@ object UploadStore {
             // Never discard a confirmed Drive file or a transfer currently in flight.
             if (item.category == category && canCancelPending(item)) {
                 count++
-                item.copy(state = "CANCELLED", error = "Subida pendiente cancelada.")
+                item.copy(state = "CANCELLED", error = null)
             } else item
         }
-        if (count > 0) writeAll(context, updated, durable = category == "audio")
+        if (count > 0) writeAll(context, updated, durable = true)
         return count
     }
 
