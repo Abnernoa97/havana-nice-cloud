@@ -71,7 +71,7 @@ jobs:
           retention-days: 30
 
   reproduce:
-    if: ${{ github.event.head_commit.message == 'Verify Plan 92 H module reproducibility without deployment' }}
+    if: ${{ github.event.head_commit.message == 'Verify Plan 92 H reproducibility with deterministic bridge path' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -107,20 +107,26 @@ jobs:
       - name: Rebuild exact core and PWA without deployment
         run: npm run build
       - name: Rebuild exact private bridge without deployment
-        run: npx --no-install wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/rebuild-bridge"
-      - name: Compare all archived runtime files byte for byte
+        run: npx --no-install wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/handoff/bridge"
+      - name: Compare all archived files; validate only generated README timestamp separately
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os, pathlib, hashlib, json
+          import os, pathlib, hashlib, json, re, datetime
           root=pathlib.Path(os.environ['RUNNER_TEMP'])
           ref=root/'reference'
           def digest(p):
               return hashlib.sha256(p.read_bytes()).hexdigest()
           comparisons=[]
+          def validated_readme(p):
+              m=re.fullmatch(r'This folder contains the built output assets for the worker "havana-drime" generated at (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)\.\n?',p.read_text())
+              if not m:
+                  return None
+              datetime.datetime.fromisoformat(m.group(1).replace('Z','+00:00'))
+              return p.read_text().replace(m.group(1),'[BUILD_TIMESTAMP]',1)
           for label, original, rebuilt in [
               ('core',ref/'core',pathlib.Path('dist')),
-              ('bridge',ref/'bridge',root/'rebuild-bridge')]:
+              ('bridge',ref/'bridge',root/'handoff'/'bridge')]:
               for p in sorted(original.rglob('*')):
                   if not p.is_file():
                       continue
@@ -128,13 +134,20 @@ jobs:
                   q=rebuilt/rel
                   expected=digest(p)
                   actual=digest(q) if q.is_file() else None
-                  comparisons.append({'path':label+'/'+str(rel),'expected':expected,'actual':actual,'match':expected==actual})
+                  key=label+'/'+str(rel)
+                  raw_match=expected==actual
+                  timestamp_only=False
+                  if key=='bridge/README.md' and q.is_file() and not raw_match:
+                      a,b=validated_readme(p),validated_readme(q)
+                      timestamp_only=a is not None and a==b
+                  comparisons.append({'path':key,'expected':expected,'actual':actual,'match':raw_match,'validatedTimestampOnly':timestamp_only})
           assert comparisons and any(x['path']=='core/havana_nice_cloud/index.js' for x in comparisons) and any(x['path']=='bridge/worker.js' for x in comparisons)
-          report={'source':'de5b16e404a974c41890c03bcd6613b220bec0f5','referenceArtifact':16565402087,'scope':'archived core/PWA and bridge files; APK not rebuilt','compared':len(comparisons),'matched':sum(x['match'] for x in comparisons),'mismatches':[x for x in comparisons if not x['match']],'files':comparisons,'deployment':False}
+          assert len(comparisons)==56
+          report={'source':'de5b16e404a974c41890c03bcd6613b220bec0f5','referenceArtifact':16565402087,'scope':'archived core/PWA and bridge files; APK not rebuilt','compared':len(comparisons),'matched':sum(x['match'] for x in comparisons),'rawMismatches':[x for x in comparisons if not x['match']],'validatedTimestampOnly':sum(x['validatedTimestampOnly'] for x in comparisons),'mismatches':[x for x in comparisons if not x['match'] and not x['validatedTimestampOnly']],'files':comparisons,'deployment':False}
           (root/'reproducibility.json').write_text(json.dumps(report,indent=2)+'\n')
           print('H_REPRODUCIBILITY',json.dumps({k:v for k,v in report.items() if k!='files'}))
           if report['mismatches']:
-              raise SystemExit('Archived files are not byte-for-byte reproducible; inspect differences, do not publish')
+              raise SystemExit('Unexpected difference beyond validated README timestamp; inspect differences, do not publish')
           PY
       - name: Preserve comparison report only
         if: always()
