@@ -19,7 +19,7 @@ function harness(){
  const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
  const service={directV2List:async()=>structuredClone(parts),directV2Complete:async(s,p)=>{completed++;assert.deepEqual(p,parts);assert.equal(kv.get(journalKey).stage,'completing');return {bytesComplete:true};},registerMultipart:async(s,h)=>{registered++;assert.equal(h,sourceHash);assert.equal(kv.get(journalKey).stage,'registering');return proof;},findRegisteredMultipart:async()=>{verified++;return proof;}};
  const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
- return {kv,service,run:(o=owner,e=true)=>finishDirect(storage,service,e,id,o,catalog,()=>100),counts:()=>({completed,registered,verified,changed})};
+ return {kv,service,run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
 }
 test('finish once, exact private proof, atomic catalog/index/revision and one reservation release',async()=>{
  const h=harness();const out=await h.run();assert.equal(out.status,'catalogued');assert.equal(out.receipt.remoteId,'123');assert.equal(out.receipt.verified,true);
@@ -43,4 +43,28 @@ test('wrong owner, incomplete parts, altered ETag, missing proof and catalog col
  const m=harness();m.service.directV2List=async()=>[{...parts[0],ETag:'"changed"'},parts[1]];assert.equal((await m.run()).status,'conflict');
  const n=harness();n.service.findRegisteredMultipart=async()=>null;assert.equal((await n.run()).status,'pending');assert.equal(n.kv.get(journalKey).stage,'remote_saved');assert.equal(n.kv.get(DRIME_RESERVATION_KEY),size+42);
  const c=harness();c.kv.set('index:drime:primary:123','unrelated');assert.equal((await c.run()).status,'pending');assert.equal(c.kv.get('index:drime:primary:123'),'unrelated');assert.equal(c.kv.get(DRIME_RESERVATION_KEY),size+42);
+});
+
+test('ambiguous completion with full exact live ledger permits only one bounded retry of same session',async()=>{
+ const h=harness();let calls=0;
+ h.service.directV2Complete=async(s,p)=>{calls++;assert.equal(s.key,key);assert.equal(s.uploadId,uploadId);assert.deepEqual(p,parts);if(calls===1)throw Error('lost before completion');return {bytesComplete:true};};
+ assert.equal((await h.run()).status,'pending');
+ assert.equal((await h.run(owner,true,180099)).status,'pending');assert.equal(calls,1);
+ const both=await Promise.all([h.run(owner,true,180100),h.run(owner,true,180100)]);
+ assert.ok(both.some(x=>x.status==='catalogued'));assert.equal(calls,2);assert.equal(h.counts().registered,1);
+ assert.equal(h.kv.get(journalKey).completionAttempts,2);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);
+});
+test('empty, unavailable or mismatched ledger never proves completion or authorizes repeat',async()=>{
+ for(const list of [async()=>[],async()=>{throw Error('unavailable');},async()=>[{...parts[0],ETag:'"wrong"'},parts[1]]]){
+  const h=harness();let calls=0;h.service.directV2Complete=async()=>{calls++;throw Error('lost');};
+  assert.equal((await h.run()).status,'pending');h.service.directV2List=list;
+  assert.equal((await h.run(owner,true,180100)).status,'completion_unconfirmed');
+  assert.equal(calls,1);assert.equal(h.counts().registered,0);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),size+42);assert.equal(h.kv.get(journalKey).stage,'completing');
+ }
+});
+test('second ambiguous completion retains original journal and never permits third mutation',async()=>{
+ const h=harness();let calls=0;h.service.directV2Complete=async()=>{calls++;throw Error('lost');};
+ await h.run();await h.run(owner,true,180100);
+ assert.equal((await h.run(owner,true,360100)).status,'completion_unconfirmed');assert.equal(calls,2);
+ assert.equal(h.kv.get(journalKey).completionAttempts,2);assert.equal(h.counts().registered,0);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),size+42);
 });

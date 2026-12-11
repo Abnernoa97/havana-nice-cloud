@@ -3,7 +3,7 @@ import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,projectDrimeMedia,safeDrimeRem
 import type {DirectJournal} from './authorization.mjs';
 
 type Session=DrimeMultipart & {version:2;approvedScope:string};
-type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>};
+type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>};
 type Part={PartNumber:number;ETag:string;Size:number};
 export type FinishPort={directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
 export type DirectCatalog={folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
@@ -45,8 +45,9 @@ function receipt(j:Stored){
  return {status:'catalogued',receipt:{id:j.id,size:r.size,sha256:j.sourceHash,remoteId:r.remoteId,
   privateEntry:true,exactObject:true,verified:true,catalogued:true}} as const;
 }
-// At-most-one complete/register mutation. Ambiguous complete is not retried:
-// Drime currently exposes no verified lookup of a completed unregistered object.
+// One registration mutation. A completion retry is allowed once, only on the
+// same exact live multipart session with ALL confirmed measured parts, after
+// a bounded wait. Empty/unknown lists never prove completion.
 // Registration recovery is read-only and must prove exact object UUID and digest.
 export async function finishDirect(storage:Pick<DurableObjectStorage,'transaction'|'get'>,service:FinishPort|undefined,
  enabled:boolean,id:string,owner:string,catalog:DirectCatalog,clock=()=>Date.now()){
@@ -57,10 +58,10 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
   if(!owned(j,id,owner))return {status:'pending'} as const;
   if(j.stage==='catalogued')return receipt(j);
   if(!enabled||!service?.directV2List||!service.directV2Complete||!service.registerMultipart||!service.findRegisteredMultipart)return {status:'disabled'} as const;
-  const advance=async(before:Stored,stage:string,registered?:DrimeRemoteEntry)=>storage.transaction(async tx=>{
+  const advance=async(before:Stored,stage:string,registered?:DrimeRemoteEntry,completionAttempts?:number)=>storage.transaction(async tx=>{
    const current=await tx.get<Stored>(key);
-   if(!owned(current,id,owner)||current.stage!==before.stage||!same(current,before))return null;
-   const next:Stored={...current,stage,updatedAt:clock(),...(registered?{registered}:{})};
+   if(!owned(current,id,owner)||current.stage!==before.stage||current.updatedAt!==before.updatedAt||current.completionAttempts!==before.completionAttempts||!same(current,before))return null;
+   const next:Stored={...current,stage,updatedAt:clock(),...(registered?{registered}:{}),...(completionAttempts!==undefined?{completionAttempts}:{})};
    await tx.put(key,next);return next;
   });
   if(j.stage==='parts'){
@@ -68,13 +69,35 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
    if(!parts)return {status:'incomplete'} as const;
    const raw=await service.directV2List(j.providerSession);
    if(!matchParts(raw,parts)){await advance(j,'conflict');return {status:'conflict'} as const;}
-   const claimed=await advance(j,'completing');
+   const claimed=await advance(j,'completing',undefined,1);
    if(!claimed)return {status:'pending'} as const;
    const completed=await service.directV2Complete(claimed.providerSession,parts) as {bytesComplete?:boolean};
    if(completed?.bytesComplete!==true)return {status:'pending'} as const;
    const next=await advance(claimed,'bytes_complete');
    if(!next)return {status:'pending'} as const;
    j=next;
+  }
+  if(j.stage==='completing'){
+   // The previous call's reply was lost. Never infer success from an empty
+   // list: the real lab showed zero parts after complete, and abort can
+   // also invalidate a session. Do not create/register a replacement.
+   if(clock()-j.updatedAt<180000)return {status:'pending'} as const;
+   const parts=expected(j);
+   if(!parts)return {status:'completion_unconfirmed'} as const;
+   const attempts=j.completionAttempts??1;
+   let raw:unknown;
+   try{raw=await service.directV2List(j.providerSession);}catch{return {status:'completion_unconfirmed'} as const;}
+   if(!matchParts(raw,parts)||attempts!==1)return {status:'completion_unconfirmed'} as const;
+   // Evidence shows the same session still has every exact part. One
+   // bounded completion attempt, with fresh transactional ownership.
+   // If the first call races with this call, both address the SAME object.
+   const claimed=await advance(j,'completing',undefined,2);
+   if(!claimed)return {status:'pending'} as const;
+   const result=await service.directV2Complete(claimed.providerSession,parts) as {bytesComplete?:boolean};
+   if(result?.bytesComplete!==true)return {status:'completion_unconfirmed'} as const;
+   const confirmed=await advance(claimed,'bytes_complete');
+   if(!confirmed)return {status:'pending'} as const;
+   j=confirmed;
   }
   if(j.stage==='bytes_complete'){
    const claimed=await advance(j,'registering');
