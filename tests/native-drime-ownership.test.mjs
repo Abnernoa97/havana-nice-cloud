@@ -221,8 +221,11 @@ test('native capacity recovery checks live quota without mutations and rechecks 
  const start=worker.indexOf('  async checkDrimeRecovery('),end=worker.indexOf('  async getDrimeUpload(',start);
  assert.ok(start>0&&end>start);
  const {stripTypeScriptTypes}=await import('node:module');
+ const source=read('integrations/drime/upload-admission.ts');
+ const js=stripTypeScriptTypes(source,{mode:'strip'}).replace(/^import[^\n]+\n/,'').replaceAll('export ','');
+ const helper=new Function('validDrimeSpec','DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY',js+'\nreturn checkLegacyDrimeRecovery;')(()=>true,'upload:','reserved');
  const method=stripTypeScriptTypes('class Store {\n'+worker.slice(start,end)+'\n}',{mode:'strip'});
- const Store=new Function('validDrimeSpec','DRIME_UPLOAD_PREFIX','FOLDER_PREFIX','DRIME_RESERVATION_KEY',method+'\nreturn Store;')(()=>true,'upload:','folder:','reserved');
+ const Store=new Function('checkLegacyDrimeRecovery','FOLDER_PREFIX',method+'\nreturn Store;')(helper,'folder:');
  const spec={id:'a',size:2_200_000_000,folderKey:'f'};
  const store=new Store();
  let values=new Map([['folder:f',{}],['reserved',100]]);
@@ -236,7 +239,9 @@ test('native capacity recovery checks live quota without mutations and rechecks 
  assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'folder_missing'});
  values.set('folder:f',{});values.set('upload:a',{stage:'parts'});
  assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'existing_journal'});
- values.delete('upload:a');quota={...quota,availableBytes:1};
+ values.delete('upload:a');values.set('drime-direct-v2:a',{stage:'creating'});
+ assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'existing_journal'});
+ values.delete('drime-direct-v2:a');quota={...quota,availableBytes:1};
  assert.deepEqual(await store.checkDrimeRecovery(spec),{ready:false,reason:'quota_unverified'});
  assert.match(worker,/const accounts=preferDrime\?\[\]:await this.listStoredGoogleAccounts\(\)/);
  assert.match(worker,/chooseDrimeForUpload\(true,spec.size,quota.availableBytes!,reserved,bestGoogleFree\)/);

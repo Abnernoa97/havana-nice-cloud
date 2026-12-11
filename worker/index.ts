@@ -16,6 +16,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
+import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, reserveDirectV2 } from '../integrations/drime/upload-admission';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, deliverDrimeDirectThumbnail, drimeDirectIdentity, type DrimeReadService } from '../integrations/drime/delivery';
@@ -130,6 +131,7 @@ interface Env {
   // Independent, explicit admission gate for newly enqueued Android uploads.
   DRIME_NATIVE_WRITE_ENABLED?: string;
   DRIME_NATIVE_PILOT_MIB?: string;
+  DRIME_DIRECT_V2_ENABLED?: string;
   // Internal maintenance only; never enabled by the app or automatically.
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
   // Independent rollout gate; never enabled by a request or automatically.
@@ -1448,6 +1450,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const claim=await this.ctx.storage.transaction(async tx=>{
       const existing=await tx.get<DrimeUploadJournal>(key);
       if(existing)return {journal:existing,first:false};
+      if(await tx.get(DRIME_DIRECT_V2_PREFIX+spec.id))return {conflict:true} as const;
       if(spec.folderKey&&!await tx.get(FOLDER_PREFIX+spec.folderKey))return null;
       const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
       if(!chooseDrimeForUpload(true,spec.size,quota.availableBytes!,reserved,bestGoogleFree))return null;
@@ -1457,6 +1460,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       return {journal,first:true};
     });
     if(!claim)return {selected:false};
+    if('conflict' in claim)return {selected:true,error:'direct_v2_upload_exists'};
     if(!sameDrimeSpec(claim.journal.spec,spec))return {selected:true,error:'drime_upload_identity_mismatch'};
     if(!claim.first||claim.journal.stage==='small')return {selected:true,journal:publicDrimeJournal(claim.journal)};
     try{
@@ -1508,23 +1512,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
   // No reservation, Google account scan, or remote mutation. begin rechecks
   // live quota and transactionally reserves the actual bytes.
   async checkDrimeRecovery(spec:DrimeUploadSpec){
-    const service=this.env.DRIME_STORAGE;
-    if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {ready:false,reason:'disabled'};
-    if(!validDrimeSpec(spec))return {ready:false,reason:'invalid_file'};
-    const [existing,folder,reserved,quota]=await Promise.all([
-      this.ctx.storage.get<DrimeUploadJournal>(DRIME_UPLOAD_PREFIX+spec.id),
-      spec.folderKey?this.ctx.storage.get(FOLDER_PREFIX+spec.folderKey):Promise.resolve(true),
-      this.ctx.storage.get<number>(DRIME_RESERVATION_KEY),
-      service.getQuota().catch(()=>null) as Promise<{connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null>
-    ]);
-    if(existing)return {ready:false,reason:'existing_journal'};
-    if(!folder)return {ready:false,reason:'folder_missing'};
-    if(!quota?.connected||!Number.isSafeInteger(quota.totalBytes)||!Number.isSafeInteger(quota.usedBytes)||
-      !Number.isSafeInteger(quota.availableBytes)||quota.totalBytes!<0||quota.usedBytes!<0||
-      quota.availableBytes!==Math.max(0,quota.totalBytes!-quota.usedBytes!))return {ready:false,reason:'quota_unverified'};
-    if(!Number.isSafeInteger(reserved??0)||(reserved??0)<0)return {ready:false,reason:'quota_unverified'};
-    if(quota.availableBytes!-(reserved??0)<spec.size)return {ready:false,reason:'insufficient_space'};
-    return {ready:true,reason:'ready'};
+    return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX);
+  }
+  // Internal RPC only. No HTTP admission route yet.
+  async reserveDrimeDirectV2(spec:DrimeUploadSpec,owner:string,partBytes:number){
+    return reserveDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX);
   }
 
   async getDrimeUpload(id:string){
