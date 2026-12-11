@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: ${{ github.event.head_commit.message == 'test(drime): authorized one-shot private scope probe no PUT' }}
+    if: ${{ github.event.head_commit.message == 'Authorize one-shot Drime lab scope probe no PUT' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
