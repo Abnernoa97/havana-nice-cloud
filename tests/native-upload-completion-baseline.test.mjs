@@ -216,7 +216,7 @@ test('manual native retry uses the existing trusted scheduler, without cancellin
  assert.match(method,/UploadScheduler\.resumeVisible\(activity\)/);
  const scheduler=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt',import.meta.url),'utf8');
  const resume=scheduler.slice(scheduler.indexOf('fun resumeVisible('),scheduler.indexOf('fun ensureRunning('));
- assert.match(resume,/NativeUploadJobService\.schedule\(context\)/);
+ assert.doesNotMatch(resume,/NativeUploadJobService\.(schedule|scheduled)/);
  assert.match(resume,/ensureRunning\(context\)/);
  assert.doesNotMatch(resume,/cancel|delete|reset|clearCompletedBatches/);
  assert.doesNotMatch(method,/cancelNativeUploads|clear|delete|reset/);

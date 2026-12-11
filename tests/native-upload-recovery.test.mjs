@@ -164,25 +164,30 @@ test('foreground retry can wake only sleeping exact Direct V2 gallery queue with
  assert.match(policy,/NativeDrimeDirectUpload.eligible\(item\)/);
 });
 
-test('long Android 14+ gallery transfers use UIDT, with one exclusive owner of the existing durable queue',()=>{
+test('new transfers use the shared Drive WorkManager scheduler and safely retire obsolete UIDT entries',()=>{
  const job=read(root+'uploads/NativeUploadJobService.kt');
  const worker=read(root+'uploads/UploadWorker.kt');
  const scheduler=read(root+'uploads/UploadScheduler.kt');
  const manifest=read('android/app/src/main/AndroidManifest.xml');
  assert.match(manifest,/android.permission.RUN_USER_INITIATED_JOBS/);
  assert.match(manifest,/android:name="\.NativeUploadJobService"\s+android:permission="android.permission.BIND_JOB_SERVICE"\s+android:exported="false"/);
- assert.match(job,/setUserInitiated\(true\)\.setRequiredNetwork\(network\)\.setEstimatedNetworkBytes\(0L, bytes\)/);
+ assert.doesNotMatch(job,/setUserInitiated\(true\)|manager\.schedule\(/);
+ assert.match(job,/fun retirePending\(context: Context\)/);
+ assert.match(job,/getSystemService\(JobScheduler::class.java\)\.cancel\(JOB_ID\)/);
  assert.match(job,/setNotification\(params, NOTIFICATION_ID/);
  assert.match(job,/handle.channel.tryLock\(\)/);
  assert.match(job,/NativeUploadExecutionLock.run\(applicationContext\)/);
  assert.match(worker,/NativeUploadExecutionLock.run\(applicationContext\)/);
  assert.match(job,/NativeUploadRunner\(applicationContext, notifications\)/);
  assert.match(worker,/NativeUploadRunner\(applicationContext, notifications\)/);
- assert.match(worker,/NativeUploadJobService.scheduled\(applicationContext\)/);
+ assert.doesNotMatch(worker,/NativeUploadJobService\.scheduled/);
+ assert.ok(worker.indexOf('NativeUploadExecutionLock.run(applicationContext)') < worker.indexOf('NativeUploadJobService.retirePending(applicationContext)'));
+ assert.ok(worker.indexOf('NativeUploadJobService.retirePending(applicationContext)') < worker.indexOf('NativeUploadRunner(applicationContext, notifications)'));
  assert.match(scheduler,/fun resumeVisible\(context: Context\)/);
- assert.match(scheduler,/fun enqueue\(context: Context\)[\s\S]*?NativeUploadJobService.schedule\(context\)/);
+ assert.doesNotMatch(scheduler,/NativeUploadJobService\.(schedule|scheduled)/);
+ assert.match(scheduler,/fun enqueue\(context: Context\)[\s\S]*?ExistingWorkPolicy\.APPEND_OR_REPLACE/);
+ assert.match(scheduler,/fun ensureRunning\(context: Context\)[\s\S]*?ExistingWorkPolicy\.KEEP/);
  assert.match(job,/if \(Build.VERSION.SDK_INT < 34\) return false/);
- assert.match(job,/items.any \{ it.category != "gallery" \}/);
  assert.match(job,/params.stopReason != JobParameters.STOP_REASON_USER/);
  assert.doesNotMatch(job,/UploadStore\.update|clearCompletedBatches|cancelQueued|\.delete\(/);
  assert.equal((worker.match(/val attempted = mutableSetOf<String>\(\)/g)||[]).length,1);

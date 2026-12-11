@@ -104,7 +104,6 @@ object UploadNotificationGuard {
     fun repostIfActive(context: Context) {
         val status = UploadStore.status(context)
         if (!status.optBoolean("active", false)) { clearWaiting(context); return }
-        if (NativeUploadJobService.scheduled(context)) return
         if (status.optString("transferState") != "transferring") { repostWaiting(context); return }
         createChannel(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

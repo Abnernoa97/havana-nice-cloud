@@ -21,12 +21,12 @@ class UploadWorker(
     private val notifications = UploadWorkerNotifications(appContext)
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        // The UIDT job owns long user-initiated transfers on Android 14+.
-        // The old WorkManager job must never become a second transfer owner.
-        if (NativeUploadJobService.scheduled(applicationContext)) return@withContext Result.success()
+        // A pending scheduler entry is not evidence of an active transfer.
+        // Keep the exact same exclusive lease as an old UIDT job; only the
+        // lease winner may retire that obsolete scheduler entry.
         NativeUploadExecutionLock.run(applicationContext) {
-            if (NativeUploadJobService.scheduled(applicationContext)) return@run Result.success()
             try {
+                NativeUploadJobService.retirePending(applicationContext)
                 UploadNotificationGuard.createChannel(applicationContext)
                 setForeground(notifications.createForegroundInfo())
                 UploadNotificationGuard.clearWaiting(applicationContext)

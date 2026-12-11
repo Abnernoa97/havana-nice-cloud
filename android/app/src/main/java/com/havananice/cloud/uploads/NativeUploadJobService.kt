@@ -1,13 +1,9 @@
 package com.havananice.cloud
 
-import android.app.job.JobInfo
 import android.app.job.JobParameters
 import android.app.job.JobScheduler
 import android.app.job.JobService
-import android.content.ComponentName
 import android.content.Context
-import android.net.NetworkCapabilities
-import android.net.NetworkRequest
 import android.os.Build
 import androidx.annotation.RequiresApi
 import androidx.work.ListenableWorker.Result
@@ -102,28 +98,14 @@ class NativeUploadJobService : JobService() {
     companion object {
         const val JOB_ID = 9740
         const val NOTIFICATION_ID = 9741
-        fun scheduled(context: Context): Boolean =
-            Build.VERSION.SDK_INT >= 34 && runCatching {
-                context.getSystemService(JobScheduler::class.java).getPendingJob(JOB_ID) != null
-            }.getOrDefault(false)
-
-        // Called from a visible activity only, after a gallery selection or
-        // explicit retry. Existing scheduled jobs are never replaced.
-        fun schedule(context: Context): Boolean {
-            if (Build.VERSION.SDK_INT < 34) return false
-            if (scheduled(context)) return true
-            val items = UploadStore.pending(context)
-            if (items.isEmpty() || items.any { it.category != "gallery" } ||
-                items.none { it.storageProvider == "drime" || it.storageProvider == "auto" }) return false
-            return runCatching {
-                val manager = context.getSystemService(JobScheduler::class.java)
-                val bytes = items.sumOf { (it.size - it.uploadedBytes).coerceAtLeast(0L) }.coerceAtLeast(1L)
-                val network = NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build()
-                val info = JobInfo.Builder(JOB_ID, ComponentName(context, NativeUploadJobService::class.java))
-                    .setUserInitiated(true).setRequiredNetwork(network).setEstimatedNetworkBytes(0L, bytes)
-                    .build()
-                manager.schedule(info) == JobScheduler.RESULT_SUCCESS
-            }.getOrDefault(false)
+        // Only invoked while holding the shared execution lease. This
+        // retires a 1.1.41 Android scheduler entry, never a queue or file.
+        // No new UIDT jobs are scheduled; WorkManager owns new work.
+        fun retirePending(context: Context) {
+            if (Build.VERSION.SDK_INT < 34) return
+            runCatching {
+                context.getSystemService(JobScheduler::class.java).cancel(JOB_ID)
+            }
         }
     }
 }
