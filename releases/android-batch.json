@@ -2,10 +2,10 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.36",
-  "versionCode": 38,
-  "buildRun": 48661984163,
-  "qualityRun": 48661984078,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.36-debug",
-  "notes": "Owner approved upload recovery and preservation of all offline progress. Native-only Google capacity rejection recovery to Drime, only for unstarted gallery items without session, remote identity or acknowledged bytes. Existing provider sessions, queue IDs, app data, offline storage and PWA/Worker unchanged. Same signing certificate; preserve 1.1.35. Device update in place, no uninstall or clearing data. Actual remaining transfer pending device confirmation."
+  "version": "1.1.37",
+  "versionCode": 39,
+  "buildRun": 48676562701,
+  "qualityRun": 48677540719,
+  "artifact": "HAVANA-NICE-CLOUD-v1.1.37-debug",
+  "notes": "Owner approved integral Drime Android A-E release. Upload recovery, exact duplicate survivor guard, trash, existing offline preservation, synchronization and safe manual retry. No native storage schema changes. Same signing certificate; install in place. Production native cap 4 GiB retained pending physical large-file validation; two-device and actual pending upload checks remain outstanding."
 }
