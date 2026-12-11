@@ -159,9 +159,14 @@ test('real gallery thumbnail and viewer components retain isolated local-cache l
   for(const key of ["readLocalPhoto('thumbnail')","URL.revokeObjectURL(objectUrl)",
     "if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current)"])assert.ok(thumbnail.includes(key),key);
   for(const key of ["readLocalPhoto('preview')","readLocalPhoto('thumbnail')",
-    "URL.revokeObjectURL(previewObjectUrl)","URL.revokeObjectURL(thumbnailObjectUrl)",
-    "scale >= 2.25 && !originalRequestedRef.current","surface.removeEventListener('touchmove', onMove)",
-    "window.cancelAnimationFrame(frameRef.current)"])assert.ok(viewer.includes(key),key);
+    "URL.revokeObjectURL(previewObjectUrl)","URL.revokeObjectURL(thumbnailObjectUrl)"])assert.ok(viewer.includes(key),key);
+  const gestures=read('src/features/viewer/usePhotoGestures.ts');
+  assert.equal((viewer.match(/usePhotoGestures\(\{/g)||[]).length,1);
+  for(const key of ["scale >= 2.25 && !originalRequestedRef.current","surface.removeEventListener('touchmove', onMove)",
+    "window.cancelAnimationFrame(frameRef.current)"]) {
+    assert.ok(gestures.includes(key),key);
+    assert.ok(!viewer.includes(key),'Gesture ownership must not be duplicated: '+key);
+  }
 });
 
 test('gallery search and Samsung One UI view controls have a single presentational owner', () => {
