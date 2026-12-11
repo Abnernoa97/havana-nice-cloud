@@ -16,7 +16,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
-import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry } from '../integrations/drime/upload-admission';
+import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry, validQuota } from '../integrations/drime/upload-admission';
 import { directControl, handleDirectV2Request, type DirectCommand } from '../integrations/drime/direct/control';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
@@ -1438,10 +1438,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       return {selected:true,journal:publicDrimeJournal(resumed)};
     }
     if(resumeOnly)return {selected:true,error:'legacy_session_missing'};
-    const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null;
-    if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
-      !Number.isSafeInteger(quota.usedBytes)||!Number.isSafeInteger(quota.totalBytes)||quota.usedBytes<0||quota.totalBytes<0||
-      quota.availableBytes!==Math.max(0,quota.totalBytes-quota.usedBytes))return {selected:false};
+    const quota=await service.getQuota().catch(()=>null);
+    if(!validQuota(quota))return {selected:false};
     const accounts=preferDrime?[]:await this.listStoredGoogleAccounts();
     const bestGoogleFree=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
     const claim=await this.ctx.storage.transaction(async tx=>{

@@ -113,3 +113,16 @@ test('explicit local cancellation of a failed legacy Drime item preserves receip
  assert.match(cancel,/writeAll\(context, updated, durable = true\)/);
  assert.doesNotMatch(cancel,/abort|delete|remove|fetch|remoteId\s*=/);
 });
+
+
+test('Plan 92 direct cancellation retains an atomic local tombstone and never mutates remote storage',()=>{
+ const store=read(root+'uploads/UploadStore.kt');
+ const policy=store.slice(store.indexOf('internal fun canCancelFailedDirectDrime'),store.indexOf('private fun canCancelPending'));
+ assert.match(policy,/item\.state == "QUEUED"/);assert.match(policy,/item\.drimeDirectV2/);assert.match(policy,/item\.remoteId\.isNullOrBlank\(\)/);
+ assert.match(store,/editor\.putString\(DRIME_CANCELLED, tombstones\.toString\(\)\)/);
+ assert.match(store,/writeAll\(context, updated, durable = true, cancelledDrime = cancelledDrime\)/);
+ assert.match(store,/\.put\("confirmedBytes", item\.uploadedBytes\)/);
+ assert.match(store,/check\(editor\.commit\(\)\)/);
+ const banner=read('src/features/media/NativeUploadBanner.tsx');assert.match(banner,/En espera de recuperación/);assert.match(banner,/Cerrar aviso/);
+ const worker=read(root+'uploads/UploadWorker.kt');assert.match(worker,/pauseInterruptedDrime\(next\.id\)/);
+});

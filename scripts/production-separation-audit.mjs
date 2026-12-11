@@ -57,12 +57,12 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive native direct transport candidate: no runtime call site.
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 const expected={
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "4456a229657ac711139fd96f049137f146597ded",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "575a0e86753d262863167abf178ebd3d9a07c5e4",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "28feaffdfbad53336d523d67b0124be418f15c5c",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "65716f31e5a8b5cfc9611eefffac380639e6c15e",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "3b172a93aac717787330c9b45a593c03d6b6c319",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "f26bd6700ab8c3950c8c8bc678b97ac33ec4ad54",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "9d30257f6398cb9c3872ef63213f0b52faa92eb5",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "3b781d2c39789f49ac48bb5f4c110bfba3ffd92d",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectTransportTest.kt": "c548b683d2050c87d93fed7074c99a4aae53d459",
   "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
@@ -145,8 +145,8 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/QueueItem.kt": "4b33b63567bda97f73ae271f5914f43e86e35e15",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "a801202edd71a74fb44e755b645463a72e7b2c59",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt": "6f3b88c98f6cea0ac512082b80e971076f022a5b",
-  "android/app/src/main/java/com/havananice/cloud/uploads/UploadStore.kt": "3ad6d481384ae1c1f5281d599be5963ef9c28f0e",
-  "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "1f257817f75d8b2e23f873215ad9e13a49be0214",
+  "android/app/src/main/java/com/havananice/cloud/uploads/UploadStore.kt": "94f9ec17a7bd01a716ae341402d44b11f6246a9a",
+  "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "843be3cf31e916c46ff6d3013df7bb5240daff1b",
   "android/app/src/main/java/com/havananice/cloud/uploads/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/diagnostics/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
   "android/build-media3-apk.sh": "6ea8a5be1edd392c186ed464213bff5bd41b73c5",
@@ -212,7 +212,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='9611759f3e9647972bab462d00b6dd5e47cb4014';
+const approvedWorkerBlob='61e437f53cbb8c8a488beace0d08c9f090cb689c';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

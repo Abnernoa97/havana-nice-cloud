@@ -7,19 +7,22 @@ import { useNativeUploadBannerStatus } from './useNativeUploadStatus';
 export default function NativeUploadBanner({ audio = false }: { audio?: boolean }) {
   const combined = useNativeUploadBannerStatus();
   const [retryRequested,setRetryRequested]=useState(false);
+  const [dismissedSummary,setDismissedSummary]=useState<string|null>(null);
   const status = audio ? combined?.audio : combined?.gallery ?? combined;
   // APK 1.1.29 reports pending work as active even when no bytes are moving.
   // Only the existing native registration error proves a saved remote file.
   const registrationPending = Boolean(status?.active && status.error === 'El archivo ya está guardado; falta registrarlo en HAVANA NICE CLOUD. Se reintentará.');
   const onlyRegistrationPending = Boolean(registrationPending && status && typeof status.done === 'number' && status.done + (status.skipped ?? 0) === status.total - 1);
   const awaitingConfirmation = Boolean(status?.active && (registrationPending || status.percent >= 100));
+  const waiting = status?.transferState === 'waiting';
+  const queued = status?.transferState === 'queued';
   return (
     <>
       {status?.active && (
         <div className="nativeUploadBar">
           <div className="nativeUploadInfo" role="status" aria-live="polite">
             <div className="nativeUploadLine">
-              <span>{awaitingConfirmation ? 'Confirmación pendiente' : 'Subiendo'} · {awaitingConfirmation && typeof status.done==='number' ? `${status.done} de ${status.total} registrados` : `${status.current}/${status.total}`}</span>
+              <span>{awaitingConfirmation ? 'Confirmación pendiente' : waiting ? 'En espera de recuperación' : queued ? 'En cola' : 'Subiendo'} · {awaitingConfirmation && typeof status.done==='number' ? `${status.done} de ${status.total} registrados` : `${status.current}/${status.total}`}</span>
               <strong>{status.percent}%{awaitingConfirmation ? ' de datos' : ''}</strong>
             </div>
             <div className="nativeUploadTrack" role="progressbar" aria-label="Progreso de subida"
@@ -48,8 +51,8 @@ export default function NativeUploadBanner({ audio = false }: { audio?: boolean 
           )}
         </div>
       )}
-      {status?.completed && !status.active && !status.hideNotice && (status.skipped ?? 0) > 0 && (
-        <CloudStatus variant="error">{status.text}</CloudStatus>
+      {status?.completed && !status.active && !status.hideNotice && status.queueId !== dismissedSummary && (status.skipped ?? 0) > 0 && (
+        <CloudStatus variant="error">{status.text}{!audio && !status.error && status.queueId && <button type="button" onClick={()=>setDismissedSummary(status.queueId!)}>Cerrar aviso</button>}</CloudStatus>
       )}
       {status?.error && !status.hideNotice && (
         <CloudStatus variant="error">{status.error}</CloudStatus>

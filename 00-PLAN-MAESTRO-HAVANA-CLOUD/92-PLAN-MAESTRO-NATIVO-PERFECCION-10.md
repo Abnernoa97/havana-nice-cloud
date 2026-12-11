@@ -1,6 +1,6 @@
 # HAVANA CLOUD — Plan Maestro 92 · Perfección nativa 10/10
 Fecha de inicio: 10 diciembre 2026, hora México (11 diciembre UTC).
-Estado: PLAN ACTIVO · 3/48 criterios nuevos certificados · NO DEPLOY.
+Estado: PLAN ACTIVO · 4/48 criterios nuevos certificados · NO DEPLOY.
 
 ## 0. Punto de partida cerrado
 El propietario cierra la etapa anterior como base funcional, no como certificación de perfección. No reabrir planes 63, 65–72 o 74–91 por rutina ni repetir sus benchmarks. Las excepciones operativas aún no resueltas pasan exclusivamente a este plan. Valoración de partida 8.2/10 (juicio de auditoría, no métrica instrumental); 10/10 es objetivo de aceptación, no garantía de ausencia de fallos.
@@ -29,7 +29,7 @@ Drime será proveedor principal de nuevas fotos/videos elegibles, con Google com
 - [ ] A6 Consolidar entrada Drime y aislar legacy para sesiones viejas; inventario de reservas y sesiones antiguas. Gate: cero admisiones nuevas legacy para el alcance validado; compatibilidad con clientes anteriores y rollback; retiro físico solo F/H con evidencia.
 
 ## B — Recuperación automática de datos y confirmaciones (6)
-- [ ] B1 Matriz de fallos antes/después de begin, PUT, complete, register y catalog; offline, 429/503/504, expiración, respuesta perdida y muerte de proceso. Gate: estados y transiciones verificables.
+- [x] B1 Matriz de fallos antes/después de begin, PUT, complete, register y catalog; offline, 429/503/504, expiración, respuesta perdida y muerte de proceso. Gate: estados y transiciones verificables.
 - [ ] B2 Reconciliar bloques y PUT ambiguo por identidad exacta, hash/ETag y tamaño; renovación acotada y misma sesión; no retransmitir confirmados. Gate: pruebas de respuesta perdida y restauración del journal.
 - [ ] B3 Resolver creación/finalización ambiguas, registro y catálogo idempotentes con evidencia del proveedor; si API no demuestra estado, conservar evidencia y ofrecer acción segura, nunca éxito falso ni segunda creación. Gate: casos de ambigüedad real/sintética y clasificación explícita de bloqueo.
 - [ ] B4 Reintentos automáticos acotados según estado, conectividad y Retry-After; despertar seguro de WorkManager sin duplicar jobs; impedir bucles y tormentas SQL. Gate: reanudación tras reconexión/app cerrada y sin tocar AUDIO.
@@ -85,7 +85,7 @@ Drime será proveedor principal de nuevas fotos/videos elegibles, con Google com
 - [ ] H6 Acta final y punto de reanudación cerrado, 48/48 únicamente con evidencia; tabla Google vs Drime medida y excepciones explícitas. Gate: aceptación del propietario; no declarar infalibilidad ni 10/10 si falta prueba.
 
 ## 2. Tablero de seguimiento
-A 3/6 · B 0/6 · C 0/6 · D 0/6 · E 0/6 · F 0/6 · G 0/6 · H 0/6. Total 3/48.
+A 3/6 · B 1/6 · C 0/6 · D 0/6 · E 0/6 · F 0/6 · G 0/6 · H 0/6. Total 4/48.
 Baseline 8.2/10 orientativa: Google 8.8, Drime 7.5, arquitectura 8.5. No convertir avance de casillas en puntuación de calidad. Para 10/10: gates críticos aceptados, integridad sin pérdida, funcionamiento cotidiano con dos teléfonos, paridad medida y conformidad del propietario. Si la API externa limita un criterio, registrar bloqueo y no fingir cierre.
 
 ## 3. PUNTO DE REANUDACIÓN
@@ -105,3 +105,21 @@ A3 implementado en candidato: mínimo de un byte positivo con geometría 5 MiB p
 
 ## Corte A4–A6 · 10 diciembre 2026 MX / 11 diciembre UTC
 A3 aceptado en alcance de código: CI 48723174845 y APK no-debug 48723174747 success, fuente dc85c04e783d56316053d085df09734975815f59. A4 candidato: modo primary explícito, preflight por archivo sin comparar cuota Google, mantiene reservas atómicas y no selecciona Google ante respuesta ambigua. Fallback solo por insuficiencia verificada o deshabilitación explícita, antes de pin; tipos fuera de alcance y Audio conservan Google. A5 candidato: compartir conexiones HTTP de control y datos sin cookies globales ni retry ciego; eliminar sondeo de capacidad adicional en nuevo flujo. Test nativo sintético 5/10/30 con recibos independientes y SHA. No equivale a rendimiento de red real; p50/p95, mezcla foto/video, memoria y batería siguen pendientes de medición. A6 candidato: nuevas admisiones nativas elegibles pasan solo por Direct V2; legacy solo recuperación, header resume-only y backend impide crear legacy si falta journal; clientes anteriores y PWA conservados. No retirar código legacy ni tocar reservas sin inventario y evidencia. Candidato requiere despliegue coordinado del backend y Android; no liberar todavía. A4–A6 no certificados hasta QA y gates aplicables. Total certificado 3/48.
+
+## Corte B1–B6 · 10 diciembre 2026 MX / 11 diciembre UTC
+A4–A6: Android no-debug 48723876271 y debug interno 48723876286 aprobados. CI general 48723876333 falló exclusivamente en compuerta de no crecimiento de worker/index.ts; la suite extendida aprobó. Corrección candidata: reutilizar validQuota del módulo upload-admission, sin modificar umbral ni desactivar la protección. Revalidar A4/A6; A5 todavía requiere mediciones reales y sesiones anteriores aún necesitan inventario. No certificar A4–A6 por compilación sola.
+B1 inventario de estados reales de begin, reconcile, issue, renew y finish, worker, scheduler y UI. Matriz de decisión:
+
+| Estado / interrupción | Evidencia y decisión segura | Límite |
+|---|---|---|
+| Antes de begin, pérdida de respuesta / proceso muerto | intención local y owner persistidos; reserva server creating; no repetir create | si creación remota ambigua, API de proveedor no demuestra identidad; conservar reserva |
+| Antes de issue | intención local; si journal y listado remoto ausentes, liberación por CAS | nunca liberar recibo |
+| reserved/issued / PUT perdido / red offline | lista exacta ETag/tamaño, reconciliar; renovar solo ausencia comprobada y deadline; máximo dos renovaciones | grants antiguos no se revocan por vencimiento local; digest final obligatorio |
+| confirming / complete perdido | lista exacta de todas las partes; una repetición de complete misma sesión después de 180 s; si lista vacía, estado completion_unconfirmed | lista vacía no prueba objeto completado; no repetir registro/crear otro |
+| bytes_complete / registering | un solo register y recuperación por UUID de objeto exacto + SHA proveedor | si falta prueba, conservar journal |
+| remote_saved / 429,503,504 o prueba fallida | nueva lease durable de prueba 150 s, tras fallo explícito cooldown 30 s; no duplicar registro | no inventar confirmación ni descargar original de nuevo |
+| verified / catalogued / pérdida de respuesta | transacción catálogo/índice/revisión/reserva; repetir recibo exacto | si hay conflicto no registrar otra copia |
+| desconexión / cierre / interrupción de WorkManager | mismos journals; cambio a QUEUED al desenrollar llamada Drime; WorkManager único, backoff existente | muerte abrupta del proceso y recuperación física pendientes |
+| cancelación explícita | solo QUEUED sin ID remoto conocido, conservar tombstone local y journals remotos | sin abort ni borrado ni liberar cuota sin evidencia |
+
+B2 prueba candidata de parte única con PUT aceptado y respuesta perdida: mismo motor, 1 envío, recupera recibo. B3 candidato: lease transaccional de prueba remota, cooldown de lectura y mensajes de etapa seguros, sin cambio de reglas de integridad ni repetición de mutación; creación/cierre ambiguos sin prueba exacta siguen bloqueos legítimos. B4 candidato: pausado Drime al terminar llamada interrumpida, conserva progreso, sin segundo worker ni reconfigurar Google. B5 candidato: estado transferState backward-compatible en bridge/observador, muestra espera y permite cerrar solo resumen cancelado sin error; UI PWA limitada al banner nativo. B6 candidato: cancelación local de Direct V2 detenido, tombstone atómico separado del resumen (ID, hash, tamaño, geometría, bytes confirmados; no credenciales ni originales), reserva remota pendiente F4. No se modifica ninguna biblioteca. B2–B6 requieren CI; B3, B4, B6 todavía requieren pruebas físicas y evidencia de proveedor donde aplica. Siguiente: validar candidato B y corregir cualquier regresión, luego C. Total 4/48 certificados (B1 auditoría documental de código). Sin producción ni APK publicado.

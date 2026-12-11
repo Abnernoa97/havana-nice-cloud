@@ -237,4 +237,30 @@ class NativeDrimeDirectEngineTest {
         }
         assertEquals(45,seen.size)
     }
+
+    @Test fun smallFinalPartLostPutReplyRecoversWithoutSendingAgain() {
+        val geo=NativeDrimeDirectGeometry(102400,5L*1024*1024)
+        val data=ByteArray(102400){(it%251).toByte()}
+        val digest=MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it.toInt() and 255)}
+        val local=NativeDrimeDirectJournal(temp.root,id,geo,digest)
+        var remote:DirectRemotePart?=null
+        var sent=0
+        val control=object:NativeDrimeDirectControl {
+            override fun reconcile(receipts:List<NativeDrimeDirectProvisional>) =
+                DirectRemoteSnapshot(id,digest,geo.size,geo.partBytes,emptyList(),listOfNotNull(remote))
+            override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
+                assertEquals(listOf(1),parts)
+                val url="https://$host/fixture/$key?partNumber=1&uploadId=fixture&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature="+"a".repeat(64)+"&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
+                return listOf(NativeDrimeDirectGrant.verify(url,key,"fixture",1,geo,scope,now))
+            }
+            override fun finish()=DirectFinalReceipt(id,geo.size,digest,"123",true,true,true,true)
+        }
+        val result=NativeDrimeDirectEngine(local,digest,control,{offset->ByteArrayInputStream(data,offset.toInt(),data.size-offset.toInt())},{grant,body->
+            sent++
+            body.writeTo(Buffer())
+            remote=DirectRemotePart(1,grant.length,"\"small\"",null)
+            throw IOException("lost reply")
+        }).run()
+        assertEquals("123",result.remoteId);assertEquals(1,sent);assertEquals(geo.size,local.confirmedBytes())
+    }
 }

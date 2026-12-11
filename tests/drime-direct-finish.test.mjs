@@ -68,3 +68,24 @@ test('second ambiguous completion retains original journal and never permits thi
  assert.equal((await h.run(owner,true,360100)).status,'completion_unconfirmed');assert.equal(calls,2);
  assert.equal(h.kv.get(journalKey).completionAttempts,2);assert.equal(h.counts().registered,0);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),size+42);
 });
+
+
+test('a missing or unavailable remote proof uses a durable cooldown and never repeats registration',async()=>{
+ const h=harness();let calls=0;const original=h.service.findRegisteredMultipart;
+ h.service.findRegisteredMultipart=async()=>{calls++;return null;};
+ assert.equal((await h.run()).status,'pending');
+ assert.equal(h.kv.get(journalKey).stage,'remote_saved');
+ assert.equal(h.kv.get(journalKey).proofRetryAt,30100);
+ assert.equal((await h.run(owner,true,30099)).status,'pending');assert.equal(calls,1);
+ h.service.findRegisteredMultipart=async()=>{calls++;return original();};
+ assert.equal((await h.run(owner,true,30100)).status,'catalogued');assert.equal(calls,2);
+ assert.equal(h.counts().registered,1);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);
+});
+test('concurrent verification retry claims one durable proof lease',async()=>{
+ const h=harness();let release,entered;const gate=new Promise(r=>{release=r;});const started=new Promise(r=>{entered=r;});
+ const original=h.service.findRegisteredMultipart;let calls=0;
+ h.service.findRegisteredMultipart=async()=>{calls++;entered();await gate;return original();};
+ const first=h.run();await started;
+ const second=await h.run(owner,true,101);assert.equal(second.status,'pending');assert.equal(calls,1);
+ release();assert.equal((await first).status,'catalogued');assert.equal(h.counts().registered,1);
+});

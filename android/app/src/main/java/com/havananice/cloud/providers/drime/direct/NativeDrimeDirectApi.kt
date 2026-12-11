@@ -26,6 +26,12 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
     private val client get() = sharedClient
     private var identity: Triple<String,String,String>? = null
     private fun pending(): Nothing = throw IOException("Drime: recuperación pendiente de confirmación remota.")
+    private fun requireStatus(result: JSONObject, expected: String) {
+        val status = result.optString("status")
+        if (status == expected) return
+        val phase = if (status == "pending") result.optString("phase") else status
+        throw IOException(recoveryMessage(phase))
+    }
     private fun request(path: String) = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/" + path)
         .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL).header("Cache-Control", "no-store")
         .header("x-havana-native-drime", "1")
@@ -51,7 +57,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         val result = post("begin", JSONObject().put("name", item.name).put("size", item.size)
             .put("mime", item.mimeType).put("sha256", sourceHash).put("partBytes", geometry.partBytes)
             .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName))
-        if (result.optString("status") != "ready") pending()
+        requireStatus(result, "ready")
     }
     private fun objects(a: JSONArray): List<JSONObject> = (0 until a.length()).map { a.getJSONObject(it) }
     private fun ints(a: JSONArray?): List<Int> = if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) }
@@ -67,7 +73,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         }
         require(intents.size + receipts.size <= 2)
         val result = post("reconcile", JSONObject().put("receipts", body).put("intents", JSONArray(intents)))
-        if (result.optString("status") != "reconciled") pending()
+        requireStatus(result, "reconciled")
         try {
             val s = result.getJSONObject("snapshot")
             val confirmed = objects(s.getJSONArray("confirmed")).map { r ->
@@ -83,7 +89,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         } catch (_: Exception) { pending() }
     }
     private fun grants(result: JSONObject, parts: List<Int>): List<NativeDrimeDirectGrant> {
-        if (result.optString("status") != "issued") pending()
+        requireStatus(result, "issued")
         try {
             val w = result.getJSONObject("window")
             require(w.getInt("version") == 2 && w.getString("id") == id && w.getLong("partBytes") == geometry.partBytes)
@@ -109,7 +115,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         grants(post("renew", JSONObject().put("part", part).put("expectedHash", expectedHash)), listOf(part)).single()
     override fun finish(): DirectFinalReceipt {
         val result = post("finish")
-        if (result.optString("status") != "catalogued") pending()
+        requireStatus(result, "catalogued")
         try {
             val r = result.getJSONObject("receipt")
             return DirectFinalReceipt(r.getString("id"), r.getLong("size"), r.getString("sha256"), r.getString("remoteId"),
@@ -117,6 +123,21 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         } catch (_: Exception) { pending() }
     }
     companion object {
+        // Fixed vocabulary only; no provider errors or credentials in the UI.
+        internal fun recoveryMessage(status: String): String = when (status) {
+            "creating", "creation_pending" -> "Drime: recuperación pendiente; falta confirmar la creación de la sesión."
+            "completing", "completion_unconfirmed" -> "Drime: recuperación pendiente; el proveedor no ha confirmado el cierre del archivo."
+            "registering" -> "Drime: recuperación pendiente; falta confirmar el registro remoto."
+            "remote_saved" -> "Drime: recuperación pendiente; verificando la integridad del archivo."
+            "verified" -> "Drime: recuperación pendiente; falta registrar el archivo en HAVANA CLOUD."
+            "conflict" -> "Drime: recuperación pendiente; los recibos remotos no coinciden. No se reenviará el archivo."
+            "incomplete" -> "Drime: recuperación pendiente; faltan bloques confirmados."
+            "disabled" -> "Drime: recuperación pendiente; el motor directo no está disponible."
+            "insufficient_space" -> "Drime: recuperación pendiente; no hay espacio después de las reservas."
+            "quota_unverified" -> "Drime: recuperación pendiente; capacidad sin confirmar."
+            "folder_missing" -> "Drime: recuperación pendiente; carpeta de destino no disponible."
+            else -> "Drime: recuperación pendiente de confirmación remota."
+        }
         // Shared connection pool only. Cookie and proof remain per request.
         private val sharedClient = OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
             .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)

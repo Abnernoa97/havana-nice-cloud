@@ -6,7 +6,8 @@ type QuotaPort={getQuota():Promise<unknown>};
 type ReadPort=Pick<DurableObjectStorage,'get'>;
 type TxPort=Pick<DurableObjectStorage,'transaction'>;
 type DirectReservation={version:2;owner:string;spec:DrimeUploadSpec;partBytes:number;stage:'creating';updatedAt:number};
-function validQuota(q:Quota|null):q is Required<Quota>{
+export function validQuota(value:unknown):value is Required<Quota>{
+  const q=value as Quota|null;
   return Boolean(q?.connected&&Number.isSafeInteger(q.totalBytes)&&Number.isSafeInteger(q.usedBytes)&&
     Number.isSafeInteger(q.availableBytes)&&q.totalBytes!>=0&&q.usedBytes!>=0&&q.availableBytes===Math.max(0,q.totalBytes!-q.usedBytes!));
 }

@@ -61,10 +61,14 @@ class UploadWorker(
                 consecutiveFailures = 0
             } catch (error: CancellationException) {
                 UploadStore.clearInFlight(next.id)
+                pauseInterruptedDrime(next.id)
                 throw error
             } catch (error: Exception) {
                 UploadStore.clearInFlight(next.id)
-                if (isStopped) return@withContext Result.retry()
+                if (isStopped) {
+                    pauseInterruptedDrime(next.id)
+                    return@withContext Result.retry()
+                }
                 // Read the current stored state, not the stale snapshot before upload.
                 val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == next.id }
                 if (saved != null) {
@@ -89,6 +93,15 @@ class UploadWorker(
         val drained = UploadStore.pending(applicationContext).isEmpty()
         notifyCurrentStatus(final = drained)
         if (drained) Result.success() else Result.retry()
+    }
+
+    // Invoked only after the transfer call has unwound; preserve durable
+    // receipts and let the same unique WorkManager job resume the session.
+    private fun pauseInterruptedDrime(id: String) {
+        val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == id } ?: return
+        if (saved.storageProvider == "drime" && saved.state == "UPLOADING")
+            UploadStore.update(applicationContext, saved.copy(state = "QUEUED",
+                error = "Drime: recuperación pendiente; transferencia interrumpida. Se reanudará automáticamente."))
     }
 
     private fun uploadItem(original: QueueItem) {

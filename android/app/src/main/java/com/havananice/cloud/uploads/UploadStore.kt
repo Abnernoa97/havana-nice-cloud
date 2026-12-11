@@ -11,6 +11,7 @@ object UploadStore {
     private const val PREFS = "hn_cloud_native_uploads"
     private const val QUEUE = "queue"
     private const val ACTIVE_BATCH = "active_batch"
+    private const val DRIME_CANCELLED = "drime_cancelled_v1"
     // Live bytes are display-only; durable progress is acknowledged by Drive.
     private val inFlightBytes = mutableMapOf<String, Long>()
 
@@ -31,9 +32,16 @@ object UploadStore {
             item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() &&
             item.error == "Drime: subida pendiente de confirmación. Se reanudará automáticamente."
 
+    internal fun canCancelFailedDirectDrime(item: QueueItem) =
+        item.category == "gallery" && item.state == "QUEUED" &&
+            item.storageProvider == "drime" && item.drimeDirectV2 &&
+            item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() &&
+            item.drimeSha256?.matches(Regex("[a-f0-9]{64}")) == true &&
+            !item.error.isNullOrBlank()
+
     private fun canCancelPending(item: QueueItem) =
         item.state == "QUEUED" && item.remoteId.isNullOrBlank() && item.sessionUrl.isNullOrBlank() &&
-            (item.storageProvider != "drime" || canCancelFailedLegacyDrime(item))
+            (item.storageProvider != "drime" || canCancelFailedLegacyDrime(item) || canCancelFailedDirectDrime(item))
 
     @Synchronized
     fun enqueueBatch(
@@ -137,7 +145,14 @@ object UploadStore {
                 item.copy(state = "CANCELLED", error = null)
             } else item
         }
-        if (count > 0) writeAll(context, updated, durable = true)
+        if (count > 0) {
+            val cancelledDrime = all.filter { prior ->
+                prior.storageProvider == "drime" && isPending(prior) &&
+                    updated.any { it.id == prior.id && it.state == "CANCELLED" }
+            }
+            if (cancelledDrime.isEmpty()) writeAll(context, updated, durable = true)
+            else writeAll(context, updated, durable = true, cancelledDrime = cancelledDrime)
+        }
         return count
     }
 
@@ -200,6 +215,12 @@ object UploadStore {
 
         return JSONObject()
             .put("active", !completed)
+            .put("transferState", when {
+                completed -> "completed"
+                pending?.state == "UPLOADING" -> "transferring"
+                pending?.error != null -> "waiting"
+                else -> "queued"
+            })
             .put("queueId", queue.first().id)
             .put("completedRemoteIds", JSONArray(queue.filter { it.state == "DONE" }.mapNotNull { it.remoteId }))
             .put("total", queue.size)
@@ -233,12 +254,24 @@ object UploadStore {
         writeAll(context, kept)
     }
 
-    private fun writeAll(context: Context, items: List<QueueItem>, durable: Boolean = false) {
+    // Atomic local tombstones survive the next batch summary. They retain
+    // identity for later read-only reconciliation, not media or credentials.
+    private fun writeAll(context: Context, items: List<QueueItem>, durable: Boolean = false,
+                         cancelledDrime: List<QueueItem> = emptyList()) {
         val array = JSONArray()
         items.forEach { array.put(it.toJson()) }
-        val editor = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(QUEUE, array.toString())
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val editor = prefs.edit().putString(QUEUE, array.toString())
+        if (cancelledDrime.isNotEmpty()) {
+            val tombstones = JSONObject(prefs.getString(DRIME_CANCELLED, "{}") ?: "{}")
+            cancelledDrime.forEach { item ->
+                tombstones.put(item.id, JSONObject().put("id", item.id)
+                    .put("size", item.size).put("sha256", item.drimeSha256)
+                    .put("direct", item.drimeDirectV2).put("partBytes", item.drimeDirectPartBytes)
+                    .put("confirmedBytes", item.uploadedBytes).put("cancelledAt", System.currentTimeMillis()))
+            }
+            editor.putString(DRIME_CANCELLED, tombstones.toString())
+        }
         if (durable) {
             check(editor.commit()) { "No se pudo guardar el estado de la subida." }
         } else editor.apply()

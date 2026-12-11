@@ -3,6 +3,7 @@ import { recordDiagnosticAction, recordDiagnosticIssue } from '../../services/cl
 
 export interface NativeUploadStatus {
   active: boolean;
+  transferState?: 'transferring' | 'waiting' | 'queued' | 'completed';
   total: number;
   current: number;
   percent: number;

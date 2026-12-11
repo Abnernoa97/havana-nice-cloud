@@ -3,7 +3,7 @@ import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,projectDrimeMedia,safeDrimeRem
 import type {DirectJournal} from './authorization.mjs';
 
 type Session=DrimeMultipart & {version:2;approvedScope:string};
-type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>};
+type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>};
 type Part={PartNumber:number;ETag:string;Size:number};
 export type FinishPort={directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
 export type DirectCatalog={folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
@@ -60,7 +60,7 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
   if(!enabled||!service?.directV2List||!service.directV2Complete||!service.registerMultipart||!service.findRegisteredMultipart)return {status:'disabled'} as const;
   const advance=async(before:Stored,stage:string,registered?:DrimeRemoteEntry,completionAttempts?:number)=>storage.transaction(async tx=>{
    const current=await tx.get<Stored>(key);
-   if(!owned(current,id,owner)||current.stage!==before.stage||current.updatedAt!==before.updatedAt||current.completionAttempts!==before.completionAttempts||!same(current,before))return null;
+   if(!owned(current,id,owner)||current.stage!==before.stage||current.updatedAt!==before.updatedAt||current.completionAttempts!==before.completionAttempts||current.proofRetryAt!==before.proofRetryAt||!same(current,before))return null;
    const next:Stored={...current,stage,updatedAt:clock(),...(registered?{registered}:{}),...(completionAttempts!==undefined?{completionAttempts}:{})};
    await tx.put(key,next);return next;
   });
@@ -110,7 +110,31 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
    j=next;
   }
   if(j.stage==='registering'||j.stage==='remote_saved'){
-   const proof=await service.findRegisteredMultipart(j.providerSession,j.sourceHash);
+   // A single durable read-proof lease avoids parallel full-object hashing.
+   // A lost response leaves the exact journal and a bounded retry deadline.
+   const beforeProof=j, now=clock();
+   const claimed=await storage.transaction(async tx=>{
+    const current=await tx.get<Stored>(key);
+    if(!owned(current,id,owner)||current.stage!==beforeProof.stage||current.updatedAt!==beforeProof.updatedAt||
+      current.proofRetryAt!==beforeProof.proofRetryAt||!same(current,beforeProof)||
+      (current.proofRetryAt??0)>now)return null;
+    const next:Stored={...current,proofRetryAt:now+150000};
+    await tx.put(key,next);return next;
+   });
+   if(!claimed)return {status:'pending',phase:beforeProof.stage} as const;
+   j=claimed;
+   let proof:DrimeRemoteEntry|null=null;
+   try{proof=await service.findRegisteredMultipart(j.providerSession,j.sourceHash);}catch{}
+   if(!proof){
+    const failed=j;
+    await storage.transaction(async tx=>{
+     const current=await tx.get<Stored>(key);
+     if(owned(current,id,owner)&&current.stage===failed.stage&&current.updatedAt===failed.updatedAt&&
+       current.proofRetryAt===failed.proofRetryAt&&same(current,failed))
+      await tx.put(key,{...current,proofRetryAt:clock()+30000});
+    });
+    return {status:'pending',phase:j.stage} as const;
+   }
    // Existing private provider method verifies exact object UUID, live metadata
    // and independently computed full SHA-256; no client proof accepted.
    if(!proof||proof.privateEntry!==true||!safeDrimeRemote(legacy(j,proof,'verified'),proof)||
@@ -142,5 +166,12 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
   if(!commit)return {status:'pending'} as const;
   if(commit.change)catalog.changed(commit.change.from,commit.change.to,commit.change.key);
   return receipt(commit.journal);
- }catch{return {status:'pending'} as const;}
+ }catch{
+  // A read-only stage hint is safe for the authenticated owner; no raw provider
+  // errors, IDs, credentials, or URLs. Do not retry a mutation here.
+  try{const current=await storage.get<Stored>(key);
+   if(owned(current,id,owner))return {status:'pending',phase:current.stage} as const;
+  }catch{}
+  return {status:'pending'} as const;
+ }
 }
