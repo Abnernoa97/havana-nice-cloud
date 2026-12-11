@@ -19,3 +19,6 @@ Primera extracción: normalización de cuota Drime a quota.mjs con reexportació
 
 ### Corte 2 — organización OPFS
 Los tres contratos de laboratorio se trasladaron sin cambiar sus blobs a `tests/fixtures/opfs/`. Se actualizaron las tres suites y el navegador sintético. Las declaraciones `.d.ts` no son módulos de runtime; siguen dentro de TypeScript. El inventario valida los cuatro archivos en sus ubicaciones reales. No se modifican bases, permisos, archivos de usuario ni APIs.
+
+### Corte 3 — transporte Drime
+Separación literal de validadores y sondas sintéticas en transport-validation.mjs y transport-synthetic-probes.mjs. DrimeTransport conserva constructor, API pública y contexto this; misma cuota, tamaño de partes, validación R2, autenticación, URLs y recibos. No se activa ninguna sonda ni se despliega. Tamaño del archivo central: 39519 → 29764 caracteres. Pendiente QA integral.
