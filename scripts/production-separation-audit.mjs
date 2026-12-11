@@ -59,9 +59,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "8dd5e13a1889abaf22afd9544b128537a6bf30b4",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "cdba1acb5964ddec16ca317e3f5755cadf2fee36",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "65716f31e5a8b5cfc9611eefffac380639e6c15e",
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "3b172a93aac717787330c9b45a593c03d6b6c319",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "7eef46183f8dfc8d520542632f4bea76874ea0ca",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "17b69908dcb81368466e838c455841e5f859b74e",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "38ad9616cf14c8fb6103acdd42b08ee2811102c4",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "d9e9cb5a36e8fd3b5ca14ace082d9ccc151eb55e",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "581c1ce3a9d80ba30e064b41495d703fd3723437",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeThumbnailWorker.kt": "f021fcab0b984b10143d771c0e37cb18da213af2",

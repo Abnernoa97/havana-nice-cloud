@@ -66,6 +66,28 @@ class NativeDrimeDirectJournalTest {
         assertThrows(IllegalArgumentException::class.java){j.releaseUnissued(setOf(2))}
     }
 
+    @Test fun twoPartWindowPersistsIntentsAndConfirmationsAtomically() {
+        val j=journal()
+        assertThrows(IllegalArgumentException::class.java){j.beginWindow(listOf(1,1))}
+        assertThrows(IllegalArgumentException::class.java){j.beginWindow(listOf(1,3))}
+        assertEquals(listOf(1,2),j.unstarted())
+        j.beginWindow(listOf(1,2))
+        assertEquals(listOf(DirectPartPhase.INTENT,DirectPartPhase.INTENT),journal().snapshot().map{it.phase})
+        j.provisional(receipt(1));j.provisional(receipt(2))
+        assertThrows(IllegalArgumentException::class.java){j.confirmWindow(listOf(receipt(1),receipt(2).copy(etag="\"wrong\"")))}
+        assertEquals(0L,journal().confirmedBytes())
+        assertEquals(listOf(DirectPartPhase.PROVISIONAL,DirectPartPhase.PROVISIONAL),journal().snapshot().map{it.phase})
+        j.confirmWindow(listOf(receipt(1),receipt(2)))
+        assertEquals(g.size,journal().confirmedBytes())
+    }
+
+    @Test fun failedWindowWritePreservesAllInMemoryIntents() {
+        val blocked=temp.newFile("blocked-window")
+        val j=NativeDrimeDirectJournal(blocked,id,g,hash)
+        assertThrows(java.io.IOException::class.java){j.beginWindow(listOf(1,2))}
+        assertEquals(listOf(1,2),j.unstarted())
+    }
+
     @Test fun attemptPersistsAcrossReopenWithoutStoringBearer() {
         val j=journal();j.begin(1)
         val attempt=UUID.randomUUID().toString()

@@ -110,6 +110,7 @@ internal class NativeDrimeDirectEngine(
         // the wrong journal is supplied. Server-side recovery is required.
         require((confirmed.keys + s.held + s.released).all { it in local })
         require(s.released.all { local[it]?.phase == DirectPartPhase.INTENT })
+        val confirmedProvisional = mutableListOf<NativeDrimeDirectProvisional>()
         for (r in s.confirmed) {
             active()
             when (local[r.part]?.phase) {
@@ -118,7 +119,7 @@ internal class NativeDrimeDirectEngine(
                     require(r.sha256 == null || r.sha256 == expected)
                     journal.recoverConfirmed(NativeDrimeDirectProvisional(r.part, r.size, r.etag, expected))
                 }
-                DirectPartPhase.PROVISIONAL -> journal.confirm(local.getValue(r.part).receipt!!)
+                DirectPartPhase.PROVISIONAL -> confirmedProvisional.add(local.getValue(r.part).receipt!!)
                 DirectPartPhase.CONFIRMED -> Unit
                 null -> pending()
             }
@@ -127,6 +128,7 @@ internal class NativeDrimeDirectEngine(
             it.part in s.held && it.remaining in 1..2 && it.notBefore > 0 &&
                 runCatching { java.util.UUID.fromString(it.attempt).toString() == it.attempt }.getOrDefault(false)
         })
+        if (confirmedProvisional.isNotEmpty()) journal.confirmWindow(confirmedProvisional)
         renewable = s.renewable
         if (s.released.isNotEmpty()) journal.releaseUnissued(s.released.toSet())
         progress(journal.confirmedBytes())
@@ -182,7 +184,7 @@ internal class NativeDrimeDirectEngine(
                 if (local.values.any { it.phase != DirectPartPhase.CONFIRMED }) pending()
                 parts = journal.unstarted().take(2)
                 if (parts.isEmpty()) pending()
-                parts.forEach { journal.begin(it) }
+                journal.beginWindow(parts)
                 grants = control.issue(parts)
             }
             require(grants.size == parts.size && grants.map { it.part }.toSet() == parts.toSet() &&

@@ -102,9 +102,13 @@ internal class NativeDrimeDirectJournal(
     @Synchronized fun snapshot(): List<DirectPartRecord> = records.values.toList()
     @Synchronized fun unstarted(): List<Int> = (1..geometry.count).filter { !records.containsKey(it) }
     @Synchronized fun confirmedBytes(): Long = records.values.filter { it.phase == DirectPartPhase.CONFIRMED }.sumOf { geometry.length(it.part) }
-    @Synchronized fun begin(part: Int) {
-        require(part in 1..geometry.count && !records.containsKey(part))
-        save(records + (part to DirectPartRecord(part, DirectPartPhase.INTENT)))
+    @Synchronized fun begin(part: Int) = beginWindow(listOf(part))
+    // All intents are durable before issuing any grant. A two-part window
+    // needs one atomic replacement/fsync, not two.
+    @Synchronized fun beginWindow(parts: List<Int>) {
+        require(parts.isNotEmpty() && parts.size <= 2 && parts.toSet().size == parts.size)
+        require(parts.all { it in 1..geometry.count && !records.containsKey(it) })
+        save(records + parts.associateWith { DirectPartRecord(it, DirectPartPhase.INTENT) })
     }
     // Local expected SHA-256 is calculated from the source slice. It is not
     // remote hash evidence; the final complete object must still be verified.
@@ -121,10 +125,14 @@ internal class NativeDrimeDirectJournal(
     }
     // Only consume a trusted server reconciliation response (not a PUT response).
     // The server API must independently establish remote ETag, size and session.
-    @Synchronized fun confirm(serverReceipt: NativeDrimeDirectProvisional) {
-        val current = records[serverReceipt.part]
-        require(current?.phase == DirectPartPhase.PROVISIONAL && current.receipt == serverReceipt)
-        save(records + (serverReceipt.part to DirectPartRecord(serverReceipt.part, DirectPartPhase.CONFIRMED, serverReceipt)))
+    @Synchronized fun confirm(serverReceipt: NativeDrimeDirectProvisional) = confirmWindow(listOf(serverReceipt))
+    @Synchronized fun confirmWindow(receipts: List<NativeDrimeDirectProvisional>) {
+        require(receipts.isNotEmpty() && receipts.size <= 2 && receipts.map { it.part }.toSet().size == receipts.size)
+        require(receipts.all { r ->
+            val current = records[r.part]
+            current?.phase == DirectPartPhase.PROVISIONAL && current.receipt == r
+        })
+        save(records + receipts.associate { r -> r.part to DirectPartRecord(r.part, DirectPartPhase.CONFIRMED, r) })
     }
 }
 
