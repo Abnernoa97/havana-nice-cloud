@@ -1201,10 +1201,11 @@ test('F4 Direct V2 diagnostic is bounded, locally evidenced, non-mutating and sc
 
 test('F5 legacy begin preserves pinned sessions and rejects missing resume without touching quota or creating another session',async()=>{
  const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const {eligibleDriveUploadAccounts}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/upload-request-projections.ts'),{mode:'strip'})).toString('base64'));
  const start=main.indexOf('  async beginDrimeUpload('),end=main.indexOf('  /** Internal-only, bounded read-only diagnostic.',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes('class Store {\n'+main.slice(start,end)+'\n}',{mode:'strip'});
- const Store=new Function('validDrimeSpec','sameDrimeSpec','DRIME_UPLOAD_PREFIX','DRIME_DIRECT_V2_PREFIX','DRIME_RESERVATION_KEY','publicDrimeJournal','validQuota','chooseDrimeForUpload','newDrimeJournal',js+';return Store;')(c.validDrimeSpec,c.sameDrimeSpec,c.DRIME_UPLOAD_PREFIX,'drime-direct-v2:',c.DRIME_RESERVATION_KEY,c.publicDrimeJournal,()=>true,c.chooseDrimeForUpload,c.newDrimeJournal);
+ const Store=new Function('validDrimeSpec','sameDrimeSpec','DRIME_UPLOAD_PREFIX','DRIME_DIRECT_V2_PREFIX','DRIME_RESERVATION_KEY','publicDrimeJournal','validQuota','chooseDrimeForUpload','newDrimeJournal','eligibleDriveUploadAccounts',js+';return Store;')(c.validDrimeSpec,c.sameDrimeSpec,c.DRIME_UPLOAD_PREFIX,'drime-direct-v2:',c.DRIME_RESERVATION_KEY,c.publicDrimeJournal,()=>true,c.chooseDrimeForUpload,c.newDrimeJournal,eligibleDriveUploadAccounts);
  const spec={id:'00000000-0000-4000-8000-000000000001',name:'fixture.jpg',size:1024,mime:'image/jpeg',sha256:'a'.repeat(64),folderKey:null,eventName:'Root'};
  const key=c.DRIME_UPLOAD_PREFIX+spec.id,directKey='drime-direct-v2:'+spec.id;
  const rows=new Map();
