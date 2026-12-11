@@ -14,12 +14,16 @@ const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(6
 const key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture';
 const grant=(partNumber,time=now)=>({partNumber,url:'https://synthetic-lab.r2.cloudflarestorage.com/fixture/'+key+'?partNumber='+partNumber+'&uploadId='+uploadId+'&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+'a'.repeat(64)+'&X-Amz-Date='+new Date(time).toISOString().replace(/[-:]/g,'').replace('.000','')+'&X-Amz-Expires=86400&X-Amz-SignedHeaders=host'});
 const approvedScope=await r2Scope(grant(1).url,key,1,uploadId);
+test('synthetic grants use the injected clock, never the array index',()=>{
+ const grants=[1,2].map(n=>grant(n,now));
+ assert.ok(grants.every(g=>new URL(g.url).searchParams.get('X-Amz-Date')==='20261211T010000Z'));
+});
 function harness(){
  const record={version:2,id,owner,sourceHash,geometry:{size,partBytes,count:2},remote:{key,uploadId},approvedScope,stage:'parts',parts:{},providerSession:{version:2,kind:'multipart',key,uploadId,partBytes,approvedScope,file:{filename:'fixture.mp4',size,mime:'video/mp4',extension:'mp4',workspaceId:0}},updatedAt:now,spec:{id,sha256:sourceHash},sentinel:'keep'};
  let journal=structuredClone(record),chain=Promise.resolve(),signs=0,lists=0,writes=0;
  const remote=[];
  const storage={get:async k=>{assert.equal(k,'drime-direct-v2:'+id);return structuredClone(journal);},transaction:fn=>{const p=chain.then(async()=>{let next;const r=await fn({get:storage.get,put:async(k,v)=>{assert.equal(k,'drime-direct-v2:'+id);next=structuredClone(v);}});if(next){journal=next;writes++;}return r;});chain=p.catch(()=>{});return p;}};
- const service={getQuota:async()=>{throw Error('unexpected quota call');},directV2Sign:async(s,numbers)=>{signs++;assert.deepEqual(s,record.providerSession);assert.ok(numbers.every(n=>journal.parts[n].phase==='reserved'));return numbers.map(grant);},directV2List:async s=>{lists++;assert.deepEqual(s,record.providerSession);return structuredClone(remote);}};
+ const service={getQuota:async()=>{throw Error('unexpected quota call');},directV2Sign:async(s,numbers)=>{signs++;assert.deepEqual(s,record.providerSession);assert.ok(numbers.every(n=>journal.parts[n].phase==='reserved'));return numbers.map(n=>grant(n,now));},directV2List:async s=>{lists++;assert.deepEqual(s,record.providerSession);return structuredClone(remote);}};
  const run=(cmd,o=owner,enabled=true,time=now)=>directControl(storage,service,enabled,id,o,cmd,()=>time);
  return {run,service,remote,read:()=>journal,change:fn=>{journal=fn(journal);},counts:()=>({signs,lists,writes})};
 }
@@ -52,7 +56,7 @@ test('lost signing response keeps pending reservation and no blind reissue',asyn
 test('stale never-issued reservation can be released; late signer cannot deliver a grant',async()=>{
  const h=harness();let entered,proceed;
  const started=new Promise(r=>{entered=r;});const blocked=new Promise(r=>{proceed=r;});
- h.service.directV2Sign=async(s,ns)=>{entered();await blocked;return ns.map(grant);};
+ h.service.directV2Sign=async(s,ns)=>{entered();await blocked;return ns.map(n=>grant(n,now));};
  const first=h.run({action:'issue',numbers:[1]});
  await started;
  assert.equal(h.read().parts[1].phase,'reserved');
@@ -61,7 +65,7 @@ test('stale never-issued reservation can be released; late signer cannot deliver
  const recovered=await h.run({action:'reconcile',receipts:[]},owner,true,now+120000);
  assert.deepEqual(recovered.snapshot.released,[1]);assert.deepEqual(recovered.snapshot.held,[]);assert.equal(h.read().parts[1],undefined);
  proceed();assert.deepEqual(await first,{status:'pending'});
- h.service.directV2Sign=async(s,ns)=>ns.map(grant);
+ h.service.directV2Sign=async(s,ns)=>ns.map(n=>grant(n,now));
  assert.equal((await h.run({action:'issue',numbers:[1]})).status,'issued');
 });
 test('issued part stays held even after local freshness and provider expiration; absence is not proof of revocation',async()=>{
