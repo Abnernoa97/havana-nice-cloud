@@ -12,11 +12,14 @@ import org.json.JSONObject
 internal class NativeDrimeUpload(private val context: Context, private val client: OkHttpClient) {
     // One read-only capability probe per worker run; no per-file overhead while disabled.
     private var admissionEnabled: Boolean? = null
+    private val direct = NativeDrimeDirectUpload(context)
+    private var directEnabled: Boolean? = null
     private fun enabled(api: NativeDrimeApi): Boolean = admissionEnabled ?: api.enabled().also { admissionEnabled = it }
     private fun pending(): Nothing = throw java.io.IOException("Drime: subida pendiente de confirmación. Se reanudará automáticamente.")
 
     fun upload(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
                progress: () -> Unit, stopped: () -> Boolean, capacityRecovery: Boolean = false): QueueItem? {
+        if (original.drimeDirectV2) return direct.upload(original, cookie, persist, progress, stopped)
         val api = NativeDrimeApi(client, cookie)
         val first = original.storageProvider == "auto"
         if (first && (!original.sessionUrl.isNullOrBlank() || !original.accountId.isNullOrBlank() ||
@@ -27,6 +30,12 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
             if (capacityRecovery) api.requireRecoveryAdmission(original)
             else if (!enabled(api)) return null
         }
+        // Pilot only: an unstarted Google capacity recovery already passed
+        // the same quota/folder preflight. Normal legacy provider selection
+        // remains unchanged until physical direct-v2 validation.
+        if (capacityRecovery && NativeDrimeDirectUpload.eligible(original) &&
+            (directEnabled ?: NativeDrimeDirectApi.enabled(cookie).also { directEnabled = it }))
+            return direct.upload(original, cookie, persist, progress, stopped)
         val source = NativeDrimeSource(context, original, stopped)
         if (capacityRecovery) {
             // No bytes are counted as uploaded during hashing.

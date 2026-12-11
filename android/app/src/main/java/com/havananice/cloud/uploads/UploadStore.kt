@@ -98,12 +98,20 @@ object UploadStore {
         val index = all.indexOfFirst { it.id == updated.id }
         if (index < 0 || !isPending(all[index])) return false
         val prior = all[index]
+        // A direct-v2 intent is immutable across retry, UI and queue updates.
+        // The proof lives separately in private no-backup storage.
+        if (prior.drimeDirectV2 && (!updated.drimeDirectV2 || updated.storageProvider != "drime" ||
+                prior.drimeSha256 != updated.drimeSha256 || prior.size != updated.size ||
+                prior.uri != updated.uri || updated.uploadedBytes < prior.uploadedBytes ||
+                (!prior.remoteId.isNullOrBlank() && updated.remoteId != prior.remoteId))) return false
+        if (updated.drimeDirectV2 && updated.storageProvider != "drime") return false
         all[index] = updated
         val durable = (
             prior.sessionUrl != updated.sessionUrl || prior.nativeUploadKey != updated.nativeUploadKey ||
             prior.remoteId != updated.remoteId || prior.finalChunkUncertain != updated.finalChunkUncertain ||
             prior.state != updated.state || prior.uploadedBytes != updated.uploadedBytes ||
-            prior.storageProvider != updated.storageProvider || prior.drimeSha256 != updated.drimeSha256)
+            prior.storageProvider != updated.storageProvider || prior.drimeSha256 != updated.drimeSha256 ||
+            prior.drimeDirectV2 != updated.drimeDirectV2)
         writeAll(context, all, durable = durable)
         return true
     }

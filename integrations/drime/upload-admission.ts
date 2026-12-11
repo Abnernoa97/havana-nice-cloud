@@ -81,6 +81,9 @@ function validatedSession(raw:unknown,spec:DrimeUploadSpec,partBytes:number):Dir
 function matchesReservation(r:DirectReservation|DirectStarted|undefined,spec:DrimeUploadSpec,owner:string,partBytes:number){
   return Boolean(r?.version===2&&r.owner===owner&&r.partBytes===partBytes&&sameDrimeSpec(r.spec,spec));
 }
+function directBeginStatus(stage:string){
+ return ['parts','completing','bytes_complete','registering','remote_saved','verified','catalogued'].includes(stage)?'ready':stage==='creating'?'creation_pending':'conflict';
+}
 // Only the transaction winner can invoke provider creation. A lost creation
 // reply is never treated as a declined admission, nor automatically repeated.
 // Existing journals can be inspected even when admission is switched off.
@@ -90,12 +93,12 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
    return {status:'invalid'} as const;
  const key=DRIME_DIRECT_V2_PREFIX+spec.id;
  const existing=await storage.get<DirectReservation|DirectStarted>(key);
- if(existing)return {status:matchesReservation(existing,spec,owner,partBytes)?existing.stage==='parts'?'ready':'creation_pending':'conflict'} as const;
+ if(existing)return {status:matchesReservation(existing,spec,owner,partBytes)?directBeginStatus(existing.stage):'conflict'} as const;
  if(!enabled||!service?.directV2Start)return {status:'disabled'} as const;
  const claim=await reserveDirectV2(storage,service,enabled,spec,owner,partBytes,folderPrefix,mediaPrefix,now);
  if(claim.status==='existing'){
    const current=await storage.get<DirectReservation|DirectStarted>(key);
-   return {status:matchesReservation(current,spec,owner,partBytes)&&current?.stage==='parts'?'ready':'creation_pending'} as const;
+   return {status:matchesReservation(current,spec,owner,partBytes)&&current?directBeginStatus(current.stage):'conflict'} as const;
  }
  if(claim.status!=='reserved')return claim;
  try{

@@ -1,0 +1,36 @@
+package com.havananice.cloud
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.util.UUID
+import java.io.IOException
+
+class NativeDrimeDirectUploadTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val id = UUID.randomUUID().toString()
+    private val item = QueueItem(id, "batch", 0, 1, "content://fixture/1", "test.mp4",
+        6L*1024*1024, "video/mp4", null, "Root", storageProvider = "auto")
+    @Test fun pilotNeverMigratesExistingSessionsOrOutsideGeometry() {
+        assertTrue(NativeDrimeDirectUpload.eligible(item))
+        for (excluded in listOf(item.copy(storageProvider="google"), item.copy(storageProvider="drime"),
+            item.copy(drimeDirectV2=true), item.copy(drimeSha256="a".repeat(64)),
+            item.copy(uploadedBytes=1), item.copy(finalChunkUncertain=true), item.copy(sessionUrl="old"),
+            item.copy(nativeUploadKey="old"), item.copy(accountId="old"), item.copy(remoteId="old"),
+            item.copy(size=1), item.copy(size=129L*1024*1024), item.copy(category="audio")))
+            assertFalse(NativeDrimeDirectUpload.eligible(excluded))
+    }
+    @Test fun ownerSurvivesRestartAndMissingOrCorruptProofNeverRotates() {
+        val path = temp.root
+        assertThrows(IOException::class.java){ DirectUploadProof(path,id).readOrCreate(false) }
+        val first = DirectUploadProof(path,id).readOrCreate(true)
+        assertTrue(first.matches(Regex("[a-f0-9]{64}")))
+        assertEquals(first,DirectUploadProof(path,id).readOrCreate(false))
+        assertEquals(first,DirectUploadProof(path,id).readOrCreate(true))
+        assertNotEquals(first,DirectUploadProof(path,UUID.randomUUID().toString()).readOrCreate(true))
+        java.io.File(path,"owner-$id").writeText("broken")
+        assertThrows(IOException::class.java){ DirectUploadProof(path,id).readOrCreate(true) }
+        assertEquals("broken",java.io.File(path,"owner-$id").readText())
+    }
+}

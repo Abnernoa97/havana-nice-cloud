@@ -31,6 +31,7 @@ data class QueueItem(
     // Legacy queue items always remain Google; only newly enqueued gallery items are auto.
     val storageProvider: String = "google",
     val drimeSha256: String? = null,
+    val drimeDirectV2: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -60,6 +61,7 @@ data class QueueItem(
         put("finalChunkUncertain", finalChunkUncertain)
         put("storageProvider", storageProvider)
         put("drimeSha256", drimeSha256)
+        put("drimeDirectV2", drimeDirectV2)
     }
 
     companion object {
@@ -96,6 +98,7 @@ data class QueueItem(
                     json.optString("remoteId").let { it.isBlank() || it == "null" }) "auto" else "google"
                 else -> "google"
             },
+            drimeDirectV2 = json.optBoolean("drimeDirectV2", false),
             drimeSha256 = json.optString("drimeSha256").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
             // A legacy AUDIO session may have lost its final response before upgrade.
             finalChunkUncertain = json.optBoolean("finalChunkUncertain",
