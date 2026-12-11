@@ -43,18 +43,26 @@ export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'init
 
 // Only current-session receipts observed after the first status poll count.
 // IDs are transient matching keys, not reported metrics or stored telemetry.
-const recentDrimeDone=new Map<string,number>();
-export function observeDrimeUploadDone(ids:readonly string[],at=performance.now()):void{
+const recentUploadDone={drime:new Map<string,number>(),google:new Map<string,number>()};
+type UploadProvider='drime'|'google';
+export function observeUploadDone(provider:UploadProvider,ids:readonly string[],at=performance.now()):void{
+ const pending=recentUploadDone[provider];
  for(const id of ids){
-  if(!/^[1-9][0-9]{0,15}$/.test(id)||recentDrimeDone.has(id))continue;
-  recentDrimeDone.set(id,at);
-  if(recentDrimeDone.size>128)recentDrimeDone.delete(recentDrimeDone.keys().next().value!);
+  if(!(provider==='drime'?/^[1-9][0-9]{0,15}$/:/^[A-Za-z0-9_-]{1,256}$/).test(id)||pending.has(id))continue;
+  pending.set(id,at);
+  if(pending.size>128){
+   const oldest=pending.keys().next().value!;
+   recordParity(provider,'upload-observed-to-thumbnail','aborted',at-pending.get(oldest)!);
+   pending.delete(oldest);
+  }
  }
 }
-export function observeDrimeUploadThumbnail(item:{storageProvider?:string;accountId:string;remoteId:string},at=performance.now()):void{
- if(item.storageProvider!=='drime'||item.accountId!=='drime:primary')return;
- const start=recentDrimeDone.get(item.remoteId);
+export function observeUploadThumbnail(item:{storageProvider?:string;accountId:string;remoteId:string},at=performance.now()):void{
+ const provider=parityProvider(item);
+ if(provider==='shared'||provider==='drime'&&(item.storageProvider!=='drime'||item.accountId!=='drime:primary'))return;
+ const pending=recentUploadDone[provider];
+ const start=pending.get(item.remoteId);
  if(start===undefined)return;
- recentDrimeDone.delete(item.remoteId);
- if(at>=start&&at-start<=300000)recordParity('drime','upload-observed-to-thumbnail','unknown',at-start);
+ pending.delete(item.remoteId);
+ if(at>=start)recordParity(provider,'upload-observed-to-thumbnail',at-start<=300000?'unknown':'aborted',at-start);
 }

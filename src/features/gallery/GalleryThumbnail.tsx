@@ -1,6 +1,6 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { parityProvider, recordParity, observeDrimeUploadThumbnail } from '../../services/gallery-parity-metrics';
+import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
@@ -282,8 +282,8 @@ export default function GalleryThumbnail({
           const decoded=node.getAttribute('src');
           setDecodedSrc(decoded);
           paintedKey.current=decoded===src?continuityKey:'';
-          if(isDrime&&authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed)
-            observeDrimeUploadThumbnail(item);
+          if(authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.accountId===item.accountId&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed&&!authenticatedItem.trashedAt&&!authenticatedItem.driveTrashed)
+            observeUploadThumbnail(item);
         }
         if(proof&&authenticatedItem&&sessionThumb&&src===sessionUrl){
           const generation=sessionThumb.generation;

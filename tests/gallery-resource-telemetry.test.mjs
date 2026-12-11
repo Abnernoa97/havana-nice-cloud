@@ -70,11 +70,18 @@ const {stripTypeScriptTypes}=await import('node:module');
 const metricSource=stripTypeScriptTypes(readFileSync('src/services/gallery-parity-metrics.ts','utf8'),{mode:'strip'});
 const timing=await import('data:text/javascript;base64,'+Buffer.from(metricSource).toString('base64'));
 const item={storageProvider:'drime',accountId:'drime:primary',remoteId:'123'};
-timing.observeDrimeUploadDone(['123','456'],100);
-timing.observeDrimeUploadThumbnail({...item,storageProvider:'google'},110);
-timing.observeDrimeUploadThumbnail(item,250);
-timing.observeDrimeUploadThumbnail(item,350);
-timing.observeDrimeUploadThumbnail({...item,remoteId:'456'},300101);
+timing.observeUploadDone('drime',['123','456'],100);
+timing.observeUploadDone('google',['drive-id','123'],100);
+timing.observeUploadThumbnail({...item,storageProvider:'google-drive'},110);
+timing.observeUploadThumbnail(item,250);
+timing.observeUploadThumbnail(item,350);
+timing.observeUploadThumbnail({...item,remoteId:'456'},300101);
+timing.observeUploadThumbnail({storageProvider:'google-drive',accountId:'google:1',remoteId:'drive-id'},300);
+timing.observeUploadThumbnail({storageProvider:'google-drive',accountId:'google:1',remoteId:'123'},400);
 const summary=timing.readParityMetrics();
-assert.deepEqual(summary,[{category:'drime / upload-observed-to-thumbnail / unknown',count:1,samples:1,p50:150,p95:150,max:150}]);
+assert.deepEqual(summary,[
+ {category:'drime / upload-observed-to-thumbnail / aborted',count:1,samples:1,p50:300000,p95:300000,max:300000},
+ {category:'drime / upload-observed-to-thumbnail / unknown',count:1,samples:1,p50:150,p95:150,max:150},
+ {category:'google / upload-observed-to-thumbnail / unknown',count:2,samples:2,p50:200,p95:300,max:300}
+]);
 assert(!JSON.stringify(summary).includes('"remoteId"'));

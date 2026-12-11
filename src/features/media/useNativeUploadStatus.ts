@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { observeDrimeUploadDone } from '../../services/gallery-parity-metrics';
+import { observeUploadDone } from '../../services/gallery-parity-metrics';
 import { recordDiagnosticAction, recordDiagnosticIssue } from '../../services/cloud-diagnostics';
 
 export interface NativeUploadStatus {
@@ -57,6 +57,7 @@ export default function useNativeUploadStatus(
     // Suppress old successful completion only. Failures remain visible on resume.
     let gallerySeen = false, audioSeen = false, lastSnapshot = '', lastAppSnapshot = '';
     let seenDrimeIds: Set<string> | null = null;
+    let seenGoogleIds: Set<string> | null = null;
     let seenDrimeBatch: string | undefined;
     const readNativeStatus = () => {
       try {
@@ -66,13 +67,20 @@ export default function useNativeUploadStatus(
         const status = combined.gallery ?? combined;
         const previous = nativeUploadProgressRef.current;
         const ids = new Set(status.completedDrimeRemoteIds ?? []);
+        const googleIds = Array.isArray(status.completedDrimeRemoteIds) && Array.isArray(status.completedRemoteIds)
+          ? new Set(status.completedRemoteIds.filter(id=>!ids.has(id))) : null;
         // First poll establishes the baseline, including old completed batches.
         if (seenDrimeIds && document.visibilityState === 'visible') {
           const prior = seenDrimeBatch === status.queueId ? seenDrimeIds : new Set<string>();
-          observeDrimeUploadDone([...ids].filter(id => !prior.has(id)));
+          observeUploadDone('drime',[...ids].filter(id => !prior.has(id)));
+          if(googleIds&&seenGoogleIds){
+            const googlePrior=seenDrimeBatch===status.queueId?seenGoogleIds:new Set<string>();
+            observeUploadDone('google',[...googleIds].filter(id=>!googlePrior.has(id)));
+          }
         }
         seenDrimeBatch = status.queueId;
         seenDrimeIds = ids;
+        seenGoogleIds = googleIds;
 
         if (document.visibilityState === 'visible') {
           gallerySeen ||= status.active;
