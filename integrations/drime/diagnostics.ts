@@ -5,7 +5,7 @@ type DiagnosticPage={
   cleanupEligible:number;
   nextCursor:string|null;
   reservedBytes:number;
-  rows:ReturnType<typeof inspectDrimeJournal>[];
+  rows:(Omit<ReturnType<typeof inspectDrimeJournal>,'stage'>&{stage:string})[];
   stages:Record<string,number>;
   localChecks:{valid:boolean}[];
 };

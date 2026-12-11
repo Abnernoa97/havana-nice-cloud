@@ -576,7 +576,7 @@ test('Drime internal diagnostic pages at most fifty rows without contacting prov
  const method=main.slice(main.indexOf('  async inspectDrimeUploads(cursor:'),main.indexOf('  async getDrimeUpload(id:string)'));
  const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
  const cleanup=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/cleanup.ts'),{mode:'strip'})).toString('base64'));
- const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','inspectDrimeJournal','confirmedDrimeParts','DRIME_CLEANUP_AGE_MS','isStaleIncompleteDrimeUpload',js+';return Store;')(c.DRIME_UPLOAD_PREFIX,c.DRIME_RESERVATION_KEY,c.inspectDrimeJournal,c.confirmedDrimeParts,cleanup.DRIME_CLEANUP_AGE_MS,cleanup.isStaleIncompleteDrimeUpload);
+ const Store=new Function('DRIME_UPLOAD_PREFIX','DRIME_RESERVATION_KEY','inspectDrimeJournal','confirmedDrimeParts','DRIME_CLEANUP_AGE_MS','isStaleIncompleteDrimeUpload','DRIME_DIRECT_V2_PREFIX',js+';return Store;')(c.DRIME_UPLOAD_PREFIX,c.DRIME_RESERVATION_KEY,c.inspectDrimeJournal,c.confirmedDrimeParts,cleanup.DRIME_CLEANUP_AGE_MS,cleanup.isStaleIncompleteDrimeUpload,'drime-direct-v2:');
  const store=new Store();
  const journals=new Map(Array.from({length:52},(_,i)=>{
   const id='1e4cbca8-165f-4780-9cb7-'+String(i).padStart(12,'0');
