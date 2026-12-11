@@ -70,3 +70,39 @@ jobs:
           const present=['HAVANA_CLOUD_CF_API_TOKEN','HAVANA_CLOUD_CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_TOKEN','CF_API_TOKEN'].some(k=>Boolean(process.env[k]?.trim()));
           console.log(present?'REPOSITORY_CF_CREDENTIAL_PRESENT':'REPOSITORY_CF_CREDENTIAL_ABSENT');
           NODE
+
+  approved-module-handoff:
+    if: ${{ github.event.head_commit.message == 'Transfer exact approved native backend modules for version upload' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-private-bridge-approved-candidate
+          run-id: 48715073651
+          github-token: ${{ github.token }}
+          path: bridge
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-backend-stable-pwa-candidate
+          run-id: 48715073651
+          github-token: ${{ github.token }}
+          path: core
+      - name: Exact public-source build modules only (no environment or secrets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd bridge && sha256sum -c SHA256SUMS.txt)
+          test "$(cat bridge/backend-source.txt)" = 4490d02cf84b548e15deaeb7e3191dc1385b2b04
+          test "$(cat bridge/pwa-source.txt)" = c3c5ddac0f4e10fe4c1619ffbfbec3728191478f
+          python3 - <<'PY'
+          import hashlib, gzip, base64, pathlib
+          for label, path in [('bridge','bridge/worker.js'),('core','core/havana_nice_cloud/index.js')]:
+              data=pathlib.Path(path).read_bytes()
+              assert 1000 < len(data) < 2000000
+              packed=base64.b64encode(gzip.compress(data,mtime=0)).decode()
+              print('MODULE_SHA',label,hashlib.sha256(data).hexdigest(),len(data))
+              for i in range(0,len(packed),3000):
+                  print('MODULE_CHUNK',label,i//3000,packed[i:i+3000])
+              print('MODULE_END',label,(len(packed)+2999)//3000)
+          PY
