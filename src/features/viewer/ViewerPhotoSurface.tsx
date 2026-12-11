@@ -198,7 +198,7 @@ export default function ViewerPhotoSurface({
   // original image from the first render, not a fallback waiting on a timer.
   const directPrimary=isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
   const requestOriginalNow=loadOriginal||directPrimary;
-  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && requestOriginalNow && canRequestOriginal, 3, originalIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
+  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, originalIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   // A previous object URL is not a decoded frame of the replacement.
   const originalReady=!!originalSrc&&decodedOriginal===originalSrc;
