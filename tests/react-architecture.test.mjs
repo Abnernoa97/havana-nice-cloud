@@ -512,9 +512,13 @@ test('profile administration cards and Drive sync entry each have one real owner
 test('canonical HTTP mutation transport owns all ten album, media and trash JSON POSTs', () => {
   const service=read('src/services/mutation-client.ts');
   const trashTransport=read('src/features/trash/runTrashMutations.ts');
-  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,8);
+  const folderActions=read('src/features/gallery/folder-actions.ts');
+  const albumAndMedia=main+folderActions;
+  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,6);
+  assert.equal((folderActions.match(/\bpostCloudMutation\(/g) || []).length,2);
+  assert.equal((albumAndMedia.match(/\bpostCloudMutation\(/g) || []).length,8);
   assert.equal((trashTransport.match(/\bpostCloudMutation\(/g) || []).length,2);
-  assert.equal(((main+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,10);
+  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,10);
   for(const [route,count] of Object.entries({
     '/api/media/move':2,
     '/api/media/group':1,
@@ -524,9 +528,9 @@ test('canonical HTTP mutation transport owns all ten album, media and trash JSON
     '/api/trash/restore':1,
     '/api/trash/delete':1,
   })) {
-    assert.equal(((main+trashTransport).split("postCloudMutation('"+route+"'").length-1),count,route);
+    assert.equal(((albumAndMedia+trashTransport).split("postCloudMutation('"+route+"'").length-1),count,route);
     assert.ok(service.includes("'"+route+"'"),route);
-    assert.equal(((main+trashTransport).split("fetch('"+route+"'").length-1),0,route+' has no old parallel transport');
+    assert.equal(((albumAndMedia+trashTransport).split("fetch('"+route+"'").length-1),0,route+' has no old parallel transport');
   }
   assert.match(service,/return fetch\(endpoint, \{/);
   assert.match(service,/method: 'POST'/);
@@ -535,7 +539,8 @@ test('canonical HTTP mutation transport owns all ten album, media and trash JSON
   assert.match(service,/body: JSON\.stringify\(payload\)/);
   assert.match(main,/const data = await response\.json\(\)\.catch\(\(\) => \(\{\}\)\)/);
   assert.match(main,/if \(!response\.ok \|\| !data\.items\)/);
-  assert.match(main,/if \(!response\.ok \|\| !data\.folder\)/);
+  assert.match(albumAndMedia,/if \(!response\.ok \|\| !data\.folder\)/);
+  assert.match(folderActions,/if \(!response\.ok \|\| !data\.folder\)/);
   assert.doesNotMatch(service,/\bwindow\b|localStorage|sessionStorage|addEventListener\(|setInterval\(/);
 });
 

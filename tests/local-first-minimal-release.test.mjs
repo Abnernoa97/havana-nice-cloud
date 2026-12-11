@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+const folderActions = readFileSync(new URL('../src/features/gallery/folder-actions.ts', import.meta.url), 'utf8');
 const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
 const photoSync = readFileSync(new URL('../src/features/offline/runPhotoSync.ts', import.meta.url), 'utf8');
 const nativeStatus = readFileSync(new URL('../src/features/media/useNativeUploadStatus.ts', import.meta.url), 'utf8');
@@ -9,7 +10,8 @@ const offline = readFileSync(new URL('../src/features/offline/engine.ts', import
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
  assert.match(main, /readVersion === privateDataReadVersionRef\.current/);
- assert.equal(((main + drive).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 9, 'catalog revision guards remain shared across App and the one Drive coordinator');
+ assert.equal(((main + drive + folderActions).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 9, 'catalog revision guards remain shared across App, the album actions and the one Drive coordinator');
+ assert.match(folderActions, /privateDataReadVersionRef\.current \+= 1;[\s\S]*?setFolders\(/, 'album move invalidates earlier catalog reads before optimistic write');
  const denial = main.slice(main.indexOf('useOnlineSessionVerification(auth?.authenticated'),main.indexOf('const {',main.indexOf('useOnlineSessionVerification(auth?.authenticated')));
  assert.match(denial,/privateDataReadVersionRef\.current \+= 1;\s*liveCatalogRef\.current = null; catalogProofRef\.current = null;/, 'session denial invalidates pending reads and volatile certificate before clearing catalog');
 });
