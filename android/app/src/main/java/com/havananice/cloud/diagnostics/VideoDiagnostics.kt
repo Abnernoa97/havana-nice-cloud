@@ -18,6 +18,27 @@ object VideoDiagnostics {
     private const val KEY_REPORT_AT = "report_at"
     private const val KEY_LAST_EXIT_SEEN = "last_exit_seen"
 
+    // Process-only, fixed categories, no device/media identifiers, disk or network.
+    private data class FrameBucket(var count: Long = 0, val recent: ArrayDeque<Long> = ArrayDeque())
+    private val frames = mutableMapOf<String, FrameBucket>()
+
+    @Synchronized
+    fun recordFrameTiming(provider: String, source: String, outcome: String, ms: Long) {
+        if (provider !in listOf("google", "drime") || source !in listOf("network-route", "local") ||
+            outcome !in listOf("first-frame", "error", "aborted") || ms < 0) return
+        val bucket = frames.getOrPut("$provider / $source / $outcome") { FrameBucket() }
+        bucket.count++
+        bucket.recent.addLast(ms.coerceAtMost(300_000L))
+        if (bucket.recent.size > 128) bucket.recent.removeFirst()
+    }
+
+    @Synchronized
+    fun playbackMetrics(): String = frames.toSortedMap().entries.joinToString("\n") { (category, bucket) ->
+        val values = bucket.recent.sorted()
+        fun percentile(p: Double): Long = values[(kotlin.math.ceil(values.size * p).toInt() - 1).coerceAtLeast(0)]
+        "$category: ${bucket.count} observaciones; n=${values.size}; P50 ${percentile(0.5)} ms; P95 ${percentile(0.95)} ms; max ${values.last()} ms"
+    }
+
     @Volatile
     private var installed = false
 

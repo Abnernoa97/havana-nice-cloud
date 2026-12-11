@@ -107,6 +107,8 @@ function rows<T extends string>(record: Record<T,string>): T[] { return Object.k
 function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, official:OfficialUsage|null,mediaItems?:readonly MediaRecord[]):string {
   const locators=mediaItems?countDrimeReadLocators(mediaItems):null;
   const date = diagnostic.date;
+  let nativeFrames='No disponible o sin observaciones en esta sesión.';
+  try { nativeFrames=window.HavanaNativeDiagnostics?.getPlaybackMetrics?.() || nativeFrames; } catch { /* optional native report */ }
   const day = official?.days?.find(d => d.date === date);
   const yesterday = official?.days?.find(d => d.date !== date);
   return [
@@ -151,6 +153,10 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
     'PARIDAD GOOGLE / DRIME — SESIÓN ACTUAL (hasta 128 muestras recientes por grupo)',
     ...readParityMetrics().map(r=>r.category+': '+r.count+' observaciones; n='+r.samples+'; P50 '+r.p50+' ms; P95 '+r.p95+' ms; max '+r.max+' ms'),
     'Tiempo de capa decodificada/recursos, no medición física de píxeles ni filas SQL. Datos solo en memoria.',
+    '',
+    'MEDIA3 ANDROID — TRANSICIÓN A PRIMER FOTOGRAMA (sesión del proceso)',
+    nativeFrames,
+    'Red puede incluir caché; los intentos interrumpidos y errores se separan. No es tiempo total desde pulsar abrir ni medición física de pantalla.',
     '',
     'ÚLTIMOS ERRORES ANONIMIZADOS — ESTE EQUIPO',
     ...(diagnostic.recentIssues.length

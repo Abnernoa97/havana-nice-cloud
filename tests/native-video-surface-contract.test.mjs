@@ -90,7 +90,7 @@ test('Media3 events preserve UI and diagnostics while recovery decisions remain 
  assert.match(events,/override fun onPlayerError\(error: PlaybackException\)/);
  assert.ok(events.indexOf('VideoDiagnostics.recordPlayerError(context, error)')<events.indexOf('playerError(error)'));
  assert.match(events,/markFirstFrame\(\)\s+posterView.visibility = View.GONE/);
- assert.match(video,/markFirstFrame = \{ firstFrameRendered = true \}/);
+ assert.match(video,/markFirstFrame = \{ firstFrameRendered = true; if \(player === owner\) finishFrameTiming\("first-frame"\) \}/);
  assert.match(events,/itemTransition\(\)/);
  assert.match(video,/currentIndex = player.currentMediaItemIndex.coerceIn/);
  assert.doesNotMatch(events,/ExoPlayer|\.release\(|NativeOriginalPlayback|retryWithSoftwareDecoder/);
@@ -153,4 +153,19 @@ test('D5 explicit Drime connection retry preserves the same video and position a
  assert.match(video,/private fun refreshVideoChrome\(\) \{[\s\S]*?restoreDrimeRetryButton\(\)/);
  assert.match(video,/if \(resumeAfterDrimeError && player.playbackState == Player.STATE_IDLE\) player.prepare\(\)/);
  assert.match(video,/if \(offerDrimeConnectionRetry\(error\)\) return/);
+});
+
+test('D6 native frame metrics are bounded anonymous process counters, not file or network telemetry',()=>{
+ const d=readFileSync('android/app/src/main/java/com/havananice/cloud/diagnostics/VideoDiagnostics.kt','utf8');
+ const b=readFileSync('android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt','utf8');
+ const m=d.slice(d.indexOf('private data class FrameBucket'),d.indexOf('@Volatile'));
+ assert.match(m,/bucket.recent.size > 128/);
+ assert.match(m,/outcome !in listOf\("first-frame", "error", "aborted"\)/);
+ assert.match(m,/provider !in listOf\("google", "drime"\)/);
+ assert.doesNotMatch(m,/SharedPreferences|File\(|fetch|mediaId|remoteId|\\.url/);
+ assert.match(video,/finishFrameTiming\("aborted"\)\s*val item = playlistItems.getOrNull/);
+ assert.match(video,/beginFrameTiming\(\)\s*refreshVideoChrome\(\)/);
+ assert.match(video,/if \(player === owner\) finishFrameTiming\("error"\)/);
+ assert.match(b,/fun getPlaybackMetrics\(\): String \{\s*val generation = context.trustedNativePageGeneration\(\) \?: return ""/);
+ assert.match(b,/return report.takeIf \{ context.isCurrentNativePage\(generation\) \}.orEmpty\(\)/);
 });

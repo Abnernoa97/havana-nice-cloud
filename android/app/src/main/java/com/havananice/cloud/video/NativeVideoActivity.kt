@@ -35,6 +35,25 @@ class NativeVideoActivity : ComponentActivity() {
     private var controlsVisible = true
     private var resumeOnStart = false
     private var drimeRetryButton = false
+    private data class FrameTiming(val provider: String, val source: String, val started: Long)
+    private var frameTiming: FrameTiming? = null
+
+    private fun beginFrameTiming() {
+        finishFrameTiming("aborted")
+        val item = playlistItems.getOrNull(currentIndex) ?: return
+        frameTiming = FrameTiming(
+            if (item.key.startsWith("drime:")) "drime" else "google",
+            if (originalGrant != null) "local" else "network-route",
+            android.os.SystemClock.elapsedRealtime(),
+        )
+    }
+
+    private fun finishFrameTiming(outcome: String) {
+        val timing = frameTiming ?: return
+        frameTiming = null
+        VideoDiagnostics.recordFrameTiming(timing.provider, timing.source, outcome,
+            android.os.SystemClock.elapsedRealtime() - timing.started)
+    }
     private var firstFrameRendered = false
     private var playlistItems: List<NativeVideoItem> = emptyList()
     private var currentIndex = 0
@@ -243,6 +262,7 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     private fun attachPlayerListener() {
+        val owner = player
         player.addListener(NativeVideoEvents(
             context = this,
             playIndicator = playIndicator,
@@ -251,15 +271,18 @@ class NativeVideoActivity : ComponentActivity() {
             scheduleControlsHide = ::scheduleControlsHide,
             showControls = ::showControls,
             updateProgress = ::updateProgress,
-            markFirstFrame = { firstFrameRendered = true },
+            markFirstFrame = { firstFrameRendered = true; if (player === owner) finishFrameTiming("first-frame") },
             itemTransition = {
+                if (player !== owner) return@NativeVideoEvents
                 currentIndex = player.currentMediaItemIndex.coerceIn(
                     0,
                     (playlistItems.size - 1).coerceAtLeast(0),
                 )
+                beginFrameTiming()
                 refreshVideoChrome()
             },
             playerError = { error ->
+                if (player === owner) finishFrameTiming("error")
                 if (NativeVideoPlayerFactory.shouldTrySoftwareDecoderFallback(error, playlistItems.getOrNull(currentIndex), softwareFallbackAttemptedKeys)) {
                     retryWithSoftwareDecoder(error)
                 } else {
@@ -559,6 +582,7 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     override fun onStop() {
+        finishFrameTiming("aborted")
         VideoDiagnostics.mark(this, "video:onStop")
         if (::player.isInitialized) {
             resumeOnStart = playbackIntent()
@@ -582,6 +606,7 @@ class NativeVideoActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        finishFrameTiming("aborted")
         VideoDiagnostics.mark(this, "video:onDestroy")
         handler.removeCallbacksAndMessages(null)
 

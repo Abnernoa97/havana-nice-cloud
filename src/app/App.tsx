@@ -143,6 +143,7 @@ declare global {
       downloadItems(payload: string): number;
     };
     HavanaNativeDiagnostics?: {
+      getPlaybackMetrics?: () => string;
       isAvailable(): boolean;
       getReport(): string;
       clearReport(): void;

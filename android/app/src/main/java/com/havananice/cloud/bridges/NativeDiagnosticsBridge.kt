@@ -19,6 +19,13 @@ class NativeDiagnosticsBridge(
     }
 
     @JavascriptInterface
+    fun getPlaybackMetrics(): String {
+        val generation = context.trustedNativePageGeneration() ?: return ""
+        val report = VideoDiagnostics.playbackMetrics()
+        return report.takeIf { context.isCurrentNativePage(generation) }.orEmpty()
+    }
+
+    @JavascriptInterface
     fun clearReport() {
         val generation = context.trustedNativePageGeneration() ?: return
         if (context.isCurrentNativePage(generation)) VideoDiagnostics.clearReport(context)
