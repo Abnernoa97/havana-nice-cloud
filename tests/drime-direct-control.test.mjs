@@ -267,3 +267,15 @@ test('HD uses separate binary budget, same owner proof and explicit type; JSON r
  assert.equal((await handleDirectV2Request(req('display',131073),true,store)).status,200);
  assert.equal(calls.length,1);assert.equal(calls[0].c.action,'display');
 });
+
+test('thumbnail recovery is an authenticated small JSON command without media bytes',async()=>{
+ const calls=[],secret='f'.repeat(64);
+ const store={controlDrimeDirectV2:async(i,o,c)=>{calls.push({i,o,c});return {status:'pending'};}};
+ const make=(proof,origin='https://fixture.example')=>new Request('https://fixture.example/api/drime/upload/direct-v2',{method:'POST',headers:{origin,'content-type':'application/json','x-havana-native-drime':'1','x-hn-direct-proof':proof},body:JSON.stringify({id,action:'recover-thumbnail',remoteId:'not-trusted',sha256:'not-trusted'})});
+ assert.equal((await handleDirectV2Request(make('bad'),true,store)).status,403);
+ assert.equal((await handleDirectV2Request(make(secret,'https://other.example'),true,store)).status,403);
+ assert.equal(calls.length,0);
+ assert.equal((await handleDirectV2Request(make(secret),true,store)).status,200);
+ assert.deepEqual(calls[0].c,{action:'recover-thumbnail'});
+ assert.equal(calls[0].i,id);
+});

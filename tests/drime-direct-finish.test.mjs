@@ -19,7 +19,7 @@ function harness(){
  const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
  const service={directV2List:async()=>structuredClone(parts),directV2Complete:async(s,p)=>{completed++;assert.deepEqual(p,parts);assert.equal(kv.get(journalKey).stage,'completing');return {bytesComplete:true};},registerMultipart:async(s,h)=>{registered++;assert.equal(h,sourceHash);assert.equal(kv.get(journalKey).stage,'registering');return proof;},findRegisteredMultipart:async()=>{verified++;return proof;}};
  const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
- return {kv,service,source:(o=owner)=>confirmedDirectSource(storage,id,o,catalog),attach:(bytes,o=owner)=>attachDirectThumbnail(storage,service,true,id,o,bytes,catalog),run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
+ return {kv,service,source:(o=owner)=>confirmedDirectSource(storage,id,o,catalog),attach:(bytes,o=owner,now=1000000)=>attachDirectThumbnail(storage,service,true,id,o,bytes,catalog,()=>now),run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
 }
 test('finish once, exact private proof, atomic catalog/index/revision and one reservation release',async()=>{
  const h=harness();const out=await h.run();assert.equal(out.status,'catalogued');assert.equal(out.receipt.remoteId,'123');assert.equal(out.receipt.verified,true);
@@ -138,4 +138,39 @@ test('direct HD admission needs catalogued exact image identity, correct owner a
  assert.equal(await h.source(),null);
  h.kv.set('media:drime:'+id,photo);h.kv.set('drime-delete:drime:'+id,{});
  assert.equal(await h.source(),null);
+});
+
+test('thumbnail recovery needs no bytes, preserves original, and never repeats a lost write',async()=>{
+ const h=harness();derivative(h);let writes=0,lookups=0;
+ h.service.storeSmall=async()=>{writes++;throw Error('lost');};
+ const original=await h.run();await h.attach(jpeg);
+ h.service.findThumbnailReceipt=async(o,t)=>{
+  lookups++;assert.equal(o.remoteId,'123');assert.equal(t.size,4);
+  return {remoteId:'124',remoteHash:'private-thumb',name:'HAVANA-DRIME-THUMB-123.jpg',mimeType:'image/jpeg',size:4};
+ };
+ assert.equal((await h.attach(null,'d'.repeat(64),1030000)).status,'rejected');
+ assert.equal((await h.attach(null,owner,1029999)).status,'pending');assert.equal(lookups,0);
+ const results=await Promise.all([h.attach(null,owner,1030000),h.attach(null,owner,1030000)]);
+ assert.ok(results.some(x=>x.status==='attached'));assert.equal(lookups,1);assert.equal(writes,1);
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);assert.deepEqual(await h.run(),original);
+ assert.equal((await h.attach(null,owner,1200000)).status,'already');
+});
+test('inconclusive thumbnail lookup retains quota and respects durable cooldown and deletion',async()=>{
+ const h=harness();derivative(h);let writes=0,lookups=0;
+ h.service.storeSmall=async()=>{writes++;throw Error('lost');};await h.run();await h.attach(jpeg);
+ h.service.findThumbnailReceipt=async()=>{lookups++;return null;};
+ assert.equal((await h.attach(null,owner,1030000)).status,'pending');
+ assert.equal((await h.attach(null,owner,1149999)).status,'pending');assert.equal(lookups,1);
+ assert.equal((await h.attach(null,owner,1150000)).status,'pending');
+ assert.equal((await h.attach(null,owner,1270000)).status,'pending');assert.equal(lookups,2);
+ assert.equal(writes,1);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),46);
+ h.kv.set('drime-delete:drime:'+id,{});
+ assert.equal((await h.attach(null,owner,1390000)).status,'rejected');
+});
+test('known saved thumbnail recovers without bytes or a new storage mutation',async()=>{
+ const h=harness(),writes=derivative(h);await h.run();const verify=h.service.readStoredThumbnail;
+ h.service.readStoredThumbnail=async()=>new Response(null,{status:503});
+ await h.attach(jpeg);h.service.readStoredThumbnail=verify;
+ assert.equal((await h.attach(null)).status,'attached');assert.equal(writes(),1);
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);
 });

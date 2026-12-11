@@ -106,13 +106,17 @@ export class DrimeTransport {
   // A self-generated JPEG thumbnail may be stored as a distinct private Drime
   // entry, linked by the original's immutable remote ID. This is read-only;
   // admission and deletion must be coordinated durably before enabling writes.
-  async readStoredThumbnail(original,thumbnail) {
+  async readStoredThumbnail(original,thumbnail,recovery) {
     requireValue(original&&typeof original.remoteId==='string'&&/^[1-9][0-9]*$/.test(original.remoteId)&&Number.isSafeInteger(Number(original.remoteId)),'invalid_catalog_identity');
     requireValue(thumbnail&&thumbnail.remoteId!==original.remoteId&&thumbnail.remoteHash!==original.remoteHash&&integer(thumbnail.size)&&thumbnail.size<=128*1024&&typeof thumbnail.sha256==='string'&&/^[a-f0-9]{64}$/.test(thumbnail.sha256),'invalid_thumbnail_identity');
     const parent=await this.verifyCatalogEntry(original);
     requireValue((parent.public===false||parent.public===0)&&!deletionConflict(deletionEvidence(parent)),'private_entry_unverified');
     const entry=await this.verifyCatalogEntry(thumbnail);
     requireValue((entry.public===false||entry.public===0)&&!deletionConflict(deletionEvidence(entry))&&entry.name==='HAVANA-DRIME-THUMB-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
+    if(recovery){
+      const exact=deletionEvidence(entry);
+      if(!confirmedLive(recovery.listing,exact)||entry.parent_id!==undefined&&entry.parent_id!==null)return new Response(null,{status:409});
+    }
     return this.readBoundedThumbnailResponse(await this.download(thumbnail.remoteHash),128*1024,thumbnail.size,thumbnail.sha256);
   }
   // Private HD receipt: verify exact parent and distinct derived object.
@@ -140,12 +144,18 @@ export class DrimeTransport {
   // Explicit search page, name-only constraint; exact root identity and digest are checked
   // independently. No recursive scan or mutation on absence/ambiguity.
   async findDisplayReceipt(original,intent,report=()=>{}) {
+    return this.findDerivativeReceipt(original,intent,report,false);
+  }
+  async findThumbnailReceipt(original,intent) {
+    return this.findDerivativeReceipt(original,intent,()=>{},true);
+  }
+  async findDerivativeReceipt(original,intent,report,thumbnail) {
     // Fixed categorical diagnostics only; never emit provider rows, names,
     // IDs, hashes, URLs or response bodies. No additional request.
     const reject=reason=>{report(reason);return null;};
-    requireValue(original&&/^[1-9][0-9]*$/.test(original.remoteId)&&integer(Number(original.remoteId))&&integer(intent?.size)&&intent.size<=1024*1024&&/^[a-f0-9]{64}$/.test(intent.sha256),'invalid_thumbnail_identity');
+    requireValue(original&&/^[1-9][0-9]*$/.test(original.remoteId)&&integer(Number(original.remoteId))&&integer(intent?.size)&&intent.size>=4&&intent.size<=(thumbnail?128*1024:1024*1024)&&/^[a-f0-9]{64}$/.test(intent.sha256),'invalid_thumbnail_identity');
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
-    const name='HAVANA-DRIME-PREVIEW-'+original.remoteId+'.jpg';
+    const name=(thumbnail?'HAVANA-DRIME-THUMB-':'HAVANA-DRIME-PREVIEW-')+original.remoteId+'.jpg';
     const matches=[];const seen=new Set();let last;
     for(let page=1;page<=2;page++){
       const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&pageId=search&perPage=50&page='+page+'&query='+encodeURIComponent('name:"'+name+'"'),{
@@ -191,7 +201,12 @@ export class DrimeTransport {
     // Metadata listing is not proof. Independently recheck private parent,
     // exact remote identity, and downloaded derivative SHA256.
     let modelReason;
-    if(!(await this.verifyDisplayReceipt(original,remote,intent.sha256,{listing,report:reason=>{modelReason=reason;}})).verified)return reject(modelReason||'digest');
+    if(thumbnail){
+      const response=await this.readStoredThumbnail(original,{...remote,sha256:intent.sha256},{listing});
+      const ok=response.status===200&&Number(response.headers.get('content-length'))===intent.size;
+      await response.body?.cancel().catch(()=>{});
+      if(!ok)return reject('digest');
+    }else if(!(await this.verifyDisplayReceipt(original,remote,intent.sha256,{listing,report:reason=>{modelReason=reason;}})).verified)return reject(modelReason||'digest');
     report('verified');return remote;
   }
   async verifyDisplayReceipt(original,remote,sha256,recovery) {

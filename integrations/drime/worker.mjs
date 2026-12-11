@@ -181,6 +181,9 @@ export default class DrimeStorage extends WorkerEntrypoint {
   }
   // Internal RPC only; the catalog resolves identity from its durable claim.
   // The parent route is gated OFF in production; no automatic recovery.
+  async findThumbnailReceipt(original,intent) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).findThumbnailReceipt(original,intent);
+  }
   async findDisplayReceipt(original,intent) {
     return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).findDisplayReceipt(original,intent);
   }

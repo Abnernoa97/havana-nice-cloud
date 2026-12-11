@@ -8,7 +8,7 @@ import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './recon
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
 type Port=FinishPort & Partial<DisplayMutationPort> & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'display';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'recover-thumbnail'}|{action:'display';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -29,6 +29,7 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
   const result=await attachDirectThumbnail(storage,service,enabled,id,owner,command.bytes,catalog);
   return {...result,displayEnabled:enabled&&catalog.displayEnabled===true&&result.status!=='rejected'};
  }
+ if(command?.action==='recover-thumbnail'&&catalog)return attachDirectThumbnail(storage,service,enabled,id,owner,null,catalog,clock);
  if(command?.action==='display'){
   if(!enabled||!catalog?.displayEnabled||!service?.storeSmall||!service.verifyDisplayReceipt)return {status:'rejected'} as const;
   try{
@@ -160,6 +161,7 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
   }
   else if(body.action==='renew'&&typeof body.part==='number'&&Number.isSafeInteger(body.part)&&body.part>0&&typeof body.expectedHash==='string'&&HASH.test(body.expectedHash))command={action:'renew',part:body.part,expectedHash:body.expectedHash};
   else if(body.action==='finish')command={action:'finish'};
+  else if(body.action==='recover-thumbnail')command={action:'recover-thumbnail'};
   else return reply({status:'invalid'},400);
   return reply(await store.controlDrimeDirectV2(id,owner,command));
  }catch{return reply({status:'pending'});}

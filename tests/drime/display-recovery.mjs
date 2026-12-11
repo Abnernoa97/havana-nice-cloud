@@ -168,3 +168,28 @@ test('HD recovery combines explicit deletion evidence from search and exact mode
   const x=await probe(listing,model,p);assert.equal(x.result,null);assert.equal(x.calls.length,count);assert.deepEqual(x.reasons,[reason]);
  }
 });
+
+test('thumbnail lookup uses exact name, private root, and bounded digest evidence',async()=>{
+ const bytes=Uint8Array.of(255,216,255,217);
+ const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),v=>v.toString(16).padStart(2,'0')).join('');
+ const hit={id:3,name:'HAVANA-DRIME-THUMB-'+item.remoteId+'.jpg',hash:'private-thumb',file_size:4,workspace_id:0,public:false,deleted_at:null,is_deleted:0,parent_id:null,type:'image',mime:'image/jpeg'};
+ const parent={id:Number(item.remoteId),name:item.name,hash:item.remoteHash,file_size:item.size,workspace_id:0,public:false,type:'image',deleted_at:null,is_deleted:0};
+ async function probe(rows,patch={},digestBytes=bytes){
+  let calls=0,downloads=0;
+  const t=new DrimeTransport('synthetic',async(url,init)=>{
+   calls++;assert.equal(init.method,'GET');const u=new URL(url);
+   if(u.pathname.endsWith('/drive/file-entries')){assert.equal(u.searchParams.get('query'),'name:"'+hit.name+'"');return Response.json({current_page:1,last_page:1,data:rows});}
+   if(u.pathname.endsWith('/'+item.remoteId+'/model'))return Response.json({status:'success',fileEntry:parent});
+   if(u.pathname.endsWith('/3/model'))return Response.json({status:'success',fileEntry:{...hit,...patch}});
+   throw Error('unexpected request');
+  });
+  t.download=async hash=>{downloads++;assert.equal(hash,hit.hash);return new Response(digestBytes,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+  const result=await t.findThumbnailReceipt(item,{size:4,sha256:sha});
+  return {result,calls,downloads};
+ }
+ const ok=await probe([hit]);assert.equal(ok.result.remoteId,'3');assert.equal(ok.downloads,1);
+ for(const rows of [[],[hit,{...hit,id:4}],[{...hit,public:true}],[{...hit,parent_id:8}],[{...hit,is_deleted:1}]]){const r=await probe(rows);assert.equal(r.result,null);assert.equal(r.downloads,0);}
+ assert.equal((await probe([hit],{parent_id:5})).result,null);
+ assert.equal((await probe([hit],{deleted_at:'today'}).catch(()=>({result:null}))).result,null);
+ assert.equal((await probe([hit],{},Uint8Array.of(255,216,0,217)).catch(()=>({result:null}))).result,null);
+});

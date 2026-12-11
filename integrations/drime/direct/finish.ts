@@ -3,9 +3,9 @@ import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,DRIME_DELETE_PREFIX,validDrime
 import type {DirectJournal} from './authorization.mjs';
 
 type Session=DrimeMultipart & {version:2;approvedScope:string};
-type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true}};
+type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true;createdAt?:number;recoveryAttempts?:number;recoveryAt?:number}};
 type Part={PartNumber:number;ETag:string;Size:number};
-export type FinishPort={getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
+export type FinishPort={findThumbnailReceipt?(original:DrimeRemoteEntry,intent:{size:number;sha256:string}):Promise<DrimeRemoteEntry|null>;getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
 export type DirectCatalog={displayEnabled?:boolean;folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
@@ -180,12 +180,12 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
 // Optional derivative, AFTER the original is catalogued. An ambiguous write
 // keeps its own journal and reservation; it cannot block/replay the master.
 export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'transaction'|'get'>,
- service:FinishPort|undefined,enabled:boolean,id:string,owner:string,buffer:ArrayBuffer,catalog:DirectCatalog){
+ service:FinishPort|undefined,enabled:boolean,id:string,owner:string,buffer:ArrayBuffer|null,catalog:DirectCatalog,clock=()=>Date.now()){
  const pending={status:'pending'} as const,rejected={status:'rejected'} as const;
- if(!enabled||!service?.getQuota||!service.storeSmall||!service.readStoredThumbnail||
-   !UUID.test(id)||!HASH.test(owner)||!validDrimeThumbnailBytes(new Uint8Array(buffer)))return rejected;
+ if(!enabled||!service?.readStoredThumbnail||!UUID.test(id)||!HASH.test(owner)||
+   (buffer!==null&&!validDrimeThumbnailBytes(new Uint8Array(buffer))))return rejected;
  const key=DRIME_DIRECT_V2_PREFIX+id,mediaKey='drime:'+id,recordKey=catalog.mediaPrefix+mediaKey;
- const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),v=>v.toString(16).padStart(2,'0')).join('');
+ const digest=buffer===null?null:Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),v=>v.toString(16).padStart(2,'0')).join('');
  const eligible=(j:Stored|undefined,r:Stored['item']|undefined):j is Stored=>owned(j,id,owner)&&
    j.stage==='catalogued'&&j.registered?.privateEntry===true&&!!r&&!r.trashedAt&&!r.driveTrashed&&
    r.key===mediaKey&&r.sha256Checksum===j.sourceHash&&sameIdentity(catalogDrimeIdentity(r),j.registered);
@@ -197,6 +197,7 @@ export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'t
   let state=await snapshot();if(!state)return rejected;
   if(state.r.drimeThumbnail)return {status:'already'} as const;
   if(!state.j.directThumbnail){
+   if(buffer===null||digest===null||!service.getQuota||!service.storeSmall)return rejected;
    const q=await service.getQuota() as {connected?:boolean;availableBytes?:number}|null;
    if(q?.connected!==true||!Number.isSafeInteger(q.availableBytes))return rejected;
    const claimed=await storage.transaction(async tx=>{
@@ -204,7 +205,7 @@ export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'t
     if(!eligible(j,r)||r!.drimeThumbnail||j.directThumbnail||await tx.get(DRIME_DELETE_PREFIX+mediaKey))return null;
     const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
     if(!Number.isSafeInteger(reserved)||reserved<0||q.availableBytes!-reserved<buffer.byteLength)return null;
-    const next:Stored={...j,directThumbnail:{stage:'creating',size:buffer.byteLength,sha256:digest}};
+    const next:Stored={...j,directThumbnail:{stage:'creating',size:buffer.byteLength,sha256:digest,createdAt:clock()}};
     await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved+buffer.byteLength);
     return next;
    });
@@ -219,8 +220,31 @@ export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'t
    });
    state=await snapshot();if(!state)return pending;
   }
+  // Recovery does not need JPEG bytes, and can never create a new intent.
+  // Only a positively verified exact receipt may advance a lost small write.
+  if(buffer===null&&state.j.directThumbnail?.stage==='creating'&&service.findThumbnailReceipt){
+   const claimed=await storage.transaction(async tx=>{
+    const j=await tx.get<Stored>(key),r=await tx.get<Stored['item']>(recordKey),t=j?.directThumbnail,now=clock();
+    if(!eligible(j,r)||r!.drimeThumbnail||await tx.get(DRIME_DELETE_PREFIX+mediaKey)||
+      t?.stage!=='creating'||!HASH.test(t.sha256)||!Number.isSafeInteger(t.size)||t.size<4||t.size>128*1024||
+      now-(t.createdAt??0)<30000||(t.recoveryAttempts??0)>=2||now-(t.recoveryAt??0)<120000)return null;
+    const next:Stored={...j,directThumbnail:{...t,recoveryAttempts:(t.recoveryAttempts??0)+1,recoveryAt:now}};
+    await tx.put(key,next);return next;
+   });
+   if(!claimed)return pending;
+   const t=claimed.directThumbnail!;
+   const remote=await service.findThumbnailReceipt(claimed.registered!,{size:t.size,sha256:t.sha256});
+   if(!remote||!safeDrimeThumbnail({...legacy(claimed,claimed.registered!,'verified'),thumbnail:t},remote))return pending;
+   await storage.transaction(async tx=>{
+    const j=await tx.get<Stored>(key),r=await tx.get<Stored['item']>(recordKey),current=j?.directThumbnail;
+    if(eligible(j,r)&&!r!.drimeThumbnail&&!await tx.get(DRIME_DELETE_PREFIX+mediaKey)&&
+      current?.stage==='creating'&&current.sha256===t.sha256&&current.size===t.size&&current.recoveryAt===t.recoveryAt)
+      await tx.put(key,{...j,directThumbnail:{...current,stage:'saved',remote}});
+   });
+   state=await snapshot();if(!state)return pending;
+  }
   const {j}=state,t=j.directThumbnail;
-  if(!t||t.stage!=='saved'||!t.remote||t.sha256!==digest||t.size!==buffer.byteLength)return pending;
+  if(!t||t.stage!=='saved'||!t.remote||(buffer!==null&&(t.sha256!==digest||t.size!==buffer.byteLength)))return pending;
   if(!safeDrimeThumbnail({...legacy(j,j.registered!,'verified'),thumbnail:t},t.remote))return pending;
   const descriptor={remoteId:t.remote.remoteId,remoteHash:t.remote.remoteHash,size:t.size,sha256:t.sha256};
   const proof=await service.readStoredThumbnail(j.registered!,descriptor);
