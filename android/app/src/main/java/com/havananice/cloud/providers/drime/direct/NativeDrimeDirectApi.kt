@@ -189,7 +189,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                 }
                 val photo = item.mimeType.startsWith("image/")
                 val thumb = if (photo) NativeDrimeThumbnail.createDirectPhoto(context, item, false)
-                    else NativeDrimeThumbnail.create(context, item)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
+                    else NativeDrimeThumbnail.create(context, item, preferRepresentativeFrame = true)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
                 if (thumb != null && thumb.size in 4..NativeDrimePolicy.MAX_THUMB_BYTES) {
                     val hdEnabled = send(thumb, "thumbnail")
                     if (allowDisplay && photo && hdEnabled) {

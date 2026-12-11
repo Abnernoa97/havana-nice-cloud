@@ -11,14 +11,16 @@ import java.io.ByteArrayOutputStream
 
 /** The same bounded JPEG derivative accepted by the PWA coordinator. */
 internal object NativeDrimeThumbnail {
-    fun create(context: Context, item: QueueItem): String? = runCatching {
+    fun create(context: Context, item: QueueItem, preferRepresentativeFrame: Boolean = false): String? = runCatching {
         val uri = Uri.parse(item.uri)
         val bitmap = if (item.mimeType.startsWith("video/")) {
             val retriever = MediaMetadataRetriever()
             try {
                 retriever.setDataSource(context, uri)
-                if (Build.VERSION.SDK_INT >= 27) retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480)
-                else retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+                if (Build.VERSION.SDK_INT >= 27) {
+                    val first = retriever.getScaledFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 480, 480)
+                    if (preferRepresentativeFrame) representativeFrame(retriever, first) else first
+                } else retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
             } finally { retriever.release() }
         } else {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -44,6 +46,36 @@ internal object NativeDrimeThumbnail {
         } finally { bitmap.recycle() }
         null
     }.getOrNull()
+
+    // Only Direct V2 on API27+: at most one additional scaled frame from
+    // the same local URI. A dark legitimate scene remains valid if no better
+    // frame is available. No original download, no change to legacy uploads.
+    internal fun posterSampleTimeUs(durationMs: Long): Long =
+        if (durationMs < 200) 0L else minOf(1000L, durationMs / 4) * 1000L
+
+    private fun nearBlack(bitmap: Bitmap): Boolean {
+        for (y in 0..4) for (x in 0..4) {
+            val color = bitmap.getPixel(x * (bitmap.width - 1) / 4, y * (bitmap.height - 1) / 4)
+            if (android.graphics.Color.red(color) > 24 || android.graphics.Color.green(color) > 24 ||
+                android.graphics.Color.blue(color) > 24) return false
+        }
+        return true
+    }
+
+    @android.annotation.TargetApi(27)
+    private fun representativeFrame(retriever: MediaMetadataRetriever, first: Bitmap?): Bitmap? {
+        if (first != null && !nearBlack(first)) return first
+        val alternate = runCatching {
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val at = posterSampleTimeUs(duration)
+            if (at > 0) retriever.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST, 480, 480) else null
+        }.getOrNull() ?: return first
+        if (first == null) return alternate
+        if (alternate === first) return first
+        if (nearBlack(alternate)) { alternate.recycle(); return first }
+        first.recycle()
+        return alternate
+    }
 
     // Direct V2 only. ImageDecoder applies all eight EXIF orientations on
     // API 28+, with a bounded software bitmap; API 26/27 use the same matrix.

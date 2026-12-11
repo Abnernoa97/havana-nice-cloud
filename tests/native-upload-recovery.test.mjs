@@ -237,3 +237,18 @@ test('original-only checkpoint does not wait for optional image derivatives or c
  assert.ok(thumb.indexOf('if (recovered in setOf("attached", "already"))')<thumb.indexOf('.checksum() != hash'));
  assert.match(thumb,/if \(NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\) != hash\)/);
  });
+
+test('Direct V2 video poster chooses at most one bounded alternate only for a missing or dark first frame',()=>{
+ const encoder=read(root+'providers/drime/NativeDrimeThumbnail.kt');
+ const api=read(root+'providers/drime/direct/NativeDrimeDirectApi.kt');
+ assert.match(encoder,/preferRepresentativeFrame: Boolean = false/);
+ assert.match(api,/NativeDrimeThumbnail\.create\(context, item, preferRepresentativeFrame = true\)/);
+ assert.match(encoder,/if \(preferRepresentativeFrame\) representativeFrame\(retriever, first\) else first/);
+ const body=encoder.slice(encoder.indexOf('private fun representativeFrame('),encoder.indexOf('// Direct V2 only. ImageDecoder'));
+ assert.equal((body.match(/getScaledFrameAtTime\(/g)||[]).length,1);
+ assert.match(body,/if \(first != null && !nearBlack\(first\)\) return first/);
+ assert.match(body,/if \(nearBlack\(alternate\)\) \{ alternate.recycle\(\); return first \}/);
+ assert.match(body,/MediaMetadataRetriever\.OPTION_CLOSEST, 480, 480/);
+ assert.match(encoder,/if \(durationMs < 200\) 0L else minOf\(1000L, durationMs \/ 4\) \* 1000L/);
+ assert.doesNotMatch(body,/fetch|https?:|UploadStore|delete\(/);
+});
