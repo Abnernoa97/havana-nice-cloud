@@ -34,6 +34,7 @@ class NativeVideoActivity : ComponentActivity() {
     private var userSeeking = false
     private var controlsVisible = true
     private var resumeOnStart = false
+    private var drimeRetryButton = false
     private var firstFrameRendered = false
     private var playlistItems: List<NativeVideoItem> = emptyList()
     private var currentIndex = 0
@@ -304,6 +305,7 @@ class NativeVideoActivity : ComponentActivity() {
 
     private fun refreshVideoChrome() {
         val item = playlistItems.getOrNull(currentIndex) ?: return
+        restoreDrimeRetryButton()
 
         firstFrameRendered = false
         layout.resetChrome(item, currentIndex, playlistItems.size)
@@ -342,10 +344,12 @@ class NativeVideoActivity : ComponentActivity() {
             return true
         }
 
+        val resumeAfterDrimeError = drimeRetryButton
         currentIndex = target
         refreshVideoChrome()
 
         player.seekTo(target, 0L)
+        if (resumeAfterDrimeError && player.playbackState == Player.STATE_IDLE) player.prepare()
         player.playWhenReady = true
         player.play()
         return true
@@ -428,7 +432,50 @@ class NativeVideoActivity : ComponentActivity() {
         layout.renderProgress(duration, position, buffered)
     }
 
+    private fun restoreDrimeRetryButton() {
+        if (!drimeRetryButton) return
+        drimeRetryButton = false
+        playIndicator.setOnClickListener { togglePlayback() }
+    }
+
+    // Explicit retry only. Media3 owns ordinary buffering/reconnection.
+    // Keep the exact current video and its position after an exhausted
+    // connection retry; do not convert an auth/format error into a retry loop.
+    private fun offerDrimeConnectionRetry(error: Throwable): Boolean {
+        if (!drimeNetworkVideo() || error !is PlaybackException ||
+            (error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED &&
+                error.errorCode != PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT)) return false
+        val failedPlayer = player
+        val failedIndex = currentIndex
+        val failedKey = playlistItems.getOrNull(failedIndex)?.key ?: return false
+        if (failedPlayer.currentMediaItemIndex != failedIndex) return false
+        val retryPosition = failedPlayer.currentPosition.coerceAtLeast(0L)
+        failedPlayer.pause()
+        buffering.visibility = View.GONE
+        playIndicator.text = "↻"
+        showControls(autoHide = false)
+        drimeRetryButton = true
+        playIndicator.setOnClickListener {
+            if (!drimeRetryButton || isFinishing || isDestroyed || player !== failedPlayer ||
+                currentIndex != failedIndex || playlistItems.getOrNull(currentIndex)?.key != failedKey) return@setOnClickListener
+            restoreDrimeRetryButton()
+            runCatching {
+                player.seekTo(failedIndex, retryPosition)
+                player.prepare()
+                player.play()
+            }.onFailure { showPlaybackError(it) }
+        }
+        android.widget.Toast.makeText(
+            this, "Conexión interrumpida. Toca ↻ para continuar el video.",
+            android.widget.Toast.LENGTH_LONG,
+        ).show()
+        VideoDiagnostics.mark(this, "video:drime_connection_retry_available", "errorCode=${error.errorCode}")
+        return true
+    }
+
     private fun showPlaybackError(error: Throwable) {
+        if (offerDrimeConnectionRetry(error)) return
+        restoreDrimeRetryButton()
         val activeKey = playlistItems.getOrNull(currentIndex)?.key
         val compatibilityAttempted =
             activeKey != null && softwareFallbackAttemptedKeys.contains(activeKey)

@@ -135,3 +135,22 @@ test('D5 Drime network video retains requested play/pause across buffering and A
  assert.match(video,/if \(originalGrant != null\) finish\(\)/);
  assert.match(video,/player.prepare\(\)\s*player.play\(\)/);
 });
+
+test('D5 explicit Drime connection retry preserves the same video and position and releases stale button ownership',()=>{
+ const start=video.indexOf('private fun offerDrimeConnectionRetry('),end=video.indexOf('private fun showPlaybackError(',start);
+ assert.ok(start>0&&end>start);
+ const retry=video.slice(start,end);
+ assert.match(retry,/!drimeNetworkVideo\(\) \|\| error !is PlaybackException/);
+ assert.match(retry,/ERROR_CODE_IO_NETWORK_CONNECTION_FAILED/);
+ assert.match(retry,/ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT/);
+ assert.doesNotMatch(retry,/ERROR_CODE_IO_BAD_HTTP_STATUS|postDelayed|Thread\{|setMediaItems\(/);
+ assert.match(retry,/failedPlayer.currentMediaItemIndex != failedIndex/);
+ assert.match(retry,/player !== failedPlayer/);
+ assert.match(retry,/currentIndex != failedIndex \|\| playlistItems.getOrNull\(currentIndex\)\?\.key != failedKey/);
+ assert.match(retry,/val retryPosition = failedPlayer.currentPosition.coerceAtLeast\(0L\)/);
+ assert.match(retry,/restoreDrimeRetryButton\(\)\s*runCatching \{\s*player.seekTo\(failedIndex, retryPosition\)\s*player.prepare\(\)\s*player.play\(\)/);
+ assert.match(video,/private fun restoreDrimeRetryButton\(\) \{\s*if \(!drimeRetryButton\) return\s*drimeRetryButton = false\s*playIndicator.setOnClickListener \{ togglePlayback\(\) \}/);
+ assert.match(video,/private fun refreshVideoChrome\(\) \{[\s\S]*?restoreDrimeRetryButton\(\)/);
+ assert.match(video,/if \(resumeAfterDrimeError && player.playbackState == Player.STATE_IDLE\) player.prepare\(\)/);
+ assert.match(video,/if \(offerDrimeConnectionRetry\(error\)\) return/);
+});
