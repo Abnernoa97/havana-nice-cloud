@@ -32,6 +32,7 @@ data class QueueItem(
     val storageProvider: String = "google",
     val drimeSha256: String? = null,
     val drimeDirectV2: Boolean = false,
+    val drimeDirectPartBytes: Long = 5L*1024*1024,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -62,6 +63,7 @@ data class QueueItem(
         put("storageProvider", storageProvider)
         put("drimeSha256", drimeSha256)
         put("drimeDirectV2", drimeDirectV2)
+        put("drimeDirectPartBytes", drimeDirectPartBytes)
     }
 
     companion object {
@@ -99,6 +101,7 @@ data class QueueItem(
                 else -> "google"
             },
             drimeDirectV2 = json.optBoolean("drimeDirectV2", false),
+            drimeDirectPartBytes = json.optLong("drimeDirectPartBytes", 5L*1024*1024),
             drimeSha256 = json.optString("drimeSha256").takeIf { it.matches(Regex("[a-f0-9]{64}")) },
             // A legacy AUDIO session may have lost its final response before upgrade.
             finalChunkUncertain = json.optBoolean("finalChunkUncertain",

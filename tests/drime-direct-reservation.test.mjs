@@ -74,3 +74,12 @@ test('disabled admission or missing private RPC cannot reserve space',async()=>{
  h.service.directV2Start=async()=>{throw Error('should not create');};
  assert.deepEqual(await start(h,false),{status:'disabled'});assert.equal(h.kv.size,2);
 });
+
+test('verified 64 MiB geometry reserves within pilot and never changes existing geometry',async()=>{
+ const h=harness(256*MiB),large={...spec,size:128*MiB};
+ assert.equal((await h.run(large,owner,64*MiB)).status,'reserved');
+ assert.equal(h.kv.get(DRIME_DIRECT_V2_PREFIX+id).partBytes,64*MiB);
+ assert.equal((await h.run(large,owner,5*MiB)).status,'conflict');
+ assert.equal((await h.run({...large,size:129*MiB},owner,64*MiB)).status,'invalid');
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),133*MiB);
+});

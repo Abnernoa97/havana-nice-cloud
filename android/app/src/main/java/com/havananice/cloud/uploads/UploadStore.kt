@@ -101,7 +101,7 @@ object UploadStore {
         // A direct-v2 intent is immutable across retry, UI and queue updates.
         // The proof lives separately in private no-backup storage.
         if (prior.drimeDirectV2 && (!updated.drimeDirectV2 || updated.storageProvider != "drime" ||
-                prior.drimeSha256 != updated.drimeSha256 || prior.size != updated.size ||
+                prior.drimeSha256 != updated.drimeSha256 || prior.drimeDirectPartBytes != updated.drimeDirectPartBytes || prior.size != updated.size ||
                 prior.uri != updated.uri || updated.uploadedBytes < prior.uploadedBytes ||
                 (!prior.remoteId.isNullOrBlank() && updated.remoteId != prior.remoteId))) return false
         if (updated.drimeDirectV2 && updated.storageProvider != "drime") return false
@@ -111,7 +111,7 @@ object UploadStore {
             prior.remoteId != updated.remoteId || prior.finalChunkUncertain != updated.finalChunkUncertain ||
             prior.state != updated.state || prior.uploadedBytes != updated.uploadedBytes ||
             prior.storageProvider != updated.storageProvider || prior.drimeSha256 != updated.drimeSha256 ||
-            prior.drimeDirectV2 != updated.drimeDirectV2)
+            prior.drimeDirectV2 != updated.drimeDirectV2 || prior.drimeDirectPartBytes != updated.drimeDirectPartBytes)
         writeAll(context, all, durable = durable)
         return true
     }

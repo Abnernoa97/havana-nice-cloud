@@ -1,5 +1,5 @@
 import {finishDirect,type DirectCatalog,type FinishPort} from './finish';
-import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';
+import {DRIME_DIRECT_V2_PREFIX,validDirectPilotGeometry} from '../upload-admission';
 import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
 import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './reconciliation.mjs';
 
@@ -111,7 +111,7 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
  try{
   if(body.action==='begin'){
    const spec={id,name:body.name,size:body.size,mime:body.mime,sha256:body.sha256,folderKey:body.folderKey,eventName:body.eventName} as import('../coordinator').DrimeUploadSpec;
-   if(body.partBytes!==5*1024*1024||typeof spec.size!=='number'||spec.size<body.partBytes||spec.size>128*1024*1024)return reply({status:'invalid'},400);
+   if(!validDirectPilotGeometry(spec.size,body.partBytes))return reply({status:'invalid'},400);
    return reply(await store.reserveDrimeDirectV2(spec,owner,body.partBytes));
   }
   let command:DirectCommand;

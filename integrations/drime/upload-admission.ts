@@ -31,16 +31,20 @@ export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPor
   return {ready:true,reason:'ready'};
 }
 
-// Internal candidate only. No public route, no provider create, no release.
+// Only geometries verified by actual provider transfers; still a bounded pilot.
+export function validDirectPilotGeometry(size:unknown,partBytes:unknown):partBytes is number{
+ return typeof size==='number'&&Number.isSafeInteger(size)&&typeof partBytes==='number'&&
+  [DRIME_PART_BYTES,64*1024*1024].includes(partBytes)&&size>=partBytes&&size<=128*1024*1024;
+}
+// Internal candidate reservation. No provider create or release here.
 // owner must be supplied by an authenticated server identity, not a body field.
 // The exact shared legacy quota counter and namespace are used atomically.
 export async function reserveDirectV2(storage:TxPort,service:QuotaPort|undefined,enabled:boolean,
   spec:DrimeUploadSpec,owner:string,partBytes:number,folderPrefix:string,mediaPrefix:string,now=Date.now()){
   if(!enabled||!service)return {status:'disabled'} as const;
-  // Only 5 MiB is verified live. Admission to the candidate is deliberately
-  // restricted to 128 MiB; alternate geometry/20 GB require explicit tests.
+  // 5 and 64 MiB verified in the lab. Keep 128 MiB pilot until device tests.
   if(!validDrimeSpec(spec)||spec.id!==spec.id.toLowerCase()||! /^[a-f0-9]{64}$/.test(owner)||
-    partBytes!==DRIME_PART_BYTES||spec.size<partBytes||spec.size>128*1024*1024||!Number.isFinite(now))
+    !validDirectPilotGeometry(spec.size,partBytes)||!Number.isFinite(now))
     return {status:'invalid'} as const;
   const q=await service.getQuota().catch(()=>null) as Quota|null;
   if(!validQuota(q))return {status:'quota_unverified'} as const;

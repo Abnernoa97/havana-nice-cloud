@@ -33,4 +33,15 @@ class NativeDrimeDirectUploadTest {
         assertThrows(IOException::class.java){ DirectUploadProof(path,id).readOrCreate(true) }
         assertEquals("broken",java.io.File(path,"owner-$id").readText())
     }
+
+    @Test fun geometryChosenOnceAndOldSessionsKeepFiveMiB() {
+        val mib=1024L*1024
+        assertEquals(5*mib,NativeDrimeDirectUpload.preferredPartBytes(64*mib-1))
+        assertEquals(64*mib,NativeDrimeDirectUpload.preferredPartBytes(64*mib))
+        assertEquals(64*mib,NativeDrimeDirectUpload.preferredPartBytes(128*mib))
+        val legacy=item.copy(size=128*mib,storageProvider="drime",drimeDirectV2=true)
+        assertEquals(5*mib,legacy.drimeDirectPartBytes)
+        assertEquals(26,NativeDrimeDirectGeometry(legacy.size,legacy.drimeDirectPartBytes).count)
+        assertEquals(2,NativeDrimeDirectGeometry(legacy.size,64*mib).count)
+    }
 }

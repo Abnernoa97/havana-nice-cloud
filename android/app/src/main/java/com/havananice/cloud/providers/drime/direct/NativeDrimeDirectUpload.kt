@@ -43,12 +43,13 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
         val first = !original.drimeDirectV2
         if (first) require(eligible(original))
         else require(original.storageProvider == "drime")
-        val g = NativeDrimeDirectGeometry(original.size, NativeDrimePolicy.PART_BYTES.toLong())
+        val partBytes = if (first) preferredPartBytes(original.size) else original.drimeDirectPartBytes
+        val g = NativeDrimeDirectGeometry(original.size, partBytes)
         val proof = DirectUploadProof(File(context.noBackupFilesDir, "drime-direct-owners"), original.id)
             .readOrCreate(first)
         val hash = if (first) NativeDrimeSource(context, original, stopped).checksum()
             else original.drimeSha256 ?: throw IOException("Drime: recuperación pendiente; firma del archivo no disponible.")
-        var item = original.copy(storageProvider = "drime", drimeDirectV2 = true, drimeSha256 = hash)
+        var item = original.copy(storageProvider = "drime", drimeDirectV2 = true, drimeSha256 = hash, drimeDirectPartBytes = partBytes)
         // Durable queue ownership BEFORE the very first request that could
         // create a provider session. Even a lost reply must remain direct-v2.
         persist(item); progress()
@@ -79,6 +80,8 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
         return item
     }
     companion object {
+        // Choose once at admission; never recompute geometry on resume.
+        fun preferredPartBytes(size: Long): Long = if (size >= 64L*1024*1024) 64L*1024*1024 else NativeDrimePolicy.PART_BYTES.toLong()
         // Deliberately limited to the verified backend pilot.
         fun eligible(item: QueueItem): Boolean = item.storageProvider == "auto" &&
             !item.drimeDirectV2 && item.drimeSha256.isNullOrBlank() && item.uploadedBytes == 0L &&
