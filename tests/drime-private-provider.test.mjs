@@ -1197,3 +1197,47 @@ test('F4 Direct V2 diagnostic is bounded, locally evidenced, non-mutating and sc
  const summary=await response.json();assert.equal(response.status,200);assert.equal(summary.scope,'direct');assert.equal(summary.pageCount,52);assert.equal(summary.confirmedBytes,260);assert.equal(summary.cleanupEligible,0);assert.equal(summary.hasMore,false);assert.equal(calls.length,2);assert.doesNotMatch(JSON.stringify(summary),/private|11111111/);
  assert.match(read('src/features/drime/DrimePendingDiagnostics.tsx'),/diagnostic.scope!=='direct'&&!diagnostic.hasMore/);
 });
+
+
+test('F5 legacy begin preserves pinned sessions and rejects missing resume without touching quota or creating another session',async()=>{
+ const c=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'})).toString('base64'));
+ const start=main.indexOf('  async beginDrimeUpload('),end=main.indexOf('  /** Internal-only, bounded read-only diagnostic.',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes('class Store {\n'+main.slice(start,end)+'\n}',{mode:'strip'});
+ const Store=new Function('validDrimeSpec','sameDrimeSpec','DRIME_UPLOAD_PREFIX','DRIME_DIRECT_V2_PREFIX','DRIME_RESERVATION_KEY','publicDrimeJournal','validQuota','chooseDrimeForUpload','newDrimeJournal',js+';return Store;')(c.validDrimeSpec,c.sameDrimeSpec,c.DRIME_UPLOAD_PREFIX,'drime-direct-v2:',c.DRIME_RESERVATION_KEY,c.publicDrimeJournal,()=>true,c.chooseDrimeForUpload,c.newDrimeJournal);
+ const spec={id:'00000000-0000-4000-8000-000000000001',name:'fixture.jpg',size:1024,mime:'image/jpeg',sha256:'a'.repeat(64),folderKey:null,eventName:'Root'};
+ const key=c.DRIME_UPLOAD_PREFIX+spec.id,directKey='drime-direct-v2:'+spec.id;
+ const rows=new Map();
+ const calls={quota:0,transaction:0,put:0,recovery:0,create:0};
+ const storage={get:async k=>rows.get(k),put:async(k,v)=>{calls.put++;rows.set(k,v);},transaction:async fn=>{calls.transaction++;return fn(storage);}};
+ const store=new Store();
+ store.ctx={storage};
+ store.env={DRIME_WRITE_ENABLED:'1',DRIME_STORAGE:{getQuota:async()=>{calls.quota++;return {availableBytes:100000};},startMultipart:async()=>{calls.create++;throw Error('unexpected remote create');}}};
+ store.recoverDrimeRegistration=async(k,j)=>{assert.equal(k,key);calls.recovery++;return j;};
+ store.listStoredGoogleAccounts=async()=>{throw Error('native resume must not inspect Google');};
+ assert.deepEqual(await store.beginDrimeUpload(spec,true,true),{selected:true,error:'legacy_session_missing'});
+ assert.deepEqual(calls,{quota:0,transaction:0,put:0,recovery:0,create:0});
+ const journal=c.newDrimeJournal(spec,1);
+ rows.set(key,journal);
+ rows.set(c.DRIME_RESERVATION_KEY,spec.size);
+ const resumed=await store.beginDrimeUpload(spec,true,true);
+ assert.deepEqual(resumed,{selected:true,journal:c.publicDrimeJournal(journal)});
+ assert.deepEqual(await store.beginDrimeUpload({...spec,sha256:'b'.repeat(64)},true,true),{selected:true,error:'drime_upload_identity_mismatch'});
+ assert.deepEqual(calls,{quota:0,transaction:0,put:0,recovery:1,create:0});
+ assert.deepEqual(rows.get(key),journal);
+ assert.equal(rows.get(c.DRIME_RESERVATION_KEY),spec.size);
+ rows.delete(key);
+ const pinned={version:2,spec,stage:'creating'};
+ rows.set(directKey,pinned);
+ assert.deepEqual(await store.beginDrimeUpload(spec,true,true),{selected:true,error:'legacy_session_missing'});
+ assert.deepEqual(await store.beginDrimeUpload(spec,true,false),{selected:true,error:'direct_v2_upload_exists'});
+ assert.deepEqual(rows.get(directKey),pinned);
+ assert.equal(rows.get(c.DRIME_RESERVATION_KEY),spec.size);
+ assert.equal(calls.put,0);assert.equal(calls.create,0);
+ // An older admitted client may still create a distinct small legacy journal.
+ rows.delete(directKey);rows.set(c.DRIME_RESERVATION_KEY,0);
+ const old=await store.beginDrimeUpload(spec,true,false);
+ assert.equal(old.selected,true);assert.equal(old.journal.stage,'small');
+ assert.equal(rows.get(c.DRIME_RESERVATION_KEY),spec.size);
+ assert.equal(calls.create,0);
+});
