@@ -120,7 +120,8 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/UploadTransferPolicyTest.kt": "d5019467e9a7084c54f9ab5590ae37e47a03d849",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadTransferPolicy.kt": "204cbf8430170cae25496f1f6e67c47ae6f6d9f0",
   "android/.gitignore": "09e7fa09cf9a217f2b881764557ea6839dce4704",
-  "android/app/build.gradle": "3b7df0db7853350ba5f68ea3487f09f97ec6541c",
+  // 2026-12-10: approved same-signer, non-debug candidate build only; stable version unchanged.
+  "android/app/build.gradle": "6283ce5beb1ed2cc3feae00372ae40e001d2ab2d",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "7040d409c9ba2dcb89ae7f588794b352e988137c",
   "android/app/src/main/java/com/havananice/cloud/app/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
@@ -137,7 +138,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "1f257817f75d8b2e23f873215ad9e13a49be0214",
   "android/app/src/main/java/com/havananice/cloud/uploads/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/diagnostics/VideoDiagnostics.kt": "f3b9f3a7b5d868d7ec4b92bc82e09f564149e235",
-  "android/build-media3-apk.sh": "5e5729372509503b466727d9040e3a9a80cf8899",
+  "android/build-media3-apk.sh": "6ea8a5be1edd392c186ed464213bff5bd41b73c5",
   "android/build.gradle": "5e85eee0cdc5577b9e2a0455ca9fd5a10d8cec71",
   "android/gradle.properties": "e6961679fc95d6da9ab1dc56ee2e9d98ecbe6e63",
   "android/settings.gradle": "0d0bd06ca094a3d798f60acf546a3790de284420",
