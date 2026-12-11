@@ -1,0 +1,102 @@
+package com.havananice.cloud
+
+import android.content.Context
+import android.webkit.CookieManager
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+
+/** Uses the existing private thumbnail encoder and receipt protocol.
+ * No original upload, no master mutation, no replacement of the upload work.
+ * Local source is carried privately so pruning a completed batch cannot lose it.
+ */
+class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
+    CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val id = inputData.getString("id") ?: return@withContext Result.failure()
+        val uri = inputData.getString("uri") ?: return@withContext Result.failure()
+        val mime = inputData.getString("mime") ?: return@withContext Result.failure()
+        val hash = inputData.getString("hash") ?: return@withContext Result.failure()
+        val remoteId = inputData.getString("remoteId") ?: return@withContext Result.failure()
+        val size = inputData.getLong("size", 0)
+        val item = QueueItem(id, id, 0, 1, uri, "preview", size, mime, null, "RAÍZ",
+            state = "DONE", uploadedBytes = size, remoteId = remoteId, accountId = "drime:primary",
+            storageProvider = "drime", drimeSha256 = hash, drimeDirectV2 = true)
+        if (!eligible(item)) return@withContext Result.failure()
+        if (done(applicationContext, id)) return@withContext Result.success()
+        if (UploadStore.pending(applicationContext).isNotEmpty()) return@withContext Result.retry()
+        if (!lane.tryLock()) return@withContext Result.retry()
+        try {
+            if (done(applicationContext, id)) return@withContext Result.success()
+            if (UploadStore.pending(applicationContext).isNotEmpty()) return@withContext Result.retry()
+            val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
+                ?: return@withContext Result.retry()
+            // On recovery first look for the exact prior sidecar receipt.
+            val recovered = if (runAttemptCount > 0)
+                NativeDrimeDirectApi.recoverDerivative(applicationContext, id, "thumbnail", cookie)
+            else "new"
+            if (recovered in setOf("attached", "already")) {
+                recordDone(applicationContext, id)
+                return@withContext Result.success()
+            }
+            // A changed source cannot be used for a thumbnail of the confirmed master.
+            if (NativeDrimeSource(applicationContext, item) { isStopped }.checksum() != hash)
+                return@withContext Result.failure()
+            if (isStopped || UploadStore.pending(applicationContext).isNotEmpty()) return@withContext Result.retry()
+            when (NativeDrimeDirectApi.tryThumbnail(applicationContext, item, cookie)) {
+                "attached", "already" -> { recordDone(applicationContext, id); Result.success() }
+                "unavailable", "rejected" -> Result.failure()
+                else -> if (runAttemptCount >= 8) Result.failure() else Result.retry()
+            }
+        } catch (e: CancellationException) { throw e }
+        catch (_: UploadSourceUnavailable) { Result.failure() }
+        catch (_: Exception) { if (runAttemptCount >= 8) Result.failure() else Result.retry() }
+        finally { lane.unlock() }
+    }
+
+    companion object {
+        private val lane = ReentrantLock()
+        private const val PREFS = "hn_drime_thumbnail_receipts"
+        private fun done(context: Context, id: String) =
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(id, false)
+        private fun recordDone(context: Context, id: String) {
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(id, true).apply()
+        }
+        internal fun eligible(item: QueueItem) = item.state == "DONE" &&
+            item.category == "gallery" && item.storageProvider == "drime" && item.drimeDirectV2 &&
+            item.size > 0 && item.uploadedBytes == item.size && !item.remoteId.isNullOrBlank() &&
+            item.drimeSha256?.matches(Regex("[a-f0-9]{64}")) == true &&
+            (item.mimeType.startsWith("image/") || item.mimeType.startsWith("video/")) &&
+            item.uri.startsWith("content://") && NativeDrimeDerivativeRecoveryWorker.valid(item.id, "thumbnail")
+
+        // Enqueue is best effort, never wait for its result from the original runner.
+        internal fun enqueue(context: Context, item: QueueItem) {
+            if (!eligible(item) || done(context, item.id)) return
+            runCatching {
+                val request = OneTimeWorkRequestBuilder<NativeDrimeThumbnailWorker>()
+                    .setInputData(workDataOf("id" to item.id, "uri" to item.uri, "mime" to item.mimeType,
+                        "size" to item.size, "hash" to item.drimeSha256, "remoteId" to item.remoteId))
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .setInitialDelay(10L, TimeUnit.SECONDS)
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, 30L, TimeUnit.SECONDS).build()
+                WorkManager.getInstance(context).enqueueUniqueWork("hn-drime-thumbnail-${item.id}", ExistingWorkPolicy.KEEP, request)
+            }
+        }
+
+        // Migration for the completed items still retained by the existing local queue.
+        internal fun recoverCompleted(context: Context) {
+            UploadStore.readAll(context).filter(::eligible).forEach { enqueue(context, it) }
+        }
+    }
+}

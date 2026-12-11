@@ -252,6 +252,17 @@ export default function ViewerPhotoSurface({
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
   }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity, drimeRemote.status]);
+  // As with the Google image path, a confirmed original does not depend on a
+  // missing optional preview. Open only the active photo, not its neighbors.
+  useEffect(() => {
+    if (!isDrime || !isActive || !canRequestOriginal || remoteAccessDenied ||
+        item.drimeThumbnail || item.drimeDisplayPreview || visibleDisplay || visibleHd || originalReady ||
+        (placeholderSrc && placeholderReady === placeholderSrc) || originalRequestedRef.current ||
+        (!fileSessionConfirmed && !originalUrl.includes('?drimeId='))) return;
+    originalRequestedRef.current = true;
+    recordCloudActivity('galleryOriginalOnDemand');
+    setLoadOriginal(true);
+  }, [isDrime,isActive,canRequestOriginal,remoteAccessDenied,item.drimeThumbnail,item.drimeDisplayPreview,visibleDisplay,visibleHd,originalReady,placeholderSrc,placeholderReady,fileSessionConfirmed,originalUrl,previewIdentity]);
   // An explicitly opened photo must not wait for a slow derivative request.
   // Give its small layer a short head start; if no pixels are visible yet,
   // the independent original lane can recover the active photo. Never prefetch

@@ -81,6 +81,7 @@ object UploadScheduler {
 
     // Called only by the visible Activity or the user's retry action.
     fun resumeVisible(context: Context) {
+        NativeDrimeThumbnailWorker.recoverCompleted(context)
         if (UploadStore.pending(context).isEmpty()) { UploadNotificationGuard.clearWaiting(context); return }
         ensureRunning(context)
     }

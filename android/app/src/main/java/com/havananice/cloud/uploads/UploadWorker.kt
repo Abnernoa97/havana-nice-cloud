@@ -149,7 +149,8 @@ internal class NativeUploadRunner(
             if (completed != null) {
                 UploadStore.markDone(applicationContext, item.id)
                 notifyCurrentStatus()
-                // Original-only checkpoint: derivatives are deferred, never delay the next original.
+                // Existing thumbnail protocol runs independently after the original is confirmed.
+            NativeDrimeThumbnailWorker.enqueue(applicationContext, completed.copy(state = "DONE"))
                 return
             }
             item = item.copy(storageProvider = "google", drimeSha256 = null)
@@ -184,7 +185,8 @@ internal class NativeUploadRunner(
             }
             UploadStore.markDone(applicationContext, item.id)
             notifyCurrentStatus()
-            // Original-only checkpoint: derivatives are deferred, never delay the next original.
+            // Existing thumbnail protocol runs independently after the original is confirmed.
+                NativeDrimeThumbnailWorker.enqueue(applicationContext, completed.copy(state = "DONE"))
         }
     }
 

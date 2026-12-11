@@ -139,3 +139,12 @@ test('connected quota recovery may request active HD with exact locator, never s
  assert.match(layer,/useDrimeSessionImage\(proof,!!proof\)/);
  assert.match(viewer,/No se pudo cargar la vista previa/);
 });
+
+ test('confirmed active Drime originals do not wait on an absent optional preview',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const block=v.slice(v.indexOf('// As with the Google image path'),v.indexOf('// An explicitly opened photo must not wait'));
+ assert.match(block,/!isActive \|\| !canRequestOriginal \|\| remoteAccessDenied/);
+ assert.match(block,/item\.drimeThumbnail \|\| item\.drimeDisplayPreview/);
+ assert.match(block,/originalRequestedRef\.current = true/);
+ assert.match(block,/setLoadOriginal\(true\)/);
+ });

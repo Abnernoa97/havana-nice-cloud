@@ -161,9 +161,10 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
     companion object {
         // Optional derivative after DONE; original confirmation never depends
         // on the JPEG request, and the separate body is bounded at both ends.
-        fun tryThumbnail(context: android.content.Context, item: QueueItem, cookie: String) {
-            if (!item.drimeDirectV2 || item.remoteId.isNullOrBlank() || item.drimeSha256.isNullOrBlank()) return
-            runCatching {
+        fun tryThumbnail(context: android.content.Context, item: QueueItem, cookie: String, allowDisplay: Boolean = false): String {
+            if (!item.drimeDirectV2 || item.remoteId.isNullOrBlank() || item.drimeSha256.isNullOrBlank()) return "rejected"
+            return runCatching {
+                var thumbnailStatus = "pending"
                 val owner = DirectUploadProof(java.io.File(context.noBackupFilesDir, "drime-direct-owners"), item.id).readOrCreate(false)
                 fun send(bytes: ByteArray, kind: String): Boolean {
                     if (!NativeDrimeDerivativeRecoveryWorker.arm(context, item.id, kind)) return false
@@ -178,6 +179,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                         val source = r.body?.source() ?: return@use false
                         if (!r.isSuccessful || source.request(4097)) return@use false
                         val reply = JSONObject(source.readUtf8())
+                        if (kind == "thumbnail") thumbnailStatus = reply.optString("status", "pending")
                         if (reply.optString("status") in setOf("attached", "already", "rejected"))
                             NativeDrimeDerivativeRecoveryWorker.disarm(context, item.id, kind)
                         reply.optBoolean("displayEnabled", false)
@@ -188,12 +190,13 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                     else NativeDrimeThumbnail.create(context, item)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
                 if (thumb != null && thumb.size in 4..NativeDrimePolicy.MAX_THUMB_BYTES) {
                     val hdEnabled = send(thumb, "thumbnail")
-                    if (photo && hdEnabled) {
+                    if (allowDisplay && photo && hdEnabled) {
                         val hd = NativeDrimeThumbnail.createDirectPhoto(context, item, true)
                         if (hd != null && hd.size in 12..1024*1024) send(hd, "display")
                     }
-                }
-            }
+                    thumbnailStatus
+                } else "unavailable"
+            }.getOrDefault("pending")
         }
         internal fun recoverDerivative(context: android.content.Context, id: String, kind: String, cookie: String): String {
             if (!NativeDrimeDerivativeRecoveryWorker.valid(id, kind)) return "rejected"

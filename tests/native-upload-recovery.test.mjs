@@ -213,3 +213,15 @@ test('original-only checkpoint does not wait for optional image derivatives or c
  assert.match(upload,/if \(first\) preferredPartBytes\(original.size\) else original.drimeDirectPartBytes/);
  assert.match(upload,/if \(size > 1024L\*1024\*1024\) 64L\*1024\*1024 else NativeDrimePolicy.PART_BYTES.toLong\(\)/);
 });
+
+ test('completed direct originals enqueue independent thumbnail recovery without waiting or changing the transfer',()=>{
+ const worker=read(root+'uploads/UploadWorker.kt'), scheduler=read(root+'uploads/UploadScheduler.kt');
+ const thumb=read(root+'providers/drime/direct/NativeDrimeThumbnailWorker.kt');
+ assert.equal((worker.match(/NativeDrimeThumbnailWorker\.enqueue\(/g)||[]).length,2);
+ assert.match(worker,/UploadStore\.markDone\(applicationContext, item.id\)[\s\S]*?NativeDrimeThumbnailWorker\.enqueue/);
+ assert.match(scheduler,/NativeDrimeThumbnailWorker\.recoverCompleted\(context\)/);
+ assert.match(thumb,/NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\) != hash/);
+ assert.match(thumb,/ExistingWorkPolicy\.KEEP/);
+ assert.match(thumb,/UploadStore\.pending\(applicationContext\)\.isNotEmpty\(\)/);
+ assert.doesNotMatch(thumb,/\.result\.get|UploadStore\.update|UploadStore\.markDone|NativeDrimeDirectUpload\(/);
+ });
