@@ -80,7 +80,7 @@
     "Explicit safe provider selection in isolated test not confirmed",
     "Live F4 inventory and legacy compatibility restrictions remain",
     "Separate owner authorization for coordinated production release required",
-    "Independent artifact review and reproducible rebuild not completed; final activation gate remains closed"
+    "Reproducible rebuild not completed; final activation gate remains closed"
   ],
   "forbidden": [
     "deploy",
@@ -112,6 +112,41 @@
     "conclusion": "success",
     "bridgeBuild": "wrangler --dry-run",
     "verification": "GitHub runner verified per-file checksums and downloaded artifact digests; no independent local extraction or reproducible rebuild claimed",
-    "deployment": "none"
+    "deployment": "none",
+    "independentReview": {
+      "date": "2026-12-11",
+      "downloadedArtifact": 16565402087,
+      "zipSha256Matches": true,
+      "zipCrcOk": true,
+      "entries": 59,
+      "checksummedFiles": 58,
+      "allListedAndOnlyListedFilesMatch": true,
+      "apk": {
+        "zipCrcOk": true,
+        "entries": 327,
+        "dexFiles": 2,
+        "manifestPresent": true,
+        "v2CertificateSha256Matches": true,
+        "certificateInspectionOnly": true,
+        "cryptographicSignatureVerification": "Previously passed GitHub apksigner; not repeated locally (apksigner unavailable)"
+      },
+      "core": {
+        "syntaxCheck": "Node 22 --check passed",
+        "entryAssetReferences": 5,
+        "allEntryAssetReferencesPresent": true,
+        "compiledConfig": {
+          "serviceBinding": "DRIME_STORAGE -> havana-drime",
+          "durableObject": "GOOGLE_ACCOUNTS / GoogleAccountStore",
+          "sqliteExport": true,
+          "keepVars": true
+        }
+      },
+      "bridge": {
+        "syntaxCheck": "Node 22 --check passed"
+      },
+      "reproducibleRebuild": false,
+      "physicalTests": false,
+      "productionAccess": false
+    }
   }
 }
