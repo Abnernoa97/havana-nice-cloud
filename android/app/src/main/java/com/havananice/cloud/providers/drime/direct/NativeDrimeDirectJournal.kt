@@ -1,0 +1,134 @@
+package com.havananice.cloud
+
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+// Inactive direct-v2 candidate. The v1 queue and journals are never read or changed here.
+internal enum class DirectPartPhase { INTENT, PROVISIONAL, CONFIRMED }
+internal data class DirectPartRecord(val part: Int, val phase: DirectPartPhase, val receipt: NativeDrimeDirectProvisional? = null)
+internal class NativeDrimeDirectJournal(
+    private val directory: File,
+    val id: String,
+    val geometry: NativeDrimeDirectGeometry,
+    private val sourceHash: String,
+) {
+    init {
+        require(UUID.fromString(id).toString() == id)
+        require(Regex("[a-f0-9]{64}").matches(sourceHash))
+    }
+    private val target = File(directory, "direct-v2-$id.bin")
+    private val records = sortedMapOf<Int, DirectPartRecord>()
+    init { if (target.exists()) load() }
+
+    private fun valid(r: DirectPartRecord) {
+        require(r.part in 1..geometry.count)
+        val p = r.receipt
+        if (r.phase == DirectPartPhase.INTENT) require(p == null)
+        else require(p != null && p.part == r.part && p.size == geometry.length(r.part) &&
+            Regex("[a-f0-9]{64}").matches(p.sha256) && Regex("\"[^\"\\r\\n]{1,128}\"").matches(p.etag))
+    }
+    private fun load() {
+        DataInputStream(target.inputStream().buffered()).use { input ->
+            require(input.readUTF() == "HNC-DRIME-DIRECT-2")
+            require(input.readUTF() == id && input.readLong() == geometry.size &&
+                input.readLong() == geometry.partBytes && input.readUTF() == sourceHash)
+            val count = input.readInt()
+            require(count in 0..geometry.count)
+            repeat(count) {
+                val n = input.readInt()
+                val phase = DirectPartPhase.valueOf(input.readUTF())
+                val receipt = if (phase == DirectPartPhase.INTENT) null else
+                    NativeDrimeDirectProvisional(n, input.readLong(), input.readUTF(), input.readUTF())
+                val record = DirectPartRecord(n, phase, receipt)
+                valid(record)
+                require(records.put(n, record) == null)
+            }
+            require(input.read() == -1)
+        }
+    }
+    // Single-owner journal; atomic replacement and sync file content before rename.
+    // No credential, signed URL, or media bytes are serialized. The caller must
+    // provide the app-private directory and ensure one owner per upload ID.
+    private fun save(next: Map<Int, DirectPartRecord>) {
+        if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Drime: no se pudo guardar el progreso.")
+        val temp = File.createTempFile("direct-v2-", ".pending", directory)
+        try {
+            FileOutputStream(temp).use { file ->
+                val out = DataOutputStream(file.buffered())
+                out.writeUTF("HNC-DRIME-DIRECT-2"); out.writeUTF(id)
+                out.writeLong(geometry.size); out.writeLong(geometry.partBytes); out.writeUTF(sourceHash)
+                out.writeInt(next.size)
+                next.toSortedMap().values.forEach { r ->
+                    valid(r); out.writeInt(r.part); out.writeUTF(r.phase.name)
+                    r.receipt?.let { p -> out.writeLong(p.size); out.writeUTF(p.etag); out.writeUTF(p.sha256) }
+                }
+                out.flush(); file.fd.sync()
+            }
+            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+        } finally { temp.delete() }
+        records.clear(); records.putAll(next)
+    }
+    @Synchronized fun snapshot(): List<DirectPartRecord> = records.values.toList()
+    @Synchronized fun unstarted(): List<Int> = (1..geometry.count).filter { !records.containsKey(it) }
+    @Synchronized fun confirmedBytes(): Long = records.values.filter { it.phase == DirectPartPhase.CONFIRMED }.sumOf { geometry.length(it.part) }
+    @Synchronized fun begin(part: Int) {
+        require(part in 1..geometry.count && !records.containsKey(part))
+        save(records + (part to DirectPartRecord(part, DirectPartPhase.INTENT)))
+    }
+    @Synchronized fun provisional(receipt: NativeDrimeDirectProvisional) {
+        require(records[receipt.part]?.phase == DirectPartPhase.INTENT)
+        val r = DirectPartRecord(receipt.part, DirectPartPhase.PROVISIONAL, receipt)
+        valid(r); save(records + (r.part to r))
+    }
+    // Only consume a trusted server reconciliation response (not a PUT response).
+    // The server API must independently establish remote ETag, size and session.
+    @Synchronized fun confirm(serverReceipt: NativeDrimeDirectProvisional) {
+        val current = records[serverReceipt.part]
+        require(current?.phase == DirectPartPhase.PROVISIONAL && current.receipt == serverReceipt)
+        save(records + (serverReceipt.part to DirectPartRecord(serverReceipt.part, DirectPartPhase.CONFIRMED, serverReceipt)))
+    }
+}
+
+// Synchronous bounded window; caller supplies already validated grants, exact
+// source slices, and trusted server reconciliation. Never retries ambiguous sends.
+internal class NativeDrimeDirectWindow(private val journal: NativeDrimeDirectJournal) {
+    fun transfer(parts: List<Int>, issue: (List<Int>) -> List<NativeDrimeDirectGrant>,
+                 send: (NativeDrimeDirectGrant) -> NativeDrimeDirectProvisional,
+                 reconcile: (List<NativeDrimeDirectProvisional>) -> List<NativeDrimeDirectProvisional>) {
+        require(parts.isNotEmpty() && parts.size <= 2 && parts.toSet().size == parts.size)
+        require(journal.unstarted().containsAll(parts))
+        val grants = issue(parts)
+        require(grants.map { it.part }.toSet() == parts.toSet() && grants.size == parts.size &&
+            grants.all { it.length == journal.geometry.length(it.part) && it.offset == journal.geometry.offset(it.part) })
+        val pool = Executors.newFixedThreadPool(parts.size)
+        val receipts = try {
+            val futures = grants.map { grant ->
+                pool.submit(Callable {
+                    journal.begin(grant.part)
+                    try {
+                        val r = send(grant)
+                        require(r.part == grant.part && r.size == grant.length)
+                        journal.provisional(r); r
+                    } catch (_: Exception) { null } // INTENT remains; reconcile before any replay.
+                })
+            }
+            futures.mapNotNull { f -> f.get() }
+        } finally {
+            pool.shutdownNow()
+            pool.awaitTermination(180, TimeUnit.SECONDS)
+        }
+        if (receipts.isEmpty()) return
+        val confirmed = reconcile(receipts)
+        require(confirmed.map { it.part }.toSet().size == confirmed.size && receipts.containsAll(confirmed))
+        confirmed.forEach { journal.confirm(it) }
+    }
+}

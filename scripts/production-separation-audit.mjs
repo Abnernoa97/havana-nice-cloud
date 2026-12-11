@@ -55,7 +55,10 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-09 C1: reuse only current verified duplicate preflight catalog; retain exact comparison and legacy fallback.
 // 2026-12-09 C2-C4: verified legacy locators, OPFS absence proof, idempotent AUDIO confirmation.
 // Authorized inactive native direct transport candidate: no runtime call site.
+// Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "ebc62dbcf0a472341d3443d169e4857659a5d515",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "9b6e3fb0bac3df88ff046735d3938d5f32a5c681",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "fbe4bc8a85bd65d0884a99a7ea2fe853e3e792ba",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectTransportTest.kt": "5e583108969a09273f5790a8ae46aabb93686f4e",
   "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",

@@ -1,0 +1,48 @@
+package com.havananice.cloud
+
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
+import java.util.UUID
+
+class NativeDrimeDirectJournalTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val id = UUID.randomUUID().toString()
+    private val hash = "a".repeat(64)
+    private val g = NativeDrimeDirectGeometry(5L*1024*1024+64,5L*1024*1024)
+    private fun journal() = NativeDrimeDirectJournal(temp.root,id,g,hash)
+    private fun receipt(n: Int) = NativeDrimeDirectProvisional(n,g.length(n),"\"part-$n\"","b".repeat(64))
+    @Test fun persistsUncertainAndOutOfOrderConfirmedAcrossReopen() {
+        val j=journal()
+        j.begin(1); j.begin(2); j.provisional(receipt(2))
+        assertEquals(0L,j.confirmedBytes())
+        j.confirm(receipt(2))
+        val restored=journal()
+        assertEquals(64L,restored.confirmedBytes())
+        assertEquals(listOf(DirectPartPhase.INTENT,DirectPartPhase.CONFIRMED),restored.snapshot().map{it.phase})
+        assertTrue(restored.unstarted().isEmpty())
+        assertThrows(IllegalArgumentException::class.java){restored.begin(1)}
+    }
+    @Test fun provisionalNeverCountsAsConfirmedAndMismatchIsRejected() {
+        val j=journal();j.begin(1);j.provisional(receipt(1))
+        assertEquals(0L,journal().confirmedBytes())
+        assertThrows(IllegalArgumentException::class.java){j.confirm(receipt(1).copy(etag="\"wrong\""))}
+        assertEquals(0L,j.confirmedBytes())
+        j.confirm(receipt(1))
+        assertEquals(g.length(1),journal().confirmedBytes())
+    }
+    @Test fun corruptedOrDifferentSourceJournalFailsClosed() {
+        val j=journal();j.begin(1)
+        assertThrows(IllegalArgumentException::class.java){NativeDrimeDirectJournal(temp.root,id,g,"c".repeat(64))}
+        assertThrows(IllegalArgumentException::class.java){NativeDrimeDirectJournal(temp.root,id,NativeDrimeDirectGeometry(g.size,16L*1024*1024),hash)}
+        temp.root.listFiles()!!.single().writeBytes(byteArrayOf(1,2,3))
+        assertThrows(java.io.IOException::class.java){journal()}
+    }
+    @Test fun failedDurableWriteDoesNotChangeMemoryState() {
+        val blocked=temp.newFile("blocked")
+        val j=NativeDrimeDirectJournal(blocked,id,g,hash)
+        assertThrows(java.io.IOException::class.java){j.begin(1)}
+        assertEquals(listOf(1,2),j.unstarted())
+    }
+}
