@@ -247,5 +247,31 @@ test('native capacity recovery checks live quota without mutations and rechecks 
  assert.match(worker,/chooseDrimeForUpload\(true,spec.size,quota.availableBytes!,reserved,bestGoogleFree\)/);
  const api=read(root+'providers/drime/NativeDrimeApi.kt'),native=read(root+'providers/drime/NativeDrimeUpload.kt');
  assert.match(api,/post\("recovery-check", payload\)/);
- assert.ok(native.indexOf('api.requireRecoveryAdmission(original)')<native.indexOf('source.checksum()'));
+ assert.ok(native.indexOf('api.directAdmission(original, capacityRecovery)')<native.lastIndexOf('return direct.upload(original, cookie, persist, progress, stopped)'));
+ assert.match(api,/recovery-check\?direct=primary/);
+ assert.match(api,/optBoolean\("primary", false\)/);
+});
+
+
+test('Plan 92 primary native admission does not compare Google quota and old clients retain their route',()=>{
+ const worker=read('worker/index.ts'),native=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt');
+ const branch=worker.slice(worker.indexOf("if(mode==='primary')"),worker.indexOf('if(mode)return json('));
+ assert.match(branch,/checkDrimeRecovery\(spec,false\)/);assert.match(branch,/primary:true/);
+ assert.match(worker,/checkDrimeRecovery\(spec,mode!=='recovery'\)/);
+ const first=native.slice(native.indexOf('if (original.storageProvider == "auto")'),native.indexOf('// Legacy recovery ONLY'));
+ assert.match(first,/directAdmission\(original, capacityRecovery\)/);assert.match(first,/return direct\.upload/);assert.doesNotMatch(first,/api\.post\("begin"|requireRecoveryAdmission/);
+ assert.match(api,/if \(!recovery && mayFallbackPrimary\(reason\)\) return false/);
+ assert.match(api,/reason == "insufficient_space" \|\| reason == "disabled"/);
+ assert.match(api,/header\("x-havana-drime-resume-only", "1"\)/);
+ const legacy=worker.slice(worker.indexOf('async beginDrimeUpload('),worker.indexOf('async inspectDrimeUploads('));
+ assert.ok(legacy.indexOf('if(resumeOnly)return')>legacy.indexOf('if(previous)'));
+ assert.ok(legacy.indexOf('if(resumeOnly)return')<legacy.indexOf('await service.getQuota()'));
+ assert.match(worker,/resumeOnly\?await store\.beginDrimeUpload\(spec,true,true\)/);
+});
+test('Plan 92 direct clients reuse connections without sharing bearer identity or enabling blind retries',()=>{
+ for(const name of ['NativeDrimeDirectApi.kt','NativeDrimeDirectTransport.kt']){
+  const s=read(root+'providers/drime/direct/'+name);
+  assert.match(s,/private val client get\(\) = sharedClient/);assert.match(s,/private val sharedClient = OkHttpClient\.Builder\(\)/);
+  assert.match(s,/CookieJar.NO_COOKIES/);assert.match(s,/retryOnConnectionFailure\(false\)/);assert.match(s,/followRedirects\(false\)/);
+ }
 });

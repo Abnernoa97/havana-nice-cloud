@@ -10,45 +10,29 @@ import org.json.JSONObject
  * A selected provider never silently falls back to a different storage.
  */
 internal class NativeDrimeUpload(private val context: Context, private val client: OkHttpClient) {
-    // One read-only capability probe per worker run; no per-file overhead while disabled.
-    private var admissionEnabled: Boolean? = null
     private val direct = NativeDrimeDirectUpload(context)
-    private var directEnabled: Boolean? = null
-    private fun enabled(api: NativeDrimeApi): Boolean = admissionEnabled ?: api.enabled().also { admissionEnabled = it }
     private fun pending(): Nothing = throw java.io.IOException("Drime: subida pendiente de confirmación. Se reanudará automáticamente.")
 
     fun upload(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
                progress: () -> Unit, stopped: () -> Boolean, capacityRecovery: Boolean = false): QueueItem? {
         if (original.drimeDirectV2) return direct.upload(original, cookie, persist, progress, stopped)
         val api = NativeDrimeApi(client, cookie)
-        val first = original.storageProvider == "auto"
-        if (first && (!original.sessionUrl.isNullOrBlank() || !original.accountId.isNullOrBlank() ||
-                !original.remoteId.isNullOrBlank() || !NativeDrimePolicy.eligible(original.category, original.name,
-                original.size, original.mimeType, original.folderKey, original.folderName))) return null
-        if (!first && original.storageProvider != "drime") return null
-        if (first) {
-            // Same provider choice, but direct-v2 when selected and enabled.
-            // This read-only preflight never pins an unselected upload.
-            if (NativeDrimeDirectUpload.eligible(original) &&
-                (directEnabled ?: NativeDrimeDirectApi.enabled(cookie).also { directEnabled = it }) &&
-                api.directAdmission(original, capacityRecovery))
+        if (original.storageProvider == "auto") {
+            // A new job enters only Direct V2. A legacy session is a separate
+            // recovery path; an ambiguous local identity must never fall back.
+            if (original.uploadedBytes != 0L || original.finalChunkUncertain ||
+                !original.sessionUrl.isNullOrBlank() || !original.nativeUploadKey.isNullOrBlank() ||
+                !original.accountId.isNullOrBlank() || !original.remoteId.isNullOrBlank() ||
+                !original.drimeSha256.isNullOrBlank()) pending()
+            if (!NativeDrimeDirectUpload.eligible(original)) return null
+            if (api.directAdmission(original, capacityRecovery))
                 return direct.upload(original, cookie, persist, progress, stopped)
-            if (capacityRecovery) api.requireRecoveryAdmission(original)
-            else if (!enabled(api)) return null
+            return null
         }
+        if (original.storageProvider != "drime") return null
+        // Legacy recovery ONLY. Preserve its original hash and server journal.
         val source = NativeDrimeSource(context, original, stopped)
-        if (capacityRecovery) {
-            // No bytes are counted as uploaded during hashing.
-            persist(original.copy(storageProvider = "google", error = "Drime: preparando y verificando el archivo pendiente."))
-            progress()
-        }
-        val hash = original.drimeSha256 ?: if (first) {
-            try { source.checksum() }
-            catch (e: UploadSourceUnavailable) {
-                if (capacityRecovery) throw java.io.IOException("Drime: recuperación pendiente; no se pudo leer el archivo original.", e)
-                throw e
-            }
-        } else pending()
+        val hash = original.drimeSha256 ?: pending()
         var item = original.copy(storageProvider = "drime", drimeSha256 = hash)
         // Persist the intent BEFORE the first potentially ambiguous remote operation.
         persist(item)
@@ -74,9 +58,8 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
         active()
         val begin = api.post("begin", JSONObject().put("id", id).put("name", item.name)
             .put("size", item.size).put("mime", item.mimeType).put("sha256", hash)
-            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName), capacityRecovery || !first)
-        if (NativeDrimePolicy.canFallback(first, if (begin.has("selected") && !begin.isNull("selected"))
-                begin.optBoolean("selected") else null, begin.has("journal"), begin.has("error"))) return null
+            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName), true)
+        // A missing legacy journal is not permission to select another provider.
         var j = journal(begin)
         record(j)
         if (j.optString("stage") in setOf("small", "parts")) {

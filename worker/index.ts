@@ -1426,7 +1426,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return previous;
   }
 
-  async beginDrimeUpload(spec:DrimeUploadSpec,preferDrime=false):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
+  async beginDrimeUpload(spec:DrimeUploadSpec,preferDrime=false,resumeOnly=false):Promise<{selected:boolean;journal?:ReturnType<typeof publicDrimeJournal>;error?:string}>{
     const service=this.env.DRIME_STORAGE;
     if(this.env.DRIME_WRITE_ENABLED!=='1'||!service)return {selected:false};
     if(!validDrimeSpec(spec))return {selected:false,error:'invalid_drime_upload'};
@@ -1437,6 +1437,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const resumed=await this.recoverDrimeRegistration(key,previous);
       return {selected:true,journal:publicDrimeJournal(resumed)};
     }
+    if(resumeOnly)return {selected:true,error:'legacy_session_missing'};
     const quota=await service.getQuota().catch(()=>null) as {connected?:boolean;usedBytes?:number;totalBytes?:number;availableBytes?:number}|null;
     if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
       !Number.isSafeInteger(quota.usedBytes)||!Number.isSafeInteger(quota.totalBytes)||quota.usedBytes<0||quota.totalBytes<0||
@@ -4363,6 +4364,13 @@ export default {
         const spec=body?{...body,sha256:'0'.repeat(64)}:null;
         if(!spec||!validDrimeSpec(spec))return json({ready:false,reason:'invalid_file'},{headers});
         const mode=url.searchParams.get('direct');
+        if(mode==='primary'){
+          const enabled=env.DRIME_DIRECT_V2_ENABLED==='1'&&env.DRIME_NATIVE_WRITE_ENABLED==='1';
+          const result=enabled&&validDirectPilotGeometry(spec.size,DRIME_PART_BYTES)
+            ?await store.checkDrimeRecovery(spec,false)
+            :{ready:false,reason:enabled?'invalid_file':'disabled'};
+          return json({...result,primary:true},{headers});
+        }
         if(mode)return json(env.DRIME_DIRECT_V2_ENABLED==='1'&&env.DRIME_NATIVE_WRITE_ENABLED==='1'&&validDirectPilotGeometry(spec.size,DRIME_PART_BYTES)?await store.checkDrimeRecovery(spec,mode!=='recovery'):{ready:false,reason:'disabled'},{headers});
         if(!nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size))return json({ready:false,reason:'native_limit_or_disabled'},{headers});
         return json(await store.checkDrimeRecovery(spec),{headers});
@@ -4374,7 +4382,8 @@ export default {
         const nativePilotAllowsNew=nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size);
         if(nativeRequest&&!nativePilotAllowsNew&&!await store.getDrimeUpload(spec.id))return json({selected:false},{headers});
         const preferDrime=nativeRequest&&request.headers.get('x-havana-drime-recovery')==='1';
-        const result=preferDrime?await store.beginDrimeUpload(spec,true):await store.beginDrimeUpload(spec);
+        const resumeOnly=nativeRequest&&request.headers.get('x-havana-drime-resume-only')==='1';
+        const result=resumeOnly?await store.beginDrimeUpload(spec,true,true):preferDrime?await store.beginDrimeUpload(spec,true):await store.beginDrimeUpload(spec);
         return json(result,{status:result.error?409:200,headers});
       }
       if(path==='/api/drime/upload/display'){

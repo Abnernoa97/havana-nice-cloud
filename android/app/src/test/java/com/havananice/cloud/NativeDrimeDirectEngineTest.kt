@@ -190,4 +190,51 @@ class NativeDrimeDirectEngineTest {
         assertEquals(big.size,bigJournal().confirmedBytes())
         assertEquals(renewedAttempt,bigJournal().snapshot().last().receipt!!.attempt)
     }
+
+    @Test fun batchesOfFiveTenAndThirtySmallFilesKeepIndependentReceiptsAndExactBytes() {
+        val seen = mutableSetOf<String>()
+        for (count in listOf(5,10,30)) {
+            var confirmed = 0L
+            var expected = 0L
+            repeat(count) { index ->
+                val uploadId = UUID.randomUUID().toString()
+                val size = (100L + index*13)*1024
+                val geo = NativeDrimeDirectGeometry(size,5L*1024*1024)
+                val data = ByteArray(size.toInt()) { (it + index).toByte() }
+                val digest = MessageDigest.getInstance("SHA-256").digest(data).joinToString(""){"%02x".format(it.toInt() and 255)}
+                val local = NativeDrimeDirectJournal(temp.root,uploadId,geo,digest)
+                var part: DirectRemotePart? = null
+                var sent = 0
+                var finished = 0
+                val control = object: NativeDrimeDirectControl {
+                    override fun reconcile(receipts:List<NativeDrimeDirectProvisional>) =
+                        DirectRemoteSnapshot(uploadId,digest,size,geo.partBytes,emptyList(),listOfNotNull(part))
+                    override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
+                        assertEquals(listOf(1),parts)
+                        val url="https://$host/fixture/$key?partNumber=1&uploadId=fixture&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature="+"a".repeat(64)+"&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
+                        return listOf(NativeDrimeDirectGrant.verify(url,key,"fixture",1,geo,scope,now))
+                    }
+                    override fun finish():DirectFinalReceipt {
+                        finished++
+                        return DirectFinalReceipt(uploadId,size,digest,(index+1).toString(),true,true,true,true)
+                    }
+                }
+                val result=NativeDrimeDirectEngine(local,digest,control,{offset -> ByteArrayInputStream(data,offset.toInt(),data.size-offset.toInt())},{grant,body ->
+                    sent++
+                    val sink=Buffer()
+                    body.writeTo(sink)
+                    assertEquals(size,sink.size)
+                    assertEquals(digest,body.checksum())
+                    val r=NativeDrimeDirectProvisional(1,grant.length,"\"part-1\"",body.checksum())
+                    part=DirectRemotePart(1,r.size,r.etag,r.sha256)
+                    r
+                }).run()
+                assertTrue(seen.add(result.id))
+                assertEquals(1,sent);assertEquals(1,finished)
+                confirmed+=local.confirmedBytes();expected+=size
+            }
+            assertEquals(expected,confirmed)
+        }
+        assertEquals(45,seen.size)
+    }
 }

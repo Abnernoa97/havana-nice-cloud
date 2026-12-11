@@ -128,10 +128,15 @@ internal data class NativeDrimeDirectProvisional(val part: Int, val size: Long, 
 // Dedicated client: never inherits app cookies, bearer tokens, interceptors
 // or retry policy. Any failure is ambiguous and must be reconciled by server.
 internal class NativeDrimeDirectTransport {
-    private val client = OkHttpClient.Builder()
-        .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
-        .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-        .callTimeout(180, TimeUnit.SECONDS).build()
+    private val client get() = sharedClient
+
+    companion object {
+        // Reuse connections across files, without app credentials or retry.
+        private val sharedClient = OkHttpClient.Builder()
+            .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
+            .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
+            .callTimeout(180, TimeUnit.SECONDS).build()
+    }
 
     fun put(grant: NativeDrimeDirectGrant, body: NativeDrimeDirectBody, now: Long = System.currentTimeMillis()): NativeDrimeDirectProvisional {
         try {

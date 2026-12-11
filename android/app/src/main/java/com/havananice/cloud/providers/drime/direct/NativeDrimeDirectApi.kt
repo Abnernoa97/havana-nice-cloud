@@ -23,10 +23,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         require(UUID.fromString(id).toString() == id && Regex("[a-f0-9]{64}").matches(proof) &&
             Regex("[a-f0-9]{64}").matches(sourceHash))
     }
-    private val client = OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
-        .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
-        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
-        .callTimeout(180, TimeUnit.SECONDS).build()
+    private val client get() = sharedClient
     private var identity: Triple<String,String,String>? = null
     private fun pending(): Nothing = throw IOException("Drime: recuperación pendiente de confirmación remota.")
     private fun request(path: String) = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/" + path)
@@ -120,6 +117,11 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         } catch (_: Exception) { pending() }
     }
     companion object {
+        // Shared connection pool only. Cookie and proof remain per request.
+        private val sharedClient = OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
+            .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
+            .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
+            .callTimeout(180, TimeUnit.SECONDS).build()
         // The fingerprint is public, not a credential. Explicitly pin the
         // same private provider bucket verified in the lab and Worker.
         private const val APPROVED_SCOPE = "a3ff64fa6e2bfdb05afd870f73bbf7f47dc8928247cb30e71969edcd2146f150"

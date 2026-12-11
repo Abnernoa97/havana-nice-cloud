@@ -51,11 +51,24 @@ internal class NativeDrimeApi(base: OkHttpClient, private val cookie: String) {
         val payload = JSONObject().put("id", item.id).put("name", item.name)
             .put("size", item.size).put("mime", item.mimeType)
             .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName)
-        // Read-only selection using the same quota policy, before pinning.
-        val mode = if (recovery) "recovery" else "auto"
-        return try { post("recovery-check?direct=$mode", payload).optBoolean("ready", false) }
+        // One read-only preflight, no extra capability request per batch.
+        // An older server will not return the explicit primary contract.
+        val result = try { post("recovery-check?direct=primary", payload) }
         catch (e: UploadLoginRequired) { throw e }
-        catch (_: Exception) { false }
+        catch (e: Exception) {
+            throw java.io.IOException("Drime: recuperación pendiente; no se pudo comprobar la admisión directa.", e)
+        }
+        if (!result.optBoolean("primary", false))
+            throw java.io.IOException("Drime: recuperación pendiente; servidor directo pendiente de actualización.")
+        if (result.optBoolean("ready", false) && result.optString("reason") == "ready") return true
+        val reason = result.optString("reason")
+        if (!recovery && mayFallbackPrimary(reason)) return false
+        throw java.io.IOException("Drime: recuperación pendiente; admisión directa no confirmada ($reason).")
+    }
+
+    companion object {
+        internal fun mayFallbackPrimary(reason: String): Boolean =
+            reason == "insufficient_space" || reason == "disabled"
     }
 
     fun requireRecoveryAdmission(item: QueueItem) {
@@ -83,6 +96,8 @@ internal class NativeDrimeApi(base: OkHttpClient, private val cookie: String) {
     fun post(path: String, payload: JSONObject, preferDrime: Boolean = false): JSONObject =
         execute(request(path).apply {
             if (preferDrime) header("x-havana-drime-recovery", "1")
+            // New native callers use legacy begin only for durable old sessions.
+            if (path == "begin") header("x-havana-drime-resume-only", "1")
         }.post(payload.toString().toRequestBody("application/json".toMediaTypeOrNull())).build())
 
     fun part(id: String, number: Int, hash: String, bytes: ByteArray): JSONObject {
