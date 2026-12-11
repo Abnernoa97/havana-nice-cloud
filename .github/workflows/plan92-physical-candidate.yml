@@ -157,3 +157,92 @@ jobs:
           path: ${{ runner.temp }}/reproducibility.json
           if-no-files-found: warn
           retention-days: 30
+
+  prepare_refinement:
+    if: ${{ github.event.head_commit.message == 'Prepare Plan 92 H refinement candidate without deployment' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 09c7896d93ced585f417e76ceb9afe3a2a35442f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify pinned source and approved input runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 09c7896d93ced585f417e76ceb9afe3a2a35442f
+          test "$(node -v)" = v22.23.5
+          test "$(npm -v)" = 10.9.9
+          node -e "const x=require('./00-PLAN-MAESTRO-HAVANA-CLOUD/qa/release-evidence.json'); if(x.productionReleaseApproved!==false||x.state!=='BLOCKED_ACTIVE_UPLOAD')process.exit(1)"
+          # Read-only wait for the exact already-started non-debug build.
+          timeout 480 gh run watch 48877097183 --repo "$GITHUB_REPOSITORY" --exit-status --interval 15
+          for run in 48877097149 48877097183; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run" --jq '[.head_sha,.status,.conclusion]|join(" ")' | grep -Fx '09c7896d93ced585f417e76ceb9afe3a2a35442f completed success'
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/16568774202" --jq '[.workflow_run.id,.digest,.expired]|join(" ")' | grep -Fx '48877097149 sha256:bdf04f8dd10026aa1915f7eb0427ac2e5738c3892ab960dc7d8c5073eefd3653 false'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/48877097183/artifacts" --jq '.artifacts[]|select(.name=="HAVANA-CLOUD-v1.1.45-non-debug-candidate" and .expired==false)|[.id,.digest]|@tsv' > "$RUNNER_TEMP/android-artifact.txt"
+          test "$(wc -l < "$RUNNER_TEMP/android-artifact.txt")" = 1
+          cat "$RUNNER_TEMP/android-artifact.txt"
+      - name: Retrieve refined core and PWA
+        uses: actions/download-artifact@v4
+        with:
+          name: havana-cloud-react-50-candidate
+          run-id: 48877097149
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/handoff/core
+      - name: Retrieve refined signed Android
+        uses: actions/download-artifact@v4
+        with:
+          name: HAVANA-CLOUD-v1.1.45-non-debug-candidate
+          run-id: 48877097183
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/handoff/android
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
+      - name: Verify targeted Drime refinements
+        run: node --test tests/drime-transport.test.mjs tests/drime-private-provider.test.mjs tests/drime-direct-provider.test.mjs tests/drime-direct-finish.test.mjs tests/native-upload-recovery.test.mjs tests/web-upload-batch.test.mjs
+      - name: Rebuild core and PWA and compare archived files
+        run: |
+          set -euo pipefail
+          npm run build
+          python3 - <<'PY'
+          import os,pathlib,hashlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'handoff'/'core'
+          files=[p for p in root.rglob('*') if p.is_file()]
+          assert files
+          for p in files:
+              q=pathlib.Path('dist')/p.relative_to(root)
+              assert q.is_file() and hashlib.sha256(q.read_bytes()).digest()==hashlib.sha256(p.read_bytes()).digest(),str(p.relative_to(root))
+          print('REFINEMENT_CORE_REPRODUCED',len(files))
+          PY
+      - name: Bundle private bridge without deployment
+        run: npx --no-install wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/handoff/bridge"
+      - name: Verify files and generate checksums
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/handoff"
+          test -s core/havana_nice_cloud/index.js
+          test -s core/client/index.html
+          test -s bridge/worker.js
+          test -s android/HAVANA-CLOUD-non-debug-candidate.apk
+          node --check core/havana_nice_cloud/index.js
+          node --check bridge/worker.js
+          unzip -tq android/HAVANA-CLOUD-non-debug-candidate.apk
+          printf '%s\n' 'All runtime source: 09c7896d93ced585f417e76ceb9afe3a2a35442f' 'Core/PWA QA: 48877097149 / 16568774202' 'Android verified non-debug build: 48877097183' 'Bridge: same source; dry-run only' 'Production release approved: false' > PROVENANCE.txt
+          cat "$RUNNER_TEMP/android-artifact.txt" >> PROVENANCE.txt
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt > /dev/null
+          sha256sum core/havana_nice_cloud/index.js bridge/worker.js android/HAVANA-CLOUD-non-debug-candidate.apk
+          echo "Refinement handoff files: $(wc -l < SHA256SUMS.txt)"
+      - name: Retain refinement candidate only (NO RELEASE)
+        uses: actions/upload-artifact@v4
+        with:
+          name: havana-cloud-plan92-H-refinement-candidate
+          path: ${{ runner.temp }}/handoff/
+          if-no-files-found: error
+          retention-days: 30
