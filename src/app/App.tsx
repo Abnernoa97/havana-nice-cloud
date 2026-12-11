@@ -88,7 +88,8 @@ import PrivateAccessGate from '../features/profile/PrivateAccessGate';
 import { thumbnailReadPermission, type AuthStatus, type GoogleStatus } from '../services/auth-types';
 
 import type { GoogleAccount } from '../services/drive-types';
-import DuplicatesScreen from '../features/duplicates/DuplicatesScreen';
+// Duplicate review is entered from Profile, not needed for the first gallery paint.
+const DuplicatesScreen = lazy(() => import('../features/duplicates/DuplicatesScreen'));
 import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import { projectScannedDuplicateGroups, keepDuplicateGroupSelections, protectedDuplicateReviewKey, excludeQueuedDuplicateItems, disposableExactDuplicateKeys } from '../features/duplicates/scan-projections';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
@@ -4509,6 +4510,7 @@ export default function App() {
       {showStorageInfo && (
         <ProfileScreenFrame>
             {showDuplicates ? (
+              <Suspense fallback={<div className="galaxyProfileSection" role="status"><button className="galleryBack" onClick={() => closeHistoryLayer('hnDuplicates', () => setShowDuplicates(false))} aria-label="Volver a Perfil">‹</button> Cargando Duplicados…</div>}>
               <DuplicatesScreen
                 duplicateBusy={duplicateBusy}
                 duplicateGroups={duplicateGroups}
@@ -4524,6 +4526,7 @@ export default function App() {
                 }))}
                 onMoveCopiesToTrash={trashExactDuplicateCopies}
               />
+              </Suspense>
             ) : !showTrash ? (
               <Suspense fallback={<div className="galaxyProfileSection" role="status">Cargando Perfil…</div>}>
               <ProfileOverview

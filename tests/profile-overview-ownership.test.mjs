@@ -49,3 +49,13 @@ test('provider quota breakdown is collapsed, uses existing confirmed totals and 
  assert.doesNotMatch(original,/\.hnProviderBreakdown/);
  assert.ok(main.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';"));
  });
+
+test('duplicate review UI is loaded on demand without changing mutation ownership',()=>{
+ assert.match(app,/const DuplicatesScreen = lazy\(\(\) => import\('\.\.\/features\/duplicates\/DuplicatesScreen'\)\)/);
+ assert.doesNotMatch(app,/import DuplicatesScreen from/);
+ const section=app.slice(app.indexOf('{showDuplicates ? ('),app.indexOf(') : !showTrash ? ('));
+ assert.match(section,/<Suspense fallback=/);
+ assert.match(section,/closeHistoryLayer\('hnDuplicates', \(\) => setShowDuplicates\(false\)\)/);
+ assert.equal((section.match(/<DuplicatesScreen\b/g)||[]).length,1);
+ assert.match(section,/onMoveCopiesToTrash=\{trashExactDuplicateCopies\}/);
+});
