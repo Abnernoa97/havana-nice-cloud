@@ -4,7 +4,8 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 const moduleUrl=source=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'transform'})).toString('base64');
 const edgeUrl=moduleUrl(readFileSync('integrations/drime/edge-thumbnail.ts','utf8'));
-const load=async p=>import(moduleUrl(readFileSync(p,'utf8').replace("from './edge-thumbnail'",'from '+JSON.stringify(edgeUrl))));
+const originalMediaUrl=moduleUrl(readFileSync('src/services/original-media-url.ts','utf8'));
+const load=async p=>import(moduleUrl(readFileSync(p,'utf8').replace("from './edge-thumbnail'",'from '+JSON.stringify(edgeUrl)).replace("from './original-media-url'",'from '+JSON.stringify(originalMediaUrl))));
 test('Drime admission imposes no artificial rate ceiling before actual provider 429',async()=>{
  const {DrimeReadAdmission}=await load('integrations/drime/read-admission.ts');const a=new DrimeReadAdmission();
  for(let i=0;i<100;i++){assert.equal(a.admit('thumbnail',1000),0);assert.equal(a.admit('media',1000),0);}
