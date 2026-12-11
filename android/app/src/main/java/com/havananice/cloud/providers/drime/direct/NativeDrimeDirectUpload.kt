@@ -82,12 +82,15 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
     companion object {
         // Choose once at admission; never recompute geometry on resume.
         fun preferredPartBytes(size: Long): Long = if (size >= 64L*1024*1024) 64L*1024*1024 else NativeDrimePolicy.PART_BYTES.toLong()
-        // Deliberately limited to the verified backend pilot.
+        const val MAX_NEW_BYTES = 10_000_000_000L
+        const val VERIFIED_PILOT_BYTES = 128L*1024*1024
+        // The ceiling is 10 decimal GB; the first live rollout remains bounded
+        // by verified evidence. Existing sessions are never resized.
         fun eligible(item: QueueItem): Boolean = item.storageProvider == "auto" &&
             !item.drimeDirectV2 && item.drimeSha256.isNullOrBlank() && item.uploadedBytes == 0L &&
             !item.finalChunkUncertain && item.sessionUrl.isNullOrBlank() && item.nativeUploadKey.isNullOrBlank() &&
             item.accountId.isNullOrBlank() && item.remoteId.isNullOrBlank() &&
-            item.size in NativeDrimePolicy.PART_BYTES.toLong()..(128L*1024*1024) &&
+            item.size in NativeDrimePolicy.PART_BYTES.toLong()..minOf(MAX_NEW_BYTES, VERIFIED_PILOT_BYTES) &&
             NativeDrimePolicy.eligible(item.category, item.name, item.size, item.mimeType, item.folderKey, item.folderName)
     }
 }

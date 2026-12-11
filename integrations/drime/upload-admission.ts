@@ -31,10 +31,16 @@ export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPor
   return {ready:true,reason:'ready'};
 }
 
-// Only geometries verified by actual provider transfers; still a bounded pilot.
-export function validDirectPilotGeometry(size:unknown,partBytes:unknown):partBytes is number{
+// Owner-defined practical ceiling for NEW direct admissions. The currently
+// verified rollout stays at 128 MiB until its live gate is enabled.
+export const DIRECT_MAX_NEW_BYTES=10_000_000_000;
+export const DIRECT_VERIFIED_PILOT_BYTES=128*1024*1024;
+export function validDirectNewGeometry(size:unknown,partBytes:unknown):partBytes is number{
  return typeof size==='number'&&Number.isSafeInteger(size)&&typeof partBytes==='number'&&
-  [DRIME_PART_BYTES,64*1024*1024].includes(partBytes)&&size>=partBytes&&size<=128*1024*1024;
+  [DRIME_PART_BYTES,64*1024*1024].includes(partBytes)&&size>=partBytes&&size<=DIRECT_MAX_NEW_BYTES;
+}
+export function validDirectPilotGeometry(size:unknown,partBytes:unknown):partBytes is number{
+ return validDirectNewGeometry(size,partBytes)&&typeof size==='number'&&size<=DIRECT_VERIFIED_PILOT_BYTES;
 }
 // Internal candidate reservation. No provider create or release here.
 // owner must be supplied by an authenticated server identity, not a body field.

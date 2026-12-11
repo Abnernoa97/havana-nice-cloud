@@ -5,7 +5,7 @@ import {stripTypeScriptTypes} from 'node:module';
 const coordinator=stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'});
 const url='data:text/javascript;base64,'+Buffer.from(coordinator).toString('base64');
 const code=stripTypeScriptTypes(readFileSync('integrations/drime/upload-admission.ts','utf8'),{mode:'strip'}).replace("'./coordinator'","'"+url+"'");
-const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX,validDirectNewGeometry,validDirectPilotGeometry}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX}=await import(url);
 const MiB=1024*1024,owner='a'.repeat(64),id='11111111-1111-4111-8111-111111111111';
 const spec={id,name:'fixture.mp4',size:10*MiB,mime:'video/mp4',sha256:'b'.repeat(64),folderKey:'album',eventName:'Fixture'};
@@ -82,4 +82,12 @@ test('verified 64 MiB geometry reserves within pilot and never changes existing 
  assert.equal((await h.run(large,owner,5*MiB)).status,'conflict');
  assert.equal((await h.run({...large,size:129*MiB},owner,64*MiB)).status,'invalid');
  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),133*MiB);
+});
+
+test('owner practical ceiling is 10 decimal GB; verified live pilot stays bounded',()=>{
+ assert.equal(validDirectNewGeometry(10_000_000_000,64*MiB),true);
+ assert.equal(validDirectNewGeometry(10_000_000_001,64*MiB),false);
+ assert.equal(validDirectNewGeometry(11_000_000_000,64*MiB),false);
+ assert.equal(validDirectPilotGeometry(10_000_000_000,64*MiB),false);
+ assert.equal(validDirectPilotGeometry(128*MiB,64*MiB),true);
 });

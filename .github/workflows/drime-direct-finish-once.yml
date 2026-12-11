@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: ${{ github.event.head_commit.message == 'Authorize one-shot Drime 20 GB integrity diagnosis' }}
+    if: ${{ github.event.head_commit.message == 'Retired 20 GB diagnostic — do not run' }}
     runs-on: ubuntu-latest
     timeout-minutes: 70
     steps:

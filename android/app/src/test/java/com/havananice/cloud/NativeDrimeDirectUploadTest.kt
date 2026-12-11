@@ -44,4 +44,11 @@ class NativeDrimeDirectUploadTest {
         assertEquals(26,NativeDrimeDirectGeometry(legacy.size,legacy.drimeDirectPartBytes).count)
         assertEquals(2,NativeDrimeDirectGeometry(legacy.size,64*mib).count)
     }
+
+    @Test fun practicalCeilingDoesNotExpandUnverifiedPilot() {
+        assertEquals(10_000_000_000L,NativeDrimeDirectUpload.MAX_NEW_BYTES)
+        assertEquals(128L*1024*1024,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)
+        assertFalse(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_001L)))
+        assertFalse(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_000L)))
+    }
 }
