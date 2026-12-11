@@ -488,3 +488,17 @@ test('bounded derivative failures retain actual HTTP status and only safe retry 
   assert.equal(r.headers.get('location'),null);assert.equal(r.headers.get('set-cookie'),null);assert.equal(await r.text(),'');
  }
 });
+
+ test('original streaming deadline protects headers without cancelling the response body',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  let signal,body;
+  const transport=new DrimeTransport('synthetic',async(_url,init)=>{
+    signal=init.signal;
+    return new Response(new ReadableStream({start(controller){body=controller;}}));
+  });
+  const response=await transport.download('abc',undefined,undefined,true);
+  t.mock.timers.tick(13000);
+  assert.equal(signal.aborted,false);
+  body.enqueue(new TextEncoder().encode('late image bytes'));body.close();
+  assert.equal(await response.text(),'late image bytes');
+ });

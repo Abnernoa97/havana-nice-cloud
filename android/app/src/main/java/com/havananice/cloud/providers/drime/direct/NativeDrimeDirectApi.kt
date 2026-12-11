@@ -174,7 +174,9 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                         .header("x-hn-direct-id", item.id).header("x-hn-derivative", kind).header("Cache-Control", "no-store")
                         .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
                     val call = sharedClient.newCall(request)
-                    call.timeout().timeout(12, TimeUnit.SECONDS)
+                    // The bounded JPEG is independent of original transfers; a slow
+                    // connection must still have time to deliver and verify it.
+                    call.timeout().timeout(90, TimeUnit.SECONDS)
                     return call.execute().use { r ->
                         val source = r.body?.source() ?: return@use false
                         if (!r.isSuccessful || source.request(4097)) return@use false

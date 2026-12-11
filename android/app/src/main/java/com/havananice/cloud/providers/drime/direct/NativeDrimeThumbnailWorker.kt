@@ -35,11 +35,11 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             storageProvider = "drime", drimeSha256 = hash, drimeDirectV2 = true)
         if (!eligible(item)) return@withContext Result.failure()
         if (done(applicationContext, id)) return@withContext Result.success()
-        if (UploadStore.pending(applicationContext).isNotEmpty()) return@withContext Result.retry()
+        // Independent of the original queue: a completed item must become visible
+        // while subsequent originals are transferring. Only one thumbnail lane.
         if (!lane.tryLock()) return@withContext Result.retry()
         try {
             if (done(applicationContext, id)) return@withContext Result.success()
-            if (UploadStore.pending(applicationContext).isNotEmpty()) return@withContext Result.retry()
             val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
                 ?: return@withContext Result.retry()
             // On recovery first look for the exact prior sidecar receipt.
@@ -53,7 +53,7 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             // A changed source cannot be used for a thumbnail of the confirmed master.
             if (NativeDrimeSource(applicationContext, item) { isStopped }.checksum() != hash)
                 return@withContext Result.failure()
-            if (isStopped || UploadStore.pending(applicationContext).isNotEmpty()) return@withContext Result.retry()
+            if (isStopped) return@withContext Result.retry()
             when (NativeDrimeDirectApi.tryThumbnail(applicationContext, item, cookie)) {
                 "attached", "already" -> { recordDone(applicationContext, id); Result.success() }
                 "unavailable", "rejected" -> Result.failure()
@@ -88,8 +88,7 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
                     .setInputData(workDataOf("id" to item.id, "uri" to item.uri, "mime" to item.mimeType,
                         "size" to item.size, "hash" to item.drimeSha256, "remoteId" to item.remoteId))
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                    .setInitialDelay(10L, TimeUnit.SECONDS)
-                    .setBackoffCriteria(BackoffPolicy.LINEAR, 30L, TimeUnit.SECONDS).build()
+                    .setBackoffCriteria(BackoffPolicy.LINEAR, 10L, TimeUnit.SECONDS).build()
                 WorkManager.getInstance(context).enqueueUniqueWork("hn-drime-thumbnail-${item.id}", ExistingWorkPolicy.KEEP, request)
             }
         }

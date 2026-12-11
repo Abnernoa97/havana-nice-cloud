@@ -222,6 +222,8 @@ test('original-only checkpoint does not wait for optional image derivatives or c
  assert.match(scheduler,/NativeDrimeThumbnailWorker\.recoverCompleted\(context\)/);
  assert.match(thumb,/NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\) != hash/);
  assert.match(thumb,/ExistingWorkPolicy\.KEEP/);
- assert.match(thumb,/UploadStore\.pending\(applicationContext\)\.isNotEmpty\(\)/);
+ assert.doesNotMatch(thumb,/UploadStore\.pending\(applicationContext\)\.isNotEmpty\(\)/);
+ assert.match(thumb,/if \(!lane\.tryLock\(\)\) return@withContext Result.retry\(\)/);
+ assert.doesNotMatch(thumb,/setInitialDelay\(/);
  assert.doesNotMatch(thumb,/\.result\.get|UploadStore\.update|UploadStore\.markDone|NativeDrimeDirectUpload\(/);
  });

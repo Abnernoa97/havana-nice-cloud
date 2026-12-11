@@ -421,7 +421,7 @@ export class DrimeTransport {
     await this.request('/s3/multipart/abort',session(s,true));
     return {aborted:true};
   }
-  async download(hash,range,onSignedDownload) {
+  async download(hash,range,onSignedDownload,streaming=false) {
     requireValue(typeof this.token==='string'&&this.token.length>0,'not_configured');
     requireValue(typeof hash==='string'&&/^[A-Za-z0-9_-]{1,512}$/.test(hash),'invalid_file_hash');
     requireValue(range===undefined||typeof range==='string'&&/^bytes=(?:\d+-\d*|-\d+)$/.test(range),'invalid_range');
@@ -429,7 +429,14 @@ export class DrimeTransport {
     for(let hop=0;hop<=3;hop++){
       // Only the original authenticated API request receives the long-lived token.
       const headers={...(hop===0?{Authorization:'Bearer '+this.token}:{}),...(range?{Range:range}:{})};
-      const r=await this.fetcher(target,{method:'GET',headers,redirect:'manual',signal:AbortSignal.timeout(12000)});
+      // Original delivery is a stream, just like the Google proxy. Bound only
+      // time to response headers; do not abort the body at a fixed 12 seconds.
+      // Other callers (verification and bounded derivatives) retain their deadline.
+      const controller=streaming?new AbortController():null;
+      const timeout=controller?setTimeout(()=>controller.abort(),12000):null;
+      let r;
+      try{r=await this.fetcher(target,{method:'GET',headers,redirect:'manual',signal:controller?.signal??AbortSignal.timeout(12000)});}
+      finally{if(timeout!==null)clearTimeout(timeout);}
       if(![301,302,303,307,308].includes(r.status)){
         requireValue(r.ok,'provider_http_'+r.status);
         if(typeof onSignedDownload==='function'&&hop>0){

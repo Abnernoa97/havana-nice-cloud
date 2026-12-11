@@ -643,3 +643,22 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
  assert.doesNotMatch(JSON.stringify(events),/secret|private|SECRET|token|google-account/i);
  assert.doesNotMatch(readFileSync('worker/sql-audit.ts','utf8'),/\.storage\.|\bfetch\(|setInterval\(|setTimeout\(/);
 });
+
+ test('new directly addressable photos have a first-render original and visible grid fallback without a derivative',()=>{
+  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+  const direct=new Function('isDrime','isActive','canRequestOriginal','originalUrl','item','return '+v.match(/const directPrimary=(.*);/)[1]);
+  const url='/api/media/drime%3A1/content?drimeId=1';
+  assert.equal(direct(true,true,true,url,{}),true);
+  for(const [a,b,c,d,e] of [[false,true,true,url,{}],[true,false,true,url,{}],[true,true,false,url,{}],[true,true,true,'/content',{}],[true,true,true,url,{drimeThumbnail:{}}],[true,true,true,url,{drimeDisplayPreview:{}}]])assert.equal(direct(a,b,c,d,e),false);
+  assert.match(v,/isActive && requestOriginalNow && canRequestOriginal/);
+  assert.match(v,/const requestOriginalNow=loadOriginal\|\|directPrimary/);
+  assert.match(v,/\}, \[originalIdentity\]\);/);
+  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+  const original=g.match(/const directFallbackSrc=([\s\S]*?);/)[1];
+  const choose=new Function('isDrime','isVideo','canReadDirect','directFallbackIdentity','identity','nearby','item','mediaSourceUrl','return '+original);
+  const call=(drime=true,video=false,authorized=true,visible=true,item={},key='a')=>choose(drime,video,authorized,key,'a',visible,item,()=>url);
+  assert.equal(call(),url);
+  assert.equal(call(true,true),undefined);assert.equal(call(true,false,false),undefined);assert.equal(call(true,false,true,false),undefined);
+  for(const item of [{drimeThumbnail:{}},{drimeDisplayPreview:{}},{trashedAt:'now'},{driveTrashed:true}])assert.equal(call(true,false,true,true,item),undefined);
+  assert.equal(call(true,false,true,true,{},'b'),undefined);
+ });

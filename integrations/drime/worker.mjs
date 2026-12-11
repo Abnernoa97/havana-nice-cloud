@@ -155,7 +155,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
   // Private service binding only; the parent resolves the hash from its authorized catalog.
   async readMedia(remoteHash, range) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    return observeDrimeRead('media', () => token ? drimeReadTransport(token).download(remoteHash, range) : new Response(null, { status: 503 }));
+    return observeDrimeRead('media', () => token ? drimeReadTransport(token).download(remoteHash, range, undefined, true) : new Response(null, { status: 503 }));
   }
 
   async resolveOriginal(identity) {

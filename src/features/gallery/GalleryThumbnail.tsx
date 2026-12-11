@@ -40,6 +40,7 @@ export default function GalleryThumbnail({
   const [decodedSrc, setDecodedSrc] = useState<string|null>(null);
   const ready=decodedSrc!==null;
   const [useOriginal, setUseOriginal] = useState(false);
+  const [directFallbackIdentity,setDirectFallbackIdentity]=useState('');
   const retryTimerRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const [nearby,setNearby]=useState(false);
@@ -169,7 +170,11 @@ export default function GalleryThumbnail({
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, item);
+  // Same raster fallback as Google: only a visible photo lacking a derivative.
+  // Use the exact authorized provider URL, never a video original as a poster.
+  const directFallbackSrc=isDrime&&!isVideo&&canReadDirect&&directFallbackIdentity===identity&&nearby&&!item.drimeThumbnail&&!item.drimeDisplayPreview&&!item.trashedAt&&!item.driveTrashed
+    ? mediaSourceUrl(item,'content',true) : undefined;
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, !directFallbackSrc && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, item);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
@@ -177,7 +182,7 @@ export default function GalleryThumbnail({
     if(useHd)setUnavailableHd(fallbackKey);
     else if(unavailableHd!==fallbackKey)setHdFallback(fallbackKey);
   },[useHd,fallbackKey,unavailableHd,drimeRemote.httpStatus]);
-  const src = isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc;
+  const src = directFallbackSrc || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
 
   const visualStart=useRef<{src:string;at:number}|null>(null);
   useEffect(()=>{if(src)visualStart.current={src,at:performance.now()};else visualStart.current=null;},[src]);
@@ -267,7 +272,15 @@ export default function GalleryThumbnail({
         if(visualStart.current&&visualStart.current.src===src){recordParity(parityProvider(item),'thumbnail-visible',src===localUrl?'local':'unknown',performance.now()-visualStart.current.at);visualStart.current=null;}
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
-      onError={handleError}
+      onError={()=>{
+        // Native image errors do not expose HTTP status. The original endpoint
+        // performs its own session and exact live identity authorization.
+        if(directFallbackSrc){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
+        if(isDrime&&!isVideo&&canReadDirect&&nearby&&!item.drimeThumbnail&&!item.drimeDisplayPreview&&!item.trashedAt&&!item.driveTrashed&&src&&src===drimeRemote.url&&!src.startsWith('blob:')){
+          recordDiagnosticAction('photoOriginalFallback');setDirectFallbackIdentity(identity);return;
+        }
+        handleError();
+      }}
     />
   );
 }

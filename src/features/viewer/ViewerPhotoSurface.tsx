@@ -61,16 +61,17 @@ export default function ViewerPhotoSurface({
   // saved offline, the existing consent and receipt verification still applies.
   const verifiedDerivative=drimeThumbnailProof(item,authenticatedItem,localMode);
   const derivativeKey=verifiedDerivative?.key||'';
-  const previewIdentity = [
+  const originalIdentity = [
     item.key, item.accountId, item.mimeType,
     item.driveModifiedAt || item.uploadedAt || '1', item.trashedAt || '',
     localMode || 'remote',
     authenticatedItem?.key || '', authenticatedItem?.accountId || '',
     authenticatedItem?.mimeType || '',
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
-    authenticatedItem?.trashedAt || '', derivativeKey,
+    authenticatedItem?.trashedAt || '',
     ...(isDrime?[item.remoteId,item.remoteHash,item.size,item.sha256Checksum,authenticatedItem?.remoteId,authenticatedItem?.remoteHash,authenticatedItem?.size,authenticatedItem?.sha256Checksum]:[]),
   ].join('|');
+  const previewIdentity=originalIdentity+'|'+derivativeKey;
   const {url:sessionUrl,discard:discardSessionPreview}=useDrimeSessionImage(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode);
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity: previewIdentity, rejectVideo: false,
@@ -145,13 +146,16 @@ export default function ViewerPhotoSurface({
   // viewer state as well as the object URL, preventing a previous photo from
   // staying visible after session/catalog transitions.
   useEffect(() => {
-    setDisplayFailed(false);
     setDecodedOriginal(null);
     setLoadOriginal(false);
     setImageError(false);
+    originalRequestedRef.current = false;
+  }, [originalIdentity]);
+  // Attaching an optional JPEG must not reset the displayed original.
+  useEffect(() => {
+    setDisplayFailed(false);
     setLocalPreview(null);
     setLocalThumbnail(null);
-    originalRequestedRef.current = false;
   }, [previewIdentity]);
 
   // Leaving the small preload window releases decoded layers and cached blob
@@ -190,11 +194,15 @@ export default function ViewerPhotoSurface({
   // Catalog recovery is not loss of Internet. The server still authorizes
   // the original against its current catalog; never send snapshot hints here.
   const canRequestOriginal=canOpenDirect||(localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode));
-  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, previewIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
+  // A directly addressable active photo with no derivative is a first-class
+  // original image from the first render, not a fallback waiting on a timer.
+  const directPrimary=isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
+  const requestOriginalNow=loadOriginal||directPrimary;
+  const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && requestOriginalNow && canRequestOriginal, 3, originalIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   // A previous object URL is not a decoded frame of the replacement.
   const originalReady=!!originalSrc&&decodedOriginal===originalSrc;
-  const originalLoading=loadOriginal&&canRequestOriginal&&!originalReady&&!imageError&&(queueOriginal?drimeOriginal.status==='idle'||drimeOriginal.status==='loading'||drimeOriginal.status==='ready':true);
+  const originalLoading=requestOriginalNow&&canRequestOriginal&&!originalReady&&!imageError&&(queueOriginal?drimeOriginal.status==='idle'||drimeOriginal.status==='loading'||drimeOriginal.status==='ready':true);
   const readFailure = loadOriginal&&drimeOriginal.httpStatus ? drimeOriginal : drimeRemote;
   const readCode = readFailure.httpStatus;
   const readMessage=readFailure.upstreamStatus?'Drime proveedor HTTP '+readCode:'HTTP '+readCode;
@@ -372,7 +380,7 @@ export default function ViewerPhotoSurface({
         />
       )}
       {isDrime && prepareLocal && (!offlineMode || canRecoverDirect) && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
-      {isActive && loadOriginal && canRequestOriginal && (
+      {isActive && requestOriginalNow && canRequestOriginal && (
         <img
           ref={fullImageRef}
           className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
@@ -380,6 +388,7 @@ export default function ViewerPhotoSurface({
           alt={item.name}
           decoding="async"
           loading="eager"
+          fetchPriority={isDrime?'high':'auto'}
           draggable={false}
           onLoad={(event) => {
             const node = event.currentTarget;
