@@ -690,7 +690,8 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
  });
 
 test('C5 retains a decoded native image during a derivative-only catalog gap without crossing identity or authorization',async()=>{
- const {drimePaintContinuityKey,retainPaintedNetworkSource}=await load('src/services/drime-thumbnail-memory.ts');
+ const source=moduleUrl(readFileSync('src/services/original-media-url.ts','utf8'));
+ const {drimePaintContinuityKey,retainPaintedNetworkSource}=await import(moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(source))));
  const item={key:'drime:a',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'hash',size:100,mimeType:'image/jpeg',uploadedAt:'2026-12-11',sha256Checksum:'a'.repeat(64)};
  const key=drimePaintContinuityKey(item,item,'online',true,true);
  assert.ok(key);
@@ -700,14 +701,14 @@ test('C5 retains a decoded native image during a derivative-only catalog gap wit
  }
  for(const [live,mode,auth,online] of [[undefined,'online',true,true],[item,'pending',true,true],[item,'offline',true,true],[item,'online',false,true],[item,'online',true,false]])assert.equal(drimePaintContinuityKey(item,live,mode,auth,online),'');
  const url='/api/media/drime%3Aa/thumbnail?drimeId=1';
- const painted={key,url};
+ const painted=key;
  assert.equal(retainPaintedNetworkSource(undefined,painted,key,url),url);
  assert.equal(retainPaintedNetworkSource('/new',painted,key,url),'/new');
  assert.equal(retainPaintedNetworkSource(undefined,painted,'',url),undefined);
  assert.equal(retainPaintedNetworkSource(undefined,painted,'other',url),undefined);
  assert.equal(retainPaintedNetworkSource(undefined,painted,key,null),undefined);
- for(const bad of ['blob:x','https://example.com/a'])assert.equal(retainPaintedNetworkSource(undefined,{key,url:bad},key,bad),undefined);
+ for(const bad of ['blob:x','https://example.com/a'])assert.equal(retainPaintedNetworkSource(undefined,key,key,bad),undefined);
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  assert.match(g,/src=\{displayedSrc\}/);
- assert.match(g,/if\(!src&&displayedSrc\)\{setPaintedNetwork\(null\);setDecodedSrc\(null\);return;\}/);
+ assert.match(g,/if\(!src&&displayedSrc\)\{paintedKey.current='';setDecodedSrc\(null\);return;\}/);
 });

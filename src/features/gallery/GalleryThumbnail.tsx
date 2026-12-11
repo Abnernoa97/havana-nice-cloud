@@ -199,9 +199,9 @@ export default function GalleryThumbnail({
   // Keep the same already decoded native image element if a catalog update
   // temporarily withdraws its next source. No second image, fetch or cache.
   const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false);
-  const [paintedNetwork,setPaintedNetwork]=useState<{key:string;url:string}|null>(null);
-  const displayedSrc=retainPaintedNetworkSource(src,paintedNetwork,continuityKey,decodedSrc);
-  useEffect(()=>{if(paintedNetwork&&paintedNetwork.key!==continuityKey)setPaintedNetwork(null);},[continuityKey,paintedNetwork]);
+  const paintedKey=useRef('');
+  const displayedSrc=retainPaintedNetworkSource(src,paintedKey.current,continuityKey,decodedSrc);
+  useEffect(()=>{if(paintedKey.current!==continuityKey)paintedKey.current='';},[continuityKey]);
   const visualStart=useRef<{src:string;at:number}|null>(null);
   useEffect(()=>{if(src)visualStart.current={src,at:performance.now()};else visualStart.current=null;},[src]);
   const handleError = () => {
@@ -281,7 +281,7 @@ export default function GalleryThumbnail({
         if(node.complete&&node.naturalWidth>0){
           const decoded=node.getAttribute('src');
           setDecodedSrc(decoded);
-          if(continuityKey&&decoded===src&&decoded?.startsWith('/api/media/'))setPaintedNetwork({key:continuityKey,url:decoded});
+          paintedKey.current=decoded===src?continuityKey:'';
           if(isDrime&&authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed)
             observeDrimeUploadThumbnail(item);
         }
@@ -293,7 +293,7 @@ export default function GalleryThumbnail({
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
       onError={()=>{
-        if(!src&&displayedSrc){setPaintedNetwork(null);setDecodedSrc(null);return;}
+        if(!src&&displayedSrc){paintedKey.current='';setDecodedSrc(null);return;}
         // Native image errors do not expose HTTP status. The original endpoint
         // performs its own session and exact live identity authorization.
         if(activeDirectFallback||activeVendorFallback){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}

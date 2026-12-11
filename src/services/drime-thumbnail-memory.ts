@@ -1,4 +1,5 @@
 import type { MediaRecord, LocalThumbnailPermission } from './media-types';
+import { mediaSourceUrl } from './original-media-url';
 
 // Online only: a slow local bridge must not stall the first network paint.
 export const DRIME_LOCAL_READ_GRACE_MS=250;
@@ -56,17 +57,14 @@ export function clearDrimeSessionThumbnails(){drimeSessionThumbnailMemory.clear(
 export function drimePaintContinuityKey(item:MediaRecord,live:MediaRecord|undefined,mode:LocalThumbnailPermission,sessionConfirmed:boolean,connected:boolean):string{
  if(mode!=='online'||!sessionConfirmed||!connected||!live)return '';
  const exact=(r:MediaRecord)=>{
-  if(r.storageProvider!=='drime'||r.accountId!=='drime:primary'||!r.key.startsWith('drime:')||r.trashedAt||r.driveTrashed||
-     !/^[1-9][0-9]{0,15}$/.test(r.remoteId)||!Number.isSafeInteger(Number(r.remoteId))||
-     !r.remoteHash||!Number.isSafeInteger(r.size)||r.size<=0||
-     !/^(image|video)\//.test(r.mimeType))return '';
-  return JSON.stringify([r.key,r.accountId,r.remoteId,r.remoteHash,r.size,r.mimeType,r.driveModifiedAt||r.uploadedAt,r.sha256Checksum||'']);
+  const url=mediaSourceUrl(r,'thumbnail');
+  return url.includes('?drimeId=')&&/^(image|video)\//.test(r.mimeType)
+   ? JSON.stringify([url,r.mimeType,r.driveModifiedAt||r.uploadedAt,r.sha256Checksum||'']):'';
  };
  const key=exact(item);
  return key&&key===exact(live)?key:'';
 }
-export function retainPaintedNetworkSource(candidate:string|undefined,painted:{key:string;url:string}|null,key:string,decoded:string|null):string|undefined{
+export function retainPaintedNetworkSource(candidate:string|undefined,paintedKey:string,key:string,decoded:string|null):string|undefined{
  if(candidate)return candidate;
- if(!key||!painted||painted.key!==key||painted.url!==decoded||!painted.url.startsWith('/api/media/'))return undefined;
- return painted.url;
+ return key&&paintedKey===key&&decoded?.startsWith('/api/media/')?decoded:undefined;
 }
