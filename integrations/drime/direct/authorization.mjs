@@ -1,7 +1,7 @@
 // Direct-v2 control plane, not routed or bound to production yet.
 // A transaction must atomically read/write the exact upload journal, with
 // authenticated ownership resolved by the future server route, not by clients.
-import { session, r2Scope, requireValue, integer } from '../../../integrations/drime/transport-validation.mjs';
+import { session, r2Scope, requireValue, integer } from '../transport-validation.mjs';
 const HASH=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const MiB=1024*1024;

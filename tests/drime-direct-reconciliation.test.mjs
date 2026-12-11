@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {newDirectAuthorization} from './fixtures/drime-direct/authorization.mjs';
-import {measuredParts,directRemoteList,reconcileDirect,prepareDirectCompletion,directFinalProof} from './fixtures/drime-direct/reconciliation.mjs';
+import {newDirectAuthorization} from '../integrations/drime/direct/authorization.mjs';
+import {measuredParts,directRemoteList,reconcileDirect,prepareDirectCompletion,directFinalProof} from '../integrations/drime/direct/reconciliation.mjs';
 const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',key='uploads/'+id+'/'+other;
 const size=64*MiB+64,hash='b'.repeat(64),owner='owner-a',uploadId='fixture';
 const remote=[{PartNumber:1,ETag:'"one"',Size:64*MiB},{PartNumber:2,ETag:'"two"',Size:64}];

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {r2Scope} from '../integrations/drime/transport-validation.mjs';
-import {newDirectAuthorization,issueDirectWindow,directSigner,directGeometry} from './fixtures/drime-direct/authorization.mjs';
+import {newDirectAuthorization,issueDirectWindow,directSigner,directGeometry} from '../integrations/drime/direct/authorization.mjs';
 const now=Date.parse('2026-12-11T01:00:00Z'),MiB=1024*1024;
 const id='11111111-1111-4111-8111-111111111111',attempt='22222222-2222-4222-8222-222222222222';
 const key='uploads/'+id+'/'+attempt,uploadId='fixture-only';

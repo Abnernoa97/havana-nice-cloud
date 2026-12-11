@@ -1,6 +1,6 @@
 // Inactive direct-v2 recovery contract. No mutation of legacy journals.
 // A provider list proves a part exists with that ETag/size; it does not prove SHA-256.
-import {session, integer, etag, requireValue} from '../../../integrations/drime/transport-validation.mjs';
+import {session, integer, etag, requireValue} from '../transport-validation.mjs';
 import {directPartLength} from './authorization.mjs';
 const HASH=/^[a-f0-9]{64}$/;
 const num=v=>typeof v==='string'&&/^[1-9][0-9]{0,15}$/.test(v)?Number(v):v;
