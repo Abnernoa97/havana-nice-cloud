@@ -32,13 +32,15 @@ internal class NativeDrimeDirectJournal(
     private fun valid(r: DirectPartRecord) {
         require(r.part in 1..geometry.count)
         val p = r.receipt
+        if (p?.attempt != null) require(UUID.fromString(p.attempt).toString() == p.attempt)
         if (r.phase == DirectPartPhase.INTENT) require(p == null)
         else require(p != null && p.part == r.part && p.size == geometry.length(r.part) &&
             Regex("[a-f0-9]{64}").matches(p.sha256) && Regex("\"[^\"\\r\\n]{1,128}\"").matches(p.etag))
     }
     private fun load() {
         DataInputStream(target.inputStream().buffered()).use { input ->
-            require(input.readUTF() == "HNC-DRIME-DIRECT-2")
+            val format = input.readUTF()
+            require(format == "HNC-DRIME-DIRECT-2" || format == "HNC-DRIME-DIRECT-3")
             require(input.readUTF() == id && input.readLong() == geometry.size &&
                 input.readLong() == geometry.partBytes && input.readUTF() == sourceHash)
             val count = input.readInt()
@@ -47,7 +49,8 @@ internal class NativeDrimeDirectJournal(
                 val n = input.readInt()
                 val phase = DirectPartPhase.valueOf(input.readUTF())
                 val receipt = if (phase == DirectPartPhase.INTENT) null else
-                    NativeDrimeDirectProvisional(n, input.readLong(), input.readUTF(), input.readUTF())
+                    NativeDrimeDirectProvisional(n, input.readLong(), input.readUTF(), input.readUTF(),
+                        if (format == "HNC-DRIME-DIRECT-3") input.readUTF().ifEmpty { null } else null)
                 val record = DirectPartRecord(n, phase, receipt)
                 valid(record)
                 require(records.put(n, record) == null)
@@ -64,12 +67,12 @@ internal class NativeDrimeDirectJournal(
         try {
             FileOutputStream(temp).use { file ->
                 val out = DataOutputStream(file.buffered())
-                out.writeUTF("HNC-DRIME-DIRECT-2"); out.writeUTF(id)
+                out.writeUTF("HNC-DRIME-DIRECT-3"); out.writeUTF(id)
                 out.writeLong(geometry.size); out.writeLong(geometry.partBytes); out.writeUTF(sourceHash)
                 out.writeInt(next.size)
                 next.toSortedMap().values.forEach { r ->
                     valid(r); out.writeInt(r.part); out.writeUTF(r.phase.name)
-                    r.receipt?.let { p -> out.writeLong(p.size); out.writeUTF(p.etag); out.writeUTF(p.sha256) }
+                    r.receipt?.let { p -> out.writeLong(p.size); out.writeUTF(p.etag); out.writeUTF(p.sha256); out.writeUTF(p.attempt ?: "") }
                 }
                 out.flush(); file.fd.sync()
             }

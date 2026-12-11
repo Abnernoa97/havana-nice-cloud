@@ -65,4 +65,15 @@ class NativeDrimeDirectJournalTest {
         assertEquals(listOf(1),journal().unstarted());assertEquals(64L,journal().confirmedBytes())
         assertThrows(IllegalArgumentException::class.java){j.releaseUnissued(setOf(2))}
     }
+
+    @Test fun attemptPersistsAcrossReopenWithoutStoringBearer() {
+        val j=journal();j.begin(1)
+        val attempt=UUID.randomUUID().toString()
+        val r=receipt(1).copy(attempt=attempt)
+        j.provisional(r)
+        assertEquals(r,journal().snapshot().single().receipt)
+        j.confirm(r)
+        assertEquals(attempt,journal().snapshot().single().receipt!!.attempt)
+        assertFalse(temp.root.listFiles()!!.single().readBytes().toString(Charsets.ISO_8859_1).contains("X-Amz"))
+    }
 }

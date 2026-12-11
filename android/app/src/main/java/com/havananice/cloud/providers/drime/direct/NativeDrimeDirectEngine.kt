@@ -15,15 +15,17 @@ import java.util.concurrent.TimeUnit
 // supply exact session identity and independent remote reconciliation.
 // This interface has no production implementation or enabled admission.
 internal data class DirectRemotePart(val part: Int, val size: Long, val etag: String, val sha256: String?)
+internal data class DirectRenewablePart(val part: Int, val attempt: String, val notBefore: Long, val remaining: Int)
 internal data class DirectRemoteSnapshot(val id: String, val sourceHash: String, val size: Long,
     val partBytes: Long, val held: List<Int>, val confirmed: List<DirectRemotePart>, val stage: String = "parts",
-    val released: List<Int> = emptyList())
+    val released: List<Int> = emptyList(), val renewable: List<DirectRenewablePart> = emptyList())
 internal data class DirectFinalReceipt(val id: String, val size: Long, val sha256: String,
     val remoteId: String, val privateEntry: Boolean, val exactObject: Boolean, val verified: Boolean,
     val catalogued: Boolean)
 internal interface NativeDrimeDirectControl {
     fun reconcile(receipts: List<NativeDrimeDirectProvisional>): DirectRemoteSnapshot
     fun issue(parts: List<Int>): List<NativeDrimeDirectGrant>
+    fun renew(part: Int, expectedHash: String): NativeDrimeDirectGrant = throw IOException("Drime: recuperación pendiente de autorización.")
     fun finish(): DirectFinalReceipt
 }
 
@@ -70,12 +72,14 @@ internal class NativeDrimeDirectEngine(
     private val send: (NativeDrimeDirectGrant, NativeDrimeDirectBody) -> NativeDrimeDirectProvisional,
     private val stopped: () -> Boolean = { false },
     private val progress: (Long) -> Unit = {},
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val g = journal.geometry
     private fun active() {
         if (stopped() || Thread.currentThread().isInterrupted) throw IOException("Drime: transferencia interrumpida.")
     }
     private fun pending(): Nothing = throw IOException("Drime: recuperación pendiente de confirmación remota.")
+    private var renewable = emptyList<DirectRenewablePart>()
     private fun applySnapshot(s: DirectRemoteSnapshot): Set<Int> {
         require(s.id == journal.id && s.sourceHash == sourceHash && s.size == g.size && s.partBytes == g.partBytes)
         if (s.stage != "parts") pending()
@@ -115,6 +119,11 @@ internal class NativeDrimeDirectEngine(
                 null -> pending()
             }
         }
+        require(s.renewable.map { it.part }.toSet().size == s.renewable.size && s.renewable.all {
+            it.part in s.held && it.remaining in 1..2 && it.notBefore > 0 &&
+                runCatching { java.util.UUID.fromString(it.attempt).toString() == it.attempt }.getOrDefault(false)
+        })
+        renewable = s.renewable
         if (s.released.isNotEmpty()) journal.releaseUnissued(s.released.toSet())
         progress(journal.confirmedBytes())
         return s.held.toSet()
@@ -133,12 +142,24 @@ internal class NativeDrimeDirectEngine(
         var held = reconcile()
         while (journal.confirmedBytes() < g.size) {
             active()
-            // Never skip an unresolved local intent or renew its bearer URL.
-            if (held.isNotEmpty() || journal.snapshot().any { it.phase != DirectPartPhase.CONFIRMED }) pending()
-            val parts = journal.unstarted().take(2)
-            if (parts.isEmpty()) pending()
-            parts.forEach { journal.begin(it) }
-            val grants = control.issue(parts)
+            val local = journal.snapshot().associateBy { it.part }
+            val retry = renewable.firstOrNull { it.notBefore <= clock() && local[it.part]?.phase == DirectPartPhase.INTENT }
+            var expectedHash: String? = null
+            val parts: List<Int>
+            val grants: List<NativeDrimeDirectGrant>
+            if (held.isNotEmpty()) {
+                if (retry == null) pending()
+                parts = listOf(retry.part)
+                expectedHash = directSliceHash({ openAt(g.offset(retry.part)) }, g.length(retry.part), stopped)
+                grants = listOf(control.renew(retry.part, expectedHash))
+                require(grants.single().attempt != null && grants.single().attempt != retry.attempt)
+            } else {
+                if (local.values.any { it.phase != DirectPartPhase.CONFIRMED }) pending()
+                parts = journal.unstarted().take(2)
+                if (parts.isEmpty()) pending()
+                parts.forEach { journal.begin(it) }
+                grants = control.issue(parts)
+            }
             require(grants.size == parts.size && grants.map { it.part }.toSet() == parts.toSet() &&
                 grants.all { it.offset == g.offset(it.part) && it.length == g.length(it.part) })
             val pool = Executors.newFixedThreadPool(grants.size)
@@ -149,7 +170,8 @@ internal class NativeDrimeDirectEngine(
                         val body = NativeDrimeDirectBody(grant.length, { openAt(grant.offset) }, stopped)
                         val r = send(grant, body)
                         require(r.part == grant.part && r.size == grant.length && r.sha256 == body.checksum())
-                        journal.provisional(r)
+                        require(expectedHash == null || r.sha256 == expectedHash)
+                        journal.provisional(r.copy(attempt = grant.attempt))
                     } catch (_: Exception) { /* Durable INTENT remains; no retry. */ }
                 }) }
                 work.forEach { it.get() }

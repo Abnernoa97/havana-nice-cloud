@@ -1,0 +1,134 @@
+package com.havananice.cloud
+
+import okhttp3.Authenticator
+import okhttp3.CookieJar
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+
+/** Native control plane only: authenticated metadata, never the file bytes.
+ * The proof is an independently persisted random per-upload secret.
+ * A dedicated client prevents cookies or proof from reaching the R2 host.
+ */
+internal class NativeDrimeDirectApi(private val cookie: String, private val proof: String,
+    private val id: String, private val sourceHash: String, private val geometry: NativeDrimeDirectGeometry,
+    private val clock: () -> Long = System::currentTimeMillis) : NativeDrimeDirectControl {
+    init {
+        require(UUID.fromString(id).toString() == id && Regex("[a-f0-9]{64}").matches(proof) &&
+            Regex("[a-f0-9]{64}").matches(sourceHash))
+    }
+    private val client = OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
+        .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
+        .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
+        .callTimeout(180, TimeUnit.SECONDS).build()
+    private var identity: Triple<String,String,String>? = null
+    private fun pending(): Nothing = throw IOException("Drime: recuperación pendiente de confirmación remota.")
+    private fun request(path: String) = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/" + path)
+        .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL).header("Cache-Control", "no-store")
+        .header("x-havana-native-drime", "1")
+    private fun execute(req: Request): JSONObject {
+        try {
+            return client.newCall(req).execute().use { r ->
+                if (r.code == 401) throw UploadLoginRequired()
+                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                val source = r.body?.source() ?: pending()
+                if (source.request(2L * 1024 * 1024 + 1)) pending()
+                JSONObject(source.readUtf8())
+            }
+        } catch (e: UploadLoginRequired) { throw e }
+        catch (_: Exception) { pending() }
+    }
+    private fun post(action: String, fields: JSONObject = JSONObject()): JSONObject {
+        fields.put("id", id).put("action", action)
+        return execute(request("direct-v2").header("x-hn-direct-proof", proof)
+            .post(fields.toString().toRequestBody("application/json".toMediaType())).build())
+    }
+    fun begin(item: QueueItem) {
+        require(item.id == id && item.size == geometry.size)
+        val result = post("begin", JSONObject().put("name", item.name).put("size", item.size)
+            .put("mime", item.mimeType).put("sha256", sourceHash).put("partBytes", geometry.partBytes)
+            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName))
+        if (result.optString("status") != "ready") pending()
+    }
+    private fun objects(a: JSONArray): List<JSONObject> = (0 until a.length()).map { a.getJSONObject(it) }
+    private fun ints(a: JSONArray?): List<Int> = if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) }
+    override fun reconcile(receipts: List<NativeDrimeDirectProvisional>): DirectRemoteSnapshot {
+        require(receipts.size <= 2)
+        val body = JSONArray()
+        // Earlier inactive candidate records did not include an attempt;
+        // recover those via exact remote listing rather than invent one.
+        receipts.filter { it.attempt != null }.forEach { r ->
+            body.put(JSONObject().put("part", r.part).put("size", r.size).put("etag", r.etag)
+                .put("sha256", r.sha256).put("attempt", r.attempt))
+        }
+        val result = post("reconcile", JSONObject().put("receipts", body))
+        if (result.optString("status") != "reconciled") pending()
+        try {
+            val s = result.getJSONObject("snapshot")
+            val confirmed = objects(s.getJSONArray("confirmed")).map { r ->
+                DirectRemotePart(r.getInt("part"), r.getLong("size"), r.getString("etag"),
+                    if (r.isNull("sha256")) null else r.getString("sha256"))
+            }
+            val renew = s.optJSONArray("renewable")?.let(::objects)?.map { r ->
+                DirectRenewablePart(r.getInt("part"), r.getString("attempt"), r.getLong("notBefore"), r.getInt("remaining"))
+            } ?: emptyList()
+            return DirectRemoteSnapshot(s.getString("id"), s.getString("sourceHash"), s.getLong("size"),
+                s.getLong("partBytes"), ints(s.getJSONArray("held")), confirmed, s.getString("stage"),
+                ints(s.optJSONArray("released")), renew)
+        } catch (_: Exception) { pending() }
+    }
+    private fun grants(result: JSONObject, parts: List<Int>): List<NativeDrimeDirectGrant> {
+        if (result.optString("status") != "issued") pending()
+        try {
+            val w = result.getJSONObject("window")
+            require(w.getInt("version") == 2 && w.getString("id") == id && w.getLong("partBytes") == geometry.partBytes)
+            val key = w.getString("key"); val uploadId = w.getString("uploadId"); val scope = w.getString("scope")
+            val attempt = w.getString("attempt")
+            require(UUID.fromString(attempt).toString() == attempt && scope == APPROVED_SCOPE)
+            val pinned = Triple(key, uploadId, scope)
+            require(identity == null || identity == pinned)
+            val list = objects(w.getJSONArray("grants"))
+            require(list.size == parts.size && list.map { it.getInt("partNumber") }.toSet() == parts.toSet())
+            val grants = list.map { g ->
+                val part = g.getInt("partNumber")
+                require(g.getLong("expectedBytes") == geometry.length(part))
+                NativeDrimeDirectGrant.verify(g.getString("url"), key, uploadId, part, geometry, scope, clock(), attempt)
+            }
+            identity = pinned
+            return grants
+        } catch (_: Exception) { pending() }
+    }
+    override fun issue(parts: List<Int>): List<NativeDrimeDirectGrant> =
+        grants(post("issue", JSONObject().put("numbers", JSONArray(parts))), parts)
+    override fun renew(part: Int, expectedHash: String): NativeDrimeDirectGrant =
+        grants(post("renew", JSONObject().put("part", part).put("expectedHash", expectedHash)), listOf(part)).single()
+    override fun finish(): DirectFinalReceipt {
+        val result = post("finish")
+        if (result.optString("status") != "catalogued") pending()
+        try {
+            val r = result.getJSONObject("receipt")
+            return DirectFinalReceipt(r.getString("id"), r.getLong("size"), r.getString("sha256"), r.getString("remoteId"),
+                r.getBoolean("privateEntry"), r.getBoolean("exactObject"), r.getBoolean("verified"), r.getBoolean("catalogued"))
+        } catch (_: Exception) { pending() }
+    }
+    companion object {
+        // The fingerprint is public, not a credential. Explicitly pin the
+        // same private provider bucket verified in the lab and Worker.
+        private const val APPROVED_SCOPE = "a3ff64fa6e2bfdb05afd870f73bbf7f47dc8928247cb30e71969edcd2146f150"
+        fun enabled(cookie: String): Boolean = runCatching {
+            val client = OkHttpClient.Builder().followRedirects(false).followSslRedirects(false)
+                .retryOnConnectionFailure(false).callTimeout(3, TimeUnit.SECONDS).build()
+            val req = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/capability")
+                .header("Cookie", cookie).header("Cache-Control", "no-store").build()
+            client.newCall(req).execute().use { r ->
+                r.isSuccessful && JSONObject(r.body?.string().orEmpty()).optBoolean("directEnabled", false)
+            }
+        }.getOrDefault(false)
+    }
+}

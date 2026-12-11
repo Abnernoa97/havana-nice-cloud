@@ -39,6 +39,7 @@ internal class NativeDrimeDirectGrant private constructor(
     val offset: Long,
     val length: Long,
     private val useBefore: Long,
+    val attempt: String? = null,
 ) {
     fun request(body: RequestBody, now: Long): Request {
         require(now < useBefore && body.contentLength() == length && body.isOneShot())
@@ -49,7 +50,8 @@ internal class NativeDrimeDirectGrant private constructor(
         private val keyPattern = Regex("uploads/[a-fA-F0-9-]{36}/[a-fA-F0-9-]{36}")
         private val hex64 = Regex("[a-f0-9]{64}")
         fun verify(raw: String, key: String, uploadId: String, part: Int,
-                   geometry: NativeDrimeDirectGeometry, approvedScope: String, now: Long): NativeDrimeDirectGrant {
+                   geometry: NativeDrimeDirectGeometry, approvedScope: String, now: Long, attempt: String? = null): NativeDrimeDirectGrant {
+            require(attempt == null || runCatching { java.util.UUID.fromString(attempt).toString() == attempt }.getOrDefault(false))
             require(keyPattern.matches(key) && key.split('/').drop(1).all { runCatching { java.util.UUID.fromString(it).toString().equals(it, true) }.getOrDefault(false) })
             require(uploadId.isNotEmpty() && uploadId.length <= 2048 && hex64.matches(approvedScope))
             val url = raw.toHttpUrlOrNull() ?: throw IllegalArgumentException("Invalid signed destination")
@@ -85,7 +87,7 @@ internal class NativeDrimeDirectGrant private constructor(
             require(expiry in 1L..86400L && issued <= now + 60_000L && issued > now - 120_000L)
             val useBefore = minOf(issued + 120_000L, issued + expiry * 1000L - 30_000L)
             require(useBefore > now)
-            return NativeDrimeDirectGrant(url, part, geometry.offset(part), geometry.length(part), useBefore)
+            return NativeDrimeDirectGrant(url, part, geometry.offset(part), geometry.length(part), useBefore, attempt)
         }
     }
 }
@@ -120,7 +122,7 @@ internal class NativeDrimeDirectBody(
     }
 }
 
-internal data class NativeDrimeDirectProvisional(val part: Int, val size: Long, val etag: String, val sha256: String)
+internal data class NativeDrimeDirectProvisional(val part: Int, val size: Long, val etag: String, val sha256: String, val attempt: String? = null)
 
 // Dedicated client: never inherits app cookies, bearer tokens, interceptors
 // or retry policy. Any failure is ambiguous and must be reconciled by server.
@@ -136,7 +138,7 @@ internal class NativeDrimeDirectTransport {
                 val tag = response.header("ETag")
                 if (!response.isSuccessful || tag == null || !Regex("\"[^\"\\r\\n]{1,128}\"").matches(tag))
                     throw IOException("Drime: confirmación pendiente (HTTP ${response.code}).")
-                NativeDrimeDirectProvisional(grant.part, grant.length, tag, body.checksum())
+                NativeDrimeDirectProvisional(grant.part, grant.length, tag, body.checksum(), grant.attempt)
             }
         } catch (_: Exception) {
             // Do not propagate exceptions that might contain the signed URL.
