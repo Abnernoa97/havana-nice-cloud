@@ -1,0 +1,84 @@
+# Owner-approved A-C physical validation checkpoint. Build only; no live deployment.
+name: HAVANA CLOUD · Plan 92 A-C physical release bundle (NO DEPLOY)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/plan92-physical-candidate.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify exact approved A-C source
+        run: |
+          set -euo pipefail
+          APPROVED=aa6da14c318d72f3cd8ae13658dbac7a480a3ec1
+          test "$(git rev-parse HEAD^)" = "$APPROVED"
+          git diff --exit-code "$APPROVED" HEAD -- worker integrations android src public package.json package-lock.json vite.config.ts wrangler.jsonc
+          jq -e '.version=="1.1.40" and .versionCode==42 and .productionReleaseApproved==false' releases/android-hardening-candidate.json
+      - uses: actions/download-artifact@v4
+        with:
+          name: havana-cloud-react-50-candidate
+          run-id: 48730599676
+          github-token: ${{ github.token }}
+          path: approved
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
+      - name: Compile exact private bridge
+        run: npx wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/bridge"
+      - name: Retain matched full web and backend release assets with provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s approved/havana_nice_cloud/index.js
+          test -s approved/client/index.html
+          test -s "$RUNNER_TEMP/bridge/worker.js"
+          mkdir -p bundle
+          cp -a approved/client bundle/client
+          cp approved/havana_nice_cloud/index.js bundle/core.js
+          cp "$RUNNER_TEMP/bridge/worker.js" bundle/bridge.js
+          printf '%s\n' aa6da14c318d72f3cd8ae13658dbac7a480a3ec1 > bundle/runtime-source.txt
+          printf '%s\n' 48730599676 > bundle/quality-run.txt
+          (cd bundle && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          (cd bundle && sha256sum -c SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plan92-ac-physical-runtime-v1.1.40
+          path: bundle/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Exact compiled core and bridge handoff (no runtime secrets)
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib, gzip, base64, pathlib
+          for label in ['bridge','core']:
+              data=pathlib.Path('bundle/'+label+'.js').read_bytes()
+              assert 1000 < len(data) < 2000000
+              packed=base64.b64encode(gzip.compress(data,mtime=0)).decode()
+              print('MODULE_SHA',label,hashlib.sha256(data).hexdigest(),len(data))
+              for i in range(0,len(packed),3000):
+                  print('MODULE_CHUNK',label,i//3000,packed[i:i+3000])
+              print('MODULE_END',label,(len(packed)+2999)//3000)
+          PY
+      - name: Check Cloudflare deploy credential presence (never print values)
+        env:
+          HAVANA_CLOUD_CF_API_TOKEN: ${{ secrets.HAVANA_CLOUD_CF_API_TOKEN }}
+          HAVANA_CLOUD_CLOUDFLARE_API_TOKEN: ${{ secrets.HAVANA_CLOUD_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const present=['HAVANA_CLOUD_CF_API_TOKEN','HAVANA_CLOUD_CLOUDFLARE_API_TOKEN','CLOUDFLARE_API_TOKEN','CF_API_TOKEN'].some(k=>Boolean(process.env[k]?.trim()));
+          console.log(present?'REPOSITORY_CF_CREDENTIAL_PRESENT':'REPOSITORY_CF_CREDENTIAL_ABSENT');
+          NODE
