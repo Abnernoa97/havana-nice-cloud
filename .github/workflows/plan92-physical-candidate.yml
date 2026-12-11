@@ -69,3 +69,78 @@ jobs:
           path: ${{ runner.temp }}/handoff/
           if-no-files-found: error
           retention-days: 30
+
+  reproduce:
+    if: ${{ github.event.head_commit.message == 'Verify Plan 92 H module reproducibility without deployment' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: de5b16e404a974c41890c03bcd6613b220bec0f5
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.23.5'
+      - name: Verify source and locked toolchain
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = de5b16e404a974c41890c03bcd6613b220bec0f5
+          test "$(node -v)" = v22.23.5
+          test "$(npm -v)" = 10.9.9
+      - name: Retrieve immutable H reference
+        uses: actions/download-artifact@v4
+        with:
+          name: havana-cloud-plan92-H-integrated-candidate
+          run-id: 48866389568
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/reference
+      - name: Verify reference checksums
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/reference"
+          sha256sum -c SHA256SUMS.txt
+          echo "af86f36c8dce04bbe86c457d736d8bb22f53e9cad6b243264fe1a8e7f31ea1fe  core/havana_nice_cloud/index.js" | sha256sum -c -
+          echo "49eafff2768e4e5b7cee543417d608786a30ad3342a3af180ad14257000e02d7  bridge/worker.js" | sha256sum -c -
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
+      - name: Rebuild exact core and PWA without deployment
+        run: npm run build
+      - name: Rebuild exact private bridge without deployment
+        run: npx --no-install wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/rebuild-bridge"
+      - name: Compare all archived runtime files byte for byte
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, pathlib, hashlib, json
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          ref=root/'reference'
+          def digest(p):
+              return hashlib.sha256(p.read_bytes()).hexdigest()
+          comparisons=[]
+          for label, original, rebuilt in [
+              ('core',ref/'core',pathlib.Path('dist')),
+              ('bridge',ref/'bridge',root/'rebuild-bridge')]:
+              for p in sorted(original.rglob('*')):
+                  if not p.is_file():
+                      continue
+                  rel=p.relative_to(original)
+                  q=rebuilt/rel
+                  expected=digest(p)
+                  actual=digest(q) if q.is_file() else None
+                  comparisons.append({'path':label+'/'+str(rel),'expected':expected,'actual':actual,'match':expected==actual})
+          assert comparisons and any(x['path']=='core/havana_nice_cloud/index.js' for x in comparisons) and any(x['path']=='bridge/worker.js' for x in comparisons)
+          report={'source':'de5b16e404a974c41890c03bcd6613b220bec0f5','referenceArtifact':16565402087,'scope':'archived core/PWA and bridge files; APK not rebuilt','compared':len(comparisons),'matched':sum(x['match'] for x in comparisons),'mismatches':[x for x in comparisons if not x['match']],'files':comparisons,'deployment':False}
+          (root/'reproducibility.json').write_text(json.dumps(report,indent=2)+'\n')
+          print('H_REPRODUCIBILITY',json.dumps({k:v for k,v in report.items() if k!='files'}))
+          if report['mismatches']:
+              raise SystemExit('Archived files are not byte-for-byte reproducible; inspect differences, do not publish')
+          PY
+      - name: Preserve comparison report only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: havana-cloud-plan92-H-reproducibility
+          path: ${{ runner.temp }}/reproducibility.json
+          if-no-files-found: warn
+          retention-days: 30
