@@ -5,6 +5,7 @@ import org.junit.Test
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import okio.Buffer
+import okio.buffer
 import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.util.UUID
@@ -107,5 +108,86 @@ class NativeDrimeDirectEngineTest {
         val sent=java.util.concurrent.atomic.AtomicInteger()
         assertEquals("123",engine(c,sent=sent).run().remoteId)
         assertEquals(2,sent.get());assertEquals(g.size,journal().confirmedBytes())
+    }
+
+    @Test fun largeBlockLostReplyAndMissingTailResumeOnlyAfterRenewalDeadline() {
+        val big = NativeDrimeDirectGeometry(64L*1024*1024+64,64L*1024*1024)
+        val firstAttempt = UUID.randomUUID().toString()
+        val renewedAttempt = UUID.randomUUID().toString()
+        var time = now
+        var renewals = 0
+        var issues = 0
+        var finishes = 0
+        val sends = java.util.concurrent.ConcurrentHashMap<Int,Int>()
+        val remote = java.util.concurrent.ConcurrentHashMap<Int,DirectRemotePart>()
+        fun bigJournal() = NativeDrimeDirectJournal(temp.root,id,big,hash)
+        fun zeroSource(offset:Long): java.io.InputStream = object : java.io.InputStream() {
+            private var left=big.size-offset
+            override fun read():Int = if(left<=0) -1 else { left--; 0 }
+            override fun read(b:ByteArray,off:Int,len:Int):Int {
+                if(left<=0)return -1
+                assertTrue(len<=256*1024)
+                val n=minOf(len.toLong(),left).toInt()
+                java.util.Arrays.fill(b,off,off+n,0.toByte())
+                left-=n
+                return n
+            }
+        }
+        fun bigGrant(part:Int,attempt:String,stamp:String): NativeDrimeDirectGrant {
+            val url="https://$host/fixture/$key?partNumber=$part&uploadId=fixture&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature="+"a".repeat(64)+"&X-Amz-Date=$stamp&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
+            return NativeDrimeDirectGrant.verify(url,key,"fixture",part,big,scope,time,attempt)
+        }
+        val control = object : NativeDrimeDirectControl {
+            override fun reconcile(receipts:List<NativeDrimeDirectProvisional>):DirectRemoteSnapshot {
+                val held=if(issues>0&&!remote.containsKey(2))listOf(2) else emptyList()
+                for(r in receipts) {
+                    assertEquals(remote[r.part]?.etag,r.etag)
+                    assertEquals(renewedAttempt,r.attempt)
+                }
+                return DirectRemoteSnapshot(id,hash,big.size,big.partBytes,held,remote.values.sortedBy{it.part},
+                    renewable=held.map{DirectRenewablePart(it,firstAttempt,now+300000,2)})
+            }
+            override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
+                issues++;assertEquals(listOf(1,2),parts)
+                return parts.map{bigGrant(it,firstAttempt,"20261211T010000Z")}
+            }
+            override fun renew(part:Int,expectedHash:String):NativeDrimeDirectGrant {
+                renewals++;assertEquals(2,part);assertEquals(now+300000,time)
+                assertEquals(directSliceHash({zeroSource(big.offset(2))},64){false},expectedHash)
+                return bigGrant(part,renewedAttempt,"20261211T010500Z")
+            }
+            override fun finish():DirectFinalReceipt {
+                finishes++
+                return DirectFinalReceipt(id,big.size,hash,"123",true,true,true,true)
+            }
+        }
+        fun runEngine() = NativeDrimeDirectEngine(bigJournal(),hash,control,::zeroSource,{grant,body ->
+            sends.merge(grant.part,1){a,b->a+b}
+            if(grant.part==2&&grant.attempt==firstAttempt)throw IOException("lost before PUT")
+            // The sink discards chunks, rather than allocating a 64 MiB output.
+            val discard=object:okio.Sink {
+                override fun write(source:okio.Buffer,byteCount:Long) { source.skip(byteCount) }
+                override fun flush() {}
+                override fun close() {}
+                override fun timeout()=okio.Timeout.NONE
+            }
+            discard.buffer().use { body.writeTo(it) }
+            val r=NativeDrimeDirectProvisional(grant.part,grant.length,"\"large-${grant.part}\"",body.checksum(),grant.attempt)
+            remote[r.part]=DirectRemotePart(r.part,r.size,r.etag,null)
+            if(grant.part==1)throw IOException("lost PUT acknowledgement")
+            r
+        },clock={time}).run()
+        assertThrows(IOException::class.java){runEngine()}
+        assertEquals(big.partBytes,bigJournal().confirmedBytes())
+        time=now+299999
+        assertThrows(IOException::class.java){runEngine()}
+        assertEquals(0,renewals)
+        assertEquals(1,sends[1]);assertEquals(1,sends[2])
+        time=now+300000
+        assertEquals("123",runEngine().remoteId)
+        assertEquals(1,issues);assertEquals(1,renewals);assertEquals(1,finishes)
+        assertEquals(1,sends[1]);assertEquals(2,sends[2])
+        assertEquals(big.size,bigJournal().confirmedBytes())
+        assertEquals(renewedAttempt,bigJournal().snapshot().last().receipt!!.attempt)
     }
 }

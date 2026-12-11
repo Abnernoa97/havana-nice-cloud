@@ -57,7 +57,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive native direct transport candidate: no runtime call site.
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 const expected={
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "c20c38afd334bddec20c5116579433f2e7765837",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "95a3db8779dd316669bda45958b6e8acf2730f1a",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "28feaffdfbad53336d523d67b0124be418f15c5c",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "65716f31e5a8b5cfc9611eefffac380639e6c15e",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "3b172a93aac717787330c9b45a593c03d6b6c319",
