@@ -13,7 +13,17 @@ VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+)[[:space:]]*$/\1/p' 
   echo "ERROR: Gradle version identity missing or ambiguous." >&2
   exit 2
 }
-OUT_NAME="HAVANA-NICE-CLOUD-Media3-v${VERSION_NAME}-debug.apk"
+VARIANT="${HNC_APK_VARIANT:-debug}"
+case "$VARIANT" in
+  debug) TASKS=(:app:testDebugUnitTest :app:assembleDebug) ;;
+  release)
+    [[ -n "${HNC_SIGNING_KEYSTORE:-}" && -f "$HNC_SIGNING_KEYSTORE" ]] || { echo "Original key required for candidate" >&2; exit 2; }
+    VERSION_NAME="$(jq -er .version ../releases/android-hardening-candidate.json)"
+    VERSION_CODE="$(jq -er .versionCode ../releases/android-hardening-candidate.json)"
+    TASKS=(-PhncHardeningCandidate :app:testReleaseUnitTest :app:assembleRelease) ;;
+  *) echo "Unknown APK variant" >&2; exit 2 ;;
+esac
+OUT_NAME="HAVANA-NICE-CLOUD-Media3-v${VERSION_NAME}-${VARIANT}.apk"
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
@@ -110,7 +120,7 @@ printf 'sdk.dir=%s\n' "$SDK_ESCAPED" > "$ROOT_DIR/local.properties"
 echo
 echo "Compilando HAVANA NICE CLOUD Android + Media3..."
 set +e
-run_gradle --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug 2>&1 | tee "$ROOT_DIR/media3-build.log"
+run_gradle --no-daemon --stacktrace "${TASKS[@]}" 2>&1 | tee "$ROOT_DIR/media3-build.log"
 BUILD_STATUS=${PIPESTATUS[0]}
 set -e
 
@@ -121,7 +131,7 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
   exit "$BUILD_STATUS"
 fi
 
-APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+APK="$ROOT_DIR/app/build/outputs/apk/$VARIANT/app-$VARIANT.apk"
 if [[ ! -f "$APK" ]]; then
   echo "ERROR: Gradle terminó pero no apareció el APK esperado."
   exit 3

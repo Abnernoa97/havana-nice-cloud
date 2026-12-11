@@ -18,7 +18,7 @@ build_sha=$(jq -r .head_sha <<< "$build")
 qa_sha=$(jq -r .head_sha <<< "$quality")
 # The compiled native source must be identical to the approved current source.
 git diff --exit-code "$build_sha" HEAD -- android
-git diff --exit-code "$qa_sha" HEAD -- src worker public android package.json package-lock.json vite.config.ts wrangler.jsonc
+git diff --exit-code "$qa_sha" HEAD -- src worker public android integrations package.json package-lock.json vite.config.ts wrangler.jsonc tsconfig.json tsconfig.app.json tsconfig.worker.json tsconfig.node.json
 DIR="$RUNNER_TEMP/cloud-release"
 mkdir -p "$DIR/new" "$DIR/old" "$DIR/verify"
 LATEST=HAVANA-NICE-CLOUD-latest.apk

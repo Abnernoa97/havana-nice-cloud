@@ -6,16 +6,8 @@ const API = 'https://app.drime.cloud/api/v1';
 const UUID = '[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}';
 const KEY = new RegExp('^uploads/' + UUID + '/' + UUID + '$', 'i');
 const integer = n => Number.isSafeInteger(n) && n > 0;
-// Drime's space-usage "available" field is the quota ceiling, not remaining
-// bytes (Rclone About uses Available - Used). Over-quota accounts have zero free.
-export function normalizeDrimeQuota(data) {
-  const bytes=value=>{
-    if(typeof value==='string'&&/^\d{1,16}$/.test(value))value=Number(value);
-    return Number.isSafeInteger(value)&&value>=0?value:null;
-  };
-  const usedBytes=bytes(data?.used),totalBytes=bytes(data?.available);
-  return usedBytes===null||totalBytes===null?null:{connected:true,usedBytes,totalBytes,availableBytes:Math.max(0,totalBytes-usedBytes)};
-}
+import { normalizeDrimeQuota } from './quota.mjs';
+export { normalizeDrimeQuota } from './quota.mjs';
 function requireValue(ok, code) { if (!ok) throw new Error(code); }
 // Search and exact model may project different fields. Only explicit
 // active markers are evidence. Never coerce an unknown deletion value.

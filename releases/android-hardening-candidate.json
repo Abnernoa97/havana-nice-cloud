@@ -1,0 +1,9 @@
+{
+  "version": "1.1.38",
+  "versionCode": 40,
+  "package": "com.havananice.cloud",
+  "status": "candidate-only",
+  "productionReleaseApproved": false,
+  "nativeDrimeProductionMaxBytes": 4294967296,
+  "plannedNativeMaxBytes": 20000000000
+}

@@ -13,6 +13,11 @@ android {
         targetSdk 36
         versionCode 39
         versionName '1.1.37'
+        if (project.hasProperty('hncHardeningCandidate')) {
+            def candidate = new groovy.json.JsonSlurper().parse(rootProject.file('../releases/android-hardening-candidate.json'))
+            versionCode = candidate.versionCode as int
+            versionName = candidate.version as String
+        }
     }
 
     // CI supplies the exact original keystore; never rely on the runner's
@@ -26,6 +31,14 @@ android {
         signingConfigs.debug.keyAlias = 'androiddebugkey'
         signingConfigs.debug.keyPassword = 'android'
         buildTypes.debug.signingConfig = signingConfigs.debug
+        buildTypes.release.signingConfig = signingConfigs.debug
+    }
+
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled false // Preserve behavior during the same-signer transition.
+        }
     }
 
     buildFeatures {

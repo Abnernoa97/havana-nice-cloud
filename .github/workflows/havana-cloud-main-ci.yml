@@ -15,6 +15,9 @@ on:
       - 'tests/**'
       - 'scripts/**'
       - 'package.json'
+      - 'android/**'
+      - 'releases/android-hardening-candidate.json'
+      - '.github/workflows/android-hardening-candidate.yml'
       - 'tsconfig*.json'
       - 'vite.config.*'
       - '.github/workflows/havana-cloud-main-ci.yml'
@@ -43,6 +46,8 @@ jobs:
         run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
       - name: Verify Android release requires manual dispatch (NO DEPLOY)
         run: node --test tests/android-release-manual-gate.test.mjs
+      - name: Consolidation inventory and no-growth guard (NO DEPLOY)
+        run: node scripts/consolidation-audit.mjs
       - name: Verify native module extraction boundaries
         run: node --test tests/native-module-extractions.test.mjs
       - name: Classify same-file CSS rule repetitions (NO DEPLOY)
