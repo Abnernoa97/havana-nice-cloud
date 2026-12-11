@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.39",
-  "versionCode": 41,
+  "version": "1.1.40",
+  "versionCode": 42,
   "variant": "non-debug",
-  "buildRun": 48719700424,
-  "qualityRun": 48719700380,
-  "artifact": "HAVANA-CLOUD-v1.1.39-non-debug-candidate",
-  "notes": "Owner authorized local cancellation of stopped legacy Drime upload. Non-debug APK, same signing certificate. Explicit cancellation only of queued legacy Drime gallery jobs with pending-confirmation error and no known remote receipt. No remote deletion or abort; preserve offline and existing files. Physical validation pending."
+  "buildRun": 48732134994,
+  "qualityRun": 48732134584,
+  "artifact": "HAVANA-CLOUD-v1.1.40-non-debug-candidate",
+  "notes": "Owner-authorized Plan 92 A-C physical checkpoint, not final certification. Same installed signing certificate, non-debug; preserve existing queue and offline data. Compatible deployed core 1387 (74006b26-f63f-46d2-a1dc-0c8bf5d917f6) and bridge 59 (d55169d1-dadb-48b3-b218-f4fb781fa91a), verified bindings and 100% active. Prior APK preserved. First test resume Down town 116-file batch. No cancellation or resubmission."
 }
