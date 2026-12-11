@@ -30,27 +30,47 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         val status = result.optString("status")
         if (status == expected) return
         val phase = if (status == "pending") result.optString("phase") else status
-        throw IOException(recoveryMessage(phase))
+        val message = recoveryMessage(phase)
+        if (message == "Drime: recuperación pendiente de confirmación remota.") {
+            val operation = when (expected) {
+                "ready" -> "inicio de sesión"
+                "reconciled" -> "verificación de bloques"
+                "issued" -> "autorización de bloques"
+                "catalogued" -> "confirmación final"
+                else -> "control remoto"
+            }
+            throw IOException("Drime: recuperación pendiente; $operation sin confirmar.")
+        }
+        throw IOException(message)
     }
     private fun request(path: String) = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/" + path)
         .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL).header("Cache-Control", "no-store")
         .header("x-havana-native-drime", "1")
-    private fun execute(req: Request): JSONObject {
+    private class DirectHttpFailure(val code: Int) : IOException()
+    private fun execute(req: Request, action: String): JSONObject {
         try {
             return client.newCall(req).execute().use { r ->
                 if (r.code == 401) throw UploadLoginRequired()
-                if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
+                if (!r.isSuccessful) throw DirectHttpFailure(r.code)
                 val source = r.body?.source() ?: pending()
                 if (source.request(2L * 1024 * 1024 + 1)) pending()
                 JSONObject(source.readUtf8())
             }
         } catch (e: UploadLoginRequired) { throw e }
-        catch (_: Exception) { pending() }
+        catch (e: DirectHttpFailure) { throw IOException("Drime: recuperación pendiente; ${operationLabel(action)} (HTTP ${e.code}).") }
+        catch (_: Exception) { throw IOException("Drime: recuperación pendiente; ${operationLabel(action)} sin respuesta válida.") }
+    }
+    private fun operationLabel(action: String): String = when (action) {
+        "begin" -> "inicio de sesión"
+        "reconcile" -> "verificación de bloques"
+        "issue", "renew" -> "autorización de bloques"
+        "finish" -> "confirmación final"
+        else -> "control remoto"
     }
     private fun post(action: String, fields: JSONObject = JSONObject()): JSONObject {
         fields.put("id", id).put("action", action)
         return execute(request("direct-v2").header("x-hn-direct-proof", proof)
-            .post(fields.toString().toRequestBody("application/json".toMediaType())).build())
+            .post(fields.toString().toRequestBody("application/json".toMediaType())).build(), action)
     }
     fun begin(item: QueueItem) {
         require(item.id == id && item.size == geometry.size)

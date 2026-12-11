@@ -59,7 +59,7 @@ class NativeUploadBridge(
     @JavascriptInterface
     fun retryPending() {
         activity.runForTrustedNativePage {
-            UploadScheduler.ensureRunning(activity.applicationContext)
+            UploadScheduler.resumeVisible(activity)
         }
     }
 

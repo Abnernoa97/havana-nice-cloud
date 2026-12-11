@@ -75,9 +75,37 @@ object UploadNotificationGuard {
             .build()
     }
 
+    private const val WAITING_ID = 9742
+    // The OS removes a foreground-service notification when WorkManager
+    // stops. Keep a separate, truthful pending notification until execution
+    // resumes. Never label a sleeping job as actively transferring.
+    fun repostWaiting(context: Context, reason: String = "En espera de recuperación automática") {
+        val status = UploadStore.status(context)
+        if (!status.optBoolean("active", false)) { clearWaiting(context); return }
+        createChannel(context)
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val waiting = NotificationCompat.Builder(context, AppConfig.NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("HAVANA CLOUD · Transferencia pendiente")
+            .setContentText(reason)
+            .setContentIntent(PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+            .setOngoing(true).setSilent(true).setOnlyAlertOnce(true)
+            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setProgress(100, status.optInt("percent"), false)
+            .build()
+        runCatching { manager.notify(WAITING_ID, waiting) }
+    }
+
+    fun clearWaiting(context: Context) {
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(WAITING_ID)
+    }
+
     fun repostIfActive(context: Context) {
         val status = UploadStore.status(context)
-        if (!status.optBoolean("active", false)) return
+        if (!status.optBoolean("active", false)) { clearWaiting(context); return }
+        if (NativeUploadJobService.scheduled(context)) return
+        if (status.optString("transferState") != "transferring") { repostWaiting(context); return }
         createChannel(context)
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         manager.notify(AppConfig.NOTIFICATION_ID, buildNotification(context, status))

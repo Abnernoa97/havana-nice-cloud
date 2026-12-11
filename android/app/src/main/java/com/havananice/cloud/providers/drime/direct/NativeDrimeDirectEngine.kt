@@ -74,6 +74,7 @@ internal class NativeDrimeDirectEngine(
     private val stopped: () -> Boolean = { false },
     private val progress: (Long) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
+    private val liveProgress: (Long) -> Unit = {},
 ) {
     private val g = journal.geometry
     private fun active() {
@@ -171,12 +172,25 @@ internal class NativeDrimeDirectEngine(
             }
             require(grants.size == parts.size && grants.map { it.part }.toSet() == parts.toSet() &&
                 grants.all { it.offset == g.offset(it.part) && it.length == g.length(it.part) })
+            val confirmedBefore = journal.confirmedBytes()
+            val live = mutableMapOf<Int, Long>()
+            val liveLock = Any()
+            var lastLiveAt = 0L
             val pool = Executors.newFixedThreadPool(grants.size)
             try {
                 val work = grants.map { grant -> pool.submit(Callable {
                     try {
                         active()
-                        val body = NativeDrimeDirectBody(grant.length, { openAt(grant.offset) }, stopped)
+                        val body = NativeDrimeDirectBody(grant.length, { openAt(grant.offset) }, stopped) { bytes ->
+                            synchronized(liveLock) {
+                                live[grant.part] = bytes.coerceIn(0L, grant.length)
+                                val now = System.nanoTime() / 1_000_000L
+                                if (now - lastLiveAt >= 500L || bytes == grant.length) {
+                                    lastLiveAt = now
+                                    liveProgress((confirmedBefore + live.values.sum()).coerceAtMost(g.size))
+                                }
+                            }
+                        }
                         val r = send(grant, body)
                         require(r.part == grant.part && r.size == grant.length && r.sha256 == body.checksum())
                         require(expectedHash == null || r.sha256 == expectedHash)
@@ -209,12 +223,13 @@ internal class NativeDrimeDirectEngine(
 // adapter. No direct call from the current queue: production control endpoints
 // do not exist yet. The journal lives under private no-backup storage.
 internal fun newNativeDrimeDirectEngine(context: Context, item: QueueItem, geometry: NativeDrimeDirectGeometry,
-    sourceHash: String, control: NativeDrimeDirectControl, stopped: () -> Boolean, progress: (Long) -> Unit): NativeDrimeDirectEngine {
+    sourceHash: String, control: NativeDrimeDirectControl, stopped: () -> Boolean, progress: (Long) -> Unit,
+    liveProgress: (Long) -> Unit = {}): NativeDrimeDirectEngine {
     require(item.category == "gallery" && item.size == geometry.size && item.sessionUrl.isNullOrBlank() &&
         item.accountId.isNullOrBlank() && item.remoteId.isNullOrBlank())
     val source = NativeDrimeDirectSource(context, Uri.parse(item.uri))
     val journal = NativeDrimeDirectJournal(File(context.noBackupFilesDir, "drime-direct-v2"), item.id, geometry, sourceHash)
     val transport = NativeDrimeDirectTransport()
     return NativeDrimeDirectEngine(journal, sourceHash, control, source::open,
-        { grant, body -> transport.put(grant, body) }, stopped, progress)
+        { grant, body -> transport.put(grant, body) }, stopped, progress, liveProgress = liveProgress)
 }

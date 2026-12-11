@@ -97,6 +97,7 @@ internal class NativeDrimeDirectBody(
     private val length: Long,
     private val openAtOffset: () -> InputStream,
     private val stopped: () -> Boolean = { false },
+    private val onBytes: (Long) -> Unit = {},
 ) : RequestBody() {
     init { require(length > 0L && length <= 64L * NativeDrimeDirectGeometry.MIB) }
     override fun contentType() = "application/octet-stream".toMediaType()
@@ -117,6 +118,7 @@ internal class NativeDrimeDirectBody(
                 sink.write(buffer, 0, read)
                 hash.update(buffer, 0, read)
                 left -= read.toLong()
+                onBytes(length - left)
             }
         }
         digest = hash.digest().joinToString("") { "%02x".format(it.toInt() and 255) }

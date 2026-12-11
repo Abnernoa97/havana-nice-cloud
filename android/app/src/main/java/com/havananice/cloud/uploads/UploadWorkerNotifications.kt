@@ -8,7 +8,7 @@ import android.os.SystemClock
 import androidx.work.ForegroundInfo
 
 /** Per-worker notification state; the existing guard owns the notification ID and channel. */
-internal class UploadWorkerNotifications(private val applicationContext: Context) {
+internal class UploadWorkerNotifications(private val applicationContext: Context, private val notificationId: Int = AppConfig.NOTIFICATION_ID) {
     private val notificationManager =
         applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
     private var lastProgressNotification = 0L
@@ -19,7 +19,7 @@ internal class UploadWorkerNotifications(private val applicationContext: Context
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
-                AppConfig.NOTIFICATION_ID,
+                notificationId,
                 notification,
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
             )
@@ -38,7 +38,7 @@ internal class UploadWorkerNotifications(private val applicationContext: Context
     fun notifyCurrentStatus(final: Boolean = false) {
         val status = UploadStore.status(applicationContext)
         notificationManager.notify(
-            AppConfig.NOTIFICATION_ID,
+            notificationId,
             UploadNotificationGuard.buildNotification(applicationContext, status, final),
         )
     }

@@ -5,6 +5,7 @@ import android.webkit.CookieManager
 import android.os.SystemClock
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
+import androidx.work.ListenableWorker.Result
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
@@ -19,6 +20,34 @@ class UploadWorker(
 
     private val notifications = UploadWorkerNotifications(appContext)
 
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        // The UIDT job owns long user-initiated transfers on Android 14+.
+        // The old WorkManager job must never become a second transfer owner.
+        if (NativeUploadJobService.scheduled(applicationContext)) return@withContext Result.success()
+        NativeUploadExecutionLock.run(applicationContext) {
+            if (NativeUploadJobService.scheduled(applicationContext)) return@run Result.success()
+            try {
+                UploadNotificationGuard.createChannel(applicationContext)
+                setForeground(notifications.createForegroundInfo())
+                UploadNotificationGuard.clearWaiting(applicationContext)
+                NativeUploadRunner(applicationContext, notifications) { isStopped }.run()
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                UploadNotificationGuard.repostWaiting(applicationContext, "Android: transferencia en espera; se reanudará automáticamente.")
+                Result.retry()
+            }
+        } ?: Result.retry()
+    }
+}
+
+// Exactly the same durable queue, Google and Drime owners, irrespective
+// of whether the OS grants a UIDT job or a WorkManager foreground worker.
+internal class NativeUploadRunner(
+    private val applicationContext: Context,
+    private val notifications: UploadWorkerNotifications,
+    private val stopped: () -> Boolean,
+) {
+    private val isStopped: Boolean get() = stopped() || Thread.currentThread().isInterrupted
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(5, TimeUnit.MINUTES)
@@ -43,10 +72,7 @@ class UploadWorker(
     private val googleQuotas = NativeGoogleQuotaBatch()
     private val drime = NativeDrimeUpload(applicationContext, client)
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
-        UploadNotificationGuard.createChannel(applicationContext)
-        setForeground(notifications.createForegroundInfo())
-
+    suspend fun run(): Result = withContext(Dispatchers.IO) {
         val attempted = mutableSetOf<String>()
         var consecutiveFailures = 0
         while (!isStopped) {
@@ -92,6 +118,8 @@ class UploadWorker(
         flushGoogleQuotas(force = true)
         val drained = UploadStore.pending(applicationContext).isEmpty()
         notifyCurrentStatus(final = drained)
+        if (drained) UploadNotificationGuard.clearWaiting(applicationContext)
+        else UploadNotificationGuard.repostWaiting(applicationContext)
         if (drained) Result.success() else Result.retry()
     }
 

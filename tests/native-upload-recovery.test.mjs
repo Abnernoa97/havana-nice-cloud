@@ -163,3 +163,40 @@ test('foreground retry can wake only sleeping exact Direct V2 gallery queue with
  assert.match(policy,/item.storageProvider == "drime" && item.drimeDirectV2/);
  assert.match(policy,/NativeDrimeDirectUpload.eligible\(item\)/);
 });
+
+test('long Android 14+ gallery transfers use UIDT, with one exclusive owner of the existing durable queue',()=>{
+ const job=read(root+'uploads/NativeUploadJobService.kt');
+ const worker=read(root+'uploads/UploadWorker.kt');
+ const scheduler=read(root+'uploads/UploadScheduler.kt');
+ const manifest=read('android/app/src/main/AndroidManifest.xml');
+ assert.match(manifest,/android.permission.RUN_USER_INITIATED_JOBS/);
+ assert.match(manifest,/android:name="\.NativeUploadJobService"\s+android:permission="android.permission.BIND_JOB_SERVICE"\s+android:exported="false"/);
+ assert.match(job,/setUserInitiated\(true\)\.setRequiredNetwork\(network\)\.setEstimatedNetworkBytes\(0L, bytes\)/);
+ assert.match(job,/setNotification\(params, NOTIFICATION_ID/);
+ assert.match(job,/handle.channel.tryLock\(\)/);
+ assert.match(job,/NativeUploadExecutionLock.run\(applicationContext\)/);
+ assert.match(worker,/NativeUploadExecutionLock.run\(applicationContext\)/);
+ assert.match(job,/NativeUploadRunner\(applicationContext, notifications\)/);
+ assert.match(worker,/NativeUploadRunner\(applicationContext, notifications\)/);
+ assert.match(worker,/NativeUploadJobService.scheduled\(applicationContext\)/);
+ assert.match(scheduler,/fun resumeVisible\(context: Context\)/);
+ assert.match(scheduler,/fun enqueue\(context: Context\)[\s\S]*?NativeUploadJobService.schedule\(context\)/);
+ assert.match(job,/if \(Build.VERSION.SDK_INT < 34\) return false/);
+ assert.match(job,/items.any \{ it.category != "gallery" \}/);
+ assert.match(job,/params.stopReason != JobParameters.STOP_REASON_USER/);
+ assert.doesNotMatch(job,/UploadStore\.update|clearCompletedBatches|cancelQueued|\.delete\(/);
+ assert.equal((worker.match(/val attempted = mutableSetOf<String>\(\)/g)||[]).length,1);
+});
+test('pending notification outlives worker foreground notification and live Drime progress is separate from receipts',()=>{
+ const guard=read(root+'uploads/UploadNotificationGuard.kt'),worker=read(root+'uploads/UploadWorker.kt');
+ assert.match(guard,/private const val WAITING_ID = 9742/);
+ assert.match(guard,/manager.notify\(WAITING_ID, waiting\)/);
+ assert.match(worker,/if \(drained\) UploadNotificationGuard.clearWaiting\(applicationContext\)\s+else UploadNotificationGuard.repostWaiting/);
+ const body=read(root+'providers/drime/direct/NativeDrimeDirectTransport.kt');
+ const engine=read(root+'providers/drime/direct/NativeDrimeDirectEngine.kt');
+ const upload=read(root+'providers/drime/direct/NativeDrimeDirectUpload.kt');
+ assert.match(body,/sink.write\(buffer, 0, read\)[\s\S]*?onBytes\(length - left\)/);
+ assert.match(engine,/liveProgress\(\(confirmedBefore \+ live.values.sum\(\)\).coerceAtMost\(g.size\)\)/);
+ assert.match(upload,/liveProgress = \{ bytes ->\s+UploadStore.reportInFlight\(original.id, bytes\)/);
+ assert.match(upload,/if \(bytes < item.uploadedBytes \|\| bytes > item.size\)/);
+});

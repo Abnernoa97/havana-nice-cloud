@@ -211,7 +211,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (rendererAvailable) {
-            UploadScheduler.ensureRunning(this)
+            UploadScheduler.resumeVisible(this)
             photoMessages?.ensureRepairs()
             notifyWebStatus()
             notifyDiagnostics()

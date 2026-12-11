@@ -71,6 +71,11 @@ object UploadScheduler {
         .build()
 
     fun enqueue(context: Context) {
+        if (NativeUploadJobService.scheduled(context)) return
+        if (NativeUploadJobService.schedule(context)) {
+            UploadNotificationGuard.repostWaiting(context)
+            return
+        }
         WorkManager.getInstance(context).enqueueUniqueWork(
             AppConfig.UPLOAD_WORK_NAME,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
@@ -78,8 +83,20 @@ object UploadScheduler {
         )
     }
 
+    // Called only by the visible Activity or the user's retry action.
+    fun resumeVisible(context: Context) {
+        if (UploadStore.pending(context).isEmpty()) { UploadNotificationGuard.clearWaiting(context); return }
+        if (NativeUploadJobService.scheduled(context)) return
+        if (NativeUploadJobService.schedule(context)) {
+            UploadNotificationGuard.repostWaiting(context)
+            return
+        }
+        ensureRunning(context)
+    }
+
     fun ensureRunning(context: Context) {
-        if (UploadStore.pending(context).isEmpty()) return
+        if (UploadStore.pending(context).isEmpty()) { UploadNotificationGuard.clearWaiting(context); return }
+        if (NativeUploadJobService.scheduled(context)) return
 
         val manager = WorkManager.getInstance(context)
         manager.enqueueUniqueWork(
