@@ -23,7 +23,10 @@ case "$VARIANT" in
     TASKS=(-PhncHardeningCandidate :app:testReleaseUnitTest :app:assembleRelease) ;;
   *) echo "Unknown APK variant" >&2; exit 2 ;;
 esac
-OUT_NAME="HAVANA-NICE-CLOUD-Media3-v${VERSION_NAME}-${VARIANT}.apk"
+OUT_NAME="HAVANA-NICE-CLOUD-Media3-v${VERSION_NAME}-debug.apk"
+if [[ "$VARIANT" == release ]]; then
+  OUT_NAME="HAVANA-NICE-CLOUD-Media3-v${VERSION_NAME}-release.apk"
+fi
 LOCAL_SDK="$ROOT_DIR/.android-sdk"
 
 if [[ -z "${ANDROID_SDK_ROOT:-}" && -n "${ANDROID_HOME:-}" ]]; then
@@ -131,7 +134,10 @@ if [[ "$BUILD_STATUS" -ne 0 ]]; then
   exit "$BUILD_STATUS"
 fi
 
-APK="$ROOT_DIR/app/build/outputs/apk/$VARIANT/app-$VARIANT.apk"
+APK="$ROOT_DIR/app/build/outputs/apk/debug/app-debug.apk"
+if [[ "$VARIANT" == release ]]; then
+  APK="$ROOT_DIR/app/build/outputs/apk/release/app-release.apk"
+fi
 if [[ ! -f "$APK" ]]; then
   echo "ERROR: Gradle terminó pero no apareció el APK esperado."
   exit 3
