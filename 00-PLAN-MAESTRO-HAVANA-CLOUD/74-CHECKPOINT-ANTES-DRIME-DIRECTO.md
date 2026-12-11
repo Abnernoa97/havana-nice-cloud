@@ -1,0 +1,8 @@
+# Punto de restauración · antes de Drime directo
+
+- Fuente funcional aprobada: `b6f0c00d39c08ad6ee4d98814191ce985987e78c` (main, QA 48683217956, ambos trabajos aprobados).
+- Producción Android conservada: 1.1.37 (39), mismo certificado histórico, APK SHA-256 546ff1cb486c053e58bba3d78c7bd5c1afc9ab53e0acca922b47c2467d193a3f.
+- Candidato Android 1.1.38 (40), no depurable, no publicado; no hay diferencias de fuentes Android desde el candidato anterior aprobado 48680231737. Recompilar desde este checkpoint, verificar firma e identidad y guardar artefacto 30 días.
+- PWA + Worker: recompilar y ejecutar los controles de calidad, guardar artefacto de distribución 30 días. El APK WebView carga el origen de producción: el candidato Android no equivale a desplegar la nueva PWA. No hacer deploy ni sustituir android-current.
+- Recuperación: restaurar únicamente el código de la versión aprobada o el Worker anterior según la capa afectada; nunca borrar bases, cachés, archivos offline ni cola. Android no admite una degradación ordinaria de versionCode 40 a 39: si fuera necesario recuperar código 1.1.37 después de instalar 40, preparar un APK de recuperación con el mismo firmante y versionCode superior al instalado, someterlo a QA y validar compatibilidad de datos antes de instalar encima. No desinstalar ni limpiar datos. Validar primero en dispositivo de prueba sin una subida activa.
+- El checkpoint de código es reproducible desde el SHA; los artefactos de Actions tienen caducidad y deben descargarse si se desean conservar localmente. Ninguna aprobación automática de producción, ningún cambio del límite actual Drime.

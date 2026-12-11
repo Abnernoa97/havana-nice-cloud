@@ -81,5 +81,5 @@ jobs:
           name: HAVANA-CLOUD-v${{ steps.apk.outputs.version }}-non-debug-candidate
           path: android/HAVANA-CLOUD-non-debug-candidate.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 

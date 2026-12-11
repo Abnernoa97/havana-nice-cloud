@@ -5,5 +5,15 @@
   "status": "candidate-only",
   "productionReleaseApproved": false,
   "nativeDrimeProductionMaxBytes": 4294967296,
-  "plannedNativeMaxBytes": 20000000000
+  "plannedNativeMaxBytes": 20000000000,
+  "checkpoint": {
+    "name": "pre-drime-direct-transfer",
+    "approvedSourceCommit": "b6f0c00d39c08ad6ee4d98814191ce985987e78c",
+    "qualityRun": 48683217956,
+    "stableAndroidVersion": "1.1.37",
+    "stableAndroidVersionCode": 39,
+    "stableAndroidApkSha256": "546ff1cb486c053e58bba3d78c7bd5c1afc9ab53e0acca922b47c2467d193a3f",
+    "candidateNativePreviousRun": 48680231737,
+    "productionDeploymentAllowed": false
+  }
 }
