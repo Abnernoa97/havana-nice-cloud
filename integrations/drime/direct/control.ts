@@ -6,7 +6,7 @@ import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './recon
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
 type Port=FinishPort & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[]}|{action:'finish'}|{action:'renew';part:number;expectedHash:string};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'renew';part:number;expectedHash:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -59,7 +59,7 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
    return {status:'issued',window} as const;
   }
   if(command?.action==='reconcile'&&service.directV2List){
-   const result=await reconcileDirect({id,owner,transaction,receipts:command.receipts,clock,
+   const result=await reconcileDirect({id,owner,transaction,receipts:command.receipts,intents:command.intents,clock,
     list:()=>service.directV2List!(initial.providerSession)});
    if(result.status==='conflict')return {status:'conflict'} as const;
    return {status:'reconciled',snapshot:{id,sourceHash:initial.sourceHash,size:initial.geometry.size,
@@ -118,7 +118,9 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
   if(body.action==='issue'&&Array.isArray(body.numbers)&&body.numbers.length>=1&&body.numbers.length<=2&&body.numbers.every(n=>Number.isSafeInteger(n)&&n>0)&&new Set(body.numbers).size===body.numbers.length)command={action:'issue',numbers:body.numbers};
   else if(body.action==='reconcile'&&Array.isArray(body.receipts)&&body.receipts.length<=2){
    if(!body.receipts.every(r=>r&&Number.isSafeInteger(r.part)&&r.part>0&&Number.isSafeInteger(r.size)&&r.size>0&&typeof r.etag==='string'&&r.etag.length<=130&&HASH.test(r.sha256)&&UUID.test(r.attempt)))return reply({status:'invalid'},400);
-   command={action:'reconcile',receipts:body.receipts.map(({part,size,etag,sha256,attempt})=>({part,size,etag,sha256,attempt}))};
+   const intents=body.intents??[];
+   if(!Array.isArray(intents)||intents.length>2||new Set(intents).size!==intents.length||!intents.every(n=>Number.isSafeInteger(n)&&n>0))return reply({status:'invalid'},400);
+   command={action:'reconcile',receipts:body.receipts.map(({part,size,etag,sha256,attempt})=>({part,size,etag,sha256,attempt})),intents};
   }
   else if(body.action==='renew'&&typeof body.part==='number'&&Number.isSafeInteger(body.part)&&body.part>0&&typeof body.expectedHash==='string'&&HASH.test(body.expectedHash))command={action:'renew',part:body.part,expectedHash:body.expectedHash};
   else if(body.action==='finish')command={action:'finish'};

@@ -39,9 +39,11 @@ function normalizeClient(g,receipts){
 }
 // Read -> list exact remote session -> compare-and-set, no external IO inside write transaction.
 // Unknown response or changing journal => no automatic retry or progress advancement.
-export async function reconcileDirect({id,owner,transaction,list,receipts=[],clock=()=>Date.now()}){
+export async function reconcileDirect({id,owner,transaction,list,receipts=[],intents=[],clock=()=>Date.now()}){
  const before=await transaction(id,async tx=>owned(await tx.get(),id,owner));
  const client=normalizeClient(before.geometry,receipts);
+ requireValue(Array.isArray(intents)&&intents.length<=2&&new Set(intents).size===intents.length,'direct_invalid_intents');
+ for(const n of intents){directPartLength(before.geometry,n);requireValue(!client.has(n),'direct_conflicting_intent');}
  for(const [n,c] of client){
   const p=before.parts[n];
   requireValue(['issued','confirmed'].includes(p?.phase),'direct_unissued_receipt');
@@ -92,6 +94,11 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
      renewable.push({part:n,attempt:p.attempt,notBefore:p.useBefore+180000,remaining:2-(p.renewals??0)});
    }
   }
+  // The client may have crashed BEFORE issue, or lost an earlier release
+  // reply. Only its explicit INTENT (never a receipt) is releasable when
+  // both the authoritative journal and measured provider list are absent.
+  // Any late issue must still win the same atomic authorization claim.
+  for(const n of intents)if(!Object.hasOwn(next.parts,n)&&!byPart.has(n)&&!released.includes(n))released.push(n);
   await tx.put(next);
   return {status:'reconciled',confirmed:confirmed.sort((a,b)=>a.part-b.part),missing,released:released.sort((a,b)=>a-b),renewable,contentVerified:false};
  });

@@ -58,7 +58,8 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
     }
     private fun objects(a: JSONArray): List<JSONObject> = (0 until a.length()).map { a.getJSONObject(it) }
     private fun ints(a: JSONArray?): List<Int> = if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) }
-    override fun reconcile(receipts: List<NativeDrimeDirectProvisional>): DirectRemoteSnapshot {
+    override fun reconcile(receipts: List<NativeDrimeDirectProvisional>): DirectRemoteSnapshot = reconcile(receipts, emptyList())
+    override fun reconcile(receipts: List<NativeDrimeDirectProvisional>, intents: List<Int>): DirectRemoteSnapshot {
         require(receipts.size <= 2)
         val body = JSONArray()
         // Earlier inactive candidate records did not include an attempt;
@@ -67,7 +68,8 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
             body.put(JSONObject().put("part", r.part).put("size", r.size).put("etag", r.etag)
                 .put("sha256", r.sha256).put("attempt", r.attempt))
         }
-        val result = post("reconcile", JSONObject().put("receipts", body))
+        require(intents.size + receipts.size <= 2)
+        val result = post("reconcile", JSONObject().put("receipts", body).put("intents", JSONArray(intents)))
         if (result.optString("status") != "reconciled") pending()
         try {
             val s = result.getJSONObject("snapshot")

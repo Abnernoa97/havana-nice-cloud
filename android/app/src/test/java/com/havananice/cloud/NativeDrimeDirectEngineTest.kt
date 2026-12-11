@@ -33,6 +33,11 @@ class NativeDrimeDirectEngineTest {
         var failFinish=false
         var released=emptyList<Int>()
         var reconciliations=0
+        var releaseAbsentIntents=false
+        override fun reconcile(receipts:List<NativeDrimeDirectProvisional>,intents:List<Int>):DirectRemoteSnapshot {
+            if(releaseAbsentIntents) released=intents.filter{it !in remote.keys}
+            return reconcile(receipts)
+        }
         override fun reconcile(receipts:List<NativeDrimeDirectProvisional>):DirectRemoteSnapshot {
             reconciliations++
             return DirectRemoteSnapshot(id,hash,g.size,g.partBytes,emptyList(),remote.values.sortedBy{it.part},released=released).also { released=emptyList() }
@@ -94,5 +99,13 @@ class NativeDrimeDirectEngineTest {
         c.released=listOf(1)
         assertEquals("123",engine(c,sent=sent).run().remoteId)
         assertEquals(3,sent.get());assertEquals(g.size,journal().confirmedBytes())
+    }
+
+    @Test fun crashBeforeIssueCanResumeFromExplicitAbsentIntent() {
+        val c=Control();c.releaseAbsentIntents=true
+        journal().begin(1)
+        val sent=java.util.concurrent.atomic.AtomicInteger()
+        assertEquals("123",engine(c,sent=sent).run().remoteId)
+        assertEquals(2,sent.get());assertEquals(g.size,journal().confirmedBytes())
     }
 }

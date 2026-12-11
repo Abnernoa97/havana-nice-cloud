@@ -24,6 +24,7 @@ internal data class DirectFinalReceipt(val id: String, val size: Long, val sha25
     val catalogued: Boolean)
 internal interface NativeDrimeDirectControl {
     fun reconcile(receipts: List<NativeDrimeDirectProvisional>): DirectRemoteSnapshot
+    fun reconcile(receipts: List<NativeDrimeDirectProvisional>, intents: List<Int>): DirectRemoteSnapshot = reconcile(receipts)
     fun issue(parts: List<Int>): List<NativeDrimeDirectGrant>
     fun renew(part: Int, expectedHash: String): NativeDrimeDirectGrant = throw IOException("Drime: recuperación pendiente de autorización.")
     fun finish(): DirectFinalReceipt
@@ -132,7 +133,9 @@ internal class NativeDrimeDirectEngine(
         active()
         val provisional = journal.snapshot().filter { it.phase == DirectPartPhase.PROVISIONAL }.mapNotNull { it.receipt }
         require(provisional.size <= 2)
-        return applySnapshot(control.reconcile(provisional))
+        val intents = journal.snapshot().filter { it.phase == DirectPartPhase.INTENT }.map { it.part }
+        require(intents.size + provisional.size <= 2)
+        return applySnapshot(control.reconcile(provisional, intents))
     }
     fun run(): DirectFinalReceipt = journal.exclusive { runOwned() }
     private fun runOwned(): DirectFinalReceipt {

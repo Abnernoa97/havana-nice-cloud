@@ -157,3 +157,17 @@ test('direct HTTP owner is derived from private per-upload proof and not body ow
  assert.equal((await handleDirectV2Request(request({id,action:'finish',padding:'x'.repeat(8192)}),true,store)).status,413);
  assert.equal(calls.length,3);
 });
+
+test('intent before issue or lost release reply is safely recoverable without deleting issued parts',async()=>{
+ const h=harness();
+ const first=await h.run({action:'reconcile',receipts:[],intents:[1]});
+ assert.deepEqual(first.snapshot.released,[1]);assert.equal(h.counts().writes,0);
+ const again=await h.run({action:'reconcile',receipts:[],intents:[1]});
+ assert.deepEqual(again.snapshot.released,[1]);assert.equal(h.counts().writes,0);
+ await h.run({action:'issue',numbers:[1]});
+ const issued=await h.run({action:'reconcile',receipts:[],intents:[1,2]});
+ assert.deepEqual(issued.snapshot.held,[1]);assert.deepEqual(issued.snapshot.released,[2]);
+ assert.equal(h.read().parts[1].phase,'issued');
+ const invalid=await h.run({action:'reconcile',receipts:[],intents:[3]});
+ assert.equal(invalid.status,'pending');
+});
