@@ -161,5 +161,74 @@
       "deployment": false,
       "conclusion": "success"
     }
+  },
+  "refinement": {
+    "source": "09c7896d93ced585f417e76ceb9afe3a2a35442f",
+    "scope": "Nine incremental pre-release refinements; original integratedHandoff retained unchanged",
+    "quality": {
+      "run": 48877097149,
+      "conclusion": "success",
+      "jobs": [
+        150308591630,
+        150308592198
+      ],
+      "suites": [
+        {
+          "name": "transport",
+          "passed": 266,
+          "failed": 0
+        },
+        {
+          "name": "regression",
+          "passed": 339,
+          "failed": 0
+        },
+        {
+          "name": "extended",
+          "passed": 408,
+          "failed": 0
+        }
+      ],
+      "overlapPossible": true,
+      "protectedBlobs": 126,
+      "drimeModules": 38,
+      "drimeReachable": 38,
+      "drimeCycles": 0
+    },
+    "pwa": {
+      "artifact": 16568774202,
+      "zipSha256": "bdf04f8dd10026aa1915f7eb0427ac2e5738c3892ab960dc7d8c5073eefd3653"
+    },
+    "android": {
+      "run": 48877097183,
+      "jobs": [
+        {
+          "id": 150308767463,
+          "status": "completed",
+          "conclusion": "success"
+        }
+      ]
+    },
+    "handoff": {
+      "workflowCommit": "2d400e127e4244940917a74d54503761dc4b7237",
+      "runs": [
+        {
+          "id": 48877620093,
+          "name": "HAVANA CLOUD · Plan 92 H integrated candidate (NO DEPLOY)",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ],
+      "approval": false,
+      "deployment": false
+    },
+    "remaining": [
+      "C3 historical video without local source and HD policy",
+      "C6 thumbnails never generated",
+      "B3 ambiguous provider completion and creation without authoritative evidence",
+      "F4 actual reservation inventory and reconciliation",
+      "A6 browser Direct V2 migration not established",
+      "Physical provider comparison and production approval"
+    ]
   }
 }
