@@ -127,5 +127,6 @@ test('App delegates scroll but retains the single viewer and native/OPFS policie
     assert.equal(module.includes(forbidden),false, 'viewer coordinator must not handle '+forbidden);
   }
   assert.match(app,/window\.HavanaNativeMedia\.openVideos\(/);
-  assert.match(app,/findPlayableOpfsVideo\(item\.key\)/);
+  assert.match(app,/findPlayableOpfsVideo\(item\.key,item\.key\.startsWith\('drime:'\)\?videoSourceProof\(item\):undefined\)/);
+  assert.match(app,/useOpfsGalleryPlayback\(\s*viewerMedia\?\.mimeType\.startsWith\('video\/'\) \? viewerMedia : null,/);
 });
