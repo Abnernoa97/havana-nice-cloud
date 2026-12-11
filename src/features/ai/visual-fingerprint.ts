@@ -1,5 +1,5 @@
 import type { MediaRecord } from '../../services/media-types';
-import { yieldAiWorkToInterface } from './visual-analysis';
+type YieldToInterface = (timeout?: number) => Promise<void>;
 
 type AiThumbnailMetrics = { hash: string; brightness: number; contrast: number; sharpness: number };
 
@@ -67,6 +67,7 @@ function analyzeThumbnailInWorker(image: Blob): Promise<AiThumbnailMetrics | nul
 }
 async function createVisualFingerprint(
   item: MediaRecord,
+  yieldAiWorkToInterface: YieldToInterface,
 ): Promise<{
   hash: string;
   brightness: number;
@@ -201,7 +202,7 @@ const aiSharedImageJobs = new Map<string, Promise<AiThumbnailMetrics | null>>();
 const aiImageQueue: Array<() => void> = [];
 let aiImagesRunning = 0;
 
-export async function createSharedVisualFingerprint(item: MediaRecord): Promise<AiThumbnailMetrics | null> {
+export async function createSharedVisualFingerprint(item: MediaRecord, yieldAiWorkToInterface: YieldToInterface): Promise<AiThumbnailMetrics | null> {
   const key = `${item.key}:${item.size}:${item.mimeType}`;
   const existing = aiSharedImageJobs.get(key);
   if (existing) return existing;
@@ -211,7 +212,7 @@ export async function createSharedVisualFingerprint(item: MediaRecord): Promise<
     }
     aiImagesRunning += 1;
     try {
-      return await createVisualFingerprint(item);
+      return await createVisualFingerprint(item, yieldAiWorkToInterface);
     } finally {
       aiImagesRunning -= 1;
       aiImageQueue.shift()?.();

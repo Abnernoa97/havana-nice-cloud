@@ -12,7 +12,7 @@ export interface AiSimilarGroup {
 // Load the optional image decoder only for explicit visual analysis. Cached
 // similarity grouping and the offline gallery retain their existing path.
 export async function createSharedVisualFingerprint(item: MediaRecord) {
-  try { return await (await import('./visual-fingerprint')).createSharedVisualFingerprint(item); }
+  try { return await (await import('./visual-fingerprint')).createSharedVisualFingerprint(item, yieldAiWorkToInterface); }
   catch { return null; }
 }
 

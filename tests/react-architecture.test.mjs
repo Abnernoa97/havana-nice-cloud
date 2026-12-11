@@ -604,6 +604,9 @@ test('visual fingerprint workers and group scheduling have one AI feature owner 
   const engine=grouping+fingerprint;
   assert.match(grouping,/import\('\.\/visual-fingerprint'\)/);
   assert.doesNotMatch(grouping,/const aiSharedImageJobs/);
+  assert.doesNotMatch(fingerprint,/from ['"]\.\/visual-analysis['"]/);
+  assert.match(grouping,/\.createSharedVisualFingerprint\(item, yieldAiWorkToInterface\)/);
+  assert.match(fingerprint,/createVisualFingerprint\(item, yieldAiWorkToInterface\)/);
   assert.match(fingerprint,/const aiSharedImageJobs/);
   assert.match(main,/from '\.\.\/features\/ai\/visual-analysis'/);
   assert.doesNotMatch(main,/new Worker\(|function createVisualFingerprint\(|const aiSharedImageJobs/);
