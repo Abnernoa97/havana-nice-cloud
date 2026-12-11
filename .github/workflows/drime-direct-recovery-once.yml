@@ -1,0 +1,25 @@
+name: HAVANA CLOUD · Direct recovery lab (NO DEPLOY)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/drime-direct-recovery-once.yml'
+permissions:
+  contents: read
+concurrency:
+  group: drime-direct-recovery-once
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ github.event.head_commit.message == 'Authorize one-shot Drime direct recovery lab' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify missing part renewal and active replay in disposable session
+        env:
+          DRIME_LAB_API_TOKEN: ${{ secrets.DRIME_LAB_API_TOKEN }}
+        run: node tests/fixtures/drime-direct/recovery-live.mjs
