@@ -6,7 +6,7 @@ const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
 const coordinator=url(stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'}));
 const admission=url("export const DRIME_DIRECT_V2_PREFIX='drime-direct-v2:';");
 const src=stripTypeScriptTypes(readFileSync('integrations/drime/direct/finish.ts','utf8'),{mode:'strip'}).replace("'../coordinator'","'"+coordinator+"'").replace("'../upload-admission'","'"+admission+"'");
-const {finishDirect}=await import(url(src));
+const {finishDirect,attachDirectThumbnail}=await import(url(src));
 const {DRIME_RESERVATION_KEY}=await import(coordinator);
 const id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),partBytes=5*1024*1024,size=partBytes+64,key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture',approvedScope='c'.repeat(64),journalKey='drime-direct-v2:'+id;
 const spec={id,name:'fixture.mp4',size,mime:'video/mp4',sha256:sourceHash,folderKey:'album',eventName:'Fixture'};
@@ -19,7 +19,7 @@ function harness(){
  const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
  const service={directV2List:async()=>structuredClone(parts),directV2Complete:async(s,p)=>{completed++;assert.deepEqual(p,parts);assert.equal(kv.get(journalKey).stage,'completing');return {bytesComplete:true};},registerMultipart:async(s,h)=>{registered++;assert.equal(h,sourceHash);assert.equal(kv.get(journalKey).stage,'registering');return proof;},findRegisteredMultipart:async()=>{verified++;return proof;}};
  const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
- return {kv,service,run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
+ return {kv,service,attach:(bytes,o=owner)=>attachDirectThumbnail(storage,service,true,id,o,bytes,catalog),run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
 }
 test('finish once, exact private proof, atomic catalog/index/revision and one reservation release',async()=>{
  const h=harness();const out=await h.run();assert.equal(out.status,'catalogued');assert.equal(out.receipt.remoteId,'123');assert.equal(out.receipt.verified,true);
@@ -88,4 +88,37 @@ test('concurrent verification retry claims one durable proof lease',async()=>{
  const first=h.run();await started;
  const second=await h.run(owner,true,101);assert.equal(second.status,'pending');assert.equal(calls,1);
  release();assert.equal((await first).status,'catalogued');assert.equal(h.counts().registered,1);
+});
+
+const jpeg=new Uint8Array([255,216,255,217]).buffer;
+function derivative(h){
+ let writes=0;
+ h.service.getQuota=async()=>({connected:true,availableBytes:1024*1024});
+ h.service.storeSmall=async(f,b)=>{writes++;assert.equal(f.name,'HAVANA-DRIME-THUMB-123.jpg');assert.equal(f.size,b.byteLength);return {remoteId:'124',remoteHash:'private-thumb',name:f.name,mimeType:'image/jpeg',size:b.byteLength,privateEntry:true};};
+ h.service.readStoredThumbnail=async(o,t)=>{assert.equal(o.remoteId,'123');assert.equal(t.remoteId,'124');return new Response(jpeg,{headers:{'content-length':'4'}});};
+ return ()=>writes;
+}
+test('post-DONE optional private thumbnail attaches once, keeps original and releases only its own reservation',async()=>{
+ const h=harness(),writes=derivative(h);assert.equal((await h.attach(jpeg)).status,'rejected');assert.equal(writes(),0);
+ const original=await h.run();assert.equal(original.status,'catalogued');
+ assert.equal((await h.attach(jpeg,'d'.repeat(64))).status,'rejected');
+ const both=await Promise.all([h.attach(jpeg),h.attach(jpeg)]);assert.ok(both.some(x=>x.status==='attached'));assert.equal(writes(),1);
+ assert.equal(h.kv.get('media:drime:'+id).drimeThumbnail.remoteId,'124');
+ assert.equal(h.kv.get('media:drime:'+id).sha256Checksum,sourceHash);
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);assert.deepEqual(await h.run(),original);
+ assert.equal((await h.attach(jpeg)).status,'already');assert.equal(writes(),1);assert.equal(h.counts().registered,1);
+});
+test('lost derivative receipt never repeats storage or blocks the catalogued master',async()=>{
+ const h=harness();derivative(h);let writes=0;h.service.storeSmall=async()=>{writes++;throw Error('lost');};
+ const original=await h.run();assert.equal((await h.attach(jpeg)).status,'pending');assert.equal((await h.attach(jpeg)).status,'pending');
+ assert.equal(writes,1);assert.equal(h.kv.get(journalKey).directThumbnail.stage,'creating');assert.equal(h.kv.get(DRIME_RESERVATION_KEY),46);
+ assert.deepEqual(await h.run(),original);assert.equal(h.counts().registered,1);
+});
+test('saved derivative is reverified without a second write and delete intent prevents attachment',async()=>{
+ const h=harness(),writes=derivative(h);await h.run();const verify=h.service.readStoredThumbnail;
+ h.service.readStoredThumbnail=async()=>new Response(null,{status:503});
+ assert.equal((await h.attach(jpeg)).status,'pending');assert.equal(h.kv.get(journalKey).directThumbnail.stage,'saved');
+ h.service.readStoredThumbnail=verify;h.kv.set('drime-delete:drime:'+id,{});
+ assert.equal((await h.attach(jpeg)).status,'rejected');assert.equal(writes(),1);
+ h.kv.delete('drime-delete:drime:'+id);assert.equal((await h.attach(jpeg)).status,'attached');assert.equal(writes(),1);
 });

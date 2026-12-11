@@ -123,6 +123,25 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         } catch (_: Exception) { pending() }
     }
     companion object {
+        // Optional derivative after DONE; original confirmation never depends
+        // on the JPEG request, and the separate body is bounded at both ends.
+        fun tryThumbnail(context: android.content.Context, item: QueueItem, cookie: String) {
+            if (!item.drimeDirectV2 || item.remoteId.isNullOrBlank() || item.drimeSha256.isNullOrBlank()) return
+            runCatching {
+                val encoded = NativeDrimeThumbnail.create(context, item) ?: return@runCatching
+                val bytes = android.util.Base64.decode(encoded, android.util.Base64.NO_WRAP)
+                if (bytes.size !in 4..NativeDrimePolicy.MAX_THUMB_BYTES) return@runCatching
+                val owner = DirectUploadProof(java.io.File(context.noBackupFilesDir, "drime-direct-owners"), item.id).readOrCreate(false)
+                val request = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/direct-v2")
+                    .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL)
+                    .header("x-havana-native-drime", "1").header("x-hn-direct-proof", owner)
+                    .header("x-hn-direct-id", item.id).header("Cache-Control", "no-store")
+                    .post(bytes.toRequestBody("image/jpeg".toMediaType())).build()
+                val call = sharedClient.newCall(request)
+                call.timeout().timeout(12, TimeUnit.SECONDS)
+                call.execute().use { /* No original retry on derivative failure. */ }
+            }
+        }
         // Fixed vocabulary only; no provider errors or credentials in the UI.
         internal fun recoveryMessage(status: String): String = when (status) {
             "creating", "creation_pending" -> "Drime: recuperación pendiente; falta confirmar la creación de la sesión."

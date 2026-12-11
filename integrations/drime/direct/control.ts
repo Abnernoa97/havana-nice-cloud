@@ -1,4 +1,5 @@
-import {finishDirect,type DirectCatalog,type FinishPort} from './finish';
+import {finishDirect,attachDirectThumbnail,type DirectCatalog,type FinishPort} from './finish';
+import {DRIME_THUMB_MAX} from '../coordinator';
 import {DRIME_DIRECT_V2_PREFIX,validDirectPilotGeometry} from '../upload-admission';
 import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
 import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './reconciliation.mjs';
@@ -6,7 +7,7 @@ import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './recon
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
 type Port=FinishPort & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'renew';part:number;expectedHash:string};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -23,6 +24,7 @@ function pinned(j:Stored|undefined,id:string,owner:string):Stored{
 export async function directControl(storage:Pick<DurableObjectStorage,'transaction'|'get'>,service:Port|undefined,
  enabled:boolean,id:string,owner:string,command:DirectCommand,clock=()=>Date.now(),catalog?:DirectCatalog){
  if(command?.action==='finish'&&catalog)return finishDirect(storage,service,enabled,id,owner,catalog,clock);
+ if(command?.action==='thumbnail'&&catalog)return attachDirectThumbnail(storage,service,enabled,id,owner,command.bytes,catalog);
  if(!enabled||!service)return {status:'disabled'} as const;
  if(!UUID.test(id)||!HASH.test(owner))return {status:'invalid'} as const;
  try{
@@ -88,11 +90,26 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
  const reply=(value:unknown,status=200)=>Response.json(value,{status,headers:{'cache-control':'private, no-store','x-content-type-options':'nosniff'}});
  if(!enabled)return reply({status:'disabled'},404);
  if(request.method!=='POST'||request.headers.get('origin')!==new URL(request.url).origin||
-    request.headers.get('x-havana-native-drime')!=='1'||request.headers.get('content-type')?.split(';')[0]!=='application/json')
+    request.headers.get('x-havana-native-drime')!=='1')
    return reply({status:'invalid'},403);
  const secret=request.headers.get('x-hn-direct-proof')??'';
  if(!HASH.test(secret))return reply({status:'invalid'},403);
- // Bounded streaming JSON; never accept a media body here.
+ // A dedicated bounded JPEG branch shares authentication, not JSON limits.
+ const type=request.headers.get('content-type')?.split(';')[0];
+ if(type==='image/jpeg'){
+  const id=request.headers.get('x-hn-direct-id')??'';
+  if(!UUID.test(id)||!request.body)return reply({status:'invalid'},400);
+  const reader=request.body.getReader(),bytes=new Uint8Array(DRIME_THUMB_MAX);let length=0;
+  try{
+   for(;;){const {done,value}=await reader.read();if(done)break;if(length+value.length>bytes.length)return reply({status:'invalid'},413);bytes.set(value,length);length+=value.length;}
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hn-direct-v2:'+id+':'+secret));
+   const owner=Array.from(new Uint8Array(digest),v=>v.toString(16).padStart(2,'0')).join('');
+   return reply(await store.controlDrimeDirectV2(id,owner,{action:'thumbnail',bytes:bytes.slice(0,length).buffer}));
+  }catch{return reply({status:'pending'});}
+  finally{await reader.cancel().catch(()=>{});}
+ }
+ if(type!=='application/json')return reply({status:'invalid'},403);
+ // Bounded streaming JSON; never accept original media here.
  const reader=request.body?.getReader();
  if(!reader)return reply({status:'invalid'},400);
  let body:Record<string,unknown>;

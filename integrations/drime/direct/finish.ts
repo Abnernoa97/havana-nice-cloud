@@ -1,11 +1,11 @@
 import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';
-import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,projectDrimeMedia,safeDrimeRemote,sameIdentity,validDrimeSpec,type DrimeUploadSpec,type DrimeRemoteEntry,type DrimeMultipart,type DrimeUploadJournal} from '../coordinator';
+import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,DRIME_DELETE_PREFIX,validDrimeThumbnailBytes,safeDrimeThumbnail,catalogDrimeIdentity,projectDrimeMedia,safeDrimeRemote,sameIdentity,validDrimeSpec,type DrimeUploadSpec,type DrimeRemoteEntry,type DrimeMultipart,type DrimeUploadJournal,type DrimeThumbnailJournal,type DrimeThumbnail} from '../coordinator';
 import type {DirectJournal} from './authorization.mjs';
 
 type Session=DrimeMultipart & {version:2;approvedScope:string};
-type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>};
+type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true}};
 type Part={PartNumber:number;ETag:string;Size:number};
-export type FinishPort={directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
+export type FinishPort={getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
 export type DirectCatalog={folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
@@ -174,4 +174,73 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
   }catch{}
   return {status:'pending'} as const;
  }
+}
+
+
+// Optional derivative, AFTER the original is catalogued. An ambiguous write
+// keeps its own journal and reservation; it cannot block/replay the master.
+export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'transaction'|'get'>,
+ service:FinishPort|undefined,enabled:boolean,id:string,owner:string,buffer:ArrayBuffer,catalog:DirectCatalog){
+ const pending={status:'pending'} as const,rejected={status:'rejected'} as const;
+ if(!enabled||!service?.getQuota||!service.storeSmall||!service.readStoredThumbnail||
+   !UUID.test(id)||!HASH.test(owner)||!validDrimeThumbnailBytes(new Uint8Array(buffer)))return rejected;
+ const key=DRIME_DIRECT_V2_PREFIX+id,mediaKey='drime:'+id,recordKey=catalog.mediaPrefix+mediaKey;
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buffer)),v=>v.toString(16).padStart(2,'0')).join('');
+ const eligible=(j:Stored|undefined,r:Stored['item']|undefined):j is Stored=>owned(j,id,owner)&&
+   j.stage==='catalogued'&&j.registered?.privateEntry===true&&!!r&&!r.trashedAt&&!r.driveTrashed&&
+   r.key===mediaKey&&r.sha256Checksum===j.sourceHash&&sameIdentity(catalogDrimeIdentity(r),j.registered);
+ const snapshot=()=>storage.transaction(async tx=>{
+   const j=await tx.get<Stored>(key),r=await tx.get<Stored['item']>(recordKey);
+   return eligible(j,r)&&!await tx.get(DRIME_DELETE_PREFIX+mediaKey)?{j,r:r!}:null;
+ });
+ try{
+  let state=await snapshot();if(!state)return rejected;
+  if(state.r.drimeThumbnail)return {status:'already'} as const;
+  if(!state.j.directThumbnail){
+   const q=await service.getQuota() as {connected?:boolean;availableBytes?:number}|null;
+   if(q?.connected!==true||!Number.isSafeInteger(q.availableBytes))return rejected;
+   const claimed=await storage.transaction(async tx=>{
+    const j=await tx.get<Stored>(key),r=await tx.get<Stored['item']>(recordKey);
+    if(!eligible(j,r)||r!.drimeThumbnail||j.directThumbnail||await tx.get(DRIME_DELETE_PREFIX+mediaKey))return null;
+    const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+    if(!Number.isSafeInteger(reserved)||reserved<0||q.availableBytes!-reserved<buffer.byteLength)return null;
+    const next:Stored={...j,directThumbnail:{stage:'creating',size:buffer.byteLength,sha256:digest}};
+    await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved+buffer.byteLength);
+    return next;
+   });
+   if(!claimed)return pending;
+   const remote=await service.storeSmall({name:'HAVANA-DRIME-THUMB-'+claimed.registered!.remoteId+'.jpg',size:buffer.byteLength,mime:'image/jpeg'},buffer);
+   const thumb=claimed.directThumbnail!;
+   if(!safeDrimeThumbnail({...legacy(claimed,claimed.registered!,'verified'),thumbnail:thumb},remote))return pending;
+   await storage.transaction(async tx=>{
+    const j=await tx.get<Stored>(key);
+    if(owned(j,id,owner)&&j.directThumbnail?.stage==='creating'&&j.directThumbnail.sha256===digest&&sameIdentity(j.registered,claimed.registered))
+      await tx.put(key,{...j,directThumbnail:{...thumb,stage:'saved',remote}});
+   });
+   state=await snapshot();if(!state)return pending;
+  }
+  const {j}=state,t=j.directThumbnail;
+  if(!t||t.stage!=='saved'||!t.remote||t.sha256!==digest||t.size!==buffer.byteLength)return pending;
+  if(!safeDrimeThumbnail({...legacy(j,j.registered!,'verified'),thumbnail:t},t.remote))return pending;
+  const descriptor={remoteId:t.remote.remoteId,remoteHash:t.remote.remoteHash,size:t.size,sha256:t.sha256};
+  const proof=await service.readStoredThumbnail(j.registered!,descriptor);
+  const verified=proof.status===200&&Number(proof.headers.get('content-length'))===t.size;
+  await proof.body?.cancel().catch(()=>{});if(!verified)return pending;
+  const attached=await storage.transaction(async tx=>{
+   const current=await tx.get<Stored>(key),r=await tx.get<Stored['item']>(recordKey);
+   if(!eligible(current,r)||r!.drimeThumbnail||await tx.get(DRIME_DELETE_PREFIX+mediaKey)||
+     current.directThumbnail?.stage!=='saved'||current.directThumbnail.sha256!==t.sha256||
+     !sameIdentity(current.directThumbnail.remote,t.remote))return null;
+   const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+   if(!Number.isSafeInteger(reserved)||reserved<t.size)return null;
+   const from=await tx.get<string>(catalog.revisionKey)??'legacy',to=crypto.randomUUID();
+   const record={...r!,drimeThumbnail:descriptor};
+   await tx.put(recordKey,record);
+   await tx.put(key,{...current,item:record,directThumbnail:{...t,stage:'verified',attached:true}});
+   await tx.put(DRIME_RESERVATION_KEY,reserved-t.size);await tx.put(catalog.revisionKey,to);
+   return {from,to};
+  });
+  if(!attached)return pending;
+  catalog.changed(attached.from,attached.to,mediaKey);return {status:'attached'} as const;
+ }catch{return pending;}
 }

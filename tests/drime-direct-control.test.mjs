@@ -8,7 +8,7 @@ const moduleUrl=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base6
 const coordinator=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'}));
 const admission=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/upload-admission.ts','utf8'),{mode:'strip'}).replace("'./coordinator'","'"+coordinator+"'"));
 const finish=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/direct/finish.ts','utf8'),{mode:'strip'}).replace("'../coordinator'","'"+coordinator+"'").replace("'../upload-admission'","'"+admission+"'"));
-const src=raw.replace("'./finish'","'"+finish+"'").replace("'../upload-admission'","'"+admission+"'").replace("'./authorization.mjs'","'"+new URL('../integrations/drime/direct/authorization.mjs',import.meta.url).href+"'").replace("'./reconciliation.mjs'","'"+new URL('../integrations/drime/direct/reconciliation.mjs',import.meta.url).href+"'");
+const src=raw.replace("'../coordinator'","'"+coordinator+"'").replace("'./finish'","'"+finish+"'").replace("'../upload-admission'","'"+admission+"'").replace("'./authorization.mjs'","'"+new URL('../integrations/drime/direct/authorization.mjs',import.meta.url).href+"'").replace("'./reconciliation.mjs'","'"+new URL('../integrations/drime/direct/reconciliation.mjs',import.meta.url).href+"'");
 const {directControl,handleDirectV2Request}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),size=5*MiB+64,partBytes=5*MiB,now=Date.parse('2026-12-11T01:00:00Z');
 const key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture';
@@ -239,4 +239,19 @@ test('two independent upload owners, 20 GB simulated ledger, restart and lost re
  assert.equal(records.get(reservation),42);
  assert.equal(published.length,2);
  for(const s of specs){assert.equal(records.get('media:drime:'+s.id).remoteId,s.remoteId);assert.equal(records.get('index:drime:primary:'+s.remoteId),'drime:'+s.id);}
+});
+
+test('bounded native thumbnail uses same owner proof and does not widen JSON control',async()=>{
+ const secret='f'.repeat(64),calls=[];
+ const store={controlDrimeDirectV2:async(i,o,c)=>{calls.push({i,o,c});return {status:'attached'};}};
+ const req=(body,origin='https://fixture.example',proof=secret)=>new Request('https://fixture.example/api/drime/upload/direct-v2',{method:'POST',headers:{origin,'content-type':'image/jpeg','x-havana-native-drime':'1','x-hn-direct-proof':proof,'x-hn-direct-id':id},body});
+ assert.equal((await handleDirectV2Request(req(new Uint8Array(4),'https://other.example'),true,store)).status,403);
+ assert.equal((await handleDirectV2Request(req(new Uint8Array(4),'https://fixture.example','bad'),true,store)).status,403);
+ assert.equal((await handleDirectV2Request(req(new Uint8Array(128*1024+1)),true,store)).status,413);
+ assert.equal(calls.length,0);
+ const bytes=new Uint8Array([255,216,255,217]);
+ assert.equal((await handleDirectV2Request(req(bytes),true,store)).status,200);
+ assert.equal(calls[0].i,id);assert.equal(calls[0].c.action,'thumbnail');assert.deepEqual(new Uint8Array(calls[0].c.bytes),bytes);
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('hn-direct-v2:'+id+':'+secret));
+ assert.equal(calls[0].o,Buffer.from(digest).toString('hex'));
 });

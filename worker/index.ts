@@ -1274,6 +1274,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if(!record?.trashedAt||!identity||record.driveTrashed===true)return null;
       const old=await tx.get<DrimeDeleteIntent>(DRIME_DELETE_PREFIX+key);
       if(old)return sameIdentity(old.identity,identity)?{intent:old,first:false}:null;
+      const direct=await tx.get<{directThumbnail?:{attached?:true}}>(DRIME_DIRECT_V2_PREFIX+key.slice(6));
+      if(direct?.directThumbnail&&!direct.directThumbnail.attached)return null;
       const thumbnail=catalogDrimeThumbnail(record);
       if(record.drimeThumbnail&&!thumbnail)return null;
       const displayJournal=await tx.get<DisplayJournal>(DISPLAY_JOURNAL_PREFIX+key);
@@ -1510,7 +1512,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async controlDrimeDirectV2(id:string,owner:string,command:DirectCommand){
-    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}});
+    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}});
   }
   async getDrimeUpload(id:string){
     if(!/^[a-f0-9-]{36}$/i.test(id))return null;
@@ -1611,8 +1613,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
       if(j.stage==='catalogued')return {journal:publicDrimeJournal(j)};
       if(j.stage!=='verified')return {error:'drime_upload_reconciliation_required'};
-      // Persist the derivative intent before any mutation. A lost receipt is
-      // intentionally not retried and cannot create a second remote object.
+      // Persist derivative intent before mutation; never replay a lost receipt.
       if(!j.thumbnail&&thumbnailBase64!==undefined){
         if(typeof thumbnailBase64!=='string'||thumbnailBase64.length>Math.ceil(DRIME_THUMB_MAX/3)*4||!/^[-+A-Za-z0-9/]*={0,2}$/.test(thumbnailBase64))return {error:'drime_thumbnail_invalid'};
         const bytes=Uint8Array.from(atob(thumbnailBase64),v=>v.charCodeAt(0));
@@ -1624,9 +1625,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           if(!current||current.stage!=='verified'||!current.remote)return null;
           if(current.thumbnail)return {journal:current,first:false};
           const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
-          // A confirmed private master is independent of its optional JPEG.
-          // If no derivative intent was created, insufficient/unknown quota
-          // cannot block catalog registration of the already verified master.
+          // Unknown or insufficient quota must not block the verified master.
           if(!quota?.connected||!Number.isSafeInteger(quota.availableBytes)||quota.availableBytes!-reserved<bytes.length)return {journal:current,first:false};
           const next:DrimeUploadJournal={...current,thumbnail:{stage:'creating',size:bytes.length,sha256},updatedAt:Date.now()};
           await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved+bytes.length);

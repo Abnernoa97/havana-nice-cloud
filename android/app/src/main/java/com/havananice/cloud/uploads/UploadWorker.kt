@@ -121,6 +121,7 @@ class UploadWorker(
             if (completed != null) {
                 UploadStore.markDone(applicationContext, item.id)
                 notifyCurrentStatus()
+                if (!isStopped) NativeDrimeDirectApi.tryThumbnail(applicationContext, completed, cookie)
                 return
             }
             item = item.copy(storageProvider = "google", drimeSha256 = null)
@@ -155,6 +156,7 @@ class UploadWorker(
             }
             UploadStore.markDone(applicationContext, item.id)
             notifyCurrentStatus()
+            if (!isStopped) NativeDrimeDirectApi.tryThumbnail(applicationContext, completed, cookie)
         }
     }
 
