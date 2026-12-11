@@ -60,7 +60,9 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
  assert.match(v,/!visibleDisplay && !visibleHd && !originalReady/);
  assert.match(layer,/const imageUrl=sessionUrl\|\|image.url/);
  assert.match(layer,/visible=Boolean\(canRead&&imageUrl&&decoded===imageUrl\)/);
- assert.match(v,/scale >= 2\.25 && !originalRequestedRef.current/);
+ const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
+ assert.match(gestures,/scale >= 2\.25 && !originalRequestedRef.current/);
+ assert.match(v,/usePhotoGestures\(\{/);
  assert.match(v,/if\(hdRef.current\)hdRef.current.style.transform=value/);
  assert.match(layer,/await node.decode\(\)/);
  assert.match(layer,/onVisibilityChange\(visible\)/);

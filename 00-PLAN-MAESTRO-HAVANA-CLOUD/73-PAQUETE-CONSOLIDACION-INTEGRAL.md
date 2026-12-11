@@ -25,3 +25,6 @@ Separación literal de validadores y sondas sintéticas en transport-validation.
 
 ### Corte 4 — motor offline
 Validadores de fuente y lectura de imagen acotada a photo-source-validation.ts; identidad, huella de catálogo, presupuesto de recibos y reconciliación pura a receipt-policy.ts. El motor mantiene fachada compatible, IndexedDB, nombres de caché, transacciones, bloqueo de escrituras y rollback físico. Pruebas siguen verificando los cuerpos reales de políticas; laboratorio recompone los módulos sin datos privados. Motor 44408 → 38821 caracteres. Sin deploy.
+
+### Corte 5 — visor de fotos
+usePhotoGestures.ts es el propietario de pinch, pan, doble toque, RAF y limpieza de eventos. ViewerPhotoSurface conserva las capas de carga, prueba de sesión y controles. Mismos refs, límites, temporizadores, dependencias y orden de efectos; prueba de zoom sobre propietario real. 38342 → 25722 caracteres. Sin despliegue; QA pendiente.
