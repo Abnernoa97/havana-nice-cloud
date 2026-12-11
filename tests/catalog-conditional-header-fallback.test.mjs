@@ -504,3 +504,20 @@ test('catalog headers remain bounded at 9s, successful body gets at most 30s tot
  assert.match(app,/Catálogo: descarga interrumpida o JSON inválido/);
 });
 
+
+
+test('D2 superseded disk waits and late quota bodies cannot restart or pause the current catalog',async()=>{
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const start=app.indexOf('    const localCatalog = liveCatalogRef.current'),end=app.indexOf('    const controller = new AbortController();',start);
+ const block=app.slice(start,end);
+ assert.ok(block.indexOf('if (!isLatestRead()) return null;')>block.indexOf('loadOfflineCatalogVersion<'));
+ const gate=app.match(/if \(!isLatestRead\(\) \|\| controller.signal.aborted \|\| Date.now\(\) >= deadline\) return null;/);
+ assert.ok(gate);
+ const decide=new Function('isLatestRead','controller','deadline',gate[0]+'return true;');
+ assert.equal(decide(()=>false,{signal:{aborted:false}},Date.now()+30000),null);
+ assert.equal(decide(()=>true,{signal:{aborted:false}},Date.now()+30000),true);
+ const a=app.indexOf('      const detail = await bootstrapResponse.clone().json()'),z=app.indexOf('    if (bootstrapResponse?.ok) {',a);
+ const failure=app.slice(a,z);
+ assert.ok(failure.indexOf('if (!isLatestRead()) return null;')<failure.indexOf('cloudQuotaUntilRef.current = reset'));
+ assert.ok(failure.indexOf('if (!isLatestRead()) return null;')>failure.indexOf('await bootstrapResponse.clone().json()'));
+});

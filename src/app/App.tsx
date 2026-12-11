@@ -956,6 +956,8 @@ export default function App() {
     const localCatalog = liveCatalogRef.current ?? await loadOfflineCatalogVersion<
       OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
     >().catch(() => null);
+    // A newer read or logout may have superseded the local disk wait.
+    if (!isLatestRead()) return null;
     // A legacy/unverified snapshot must request a fresh full response instead
     // of using 304 to perpetuate a potentially incomplete private catalog.
     const verifiedLocalCatalog = localCatalog &&
@@ -968,7 +970,7 @@ export default function App() {
       savedProof.data === verifiedLocalCatalog.data && savedProof.etag === verifiedLocalCatalog.etag
       ? savedProof.proof : null;
     const requestBootstrap = async (incremental: boolean) => {
-      if (controller.signal.aborted || Date.now() >= deadline) return null;
+      if (!isLatestRead() || controller.signal.aborted || Date.now() >= deadline) return null;
       window.clearTimeout(timeout);
       // Keep the original fast header deadline. A successful response can
       // finish transferring its body on a congested connection, within the
@@ -1070,9 +1072,8 @@ export default function App() {
     if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
       const detail = await bootstrapResponse.clone().json().catch(() => null) as
         BootstrapFailureDetail | null;
-      if (isLatestRead()) {
-        setOfflineConnectionInfo(describeBootstrapFailure(bootstrapResponse.status, detail));
-      }
+      if (!isLatestRead()) return null;
+      setOfflineConnectionInfo(describeBootstrapFailure(bootstrapResponse.status, detail));
       if (detail?.error === 'bootstrap_storage_read_failed' && detail.reason === 'daily_quota') {
         const reset = nextCloudQuotaProbeUtc(new Date());
         cloudQuotaUntilRef.current = reset;
