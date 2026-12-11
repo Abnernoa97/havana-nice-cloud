@@ -394,11 +394,20 @@ test('null ACL R2 policy is tied to a verified storage scope and can be revoked'
 });
 
 
-test('profile exposes confirmed independent quota totals without counting used bytes twice',()=>{
+test('profile exposes confirmed independent quota totals without counting used bytes twice',async()=>{
  const overview=read('src/app/ProfileOverview.tsx');
  assert.match(read('src/features/profile/unifiedStorage.ts'),/connectedBytes:google\.connectedBytes\+connected\.totalBytes/);
  assert.match(overview,/providerSummary=/);
- assert.match(main,/quota\.availableBytes!==Math\.max\(0,quota\.totalBytes-quota\.usedBytes\)/);
+ assert.match(main,/if\(!validQuota\(quota\)\)return \{selected:false\}/);
+ const {stripTypeScriptTypes}=await import('node:module');
+ const url=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64');
+ const coordinator=url(stripTypeScriptTypes(read('integrations/drime/coordinator.ts'),{mode:'strip'}));
+ const source=stripTypeScriptTypes(read('integrations/drime/upload-admission.ts'),{mode:'strip'}).replace("'./coordinator'","'"+coordinator+"'");
+ const {validQuota}=await import(url(source));
+ const valid={connected:true,totalBytes:100,usedBytes:20,availableBytes:80};
+ assert.equal(validQuota(valid),true);
+ for(const bad of [null,{...valid,connected:false},{...valid,availableBytes:81},{...valid,usedBytes:-1},{...valid,totalBytes:100.5},{...valid,availableBytes:"80"}])assert.equal(validQuota(bad),false);
+ assert.equal(validQuota({...valid,usedBytes:120,availableBytes:0}),true);
  assert.match(read('src/features/drime/DrimeAccountRow.tsx'),/formatStorage\(quota\.totalBytes\)/);
 });
 
@@ -1088,7 +1097,8 @@ test('Drime read delivery preserves bounded provider errors without confusing ap
  assert.match(remote,/provider_http_\(401\|403\|404\|408\|500\|502\|503\|504\)/);
  const resume=main.slice(main.indexOf('async beginDrimeUpload('),main.indexOf('async inspectDrimeUploads('));
  assert.ok(resume.indexOf('return {selected:true,journal:publicDrimeJournal(resumed)}')<resume.indexOf('this.listStoredGoogleAccounts()'));
- assert.match(main,/const result=preferDrime\?await store.beginDrimeUpload\(spec,true\):await store.beginDrimeUpload\(spec\)/);
+ assert.match(main,/const result=resumeOnly\?await store\.beginDrimeUpload\(spec,true,true\):preferDrime\?await store\.beginDrimeUpload\(spec,true\):await store\.beginDrimeUpload\(spec\)/);
+ assert.ok(resume.indexOf("if(resumeOnly)return {selected:true,error:'legacy_session_missing'}")<resume.indexOf('service.getQuota()'));
 });
 
 
