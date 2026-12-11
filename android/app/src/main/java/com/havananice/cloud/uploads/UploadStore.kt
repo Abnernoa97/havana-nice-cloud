@@ -162,6 +162,10 @@ object UploadStore {
         val index = all.indexOfFirst { it.id == id }
         if (index >= 0) {
             val item = all[index]
+            // A late callback must not resurrect a cancelled direct job.
+            // Its exact receipt and cancellation tombstone stay available.
+            if (item.drimeDirectV2 && (!isPending(item) || item.remoteId.isNullOrBlank() ||
+                    item.uploadedBytes != item.size)) return
             all[index] = item.copy(
                 state = "DONE",
                 uploadedBytes = item.size,

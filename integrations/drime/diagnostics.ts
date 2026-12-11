@@ -5,7 +5,7 @@ type DiagnosticPage={
   cleanupEligible:number;
   nextCursor:string|null;
   reservedBytes:number;
-  rows:(Omit<ReturnType<typeof inspectDrimeJournal>,'stage'>&{stage:string})[];
+  rows:(Omit<ReturnType<typeof inspectDrimeJournal>,'stage'>&{stage:string;thumbnailPendingBytes?:number})[];
   stages:Record<string,number>;
   localChecks:{valid:boolean}[];
 };
@@ -40,7 +40,7 @@ export async function handleDrimeDiagnostics(request:Request,origin:string,readP
     }
     const pending=page.rows.filter(row=>row.stage!=='catalogued'&&row.stage!=='aborted');
     return Response.json({
-      ...(direct?{scope:'direct'}:{}),pageCount:page.pageCount,pagesReviewed,reservationChanged,
+      ...(direct?{scope:'direct',pendingThumbnails:page.rows.filter(row=>(row.thumbnailPendingBytes??0)>0).length,pendingThumbnailBytes:page.rows.reduce((sum,row)=>sum+(row.thumbnailPendingBytes??0),0)}:{}),pageCount:page.pageCount,pagesReviewed,reservationChanged,
       cleanupEligible:page.cleanupEligible,
       hasMore:page.nextCursor!==null,
       reservedBytes:page.reservedBytes,

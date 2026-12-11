@@ -3,7 +3,7 @@ import type { DrimeUploadSpec } from '../coordinator';
 
 const prefix='drime-direct-v2:';
 const stages=new Set(['creating','parts','completing','bytes_complete','registering','remote_saved','verified','catalogued','conflict','aborted']);
-type Row=Partial<DirectJournal>&{spec:DrimeUploadSpec;updatedAt:number;registered?:unknown;item?:unknown;directThumbnail?:{stage?:string}};
+type Row=Partial<DirectJournal>&{spec:DrimeUploadSpec;updatedAt:number;registered?:unknown;item?:unknown;directThumbnail?:{stage?:string;size?:number}};
 /** Local ledger evidence only: never infer remote completion or release. */
 export function inspectDirectJournal(j:Row){
  const size=j.spec?.size;
@@ -25,8 +25,11 @@ export function inspectDirectJournal(j:Row){
   }
  }
  const stage=j.stage!;
+ const thumb=j.directThumbnail;
+ const pendingThumbnail=thumb?.stage==='creating'||thumb?.stage==='saved';
+ if(pendingThumbnail&&(!Number.isSafeInteger(thumb?.size)||thumb!.size!<4||thumb!.size!>128*1024))throw Error('invalid_direct_thumbnail_reservation');
  return {stage:stage==='catalogued'&&!j.item?'conflict':stage,size,type:j.spec.mime.split('/')[0],updatedAt:j.updatedAt,
- totalParts,confirmedParts,confirmedBytes,pendingPart:null,receipt:Boolean(j.registered),thumbnailStage:null,catalogued:stage==='catalogued'&&Boolean(j.item)};
+ totalParts,confirmedParts,confirmedBytes,pendingPart:null,receipt:Boolean(j.registered),thumbnailStage:pendingThumbnail?thumb!.stage as 'creating'|'saved':null,thumbnailPendingBytes:pendingThumbnail?thumb!.size!:0,catalogued:stage==='catalogued'&&Boolean(j.item)};
 }
 export async function inspectDirectDiagnosticPage(storage:Pick<DurableObjectStorage,'list'|'get'>,cursor:string,reservationKey:string,audit:(rows:Map<string,unknown>)=>void){
  if(cursor!=='direct'&&!/^drime-direct-v2:[a-f0-9-]{36}$/i.test(cursor))throw Error('invalid_drime_diagnostic_cursor');

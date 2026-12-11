@@ -271,3 +271,10 @@ test('Direct V2 video poster keeps good first frame and bounds alternative probe
  assert.match(body,/else "new"/);
  assert.doesNotMatch(body,/tryThumbnail\(/);
  });
+
+test('B6 late completion cannot resurrect a cancelled direct upload or invent its receipt',()=>{
+ const store=read(root+'uploads/UploadStore.kt');
+ const done=store.slice(store.indexOf('fun markDone'),store.indexOf('fun status('));
+ assert.match(done,/if \(item\.drimeDirectV2 && \(!isPending\(item\) \|\| item\.remoteId\.isNullOrBlank\(\) \|\|\s*item\.uploadedBytes != item\.size\)\) return/);
+ assert.ok(done.indexOf('if (item.drimeDirectV2')<done.indexOf('state = "DONE"'));
+});
