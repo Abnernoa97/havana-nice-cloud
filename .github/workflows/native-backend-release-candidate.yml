@@ -79,13 +79,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: native-private-bridge-approved-candidate
-          run-id: 48715073651
+          run-id: 48717457672
           github-token: ${{ github.token }}
           path: bridge
       - uses: actions/download-artifact@v4
         with:
           name: native-backend-stable-pwa-candidate
-          run-id: 48715073651
+          run-id: 48717457672
           github-token: ${{ github.token }}
           path: core
       - name: Exact public-source build modules only (no environment or secrets)
@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           (cd bridge && sha256sum -c SHA256SUMS.txt)
-          test "$(cat bridge/backend-source.txt)" = 4490d02cf84b548e15deaeb7e3191dc1385b2b04
+          test "$(cat bridge/backend-source.txt)" = f1bebbc6345837070a18d99668e24d1abec3dd42
           test "$(cat bridge/pwa-source.txt)" = c3c5ddac0f4e10fe4c1619ffbfbec3728191478f
           python3 - <<'PY'
           import hashlib, gzip, base64, pathlib
