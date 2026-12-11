@@ -84,6 +84,14 @@ internal class NativeDrimeDirectJournal(
         require(part in 1..geometry.count && !records.containsKey(part))
         save(records + (part to DirectPartRecord(part, DirectPartPhase.INTENT)))
     }
+    // Local expected SHA-256 is calculated from the source slice. It is not
+    // remote hash evidence; the final complete object must still be verified.
+    @Synchronized fun recoverConfirmed(receipt: NativeDrimeDirectProvisional) {
+        val current = records[receipt.part]
+        require(current?.phase == DirectPartPhase.INTENT)
+        val r = DirectPartRecord(receipt.part, DirectPartPhase.CONFIRMED, receipt)
+        valid(r); save(records + (r.part to r))
+    }
     @Synchronized fun provisional(receipt: NativeDrimeDirectProvisional) {
         require(records[receipt.part]?.phase == DirectPartPhase.INTENT)
         val r = DirectPartRecord(receipt.part, DirectPartPhase.PROVISIONAL, receipt)
@@ -106,6 +114,7 @@ internal class NativeDrimeDirectWindow(private val journal: NativeDrimeDirectJou
                  reconcile: (List<NativeDrimeDirectProvisional>) -> List<NativeDrimeDirectProvisional>) {
         require(parts.isNotEmpty() && parts.size <= 2 && parts.toSet().size == parts.size)
         require(journal.unstarted().containsAll(parts))
+        parts.forEach { journal.begin(it) }
         val grants = issue(parts)
         require(grants.map { it.part }.toSet() == parts.toSet() && grants.size == parts.size &&
             grants.all { it.length == journal.geometry.length(it.part) && it.offset == journal.geometry.offset(it.part) })
@@ -113,7 +122,6 @@ internal class NativeDrimeDirectWindow(private val journal: NativeDrimeDirectJou
         val receipts = try {
             val futures = grants.map { grant ->
                 pool.submit(Callable {
-                    journal.begin(grant.part)
                     try {
                         val r = send(grant)
                         require(r.part == grant.part && r.size == grant.length)
