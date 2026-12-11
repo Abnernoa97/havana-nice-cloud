@@ -52,6 +52,14 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
                 recordDone(applicationContext, id)
                 return@withContext Result.success()
             }
+            // A pending recovery is not evidence that a derivative is absent.
+            // Do not rehash the entire local video or regenerate a JPEG while
+            // the server is reconciling a prior write or its response is lost.
+            // Legacy cores use rejected for no prior intent; the normal
+            // authenticated creation path still verifies the full source hash.
+            if (recovered == "pending") {
+                return@withContext if (runAttemptCount >= 8) Result.failure() else Result.retry()
+            }
             // A changed source cannot be used for a thumbnail of the confirmed master.
             if (NativeDrimeSource(applicationContext, item) { isStopped }.checksum() != hash)
                 return@withContext Result.failure()

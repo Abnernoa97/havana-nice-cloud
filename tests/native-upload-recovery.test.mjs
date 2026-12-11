@@ -258,3 +258,16 @@ test('Direct V2 video poster keeps good first frame and bounds alternative probe
  assert.match(encoder,/\.distinct\(\)\.map \{ it \* 1000L \}/);
  assert.doesNotMatch(body,/fetch|https?:|UploadStore|delete\(/);
 });
+
+ test('C6 ambiguous thumbnail recovery defers expensive local source reads and never reissues a JPEG',()=>{
+ const thumb=read(root+'providers/drime/direct/NativeDrimeThumbnailWorker.kt');
+ const start=thumb.indexOf('val recovered =');
+ const end=thumb.indexOf('when (NativeDrimeDirectApi.tryThumbnail',start);
+ assert.ok(start>=0&&end>start);
+ const body=thumb.slice(start,end);
+ assert.match(body,/if \(recovered == "pending"\) \{\s*return@withContext if \(runAttemptCount >= 8\) Result.failure\(\) else Result.retry\(\)\s*\}/);
+ assert.ok(body.indexOf('if (recovered == "pending")')<body.indexOf('.checksum() != hash'));
+ assert.match(body,/if \(NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\) != hash\)/);
+ assert.match(body,/else "new"/);
+ assert.doesNotMatch(body,/tryThumbnail\(/);
+ });

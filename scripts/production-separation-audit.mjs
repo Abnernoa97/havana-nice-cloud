@@ -64,7 +64,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "3b172a93aac717787330c9b45a593c03d6b6c319",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "d9e9cb5a36e8fd3b5ca14ace082d9ccc151eb55e",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "c012894d94b870a4dcc4ed1b622fe9d3482fe680",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeThumbnailWorker.kt": "5759c75ae1931fd4242272f5adeeef232ff11e83",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeThumbnailWorker.kt": "f021fcab0b984b10143d771c0e37cb18da213af2",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDerivativeRecoveryWorker.kt": "e8ee2517c3f6a1a1c2dfe64026e920adf1f9e2fc",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectTransportTest.kt": "c548b683d2050c87d93fed7074c99a4aae53d459",
   "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",
