@@ -62,7 +62,8 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "65716f31e5a8b5cfc9611eefffac380639e6c15e",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "3b172a93aac717787330c9b45a593c03d6b6c319",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "f26bd6700ab8c3950c8c8bc678b97ac33ec4ad54",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "c6c2b5e505d9ae078828b6b93179ac3329ce23d7",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "6322b63467778de75226073ac9e9507b2e851ea0",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDerivativeRecoveryWorker.kt": "e8ee2517c3f6a1a1c2dfe64026e920adf1f9e2fc",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectTransportTest.kt": "c548b683d2050c87d93fed7074c99a4aae53d459",
   "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
@@ -212,7 +213,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='a7755499e4e15af3f7e50dee15b1783177002dfc';
+const approvedWorkerBlob='dd8ce6f5fc03f7f285dbe9b84d22c3fd456d432a';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

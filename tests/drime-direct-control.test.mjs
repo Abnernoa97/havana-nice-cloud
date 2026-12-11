@@ -279,3 +279,22 @@ test('thumbnail recovery is an authenticated small JSON command without media by
  assert.deepEqual(calls[0].c,{action:'recover-thumbnail'});
  assert.equal(calls[0].i,id);
 });
+
+test('HD recovery command is owner-protected and shares the existing bounded recovery admission',async()=>{
+ const calls=[],secret='f'.repeat(64);
+ const store={controlDrimeDirectV2:async(i,o,c)=>{calls.push({i,o,c});return {status:'pending'};}};
+ const req=(proof,origin='https://fixture.example')=>new Request('https://fixture.example/api/drime/upload/direct-v2',{method:'POST',headers:{origin,'content-type':'application/json','x-havana-native-drime':'1','x-hn-direct-proof':proof},body:JSON.stringify({id,action:'recover-display',sha256:'untrusted',remoteId:'untrusted'})});
+ assert.equal((await handleDirectV2Request(req('bad'),true,store)).status,403);
+ assert.equal((await handleDirectV2Request(req(secret,'https://other.example'),true,store)).status,403);
+ assert.equal(calls.length,0);
+ assert.equal((await handleDirectV2Request(req(secret),true,store)).status,200);
+ assert.deepEqual(calls[0].c,{action:'recover-display'});
+ const control=readFileSync('integrations/drime/direct/control.ts','utf8');
+ const section=control.slice(control.indexOf("if(command?.action==='recover-display')"),control.indexOf("if(command?.action==='display')"));
+ assert.match(section,/await confirmedDirectSource\(storage,id,owner,catalog\)/);
+ assert.match(section,/catalog\.recoveryGate\.run\(\(\)=>recoverDisplayReceipt/);
+ assert.match(section,/source\.sha256,service as DisplayRecoveryPort/);
+ assert.doesNotMatch(section,/storeSmall|command\.bytes|finishDisplay\(/);
+ const worker=readFileSync('worker/index.ts','utf8');
+ assert.match(worker,/recoveryGate:this\.drimeDisplayRecoveryAdmission/);
+});

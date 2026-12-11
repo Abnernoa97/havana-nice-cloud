@@ -126,3 +126,25 @@ test('Plan 92 direct cancellation retains an atomic local tombstone and never mu
  const banner=read('src/features/media/NativeUploadBanner.tsx');assert.match(banner,/En espera de recuperación/);assert.match(banner,/Cerrar aviso/);
  const worker=read(root+'uploads/UploadWorker.kt');assert.match(worker,/pauseInterruptedDrime\(next\.id\)/);
 });
+
+test('optional derivatives arm durable receipt recovery before remote mutation, independent of master upload',()=>{
+ const api=read(root+'providers/drime/direct/NativeDrimeDirectApi.kt');
+ const recovery=read(root+'providers/drime/direct/NativeDrimeDerivativeRecoveryWorker.kt');
+ const send=api.slice(api.indexOf('fun send(bytes: ByteArray, kind: String)'),api.indexOf('val photo = item.mimeType'));
+ assert.ok(send.indexOf('NativeDrimeDerivativeRecoveryWorker.arm(')<send.indexOf('.post(bytes.toRequestBody'));
+ assert.match(send,/if \(!NativeDrimeDerivativeRecoveryWorker\.arm\(context, item\.id, kind\)\) return false/);
+ assert.match(send,/reply\.optString\("status"\) in setOf\("attached", "already", "rejected"\)/);
+ const call=api.slice(api.indexOf('internal fun recoverDerivative('),api.indexOf('// Fixed vocabulary'));
+ assert.match(call,/readOrCreate\(false\)/);
+ assert.match(call,/\.put\("action", "recover-\$kind"\)/);
+ assert.match(call,/application\/json/);
+ assert.doesNotMatch(call,/image\/jpeg|NativeDrimeThumbnail|storeSmall|UploadStore|\.uri/);
+ assert.match(recovery,/ExistingWorkPolicy\.KEEP/);
+ assert.match(recovery,/\.result\.get\(5L, TimeUnit\.SECONDS\)/);
+ assert.match(recovery,/setInputData\(workDataOf\("id" to id, "kind" to kind\)\)/);
+ assert.match(recovery,/setRequiredNetworkType\(NetworkType\.CONNECTED\)/);
+ assert.match(recovery,/setInitialDelay\(45L, TimeUnit\.SECONDS\)/);
+ assert.match(recovery,/setBackoffCriteria\(BackoffPolicy\.LINEAR, 120L/);
+ assert.match(recovery,/runAttemptCount >= 3/);
+ assert.doesNotMatch(recovery,/UploadStore|UPLOAD_WORK_NAME|PeriodicWorkRequest|ExistingWorkPolicy\.REPLACE|delete|abort/);
+});

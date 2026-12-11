@@ -1,5 +1,5 @@
 import {finishDirect,attachDirectThumbnail,confirmedDirectSource,type DirectCatalog,type FinishPort} from './finish';
-import {DISPLAY_LIMIT,DISPLAY_JOURNAL_PREFIX,DRIME_DISPLAY_PILOT,finishDisplay,type DisplayMutationPort} from '../display-preview';
+import {DISPLAY_LIMIT,DISPLAY_JOURNAL_PREFIX,DRIME_DISPLAY_PILOT,finishDisplay,recoverDisplayReceipt,type DisplayMutationPort,type DisplayRecoveryPort} from '../display-preview';
 import {DRIME_THUMB_MAX,DRIME_DELETE_PREFIX,DRIME_RESERVATION_KEY} from '../coordinator';
 import {DRIME_DIRECT_V2_PREFIX,validDirectPilotGeometry} from '../upload-admission';
 import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
@@ -7,8 +7,8 @@ import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './recon
 
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
-type Port=FinishPort & Partial<DisplayMutationPort> & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'recover-thumbnail'}|{action:'display';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
+type Port=FinishPort & Partial<DisplayMutationPort & DisplayRecoveryPort> & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'recover-thumbnail'}|{action:'recover-display'}|{action:'display';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -30,6 +30,19 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
   return {...result,displayEnabled:enabled&&catalog.displayEnabled===true&&result.status!=='rejected'};
  }
  if(command?.action==='recover-thumbnail'&&catalog)return attachDirectThumbnail(storage,service,enabled,id,owner,null,catalog,clock);
+ if(command?.action==='recover-display'){
+  if(!enabled||!catalog?.displayEnabled||!catalog.recoveryGate||!service?.findDisplayReceipt||!service.verifyDisplayReceipt)return {status:'rejected'} as const;
+  try{
+   const source=await confirmedDirectSource(storage,id,owner,catalog);
+   if(!source)return {status:'rejected'} as const;
+   const result=await catalog.recoveryGate.run(()=>recoverDisplayReceipt(storage,{
+    media:catalog.mediaPrefix+source.key,journal:DISPLAY_JOURNAL_PREFIX+source.key,
+    deletion:DRIME_DELETE_PREFIX+source.key,reservation:DRIME_RESERVATION_KEY,revision:catalog.revisionKey
+   },source.sha256,service as DisplayRecoveryPort));
+   if(result.transition)catalog.changed(result.transition.from,result.transition.to,source.key);
+   return {status:result.status};
+  }catch{return {status:'pending'} as const;}
+ }
  if(command?.action==='display'){
   if(!enabled||!catalog?.displayEnabled||!service?.storeSmall||!service.verifyDisplayReceipt)return {status:'rejected'} as const;
   try{
@@ -161,7 +174,7 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
   }
   else if(body.action==='renew'&&typeof body.part==='number'&&Number.isSafeInteger(body.part)&&body.part>0&&typeof body.expectedHash==='string'&&HASH.test(body.expectedHash))command={action:'renew',part:body.part,expectedHash:body.expectedHash};
   else if(body.action==='finish')command={action:'finish'};
-  else if(body.action==='recover-thumbnail')command={action:'recover-thumbnail'};
+  else if(body.action==='recover-thumbnail'||body.action==='recover-display')command={action:body.action};
   else return reply({status:'invalid'},400);
   return reply(await store.controlDrimeDirectV2(id,owner,command));
  }catch{return reply({status:'pending'});}

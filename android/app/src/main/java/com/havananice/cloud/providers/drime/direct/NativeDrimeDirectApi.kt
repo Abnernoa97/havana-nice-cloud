@@ -130,6 +130,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
             runCatching {
                 val owner = DirectUploadProof(java.io.File(context.noBackupFilesDir, "drime-direct-owners"), item.id).readOrCreate(false)
                 fun send(bytes: ByteArray, kind: String): Boolean {
+                    if (!NativeDrimeDerivativeRecoveryWorker.arm(context, item.id, kind)) return false
                     val request = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/direct-v2")
                         .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL)
                         .header("x-havana-native-drime", "1").header("x-hn-direct-proof", owner)
@@ -140,7 +141,10 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                     return call.execute().use { r ->
                         val source = r.body?.source() ?: return@use false
                         if (!r.isSuccessful || source.request(4097)) return@use false
-                        JSONObject(source.readUtf8()).optBoolean("displayEnabled", false)
+                        val reply = JSONObject(source.readUtf8())
+                        if (reply.optString("status") in setOf("attached", "already", "rejected"))
+                            NativeDrimeDerivativeRecoveryWorker.disarm(context, item.id, kind)
+                        reply.optBoolean("displayEnabled", false)
                     }
                 }
                 val photo = item.mimeType.startsWith("image/")
@@ -154,6 +158,26 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                     }
                 }
             }
+        }
+        internal fun recoverDerivative(context: android.content.Context, id: String, kind: String, cookie: String): String {
+            if (!NativeDrimeDerivativeRecoveryWorker.valid(id, kind)) return "rejected"
+            return runCatching {
+                val owner = DirectUploadProof(java.io.File(context.noBackupFilesDir, "drime-direct-owners"), id).readOrCreate(false)
+                val body = JSONObject().put("id", id).put("action", "recover-$kind")
+                val request = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/direct-v2")
+                    .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL)
+                    .header("x-havana-native-drime", "1").header("x-hn-direct-proof", owner)
+                    .header("Cache-Control", "no-store")
+                    .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+                sharedClient.newCall(request).execute().use { r ->
+                    val source = r.body?.source() ?: return@use "pending"
+                    if (!r.isSuccessful || source.request(4097)) return@use "pending"
+                    when (val status = JSONObject(source.readUtf8()).optString("status")) {
+                        "attached", "already", "rejected" -> status
+                        else -> "pending"
+                    }
+                }
+            }.getOrDefault("pending")
         }
         // Fixed vocabulary only; no provider errors or credentials in the UI.
         internal fun recoveryMessage(status: String): String = when (status) {
