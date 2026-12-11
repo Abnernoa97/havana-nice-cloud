@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { findPlayableOpfsVideo } from './opfs-video-local';
-import type { OfflineVideoPlayback } from '../../services/media-types';
+import type { MediaRecord, OfflineVideoPlayback } from '../../services/media-types';
+import { videoSourceProof } from '../../services/video-source-identity';
 
 /**
  * Gallery playback source selector. Each active offline video gets a single
@@ -10,10 +11,12 @@ import type { OfflineVideoPlayback } from '../../services/media-types';
  * The hook never downloads, transcodes, deletes or moves any media.
  */
 export default function useOpfsGalleryPlayback(
-  activeVideoKey: string | null,
+  activeVideo: MediaRecord | null,
   offline: boolean,
 ): OfflineVideoPlayback | null {
-  const [resolved, setResolved] = useState<OfflineVideoPlayback | null>(null);
+  const activeVideoKey=activeVideo?.key??null;
+  const proof=activeVideo?.key.startsWith('drime:')?videoSourceProof(activeVideo):undefined;
+  const [resolved, setResolved] = useState<(OfflineVideoPlayback & {proof?:string|null}) | null>(null);
 
   useEffect(() => {
     if (!offline || !activeVideoKey) {
@@ -23,30 +26,30 @@ export default function useOpfsGalleryPlayback(
     const key = activeVideoKey;
     let cancelled = false;
     let objectUrl: string | null = null;
-    setResolved({ key, url: null, loading: true, found: false });
+    setResolved({ key, proof, url: null, loading: true, found: false });
 
-    void findPlayableOpfsVideo(key).then(file => {
+    void findPlayableOpfsVideo(key,proof).then(file => {
       if (cancelled) return;
       if (!file) {
-        setResolved({ key, url: null, loading: false, found: false });
+        setResolved({ key, proof, url: null, loading: false, found: false });
         return;
       }
       objectUrl = URL.createObjectURL(file);
-      setResolved({ key, url: objectUrl, loading: false, found: true });
+      setResolved({ key, proof, url: objectUrl, loading: false, found: true });
     }).catch(() => {
-      if (!cancelled) setResolved({ key, url: null, loading: false, found: false });
+      if (!cancelled) setResolved({ key, proof, url: null, loading: false, found: false });
     });
 
     return () => {
       cancelled = true;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [activeVideoKey, offline]);
+  }, [activeVideoKey, offline, proof]);
 
   if (!offline || !activeVideoKey) return null;
   // Before effect settles, prevent the gallery from making a doomed remote
   // request in airplane mode. Cache misses retain the previous remote path.
-  return resolved?.key === activeVideoKey
+  return resolved?.key === activeVideoKey && resolved.proof===proof
     ? resolved
     : { key: activeVideoKey, url: null, loading: true, found: false };
 }

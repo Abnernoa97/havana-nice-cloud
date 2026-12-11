@@ -161,14 +161,14 @@ export async function getQueuedOpfsVideo(sourceKey: string): Promise<File> {
  * This NEVER creates, deletes or updates a local file. Missing or evicted
  * copies simply return null and leave the original gallery path untouched.
  */
-export async function findPlayableOpfsVideo(sourceKey: string): Promise<File | null> {
-  if (!isOpfsAvailable() || !validKey(sourceKey)) return null;
+export async function findPlayableOpfsVideo(sourceKey: string, expectedProof?: string | null): Promise<File | null> {
+  if (expectedProof===null || !isOpfsAvailable() || !validKey(sourceKey)) return null;
   try {
     const root = await navigator.storage.getDirectory();
     const folder = await root.getDirectoryHandle(DIR);
     const index = await readIndex(folder);
     const entry = index[sourceKey];
-    if (!entry || !entry.mimeType.startsWith('video/webm') ||
+    if (!entry || entry.sourceKey!==sourceKey || (expectedProof!==undefined && entry.sourceProof!==expectedProof) || !entry.mimeType.startsWith('video/webm') ||
         !Number.isSafeInteger(entry.compressedSize) || entry.compressedSize <= 4) return null;
     const handle = await folder.getFileHandle(fileName(sourceKey));
     const file = await handle.getFile();

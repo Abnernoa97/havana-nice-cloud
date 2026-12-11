@@ -819,3 +819,34 @@ test('D2 definitive absence avoids a second legacy SQL lookup; invalid existing 
  assert.match(route,/if\(resolved.missing\)return json\(\{error:'media_not_found'\},\{status:404,headers:\{'cache-control':'private, no-store'\}\}\)/);
  assert.match(route,/else media = await store.getMedia\(mediaKey\)/);
 });
+
+test('E4 Drime OPFS playback requires exact existing provenance and never overwrites unverified copies',async()=>{
+ const source=readFileSync('src/features/offline/opfs-video-local.ts','utf8');
+ const identity=await load('src/services/video-source-identity.ts');
+ const original={key:'drime:synthetic',accountId:'drime:primary',remoteId:'123',mimeType:'video/mp4',size:1000,uploadedAt:'2026-12-01'};
+ const proof=identity.videoSourceProof(original);
+ const start=source.indexOf('export async function findPlayableOpfsVideo('),end=source.indexOf('export async function patchQueuedOpfsVideo(',start);
+ const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'}).replace('export async function','async function');
+ let entry={sourceKey:original.key,sourceProof:proof,mimeType:'video/webm',compressedSize:5},reads=0;
+ const file=new Blob([new Uint8Array([0x1a,0x45,0xdf,0xa3,0x01])],{type:'video/webm'});
+ const folder={getFileHandle:async()=>{reads++;return {getFile:async()=>file}}};
+ const navigator={storage:{getDirectory:async()=>({getDirectoryHandle:async()=>folder})}};
+ const lookup=new Function('navigator','isOpfsAvailable','validKey','DIR','readIndex','fileName',code+';return findPlayableOpfsVideo;')(navigator,()=>true,()=>true,'synthetic',async()=>({[original.key]:entry}),()=>original.key);
+ assert.equal(await lookup(original.key,proof),file);
+ assert.equal(await lookup(original.key,identity.videoSourceProof({...original,driveModifiedAt:'new'})),null);
+ assert.equal(await lookup(original.key,null),null);
+ assert.equal(reads,1);
+ entry={...entry,sourceProof:undefined};
+ assert.equal(await lookup(original.key,proof),null);
+ assert.equal(reads,1);
+ // Existing callers without a proof preserve legacy behavior.
+ assert.equal(await lookup(original.key),file);
+ entry={...entry,sourceKey:'another'};
+ assert.equal(await lookup(original.key,proof),null);
+ const hook=readFileSync('src/features/offline/useOpfsGalleryPlayback.ts','utf8');
+ assert.match(hook,/findPlayableOpfsVideo\(key,proof\)/);
+ assert.match(hook,/resolved\?\.key === activeVideoKey && resolved.proof===proof/);
+ assert.match(hook,/\[activeVideoKey, offline, proof\]/);
+ assert.match(hook,/URL.revokeObjectURL\(objectUrl\)/);
+ assert.doesNotMatch(hook,/\.delete\(|removeEntry\(|fetch\(/);
+});

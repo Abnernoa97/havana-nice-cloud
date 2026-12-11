@@ -108,6 +108,7 @@ import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, originalMediaContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
 import { mediaPosterUrl } from '../services/mediaPosterUrl';
 import { findPlayableOpfsVideo } from '../features/offline/opfs-video-local';
+import { videoSourceProof } from '../services/video-source-identity';
 import useOpfsGalleryPlayback from '../features/offline/useOpfsGalleryPlayback';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
 import { observeGalleryMediaResources } from '../services/gallery-resource-telemetry';
@@ -1951,7 +1952,7 @@ export default function App() {
   // OPFS is consulted only for the active gallery video when there is no internet.
   // The normal Google Drive source and native Android route remain unchanged online.
   const offlineVideoPlayback = useOpfsGalleryPlayback(
-    viewerMedia?.mimeType.startsWith('video/') ? viewerMedia.key : null,
+    viewerMedia?.mimeType.startsWith('video/') ? viewerMedia : null,
     (offlineMode || navigator.onLine === false) && !(viewerMedia && navigator.onLine !== false && originalMediaContentUrl(viewerMedia).includes('?drimeId=')),
   );
   // Counts actual viewer transitions, independent of which tile opened it.
@@ -3786,7 +3787,7 @@ export default function App() {
                   }
                   const useOpfsWebViewer = isVideo && noConnectionForVideo &&
                     Boolean(window.HavanaNativeMedia?.isAvailable?.()) &&
-                    Boolean(await findPlayableOpfsVideo(item.key));
+                    Boolean(await findPlayableOpfsVideo(item.key,item.key.startsWith('drime:')?videoSourceProof(item):undefined));
 
                   if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&
                       !useOpfsWebViewer && !shouldProbeWithExistingWebViewer(item, true)) {

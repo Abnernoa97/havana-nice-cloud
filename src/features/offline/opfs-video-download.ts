@@ -25,7 +25,7 @@ export async function downloadRemoteOpfsVideo(
     throw new Error('Los metadatos del video comprimido no son válidos.');
   }
   if (signal?.aborted) throw new DOMException('Cancelado', 'AbortError');
-  if (await findPlayableOpfsVideo(remote.sourceKey)) {
+  if (await findPlayableOpfsVideo(remote.sourceKey,remote.sourceKey.startsWith('drime:')?remote.sourceProof??null:undefined)) {
     onProgress(1);
     return 'already-local';
   }
