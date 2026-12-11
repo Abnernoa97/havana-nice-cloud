@@ -1,0 +1,57 @@
+name: HAVANA CLOUD · Drime laboratory access (READ ONLY)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/drime-direct-lab-access.yml'
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Check dedicated token and exact private lab folder without mutations
+        env:
+          DRIME_LAB_API_TOKEN: ${{ secrets.DRIME_LAB_API_TOKEN }}
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          const token=process.env.DRIME_LAB_API_TOKEN?.trim();
+          const name='HAVANA CLOUD LAB';
+          const api='https://app.drime.cloud/api/v1';
+          if(!token){console.log('LAB_TOKEN_MISSING');process.exit(1);}
+          async function get(path){
+            return fetch(api+path,{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},redirect:'error',signal:AbortSignal.timeout(15000)});
+          }
+          try{
+            const auth=await get('/user/space-usage?workspaceId=0');
+            if(!auth.ok){console.log('LAB_TOKEN_ACCESS_NOT_VERIFIED HTTP '+auth.status);process.exit(1);}
+            const data=await auth.json();
+            if(data?.status!=='success'){console.log('LAB_TOKEN_RESPONSE_UNVERIFIED');process.exit(1);}
+            console.log('LAB_TOKEN_READ_ACCESS_VERIFIED');
+            const r=await get('/drive/file-entries?workspaceId=0&pageId=search&perPage=50&page=1&query='+encodeURIComponent('name:"'+name+'"'));
+            if(!r.ok){console.log('LAB_FOLDER_LOOKUP_HTTP '+r.status);returnSafe();}
+            else{
+              const d=await r.json();
+              if(!Array.isArray(d?.data)||d.current_page!==1||d.last_page!==1||d.data.length>50){console.log('LAB_FOLDER_LOOKUP_UNVERIFIED');returnSafe();}
+              else {
+                const exact=d.data.filter(e=>e?.name===name);
+                if(exact.length===0)console.log('LAB_FOLDER_NOT_FOUND');
+                else if(exact.length!==1||exact[0].type!=='folder'||!Number.isSafeInteger(exact[0].id)||exact[0].id<=0)console.log('LAB_FOLDER_AMBIGUOUS');
+                else{
+                  const id=exact[0].id;
+                  const m=await get('/file-entries/'+id+'/model?workspaceId=0');
+                  if(!m.ok)console.log('LAB_FOLDER_MODEL_HTTP '+m.status);
+                  else {
+                    const {fileEntry:e}=await m.json();
+                    if(e?.id===id&&e.name===name&&e.type==='folder'&&e.workspace_id===0&&(e.public===false||e.public===0)&&e.deleted_at===null&&(e.is_deleted===false||e.is_deleted===0||e.is_deleted===undefined))console.log('LAB_PRIVATE_FOLDER_VERIFIED id='+id);
+                    else console.log('LAB_FOLDER_PRIVACY_OR_IDENTITY_UNVERIFIED');
+                  }
+                }
+              }
+            }
+          }catch{console.log('LAB_ACCESS_NETWORK_OR_RESPONSE_ERROR');process.exitCode=1;}
+          function returnSafe(){process.exitCode=1;}
+          NODE
