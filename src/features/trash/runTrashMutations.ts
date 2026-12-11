@@ -77,7 +77,9 @@ export async function runTrashRestoreWrites(uniqueKeys: string[], restoredItems:
           !Array.isArray(data.restored) ||
           !Array.isArray(data.failed) ||
           data.restored.some((item) => !item || !chunk.includes(item.key)) ||
-          data.failed.some((item) => !item || !chunk.includes(item.key))
+          data.failed.some((item) => !item || !chunk.includes(item.key)) ||
+          data.restored.some(item=>Boolean(item.trashedAt||item.driveTrashed)) ||
+          new Set([...data.restored,...data.failed].map(item=>item.key)).size!==data.restored.length+data.failed.length
         ) {
           chunk.forEach((key) => failures.push({ key, error: 'unconfirmed_restore' }));
           continue;
@@ -92,7 +94,7 @@ export async function runTrashRestoreWrites(uniqueKeys: string[], restoredItems:
         });
         data.failed.forEach((item) => {
           if (!confirmed.has(item.key)) {
-            failures.push(item);
+            failures.push({key:item.key,error:typeof item.error==='string'?item.error:'restore_failed'});
             confirmed.add(item.key);
           }
         });

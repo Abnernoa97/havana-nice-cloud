@@ -74,3 +74,22 @@ test('empty Trash requests send nothing and do not modify either success list',a
  });
  assert.equal(calls,0);assert.deepEqual(deleted,[]);assert.deepEqual(failed,[]);
 });
+
+test('F3 contradictory or duplicate restore acknowledgements stay unconfirmed',async()=>{
+ for(const data of [
+   {restored:[{key:'a'}],failed:[{key:'a',error:'restore_failed'}]},
+   {restored:[{key:'a'},{key:'a'}],failed:[]},
+   {restored:[],failed:[{key:'a',error:'one'},{key:'a',error:'two'}]},
+   {restored:[{key:'a',trashedAt:'2026-12-11'}],failed:[]},
+   {restored:[{key:'a',driveTrashed:true}],failed:[]},
+ ]){
+   const restored=[],failed=[];
+   await withMock(async()=>json(data),()=>runTrashRestoreWrites(['a','b'],restored,failed));
+   assert.deepEqual(restored,[]);
+   assert.deepEqual(failed,[{key:'a',error:'unconfirmed_restore'},{key:'b',error:'unconfirmed_restore'}]);
+ }
+ const restored=[],failed=[];
+ await withMock(async()=>json({restored:[{key:'a',trashedAt:null,driveTrashed:false}],failed:[{key:'b',error:null}]}),()=>runTrashRestoreWrites(['a','b'],restored,failed));
+ assert.deepEqual(restored.map(x=>x.key),['a']);
+ assert.deepEqual(failed,[{key:'b',error:'restore_failed'}]);
+});
