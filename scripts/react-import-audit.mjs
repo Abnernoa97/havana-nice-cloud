@@ -191,6 +191,7 @@ export function auditReactGraph() {
   const bootstrap = readFileSync(join(src, 'app/main.tsx'), 'utf8');
   const app = readFileSync(join(src, 'app/App.tsx'), 'utf8');
   const visualAnalysis = readFileSync(join(src, 'features/ai/visual-analysis.ts'), 'utf8');
+  const visualFingerprint = readFileSync(join(src, 'features/ai/visual-fingerprint.ts'), 'utf8');
   const driveHook = readFileSync(join(src, 'features/drive/useDriveInteractionActivity.ts'), 'utf8');
   const entry = readFileSync(join(root, 'index.html'), 'utf8');
 
@@ -205,7 +206,9 @@ export function auditReactGraph() {
       bootstrap.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';"),
     historyCleanup: count(app, /addEventListener\(['"]popstate['"]/g) === 1 &&
       count(app, /removeEventListener\(['"]popstate['"]/g) === 1,
-    aiWorkers: count(visualAnalysis, /new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) === 2 &&
+    aiWorkers: count(visualAnalysis, /new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) === 1 &&
+      count(visualFingerprint, /new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) === 1 &&
+      visualAnalysis.includes("import('./visual-fingerprint')") &&
       count(app, /new Worker\(/g) === 0,
     driveClock: count(app, /useDriveInteractionActivity\(lastUserInteractionRef\)/g) === 1 &&
       count(driveHook, /addEventListener\('pointerdown', noteInteraction/g) === 1 &&
