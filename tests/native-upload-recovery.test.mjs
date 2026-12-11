@@ -200,3 +200,11 @@ test('pending notification outlives worker foreground notification and live Drim
  assert.match(upload,/liveProgress = \{ bytes ->\s+UploadStore.reportInFlight\(original.id, bytes\)/);
  assert.match(upload,/if \(bytes < item.uploadedBytes \|\| bytes > item.size\)/);
 });
+
+test('original-only checkpoint does not wait for optional image derivatives or change the old session geometry',()=>{
+ const worker=read(root+'uploads/UploadWorker.kt'), upload=read(root+'providers/drime/direct/NativeDrimeDirectUpload.kt');
+ assert.doesNotMatch(worker,/NativeDrimeDirectApi\.tryThumbnail\(/);
+ assert.match(worker,/UploadStore\.markDone\(applicationContext, item.id\)/);
+ assert.match(upload,/if \(first\) preferredPartBytes\(original.size\) else original.drimeDirectPartBytes/);
+ assert.match(upload,/if \(size > 1024L\*1024\*1024\) 64L\*1024\*1024 else NativeDrimePolicy.PART_BYTES.toLong\(\)/);
+});

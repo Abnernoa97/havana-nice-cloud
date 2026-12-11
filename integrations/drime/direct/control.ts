@@ -95,6 +95,7 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
    const result=await reconcileDirect({id,owner,transaction,receipts:command.receipts,intents:command.intents,clock,
     list:()=>service.directV2List!(initial.providerSession)});
    if(result.status==='conflict')return {status:'conflict'} as const;
+   if(result.status==='pending')return {status:'pending',phase:'list_incomplete'} as const;
    return {status:'reconciled',snapshot:{id,sourceHash:initial.sourceHash,size:initial.geometry.size,
     partBytes:initial.geometry.partBytes,stage:'parts',held:result.missing.map(p=>p.part),
     ...(result.released?.length?{released:result.released}:{}),

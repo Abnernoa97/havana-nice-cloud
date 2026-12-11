@@ -68,7 +68,13 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
    const parts=expected(j);
    if(!parts)return {status:'incomplete'} as const;
    const raw=await service.directV2List(j.providerSession);
-   if(!matchParts(raw,parts)){await advance(j,'conflict');return {status:'conflict'} as const;}
+   if(!matchParts(raw,parts)){
+    // A strict subset (or unknown list shape) cannot prove overwrite.
+    // Preserve the exact receipts for a later authoritative list.
+    if(!Array.isArray(raw)||raw.length<parts.length&&raw.every(p=>parts.some(q=>p?.PartNumber===q.PartNumber&&p.ETag===q.ETag&&p.Size===q.Size)))
+     return {status:'pending',phase:'list_incomplete'} as const;
+    await advance(j,'conflict');return {status:'conflict'} as const;
+   }
    const claimed=await advance(j,'completing',undefined,1);
    if(!claimed)return {status:'pending'} as const;
    const completed=await service.directV2Complete(claimed.providerSession,parts) as {bytesComplete?:boolean};

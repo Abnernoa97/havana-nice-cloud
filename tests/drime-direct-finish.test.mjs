@@ -174,3 +174,15 @@ test('known saved thumbnail recovers without bytes or a new storage mutation',as
  assert.equal((await h.attach(null)).status,'attached');assert.equal(writes(),1);
  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);
 });
+
+test('incomplete listing before final completion is retryable, not permanent conflict',async()=>{
+ const h=harness(),prior=structuredClone(h.kv.get(journalKey)),originalList=h.service.directV2List;
+ for(const listing of [[],[parts[0]],[parts[1]],null]){
+  h.service.directV2List=async()=>listing;
+  assert.deepEqual(await h.run(),{status:'pending',phase:'list_incomplete'});
+  assert.deepEqual(h.kv.get(journalKey),prior);
+ }
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),size+42);
+ h.service.directV2List=originalList;
+ assert.equal((await h.run()).status,'catalogued');
+});

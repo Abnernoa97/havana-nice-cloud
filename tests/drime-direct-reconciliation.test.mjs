@@ -63,3 +63,14 @@ test('release only stale reserved part proven absent; never alter confirmed part
  const r=await reconcileDirect({...h.args,list:async()=>[remote[1]],clock:()=>120000});
  assert.deepEqual(r.released,[1]);assert.equal(h.read().parts[1],undefined);assert.equal(h.read().parts[2].phase,'confirmed');
 });
+
+test('transient incomplete listing preserves accepted receipts and can resume exact session',async()=>{
+ const h=harness();await reconcileDirect(h.args);const before=structuredClone(h.read());
+ for(const listing of [[],[remote[0]],[remote[1]]]){
+  const pending=await reconcileDirect({...h.args,list:async()=>listing});
+  assert.equal(pending.status,'pending');assert.deepEqual(h.read(),before);
+ }
+ const recovered=await reconcileDirect(h.args);
+ assert.equal(recovered.status,'reconciled');assert.equal(recovered.confirmed.length,2);
+ assert.equal(h.read().stage,'parts');
+});

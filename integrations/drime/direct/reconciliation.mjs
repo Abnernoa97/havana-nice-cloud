@@ -57,13 +57,18 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],int
   requireValue(identity(j)===identity(before),'direct_journal_changed');
   const next={...j,parts:{...j.parts}};
   const conflict=remote.some(r=>!['issued','confirmed'].includes(j.parts[r.PartNumber]?.phase))||
-   Object.entries(j.parts).some(([n,p])=>p.phase==='confirmed'&&(!byPart.has(Number(n))||byPart.get(Number(n)).ETag!==p.etag||byPart.get(Number(n)).Size!==p.size))||
+   Object.entries(j.parts).some(([n,p])=>p.phase==='confirmed'&&byPart.has(Number(n))&&(byPart.get(Number(n)).ETag!==p.etag||byPart.get(Number(n)).Size!==p.size))||
    [...client].some(([n,r])=>byPart.has(n)&&byPart.get(n).ETag!==r.etag);
   if(conflict){
    // Freeze, do not silently discard receipts or overwrite remotely accepted bytes.
    await tx.put({...j,stage:'conflict'});
    return {status:'conflict',confirmed:[],missing:[],contentVerified:false};
   }
+  // An incomplete list is not positive evidence that accepted bytes changed.
+  // Do not advance, renew, release, or freeze on missing confirmed entries.
+  // A later exact list may reconcile the very same durable session.
+  if(Object.entries(j.parts).some(([n,p])=>p.phase==='confirmed'&&!byPart.has(Number(n))))
+   return {status:'pending',confirmed:[],missing:[],contentVerified:false};
   const confirmed=[],missing=[],released=[],renewable=[];
   for(const [key,original] of Object.entries(j.parts)){
    const n=Number(key),r=byPart.get(n),c=client.get(n);

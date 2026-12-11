@@ -30,6 +30,11 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         val status = result.optString("status")
         if (status == expected) return
         val phase = if (status == "pending") result.optString("phase") else status
+        if (phase == "list_incomplete") {
+            val message = "Drime: verificando los bloques guardados; el servidor devolvió una lista incompleta."
+            if (expected == "reconciled") throw DirectReadRetry(message)
+            throw IOException(message)
+        }
         val message = recoveryMessage(phase)
         if (message == "Drime: recuperación pendiente de confirmación remota.") {
             val operation = when (expected) {

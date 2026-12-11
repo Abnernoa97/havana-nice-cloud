@@ -149,7 +149,7 @@ internal class NativeUploadRunner(
             if (completed != null) {
                 UploadStore.markDone(applicationContext, item.id)
                 notifyCurrentStatus()
-                if (!isStopped) NativeDrimeDirectApi.tryThumbnail(applicationContext, completed, cookie)
+                // Original-only checkpoint: derivatives are deferred, never delay the next original.
                 return
             }
             item = item.copy(storageProvider = "google", drimeSha256 = null)
@@ -184,7 +184,7 @@ internal class NativeUploadRunner(
             }
             UploadStore.markDone(applicationContext, item.id)
             notifyCurrentStatus()
-            if (!isStopped) NativeDrimeDirectApi.tryThumbnail(applicationContext, completed, cookie)
+            // Original-only checkpoint: derivatives are deferred, never delay the next original.
         }
     }
 

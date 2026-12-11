@@ -84,7 +84,10 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
     }
     companion object {
         // Choose once at admission; never recompute geometry on resume.
-        fun preferredPartBytes(size: Long): Long = if (size >= 64L*1024*1024) 64L*1024*1024 else NativeDrimePolicy.PART_BYTES.toLong()
+        // Prefer the already supported 5 MiB geometry for everyday files.
+        // Above 1 GiB retain 64 MiB to bound list size and control traffic.
+        // A previously pinned upload never changes its geometry.
+        fun preferredPartBytes(size: Long): Long = if (size > 1024L*1024*1024) 64L*1024*1024 else NativeDrimePolicy.PART_BYTES.toLong()
         const val MAX_NEW_BYTES = 10_000_000_000L
         const val VERIFIED_PILOT_BYTES = MAX_NEW_BYTES
         // The 10 GB ceiling passed the live provider and independent digest.
