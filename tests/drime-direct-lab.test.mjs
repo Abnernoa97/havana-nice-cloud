@@ -44,3 +44,71 @@ test('final catalog gate demands private verified exact bytes and independent SH
   assert.equal(finalVerified(s.geometry,hash,r),true);
   for(const changes of [{privateEntry:false},{size:r.size-1},{verified:false},{sha256:'b'.repeat(64)}])assert.equal(finalVerified(s.geometry,hash,{...r,...changes}),false);
 });
+
+
+test('real DrimeTransport contract with isolated simulated provider, lost PUT response and recovery',async()=>{
+  const {DrimeTransport}=await import('../integrations/drime/transport.mjs');
+  const {createHash}=await import('node:crypto');
+  const g=geometry(5*MiB+64,5*MiB),parts=new Map(),counts=new Map(),calls=[];
+  const data=[new Uint8Array(5*MiB).fill(7),new Uint8Array(64).fill(9)];
+  const expectedHash=createHash('sha256').update(data[0]).update(data[1]).digest('hex');
+  let completed=false,registered=false;
+  const transport=new DrimeTransport('synthetic-server-token',async(url,opts)=>{
+    assert.equal(opts.headers.Authorization,'Bearer synthetic-server-token');
+    assert.equal(opts.redirect,'manual');
+    const u=new URL(url);assert.equal(u.origin,'https://app.drime.cloud');
+    const route=u.pathname.replace('/api/v1','');calls.push(route);
+    const body=opts.body?JSON.parse(opts.body):null;
+    let out;
+    if(route==='/s3/multipart/create')out={key,uploadId:s.uploadId,acl:'private'};
+    else if(route==='/s3/multipart/batch-sign-part-urls'){
+      assert.equal(body.key,key);assert.equal(body.uploadId,s.uploadId);
+      out={urls:body.partNumbers.map(n=>make(n))};
+    }else if(route==='/s3/multipart/get-uploaded-parts'){
+      out={parts:[...parts.values()].map(p=>({PartNumber:p.PartNumber,ETag:p.ETag,Size:p.Size}))};
+    }else if(route==='/s3/multipart/complete'){
+      assert.deepEqual(body.parts,[...parts.values()].sort((a,b)=>a.PartNumber-b.PartNumber).map(({PartNumber,ETag})=>({PartNumber,ETag})));
+      assert.equal(parts.size,2);completed=true;out={};
+    }else if(route==='/s3/entries'){
+      assert.ok(completed);assert.equal(body.fileHash,expectedHash);assert.equal(body.size,g.size);registered=true;out={fileEntry:{id:987,hash:'synthetic_locator',file_size:g.size}};
+    }else if(route==='/file-entries/987/model'){
+      assert.ok(registered);out={fileEntry:{id:987,hash:'synthetic_locator',file_size:g.size,workspace_id:0,type:'video',public:false}};
+    }else if(route==='/file-entries/987/verify-integrity'){
+      assert.ok(registered);assert.equal(body.sha256,expectedHash);const actual=createHash('sha256');for(const p of [...parts.values()].sort((a,b)=>a.PartNumber-b.PartNumber))actual.update(p.bytes);
+      const serverHash=actual.digest('hex');out={verified:serverHash===expectedHash,serverHash};
+    }else throw Error('unexpected synthetic route '+route);
+    return new Response(JSON.stringify({status:'success',...out}),{status:200,headers:{'content-type':'application/json'}});
+  });
+  const session=await transport.beginPrivateMultipart({name:'synthetic-lab.mp4',size:g.size,mime:'video/mp4'},scope);
+  const labSession={...session,geometry:g};
+  const grants=await validateBatch(labSession,[1,2],await transport.signParts(session,[1,2]),scope,now);
+  const send=async(url,opts)=>{
+    assert.equal(new URL(url).hostname,'synthetic-lab.r2.cloudflarestorage.com');
+    assert.equal(opts.credentials,'omit');assert.deepEqual(Object.keys(opts.headers),['Content-Type']);
+    const part=Number(new URL(url).searchParams.get('partNumber'));
+    counts.set(part,(counts.get(part)||0)+1);
+    const tag='"'+createHash('md5').update(opts.body).digest('hex')+'"';
+    parts.set(part,{PartNumber:part,ETag:tag,Size:opts.body.length,bytes:opts.body});
+    if(part===1)throw Error('synthetic connection lost after provider accepted bytes');
+    return new Response(null,{status:200,headers:{etag:tag}});
+  };
+  await assert.rejects(directPut(grants[0],data[0].subarray(0,1),send,now),/invalid_client_request/);
+  assert.equal(counts.size,0);
+  await assert.rejects(directPut(grants[0],data[0],send,now),/connection lost/);
+  // No client ETag was received: the exact local bytes plus independently
+  // listed provider ETag can be compared in this MD5-controlled fixture.
+  // Real provider checksum semantics must be validated before enabling this recovery.
+  const remote=await transport.uploadedParts(session);
+  const local={PartNumber:1,ETag:'"'+createHash('md5').update(data[0]).digest('hex')+'"',Size:data[0].length};
+  const first=confirmRemotePart(g,local,remote[0]);assert.deepEqual(missingParts(g,[first]),[2]);
+  const second=await directPut(grants[1],data[1],send,now);
+  const listed=await transport.uploadedParts(session);
+  const confirmed=[first,confirmRemotePart(g,second,listed.find(p=>p.PartNumber===2))];
+  assert.deepEqual(missingParts(g,confirmed),[]);assert.deepEqual([...counts.entries()],[[1,1],[2,1]]);
+  await transport.complete(session,confirmed);
+  const identity=await transport.register(session,expectedHash);
+  const verified=await transport.verifyContent(identity,expectedHash);
+  assert.equal(finalVerified(g,expectedHash,{privateEntry:true,size:identity.size,verified:verified.verified,sha256:expectedHash}),true);
+  assert.equal(calls.filter(r=>r==='/s3/multipart/complete').length,1);
+  assert.equal(calls.filter(r=>r==='/s3/entries').length,1);
+});
