@@ -24,7 +24,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          APPROVED=4490d02cf84b548e15deaeb7e3191dc1385b2b04
+          APPROVED=f1bebbc6345837070a18d99668e24d1abec3dd42
           STABLE=c3c5ddac0f4e10fe4c1619ffbfbec3728191478f
           test "$(git rev-parse HEAD^)" = "$APPROVED"
           git diff --exit-code "$APPROVED" HEAD -- worker integrations android src public package.json package-lock.json vite.config.ts wrangler.jsonc
@@ -46,7 +46,7 @@ jobs:
         run: npx wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/native-bridge"
       - name: Record exact runtime provenance
         run: |
-          printf '%s\n' '4490d02cf84b548e15deaeb7e3191dc1385b2b04' > "$RUNNER_TEMP/native-bridge/backend-source.txt"
+          printf '%s\n' 'f1bebbc6345837070a18d99668e24d1abec3dd42' > "$RUNNER_TEMP/native-bridge/backend-source.txt"
           printf '%s\n' 'c3c5ddac0f4e10fe4c1619ffbfbec3728191478f' > "$RUNNER_TEMP/native-bridge/pwa-source.txt"
           (cd "$RUNNER_TEMP/native-bridge" && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
