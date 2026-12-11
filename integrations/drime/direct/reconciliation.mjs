@@ -1,8 +1,9 @@
 // Inactive direct-v2 recovery contract. No mutation of legacy journals.
 // A provider list proves a part exists with that ETag/size; it does not prove SHA-256.
 import {session, integer, etag, requireValue} from '../transport-validation.mjs';
-import {directPartLength} from './authorization.mjs';
+import {directPartLength,verifyDirectSignedGrant} from './authorization.mjs';
 const HASH=/^[a-f0-9]{64}$/;
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const num=v=>typeof v==='string'&&/^[1-9][0-9]{0,15}$/.test(v)?Number(v):v;
 export function measuredParts(g,raw){
  requireValue(Array.isArray(raw)&&raw.length<=g.count,'direct_invalid_list');
@@ -41,7 +42,13 @@ function normalizeClient(g,receipts){
 export async function reconcileDirect({id,owner,transaction,list,receipts=[],clock=()=>Date.now()}){
  const before=await transaction(id,async tx=>owned(await tx.get(),id,owner));
  const client=normalizeClient(before.geometry,receipts);
- for(const [n] of client)requireValue(['issued','confirmed'].includes(before.parts[n]?.phase),'direct_unissued_receipt');
+ for(const [n,c] of client){
+  const p=before.parts[n];
+  requireValue(['issued','confirmed'].includes(p?.phase),'direct_unissued_receipt');
+  requireValue(!p.renewal,'direct_renewal_pending');
+  if(p.renewals||c.attempt!==undefined)requireValue(c.attempt===p.attempt,'direct_stale_receipt');
+  if(p.expectedHash)requireValue(c.sha256===p.expectedHash,'direct_source_changed');
+ }
  const remote=measuredParts(before.geometry,await list(before.remote));
  const byPart=new Map(remote.map(r=>[r.PartNumber,r]));
  return transaction(id,async tx=>{
@@ -62,7 +69,9 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
    if(p.phase==='confirmed'){
     confirmed.push({part:n,size:p.size,etag:p.etag,sha256:p.sha256??null,recovered:p.recovered===true});
    }else if(p.phase==='issued'&&r){
+    requireValue(!p.renewal,'direct_renewal_pending');
     const value={part:n,size:r.Size,etag:r.ETag,sha256:c?.sha256??null,recovered:!c};
+    // Recovery from listing alone remains transport evidence, not content proof.
     next.parts[n]={...p,phase:'confirmed',size:value.size,etag:value.etag,sha256:value.sha256,recovered:value.recovered,confirmedAt:clock()};
     confirmed.push(value);
    }else if(p.phase==='reserved'&&Number.isFinite(p.reservedAt)&&clock()-p.reservedAt>=120000&&!r&&!c){
@@ -72,7 +81,7 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
     // Only after a fresh authoritative list proves this part is absent.
     delete next.parts[n];released.push(n);
    }else if(p.phase==='issued'||p.phase==='reserved'){
-    // Issued URLs may remain usable for 24h. Missing is NOT permission to send again.
+    // Explicit renewal is a separate operation; an ordinary list never issues URLs.
     missing.push({part:n,phase:p.phase,providerExpiresAt:p.providerExpiresAt??null,retryAllowed:false});
    }
   }
@@ -102,4 +111,48 @@ export async function prepareDirectCompletion({id,owner,transaction,list}){
 // No catalog publication until private identity and independently verified final digest.
 export function directFinalProof(j,proof){
  return j?.version===2&&j.stage==='completing'&&proof?.privateEntry===true&&proof.verified===true&&proof.size===j.geometry.size&&proof.sha256===j.sourceHash&&proof.exactObject===true;
+}
+
+/** A bounded explicit retry of one missing part, not revocation. Provider can
+ * still accept old URLs (verified in live lab). Exact ledger and final full
+ * SHA-256 remain mandatory. The caller must stop the previous local transfer.
+ * An issued part is never deleted or declared unstarted.
+ */
+export async function renewMissingDirectPart({id,owner,part,attempt,expectedHash,transaction,list,sign,clock=()=>Date.now()}){
+ requireValue(UUID.test(attempt||'')&&HASH.test(expectedHash||''),'direct_invalid_retry');
+ const before=await transaction(id,async tx=>owned(await tx.get(),id,owner));
+ directPartLength(before.geometry,part);
+ const p=before.parts[part];
+ const t=clock();
+ requireValue(p?.phase==='issued'&&Number.isFinite(p.useBefore)&&t>=p.useBefore+180000&&
+  (!p.renewal||t-p.renewal.at>=120000)&&(p.renewals??0)<2&&
+  (!p.expectedHash||p.expectedHash===expectedHash),'direct_retry_not_ready');
+ const remote=measuredParts(before.geometry,await list(before.remote));
+ const map=new Map(remote.map(x=>[x.PartNumber,x]));
+ requireValue(!map.has(part),'direct_part_already_present');
+ requireValue(remote.every(x=>['issued','confirmed'].includes(before.parts[x.PartNumber]?.phase))&&
+  Object.entries(before.parts).every(([n,q])=>q.phase!=='confirmed'||(map.get(Number(n))?.ETag===q.etag&&map.get(Number(n))?.Size===q.size)),'direct_retry_ledger_conflict');
+ const claimed=await transaction(id,async tx=>{
+  const j=owned(await tx.get(),id,owner);
+  requireValue(identity(j)===identity(before),'direct_journal_changed');
+  const next={...j,parts:{...j.parts,[part]:{...p,expectedHash,renewal:{attempt,at:clock()},renewals:(p.renewals??0)+1}}};
+  await tx.put(next);return next;
+ });
+ const raw=await sign(claimed.remote,[part]);
+ requireValue(Array.isArray(raw)&&raw.length===1&&raw[0].partNumber===part,'direct_invalid_signed_batch');
+ const grant=await verifyDirectSignedGrant(claimed,raw[0],clock());
+ // Recheck after signing: do not return a renewed URL if the old transfer
+ // arrived in the meantime. Late arrivals after this check remain possible.
+ const fresh=measuredParts(claimed.geometry,await list(claimed.remote));
+ const unchanged=JSON.stringify(fresh)===JSON.stringify(remote);
+ requireValue(unchanged,'direct_retry_ledger_changed');
+ await transaction(id,async tx=>{
+  const j=owned(await tx.get(),id,owner);
+  requireValue(identity(j)===identity(claimed)&&grant.useBefore>clock(),'direct_journal_changed');
+  const {renewal,...rest}=j.parts[part];
+  requireValue(renewal?.attempt===attempt,'direct_retry_changed');
+  const next={...j,parts:{...j.parts,[part]:{...rest,attempt,providerExpiresAt:Math.max(rest.providerExpiresAt??0,grant.providerExpiresAt),useBefore:grant.useBefore}}};
+  await tx.put(next);
+ });
+ return {version:2,id,scope:claimed.approvedScope,key:claimed.remote.key,uploadId:claimed.remote.uploadId,partBytes:claimed.geometry.partBytes,attempt,grants:[grant]};
 }

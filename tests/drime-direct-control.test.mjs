@@ -12,7 +12,7 @@ const src=raw.replace("'./finish'","'"+finish+"'").replace("'../upload-admission
 const {directControl}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),size=5*MiB+64,partBytes=5*MiB,now=Date.parse('2026-12-11T01:00:00Z');
 const key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture';
-const grant=partNumber=>({partNumber,url:'https://synthetic-lab.r2.cloudflarestorage.com/fixture/'+key+'?partNumber='+partNumber+'&uploadId='+uploadId+'&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+'a'.repeat(64)+'&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host'});
+const grant=(partNumber,time=now)=>({partNumber,url:'https://synthetic-lab.r2.cloudflarestorage.com/fixture/'+key+'?partNumber='+partNumber+'&uploadId='+uploadId+'&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+'a'.repeat(64)+'&X-Amz-Date='+new Date(time).toISOString().replace(/[-:]/g,'').replace('.000','')+'&X-Amz-Expires=86400&X-Amz-SignedHeaders=host'});
 const approvedScope=await r2Scope(grant(1).url,key,1,uploadId);
 function harness(){
  const record={version:2,id,owner,sourceHash,geometry:{size,partBytes,count:2},remote:{key,uploadId},approvedScope,stage:'parts',parts:{},providerSession:{version:2,kind:'multipart',key,uploadId,partBytes,approvedScope,file:{filename:'fixture.mp4',size,mime:'video/mp4',extension:'mp4',workspaceId:0}},updatedAt:now,spec:{id,sha256:sourceHash},sentinel:'keep'};
@@ -74,4 +74,39 @@ test('a surprising remote part in a never-issued reservation freezes rather than
  h.remote.push({PartNumber:1,ETag:'"unexpected"',Size:partBytes});
  assert.equal((await h.run({action:'reconcile',receipts:[]},owner,true,now+120000)).status,'conflict');
  assert.equal(h.read().stage,'conflict');
+});
+
+test('bounded explicit renewal of missing part preserves confirmed ledger and fences stale receipts',async()=>{
+ const h=harness();const first=await h.run({action:'issue',numbers:[1,2]});
+ h.remote.push({PartNumber:1,ETag:'"one"',Size:partBytes});
+ await h.run({action:'reconcile',receipts:[]});
+ const expectedHash='d'.repeat(64),time=now+300000;
+ assert.equal((await h.run({action:'renew',part:2,expectedHash},owner,true,time-1)).status,'pending');
+ h.service.directV2Sign=async(s,ns)=>ns.map(n=>grant(n,time));
+ const renewed=await h.run({action:'renew',part:2,expectedHash},owner,true,time);
+ assert.equal(renewed.status,'issued');assert.notEqual(renewed.window.attempt,first.window.attempt);
+ assert.equal(h.read().parts[1].phase,'confirmed');assert.equal(h.read().parts[1].etag,'"one"');
+ assert.equal(h.read().parts[2].renewals,1);assert.equal(h.read().parts[2].expectedHash,expectedHash);
+ h.remote.push({PartNumber:2,ETag:'"two"',Size:64});
+ const r={part:2,size:64,etag:'"two"',sha256:expectedHash};
+ assert.equal((await h.run({action:'reconcile',receipts:[{...r,attempt:first.window.attempt}]})).status,'pending');
+ assert.equal((await h.run({action:'reconcile',receipts:[{...r,attempt:renewed.window.attempt,sha256:'e'.repeat(64)}]})).status,'pending');
+ const done=await h.run({action:'reconcile',receipts:[{...r,attempt:renewed.window.attempt}]});
+ assert.equal(done.status,'reconciled');assert.equal(done.snapshot.confirmed.length,2);
+ assert.equal(h.read().parts[2].sha256,expectedHash);assert.doesNotMatch(JSON.stringify(h.read()),/X-Amz|https:\/\//);
+});
+test('renewal cannot target already present part or proceed with changed confirmed ledger',async()=>{
+ const h=harness();await h.run({action:'issue',numbers:[1,2]});
+ h.remote.push({PartNumber:1,ETag:'"one"',Size:partBytes});await h.run({action:'reconcile',receipts:[]});
+ h.remote[0].ETag='"changed"';assert.equal((await h.run({action:'renew',part:2,expectedHash:'d'.repeat(64)},owner,true,now+300000)).status,'pending');
+ h.remote[0].ETag='"one"';h.remote.push({PartNumber:2,ETag:'"two"',Size:64});
+ assert.equal((await h.run({action:'renew',part:2,expectedHash:'d'.repeat(64)},owner,true,now+300000)).status,'pending');
+ assert.equal(h.read().parts[2].renewals,undefined);
+});
+test('late arrival during renewal prevents URL delivery',async()=>{
+ const h=harness();await h.run({action:'issue',numbers:[1]});
+ const time=now+300000;
+ h.service.directV2Sign=async(s,ns)=>{h.remote.push({PartNumber:1,ETag:'"late"',Size:partBytes});return ns.map(n=>grant(n,time));};
+ assert.equal((await h.run({action:'renew',part:1,expectedHash:'d'.repeat(64)},owner,true,time)).status,'pending');
+ assert.equal(h.read().parts[1].phase,'issued');assert.ok(h.read().parts[1].renewal);
 });

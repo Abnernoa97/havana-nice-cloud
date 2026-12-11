@@ -1,12 +1,12 @@
 import {finishDirect,type DirectCatalog,type FinishPort} from './finish';
 import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';
 import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
-import {reconcileDirect,type DirectReceipt} from './reconciliation.mjs';
+import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './reconciliation.mjs';
 
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
 type Port=FinishPort & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[]}|{action:'finish'};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[]}|{action:'finish'}|{action:'renew';part:number;expectedHash:string};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -51,6 +51,11 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
    const window=await issueDirectWindow({id,owner,numbers:command.numbers,attempt:crypto.randomUUID(),
     approvedScope:initial.approvedScope,transaction,clock,
     sign:(_remote,numbers)=>service.directV2Sign!(initial.providerSession,numbers)});
+   return {status:'issued',window} as const;
+  }
+  if(command?.action==='renew'&&service.directV2List&&service.directV2Sign){
+   const window=await renewMissingDirectPart({id,owner,part:command.part,expectedHash:command.expectedHash,attempt:crypto.randomUUID(),transaction,clock,
+    list:()=>service.directV2List!(initial.providerSession),sign:(_remote,numbers)=>service.directV2Sign!(initial.providerSession,numbers)});
    return {status:'issued',window} as const;
   }
   if(command?.action==='reconcile'&&service.directV2List){

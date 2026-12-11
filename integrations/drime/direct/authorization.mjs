@@ -75,7 +75,7 @@ export async function issueDirectWindow({id,owner,numbers,attempt,approvedScope,
     }
     await tx.put(next);
   });
-  return {version:2,id,scope:reserved.approvedScope,key:reserved.remote.key,uploadId:reserved.remote.uploadId,partBytes:reserved.geometry.partBytes,grants};
+  return {version:2,id,scope:reserved.approvedScope,key:reserved.remote.key,uploadId:reserved.remote.uploadId,partBytes:reserved.geometry.partBytes,attempt,grants};
 }
 // Fixed provider path; server token remains inside injected transport.
 // The provider's current wrapper is fixed at 5 MiB, so do not reuse its
