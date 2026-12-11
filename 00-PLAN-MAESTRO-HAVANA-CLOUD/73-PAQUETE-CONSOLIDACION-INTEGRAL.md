@@ -28,3 +28,6 @@ Validadores de fuente y lectura de imagen acotada a photo-source-validation.ts; 
 
 ### Corte 5 — visor de fotos
 usePhotoGestures.ts es el propietario de pinch, pan, doble toque, RAF y limpieza de eventos. ViewerPhotoSurface conserva las capas de carga, prueba de sesión y controles. Mismos refs, límites, temporizadores, dependencias y orden de efectos; prueba de zoom sobre propietario real. 38342 → 25722 caracteres. Sin despliegue; QA pendiente.
+
+### Corte 6 — App, acciones de álbum
+Se extraen las tres acciones rename/move/delete sin cambiar sus cuerpos. El propietario folder-actions.ts conserva bloqueo offline, actualizaciones optimistas, rollback, reconciliación, llamadas y límites de lotes. App conecta los mismos estados y callbacks sin cambiar navegación. 198169 → 191751 caracteres. Sin deploy; QA pendiente.

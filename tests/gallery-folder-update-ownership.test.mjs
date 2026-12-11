@@ -6,6 +6,7 @@ import test from 'node:test';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const source=read('src/features/gallery/catalog.ts');
 const app=read('src/app/App.tsx');
+const actions=read('src/features/gallery/folder-actions.ts');
 const {replaceFolderByKey}=await import('data:text/javascript;base64,'+
   Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 
@@ -38,8 +39,10 @@ test('missing key and duplicated input keys preserve original Array.map semantic
 });
 
 test('App uses one pure folder catalog helper for six optimistic/rollback paths',()=>{
-  assert.equal((app.match(/replaceFolderByKey\(current, /g)||[]).length,6);
+  assert.equal(((app+actions).match(/replaceFolderByKey\(current, /g)||[]).length,6);
   assert.equal((app.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '..\/features\/gallery\/catalog'/g)||[]).length,1);
+  assert.equal((actions.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '\.\/catalog'/g)||[]).length,1);
+  assert.equal((app.match(/createFolderActions\(\{/g)||[]).length,1);
   assert.equal((source.match(/function replaceFolderByKey</g)||[]).length,1);
   assert.doesNotMatch(source.slice(source.indexOf('/** The same identity-preserving replacement')),/fetch\(|indexedDB|caches\.|setTimeout|localStorage|window\./);
 });
