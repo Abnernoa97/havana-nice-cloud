@@ -84,7 +84,7 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
         }
         if (j.optString("stage") != "catalogued") {
             active()
-            if (j.optString("stage") !in setOf("parts", "bytes_complete", "remote_saved", "verified")) pending()
+            if (j.optString("stage") !in setOf("parts", "bytes_complete", "registering", "remote_saved", "verified")) pending()
             if (j.optString("stage") == "parts" && j.optInt("nextPart") != count + 1) pending()
             val finish = JSONObject().put("id", id)
             NativeDrimeThumbnail.create(context, item)?.let { finish.put("thumbnail", it) }

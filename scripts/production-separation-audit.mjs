@@ -93,7 +93,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoLayout.kt": "fc5f0a1f181ab8e0780bdf647430a5824584c717",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadErrors.kt": "e7d9501013fb3bd0c78c40aa356ee864290d651b",
   "android/app/src/main/java/com/havananice/cloud/providers/google/GoogleDriveUploadApi.kt": "fa4b288dae2cbd84f3f0a5697e3e1e536adf6c39",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "c290f95607d3899272a1a68a5e749d8665d6bce5",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "afa1b80788d3de4e09d4a36bc6905a462be3282d",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectUploadTest.kt": "7c06b133dbeef35cf1d5375cbdcdb1f339f23df6",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectUpload.kt": "a7cab56bdaee7057866ec7329fbefab93870c7ec",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeThumbnail.kt": "7b28d73bba1ca60c264e121b5ef956ef9515490b",

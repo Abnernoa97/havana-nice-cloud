@@ -1010,9 +1010,9 @@ test('Drime prefetch reads one next local part but sends strictly after acknowle
  const reads=[],sent=[],progress=[],data=new Map();
  const file={name:'prefetch.mp4',type:'video/mp4',size:bytes.length,slice:(a,b)=>({arrayBuffer:async()=>{reads.push(a/PART+1);return bytes.slice(a,b).buffer;}})};
  const old={window:globalThis.window,fetch:globalThis.fetch,Worker:globalThis.Worker};
- let spec,next=1,fail=false;
+ let spec,next=1,fail=false,statusMode='creating',statusCalls=0;
  try{
-  globalThis.window={localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
+  globalThis.window={setTimeout:fn=>{queueMicrotask(fn);return 1;},localStorage:{getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)}};
   globalThis.Worker=class{postMessage(){queueMicrotask(()=>this.onmessage({data:{hash:hash(bytes.buffer)}}));}terminate(){}};
   globalThis.fetch=async(url,o)=>{
    if(url.endsWith('/capability'))return Response.json({enabled:true});
@@ -1027,7 +1027,7 @@ test('Drime prefetch reads one next local part but sends strictly after acknowle
     if(fail)return Response.json({error:'interrupted'},{status:503});
     next++;return Response.json({journal:journal()});
    }
-   if(url.endsWith('/status'))return Response.json({journal:{...journal(),stage:'creating'}});
+   if(url.endsWith('/status')){statusCalls++;if(statusMode==='unavailable'||statusMode==='lost_after_wait'&&statusCalls===2)throw Error('offline');return Response.json({journal:{...journal(),stage:statusMode==='creating'?'creating':'parts'}});}
    if(url.endsWith('/finish'))return Response.json({journal:{...journal(),stage:'catalogued',item:{key:'drime:'+spec.id,storageProvider:'drime',sha256Checksum:spec.sha256}}});
    throw Error('unexpected '+url);
   };
@@ -1037,6 +1037,11 @@ test('Drime prefetch reads one next local part but sends strictly after acknowle
   reads.length=sent.length=0;next=1;fail=true;
   await assert.rejects(createDrimeBatchUploader(null,'ROOT')(file,()=>{}),/subida pendiente/);
   assert.deepEqual(sent,[1]);assert.deepEqual(reads,[1,2]);assert.equal(data.size,1);
+  for(const mode of ['unavailable','lost_after_wait']){
+   sent.length=reads.length=0;next=1;statusCalls=0;statusMode=mode;
+   await assert.rejects(createDrimeBatchUploader(null,'ROOT')(file,()=>{}),/subida pendiente/);
+   assert.deepEqual(sent,[1]);assert.equal(statusCalls,mode==='unavailable'?1:2);assert.equal(data.size,1);
+  }
  }finally{globalThis.window=old.window;globalThis.fetch=old.fetch;globalThis.Worker=old.Worker;}
 });
 

@@ -278,3 +278,11 @@ test('B6 late completion cannot resurrect a cancelled direct upload or invent it
  assert.match(done,/if \(item\.drimeDirectV2 && \(!isPending\(item\) \|\| item\.remoteId\.isNullOrBlank\(\) \|\|\s*item\.uploadedBytes != item\.size\)\) return/);
  assert.ok(done.indexOf('if (item.drimeDirectV2')<done.indexOf('state = "DONE"'));
 });
+
+test('A6 F5 native legacy registration recovery enters the existing server finish guard without migrating provider',()=>{
+ const provider=read(root+'providers/drime/NativeDrimeUpload.kt');
+ assert.match(provider,/if \(original\.drimeDirectV2\) return direct\.upload/);
+ assert.match(provider,/setOf\("parts", "bytes_complete", "registering", "remote_saved", "verified"\)\) pending\(\)/);
+ assert.match(provider,/api\.post\("finish", finish\)/);
+ assert.match(provider,/NativeDrimePolicy\.validReceipt/);
+});

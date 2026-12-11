@@ -130,10 +130,18 @@ export function createDrimeBatchUploader(folderKey:string|null,eventName:string)
                 if(r.ok&&validJournal(result.journal,id)){j=result.journal;advanced=j.nextPart===n+1||j.stage==='remote_saved';if(advanced)break;}
               }catch{}
               const status=await request('status',{id},12000).catch(()=>null);
-              if(validJournal(status?.journal,id)){j=status.journal;if(j.nextPart===n+1||j.stage==='remote_saved'){advanced=true;break;}}
+              if(!validJournal(status?.journal,id))break;
+              j=status.journal;
+              if(j.nextPart===n+1||j.stage==='remote_saved'){advanced=true;break;}
               if(j.stage!=='parts'||j.nextPart!==n||attempt===1)break;
-              // Only retry identical bytes after the server's 90s durable lease.
+              // Recheck after the server's 90s durable lease. A stale or
+              // unavailable status cannot authorize a second PUT of the bytes.
               onProgress(start,true);await sleep(92000);
+              const fresh=await request('status',{id},12000).catch(()=>null);
+              if(!validJournal(fresh?.journal,id))break;
+              j=fresh.journal;
+              if(j.nextPart===n+1||j.stage==='remote_saved'){advanced=true;break;}
+              if(j.stage!=='parts'||j.nextPart!==n)break;
             }
             if(!advanced)throw pendingError();
             onProgress(end);
