@@ -6,7 +6,7 @@ const HASH=/^[a-f0-9]{64}$/;
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const MiB=1024*1024;
 export function directGeometry(size,partBytes){
-  requireValue(integer(size)&&size>=5*MiB&&size<=20_000_000_000&&[5,16,32,64].some(n=>partBytes===n*MiB),'invalid_direct_geometry');
+  requireValue(integer(size)&&size<=20_000_000_000&&(size>=5*MiB||partBytes===5*MiB)&&[5,16,32,64].some(n=>partBytes===n*MiB),'invalid_direct_geometry');
   return {size,partBytes,count:Math.ceil(size/partBytes)};
 }
 export function directPartLength(g,part){

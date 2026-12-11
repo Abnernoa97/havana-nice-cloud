@@ -98,3 +98,20 @@ test('10 GB reservation fits actual verified geometry and 11 GB never reserves',
  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),10_000_000_000+5*MiB);
  assert.equal((await h.run({...spec,size:11_000_000_000},owner,64*MiB)).status,'invalid');
 });
+
+
+test('small final part admission uses exact size and existing reservation without duplicate create',async()=>{
+ for(const size of [102400,MiB,4928307,5*MiB-1,5*MiB,5*MiB+1,6*MiB,64*MiB]){
+  const part=size>=64*MiB?64*MiB:5*MiB;
+  assert.equal(validDirectNewGeometry(size,part),true);
+  assert.equal(validDirectPilotGeometry(size,part),true);
+ }
+ assert.equal(validDirectNewGeometry(0,5*MiB),false);
+ assert.equal(validDirectNewGeometry(102400,64*MiB),false);
+ const h=harness(),small={...spec,size:102400,name:'fixture.jpg',mime:'image/jpeg'};let creates=0;
+ h.service.directV2Start=async()=>{creates++;throw Error('lost reply');};
+ const startSmall=()=>beginDirectV2(h.storage,h.service,true,small,owner,5*MiB,'folder:','media:',100);
+ assert.deepEqual(await startSmall(),{status:'creation_pending'});
+ assert.deepEqual(await startSmall(),{status:'creation_pending'});
+ assert.equal(creates,1);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),5*MiB+small.size);
+});

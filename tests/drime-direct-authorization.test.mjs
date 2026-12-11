@@ -43,3 +43,10 @@ test('direct signer calls only fixed provider endpoint and does not depend on le
  let calls=0;const sign=directSigner({request:async(path,payload)=>{calls++;assert.equal(path,'/s3/multipart/batch-sign-part-urls');assert.deepEqual(payload,{key,uploadId,partNumbers:[1,2]});return {urls:[url(1),url(2)]};}});
  assert.equal((await sign({key,uploadId},[1,2])).length,2);assert.equal(calls,1);assert.equal(directGeometry(20_000_000_000,64*MiB).count,299);
 });
+
+
+test('one small final part is accepted without widening alternate small geometry',()=>{
+ for(const size of [102400,MiB,4928307,5*MiB-1,5*MiB]) assert.deepEqual(directGeometry(size,5*MiB),{size,partBytes:5*MiB,count:1});
+ assert.throws(()=>directGeometry(0,5*MiB),/invalid_direct_geometry/);
+ assert.throws(()=>directGeometry(102400,64*MiB),/invalid_direct_geometry/);
+});

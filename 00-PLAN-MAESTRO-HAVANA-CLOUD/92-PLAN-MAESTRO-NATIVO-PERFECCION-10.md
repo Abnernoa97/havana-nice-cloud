@@ -1,6 +1,6 @@
 # HAVANA CLOUD — Plan Maestro 92 · Perfección nativa 10/10
 Fecha de inicio: 10 diciembre 2026, hora México (11 diciembre UTC).
-Estado: PLAN ACTIVO · 0/48 criterios nuevos certificados · NO DEPLOY.
+Estado: PLAN ACTIVO · 2/48 criterios nuevos certificados · NO DEPLOY.
 
 ## 0. Punto de partida cerrado
 El propietario cierra la etapa anterior como base funcional, no como certificación de perfección. No reabrir planes 63, 65–72 o 74–91 por rutina ni repetir sus benchmarks. Las excepciones operativas aún no resueltas pasan exclusivamente a este plan. Valoración de partida 8.2/10 (juicio de auditoría, no métrica instrumental); 10/10 es objetivo de aceptación, no garantía de ausencia de fallos.
@@ -21,8 +21,8 @@ Drime será proveedor principal de nuevas fotos/videos elegibles, con Google com
 - No modificar runtime al crear el plan. No marcar casillas por documento, CI genérico o promesa. Criterios con evidencia y estado: pendiente / implementado / QA / físico cuando aplica / aceptado. Cada corte registra SHA, run, resultados, riesgos, rollback, siguiente ID. Avance 0–48 se calcula solo de criterios aceptados.
 
 ## A — Unificar motor de fotografías y videos (6)
-- [ ] A1 Inventario de admisión real: Android, Worker, bridge y proveedor; comparar elegibilidad, tipo, límites, capacidad y estados. Reproducir casos de 100 KiB, 1, 4.7, 5, 6 y 64 MiB con fixtures. Gate: mapa de llamadas y causa de límites, sin cambios en datos.
-- [ ] A2 Verificar modalidad privada de archivo pequeño: PUT único o multipart de una parte final si proveedor lo soporta; prueba acotada de creación, confirmación, recibo e integridad con identidad única. Gate: protocolo documentado, sin suponer que basta bajar mínimo.
+- [x] A1 Inventario de admisión real: Android, Worker, bridge y proveedor; comparar elegibilidad, tipo, límites, capacidad y estados. Reproducir casos de 100 KiB, 1, 4.7, 5, 6 y 64 MiB con fixtures. Gate: mapa de llamadas y causa de límites, sin cambios en datos.
+- [x] A2 Verificar modalidad privada de archivo pequeño: PUT único o multipart de una parte final si proveedor lo soporta; prueba acotada de creación, confirmación, recibo e integridad con identidad única. Gate: protocolo documentado, sin suponer que basta bajar mínimo.
 - [ ] A3 Integrar estrategia pequeña en Direct V2: mismo ID, propietario, hash, registro y recuperación; mantener geometría de sesiones previas. Gate: tests de frontera 5 y 64 MiB, 0 bytes rechazados, sin segunda creación ante timeout.
 - [ ] A4 Prioridad Drime para fotos/videos nuevos elegibles; Google alternativo antes del primer intento irreversible, cuando política explícita o capacidad/acceso verificado lo justifique. Gate: 2 TB no se confunde con espacio libre; reservas atómicas; errores distinguidos; sin migración.
 - [ ] A5 Optimizar uso cotidiano: lotes 5/10/30 fotos, video corto, mezcla; preparación acotada, memoria y batería, red lenta/rápida; 5/64 MiB conservados salvo evidencia. Gate: medición p50/p95 y bytes reales, sin pérdida ni incremento de bloque durante una sesión.
@@ -85,11 +85,11 @@ Drime será proveedor principal de nuevas fotos/videos elegibles, con Google com
 - [ ] H6 Acta final y punto de reanudación cerrado, 48/48 únicamente con evidencia; tabla Google vs Drime medida y excepciones explícitas. Gate: aceptación del propietario; no declarar infalibilidad ni 10/10 si falta prueba.
 
 ## 2. Tablero de seguimiento
-A 0/6 · B 0/6 · C 0/6 · D 0/6 · E 0/6 · F 0/6 · G 0/6 · H 0/6. Total 0/48.
+A 2/6 · B 0/6 · C 0/6 · D 0/6 · E 0/6 · F 0/6 · G 0/6 · H 0/6. Total 2/48.
 Baseline 8.2/10 orientativa: Google 8.8, Drime 7.5, arquitectura 8.5. No convertir avance de casillas en puntuación de calidad. Para 10/10: gates críticos aceptados, integridad sin pérdida, funcionamiento cotidiano con dos teléfonos, paridad medida y conformidad del propietario. Si la API externa limita un criterio, registrar bloqueo y no fingir cierre.
 
 ## 3. PUNTO DE REANUDACIÓN
-Siguiente: A1 y A2 (inventario y prueba acotada del protocolo pequeño). Solo después integrar A3–A6 y continuar B–H. Se puede preparar pruebas de B/C en paralelo sin modificar código no aprobado. No se ha iniciado implementación, prueba nueva, despliegue ni modificación de datos al crear este documento.
+Siguiente: verificar QA del candidato A3 (integración de parte final pequeña); después A4–A6 y B–H. A1/A2 aceptados. Sin despliegue ni cambio de datos personales.
 
 ## 4. Evidencias históricas de base
 - [Publicación Android 1.1.39](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/48720233121)
@@ -98,3 +98,7 @@ Siguiente: A1 y A2 (inventario y prueba acotada del protocolo pequeño). Solo de
 - [Prueba 10 GB](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/48714208280)
 - [Backend candidato](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/48717457672)
 - [Plan previo de paridad 71](71-PLAN-MAESTRO-PARIDAD-DRIME-GOOGLE-DRIVE-40.md) y [cierre Direct V2 91](91-CIERRE-BACKEND-DIRECT-V2.md), solo antecedentes.
+
+## Corte A1–A3 · 10 diciembre 2026 MX / 11 diciembre UTC
+A1: inventario Android/Worker/bridge completado y seis fronteras verificadas mediante funciones reales TS/JS y aserciones Kotlin. A2: lab 48722675562 aprobado; 102400 bytes 6209 ms, 1048576 bytes 5305 ms, 4928307 bytes 6170 ms. Cada fixture pasó PUT único, medida ETag/tamaño, complete, registro privado exacto, SHA-256 proveedor y descarga, limpieza exacta de fixture. Binarios sintéticos, no prueba física JPEG. QA 48722675596 success. Fuente de laboratorio c5868a6ec7faa70aa60ce958f034ff2cb4014140, conservar para reproducir corte histórico; workflow de una sola ejecución, no repetir por rutina.
+A3 implementado en candidato: mínimo de un byte positivo con geometría 5 MiB para una sola parte final pequeña, techo 10 GB de nuevas admisiones y geometría anterior conservados. Mismo preflight, owner, journal, hash y finish. Cliente nuevo contra servidor anterior no admite pequeño por preflight y conserva ruta anterior; clientes antiguos mantienen su comportamiento. Tests de fronteras, grants, cero bytes y pérdida de respuesta de creación. La evidencia de A2 no certifica A3 hasta CI y verificación nativa. No se ha modificado producción. Total 2/48.

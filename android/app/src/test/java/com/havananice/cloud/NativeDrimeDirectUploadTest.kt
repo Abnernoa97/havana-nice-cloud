@@ -18,7 +18,7 @@ class NativeDrimeDirectUploadTest {
             item.copy(drimeDirectV2=true), item.copy(drimeSha256="a".repeat(64)),
             item.copy(uploadedBytes=1), item.copy(finalChunkUncertain=true), item.copy(sessionUrl="old"),
             item.copy(nativeUploadKey="old"), item.copy(accountId="old"), item.copy(remoteId="old"),
-            item.copy(size=1), item.copy(size=10_000_000_001L), item.copy(category="audio")))
+            item.copy(size=0), item.copy(size=10_000_000_001L), item.copy(category="audio")))
             assertFalse(NativeDrimeDirectUpload.eligible(excluded))
     }
     @Test fun ownerSurvivesRestartAndMissingOrCorruptProofNeverRotates() {
@@ -43,6 +43,19 @@ class NativeDrimeDirectUploadTest {
         assertEquals(5*mib,legacy.drimeDirectPartBytes)
         assertEquals(26,NativeDrimeDirectGeometry(legacy.size,legacy.drimeDirectPartBytes).count)
         assertEquals(2,NativeDrimeDirectGeometry(legacy.size,64*mib).count)
+    }
+
+    @Test fun smallPhotosUseSingleFinalPartWithSameAdmissionGuards() {
+        val mib=1024L*1024
+        for (size in listOf(100L*1024,mib,4928307L,5*mib-1,5*mib,5*mib+1,6*mib,64*mib)) {
+            val photo=item.copy(name="test.jpg",mimeType="image/jpeg",size=size)
+            assertTrue(NativeDrimeDirectUpload.eligible(photo))
+            val g=NativeDrimeDirectGeometry(size,NativeDrimeDirectUpload.preferredPartBytes(size))
+            assertEquals(size,g.offset(g.count)+g.length(g.count))
+            if(size<=5*mib) assertEquals(1,g.count)
+            assertFalse(NativeDrimeDirectUpload.eligible(photo.copy(storageProvider="drime")))
+            assertFalse(NativeDrimeDirectUpload.eligible(photo.copy(uploadedBytes=1)))
+        }
     }
 
     @Test fun practicalCeilingMatchesVerifiedLab() {

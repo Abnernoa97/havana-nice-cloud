@@ -37,7 +37,7 @@ export const DIRECT_MAX_NEW_BYTES=10_000_000_000;
 export const DIRECT_VERIFIED_PILOT_BYTES=DIRECT_MAX_NEW_BYTES;
 export function validDirectNewGeometry(size:unknown,partBytes:unknown):partBytes is number{
  return typeof size==='number'&&Number.isSafeInteger(size)&&typeof partBytes==='number'&&
-  [DRIME_PART_BYTES,64*1024*1024].includes(partBytes)&&size>=partBytes&&size<=DIRECT_MAX_NEW_BYTES;
+  [DRIME_PART_BYTES,64*1024*1024].includes(partBytes)&&size>0&&(size>=partBytes||partBytes===DRIME_PART_BYTES)&&size<=DIRECT_MAX_NEW_BYTES;
 }
 export function validDirectPilotGeometry(size:unknown,partBytes:unknown):partBytes is number{
  return validDirectNewGeometry(size,partBytes)&&typeof size==='number'&&size<=DIRECT_VERIFIED_PILOT_BYTES;

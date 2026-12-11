@@ -16,6 +16,17 @@ class NativeDrimeDirectTransportTest {
     private fun url() = "https://$host/fixture/$key?partNumber=2&uploadId=test-only&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature=" + "a".repeat(64) + "&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
     private fun verify(raw: String = url(), time: Long = now) =
         NativeDrimeDirectGrant.verify(raw, key, "test-only", 2, geometry, scope, time)
+    @Test fun smallFinalPartUsesExactLengthAndScopedGrant() {
+        val mib=1024L*1024
+        val g=NativeDrimeDirectGeometry(102400,5*mib)
+        assertEquals(1,g.count)
+        assertEquals(0L,g.offset(1))
+        assertEquals(102400L,g.length(1))
+        val grant=NativeDrimeDirectGrant.verify(url().replace("partNumber=2","partNumber=1"),key,"test-only",1,g,scope,now)
+        assertEquals(102400L,grant.length)
+        assertThrows(IllegalArgumentException::class.java){NativeDrimeDirectGeometry(0,5*mib)}
+        assertThrows(IllegalArgumentException::class.java){NativeDrimeDirectGeometry(102400,64*mib)}
+    }
     @Test fun decimalTwentyGbGeometry() {
         val g = NativeDrimeDirectGeometry(20_000_000_000L, 64L * 1024 * 1024)
         assertEquals(299, g.count)

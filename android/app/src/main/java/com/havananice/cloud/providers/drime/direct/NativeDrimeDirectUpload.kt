@@ -90,7 +90,7 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
             !item.drimeDirectV2 && item.drimeSha256.isNullOrBlank() && item.uploadedBytes == 0L &&
             !item.finalChunkUncertain && item.sessionUrl.isNullOrBlank() && item.nativeUploadKey.isNullOrBlank() &&
             item.accountId.isNullOrBlank() && item.remoteId.isNullOrBlank() &&
-            item.size in NativeDrimePolicy.PART_BYTES.toLong()..minOf(MAX_NEW_BYTES, VERIFIED_PILOT_BYTES) &&
+            item.size in 1L..minOf(MAX_NEW_BYTES, VERIFIED_PILOT_BYTES) &&
             NativeDrimePolicy.eligible(item.category, item.name, item.size, item.mimeType, item.folderKey, item.folderName)
     }
 }

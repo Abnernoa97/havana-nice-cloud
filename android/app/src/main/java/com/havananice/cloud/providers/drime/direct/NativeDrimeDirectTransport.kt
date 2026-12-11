@@ -20,7 +20,8 @@ import java.util.concurrent.TimeUnit
 // Inactive candidate. No call site in UploadWorker or the legacy Drime protocol.
 internal class NativeDrimeDirectGeometry(val size: Long, val partBytes: Long) {
     init {
-        require(size in 5L * MIB..20_000_000_000L)
+        require(size in 1L..20_000_000_000L)
+        require(size >= 5L * MIB || partBytes == 5L * MIB)
         require(partBytes in setOf(5L, 16L, 32L, 64L).map { it * MIB })
     }
     val count = ((size + partBytes - 1L) / partBytes).toInt()
