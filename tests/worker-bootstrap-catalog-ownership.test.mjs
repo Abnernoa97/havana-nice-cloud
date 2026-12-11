@@ -274,7 +274,20 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.ok(recovery.indexOf('if(result.transition)')<recovery.indexOf('this.catalogRevisionJournal.record('));
  assert.ok(recovery.indexOf('this.catalogRevisionJournal.record(')<recovery.indexOf('this.notifyCatalogChanged()'));
  assert.match(hdOwner,/return resumeDisplay\(storage,keys,sourceSha256,service,journal.intent.sha256\)/);
- assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,6);
+ // Seventh revision owner: gated direct-v2 completion. Assert its exact
+ // atomic writes and that notification is reachable only after the commit.
+ const v2=w.slice(w.indexOf('  async controlDrimeDirectV2('),w.indexOf('  async getDrimeUpload('));
+ const v2Owner=read('integrations/drime/direct/finish.ts');
+ const v2Control=read('integrations/drime/direct/control.ts');
+ assert.match(v2,/this\.env\.DRIME_WRITE_ENABLED==='1'&&this\.env\.DRIME_DIRECT_V2_ENABLED==='1'/);
+ assert.match(v2,/changed:\(from,to,key\)=>\{this\.driveRunCache\.clear\(\);this\.catalogRevisionJournal\.record\(from,to,\{media:\[key\],accounts:\[\]\}\);this\.notifyCatalogChanged\(\);\}/);
+ assert.match(v2Control,/command\?\.action==='finish'&&catalog\)return finishDirect\(storage,service,enabled,id,owner,catalog,clock\)/);
+ assert.match(v2Owner,/const commit=await storage\.transaction\(async tx=>\{/);
+ assert.match(v2Owner,/await tx\.put\(catalog\.mediaPrefix\+record\.key,record\);await tx\.put\(index,record\.key\);\s*await tx\.put\(key,next\);await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\);await tx\.put\(catalog\.revisionKey,to\);/);
+ assert.match(v2Owner,/if\(commit\.change\)catalog\.changed\(commit\.change\.from,commit\.change\.to,commit\.change\.key\)/);
+ assert.ok(v2Owner.indexOf('await tx.put(catalog.revisionKey,to)')<v2Owner.indexOf('if(commit.change)catalog.changed('));
+ assert.doesNotMatch(w,/store\.controlDrimeDirectV2\(/);
+ assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,7);
  assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
