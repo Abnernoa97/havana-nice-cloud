@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+import {r2Scope} from '../integrations/drime/transport-validation.mjs';
+const raw=stripTypeScriptTypes(readFileSync('integrations/drime/direct/control.ts','utf8'),{mode:'strip'});
+const src=raw.replace("import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';","const DRIME_DIRECT_V2_PREFIX='drime-direct-v2:';").replace("'./authorization.mjs'","'"+new URL('../integrations/drime/direct/authorization.mjs',import.meta.url).href+"'").replace("'./reconciliation.mjs'","'"+new URL('../integrations/drime/direct/reconciliation.mjs',import.meta.url).href+"'");
+const {directControl}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),size=5*MiB+64,partBytes=5*MiB,now=Date.parse('2026-12-11T01:00:00Z');
+const key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture';
+const grant=partNumber=>({partNumber,url:'https://synthetic-lab.r2.cloudflarestorage.com/fixture/'+key+'?partNumber='+partNumber+'&uploadId='+uploadId+'&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature='+'a'.repeat(64)+'&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host'});
+const approvedScope=await r2Scope(grant(1).url,key,1,uploadId);
+function harness(){
+ const record={version:2,id,owner,sourceHash,geometry:{size,partBytes,count:2},remote:{key,uploadId},approvedScope,stage:'parts',parts:{},providerSession:{version:2,kind:'multipart',key,uploadId,partBytes,approvedScope,file:{filename:'fixture.mp4',size,mime:'video/mp4',extension:'mp4',workspaceId:0}},updatedAt:now,spec:{id,sha256:sourceHash},sentinel:'keep'};
+ let journal=structuredClone(record),chain=Promise.resolve(),signs=0,lists=0,writes=0;
+ const remote=[];
+ const storage={get:async k=>{assert.equal(k,'drime-direct-v2:'+id);return structuredClone(journal);},transaction:fn=>{const p=chain.then(async()=>{let next;const r=await fn({get:storage.get,put:async(k,v)=>{assert.equal(k,'drime-direct-v2:'+id);next=structuredClone(v);}});if(next){journal=next;writes++;}return r;});chain=p.catch(()=>{});return p;}};
+ const service={getQuota:async()=>{throw Error('unexpected quota call');},directV2Sign:async(s,numbers)=>{signs++;assert.deepEqual(s,record.providerSession);assert.ok(numbers.every(n=>journal.parts[n].phase==='reserved'));return numbers.map(grant);},directV2List:async s=>{lists++;assert.deepEqual(s,record.providerSession);return structuredClone(remote);}};
+ const run=(cmd,o=owner,enabled=true)=>directControl(storage,service,enabled,id,o,cmd,()=>now);
+ return {run,service,remote,read:()=>journal,change:fn=>{journal=fn(journal);},counts:()=>({signs,lists,writes})};
+}
+test('authenticated pinned session issues window only after durable reservation; concurrent duplicate fails',async()=>{
+ const h=harness();const results=await Promise.all([h.run({action:'issue',numbers:[1,2]}),h.run({action:'issue',numbers:[1,2]})]);
+ assert.equal(results.filter(r=>r.status==='issued').length,1);assert.equal(h.counts().signs,1);assert.equal(h.read().parts[1].phase,'issued');
+ assert.doesNotMatch(JSON.stringify(h.read()),/X-Amz|https:\/\//);assert.equal(h.read().sentinel,'keep');
+ const win=results.find(r=>r.status==='issued').window;assert.equal(win.grants[1].expectedBytes,64);
+});
+test('wrong owner, disabled gate or remote mismatch never signs or lists',async()=>{
+ const h=harness();assert.equal((await h.run({action:'issue',numbers:[1]},'d'.repeat(64))).status,'pending');
+ assert.equal((await h.run({action:'reconcile',receipts:[]},owner,false)).status,'disabled');
+ h.change(j=>({...j,providerSession:{...j.providerSession,uploadId:'wrong'}}));assert.equal((await h.run({action:'issue',numbers:[1]})).status,'pending');
+ assert.deepEqual(h.counts(),{signs:0,lists:0,writes:0});
+});
+test('reconcile exact remote evidence returns Android snapshot with no provider secret; no unnecessary writes',async()=>{
+ const h=harness();await h.run({action:'issue',numbers:[1,2]});
+ h.remote.push({PartNumber:1,ETag:'"one"',Size:partBytes});
+ const r=await h.run({action:'reconcile',receipts:[]});
+ assert.equal(r.status,'reconciled');assert.deepEqual(r.snapshot,{id,sourceHash,size,partBytes,stage:'parts',held:[2],confirmed:[{part:1,size:partBytes,etag:'"one"',sha256:null}]});
+ const writes=h.counts().writes;await h.run({action:'reconcile',receipts:[]});assert.equal(h.counts().writes,writes);
+ h.remote[0].ETag='"changed"';assert.equal((await h.run({action:'reconcile',receipts:[]})).status,'conflict');assert.equal(h.read().stage,'conflict');
+});
+test('lost signing response keeps pending reservation and no blind reissue',async()=>{
+ const h=harness();h.service.directV2Sign=async()=>{throw Error('secret URL');};
+ assert.deepEqual(await h.run({action:'issue',numbers:[1]}),{status:'pending'});assert.equal(h.read().parts[1].phase,'reserved');
+ assert.deepEqual(await h.run({action:'issue',numbers:[1]}),{status:'pending'});
+});

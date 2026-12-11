@@ -207,7 +207,8 @@ const expected={
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
  // Approved extraction of legacy read-only admission + inactive direct-v2 reservation RPC.
 // Approved direct-v2 creation lifecycle, internal and disabled.
-const approvedWorkerBlob='c50ae6ca981359d26f607fb1b349bd2081712b74';
+// Direct-v2 internal authorization/reconciliation RPC (disabled).
+const approvedWorkerBlob='30ebfe786c08dac02cd2af40df66af0ab8ebfa94';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
