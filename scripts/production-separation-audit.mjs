@@ -57,7 +57,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive native direct transport candidate: no runtime call site.
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 const expected={
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "69f6f5d2a03eae27ae481d5a2857d00f6d494617",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "97a8839b18e5f17ac0889a4fe897398867d5bd36",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "c8a1706c7f84c8f725396481126bb2ad8d4c1398",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "65716f31e5a8b5cfc9611eefffac380639e6c15e",
@@ -96,7 +96,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "c290f95607d3899272a1a68a5e749d8665d6bce5",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectUploadTest.kt": "7c06b133dbeef35cf1d5375cbdcdb1f339f23df6",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectUpload.kt": "a7cab56bdaee7057866ec7329fbefab93870c7ec",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeThumbnail.kt": "dbde9113f54ae3946e5838077e691eadf3bd23f7",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeThumbnail.kt": "7b28d73bba1ca60c264e121b5ef956ef9515490b",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeSource.kt": "61e4d886e523dfbd801cae1a19a461473a319035",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePolicy.kt": "a8a4e0120e8947c5b76705d4a6f70beaf7bdd0ea",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeApi.kt": "82ffe3ab73fb9fbd95d62b662163ab6b113fbcc9",

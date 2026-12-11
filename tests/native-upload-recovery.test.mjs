@@ -238,7 +238,7 @@ test('original-only checkpoint does not wait for optional image derivatives or c
  assert.match(thumb,/if \(NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\) != hash\)/);
  });
 
-test('Direct V2 video poster chooses at most one bounded alternate only for a missing or dark first frame',()=>{
+test('Direct V2 video poster keeps good first frame and bounds alternative probes',()=>{
  const encoder=read(root+'providers/drime/NativeDrimeThumbnail.kt');
  const api=read(root+'providers/drime/direct/NativeDrimeDirectApi.kt');
  assert.match(encoder,/preferRepresentativeFrame: Boolean = false/);
@@ -247,8 +247,14 @@ test('Direct V2 video poster chooses at most one bounded alternate only for a mi
  const body=encoder.slice(encoder.indexOf('private fun representativeFrame('),encoder.indexOf('// Direct V2 only. ImageDecoder'));
  assert.equal((body.match(/getScaledFrameAtTime\(/g)||[]).length,1);
  assert.match(body,/if \(first != null && !nearBlack\(first\)\) return first/);
- assert.match(body,/if \(nearBlack\(alternate\)\) \{ alternate.recycle\(\); return first \}/);
+ assert.match(body,/for \(at in posterSampleTimesUs\(duration\)\)/);
+ assert.match(body,/elapsedRealtime\(\) - started >= 2000L\) break/);
+ assert.match(body,/if \(!nearBlack\(alternate\)\) \{\s*fallback\?\.recycle\(\)\s*return alternate/);
+ assert.match(body,/if \(fallback == null\) fallback = alternate else alternate.recycle\(\)/);
+ assert.match(body,/return fallback/);
  assert.match(body,/MediaMetadataRetriever\.OPTION_CLOSEST, 480, 480/);
- assert.match(encoder,/if \(durationMs < 200\) 0L else minOf\(1000L, durationMs \/ 4\) \* 1000L/);
+ assert.match(encoder,/if \(durationMs < 200\) emptyList\(\) else listOf\(/);
+ assert.match(encoder,/minOf\(1000L, durationMs \/ 4\),\s*minOf\(10_000L, durationMs \/ 2\),\s*minOf\(30_000L, durationMs - durationMs \/ 4\)/);
+ assert.match(encoder,/\.distinct\(\)\.map \{ it \* 1000L \}/);
  assert.doesNotMatch(body,/fetch|https?:|UploadStore|delete\(/);
 });

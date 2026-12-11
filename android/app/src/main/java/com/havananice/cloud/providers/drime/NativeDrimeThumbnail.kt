@@ -47,11 +47,15 @@ internal object NativeDrimeThumbnail {
         null
     }.getOrNull()
 
-    // Only Direct V2 on API27+: at most one additional scaled frame from
-    // the same local URI. A dark legitimate scene remains valid if no better
-    // frame is available. No original download, no change to legacy uploads.
-    internal fun posterSampleTimeUs(durationMs: Long): Long =
-        if (durationMs < 200) 0L else minOf(1000L, durationMs / 4) * 1000L
+    // Direct V2 local video only. Keep a good first frame; otherwise probe
+    // at most three distinct, bounded positions. The time budget is checked
+    // between decoder calls (a platform decoder call itself can block).
+    internal fun posterSampleTimesUs(durationMs: Long): List<Long> =
+        if (durationMs < 200) emptyList() else listOf(
+            minOf(1000L, durationMs / 4),
+            minOf(10_000L, durationMs / 2),
+            minOf(30_000L, durationMs - durationMs / 4)
+        ).distinct().map { it * 1000L }
 
     private fun nearBlack(bitmap: Bitmap): Boolean {
         for (y in 0..4) for (x in 0..4) {
@@ -65,16 +69,26 @@ internal object NativeDrimeThumbnail {
     @android.annotation.TargetApi(27)
     private fun representativeFrame(retriever: MediaMetadataRetriever, first: Bitmap?): Bitmap? {
         if (first != null && !nearBlack(first)) return first
-        val alternate = runCatching {
-            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
-            val at = posterSampleTimeUs(duration)
-            if (at > 0) retriever.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST, 480, 480) else null
-        }.getOrNull() ?: return first
-        if (first == null) return alternate
-        if (alternate === first) return first
-        if (nearBlack(alternate)) { alternate.recycle(); return first }
-        first.recycle()
-        return alternate
+        var fallback = first
+        val started = android.os.SystemClock.elapsedRealtime()
+        val duration = runCatching {
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
+        }.getOrNull() ?: 0L
+        for (at in posterSampleTimesUs(duration)) {
+            if (android.os.SystemClock.elapsedRealtime() - started >= 2000L) break
+            val alternate = runCatching {
+                retriever.getScaledFrameAtTime(at, MediaMetadataRetriever.OPTION_CLOSEST, 480, 480)
+            }.getOrNull() ?: continue
+            if (alternate === fallback) continue
+            if (!nearBlack(alternate)) {
+                fallback?.recycle()
+                return alternate
+            }
+            if (fallback == null) fallback = alternate else alternate.recycle()
+        }
+        // A legitimately dark clip is still a valid video. Never discard its
+        // only usable frame, and never download the original to find a poster.
+        return fallback
     }
 
     // Direct V2 only. ImageDecoder applies all eight EXIF orientations on
