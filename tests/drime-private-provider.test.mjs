@@ -1170,3 +1170,13 @@ test('explicit Drime Trash reads only current authenticated catalog records and 
  assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/thumbnail\?trash=1/);
  assert.match(read('src/features/trash/TrashViewer.tsx'),/\?trash=1/);
 });
+
+test('F4 legacy diagnostic explicitly separates global reservation from reviewed sessions',()=>{
+ const ui=read('src/features/drime/DrimePendingDiagnostics.tsx');
+ assert.match(ui,/sesiones legacy revisadas/);
+ assert.match(ui,/revisión legacy completa/);
+ assert.match(ui,/Reserva global \(incluye Direct V2\)/);
+ assert.match(ui,/Direct V2 no está incluido en este listado/);
+ assert.match(ui,/no demuestra espacio liberable/);
+ assert.doesNotMatch(ui,/Cancelables con seguridad/);
+});
