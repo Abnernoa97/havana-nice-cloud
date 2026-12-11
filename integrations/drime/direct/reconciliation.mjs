@@ -45,7 +45,6 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
  for(const [n,c] of client){
   const p=before.parts[n];
   requireValue(['issued','confirmed'].includes(p?.phase),'direct_unissued_receipt');
-  requireValue(!p.renewal,'direct_renewal_pending');
   if(p.renewals||c.attempt!==undefined)requireValue(c.attempt===p.attempt,'direct_stale_receipt');
   if(p.expectedHash)requireValue(c.sha256===p.expectedHash,'direct_source_changed');
  }
@@ -63,13 +62,19 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
    await tx.put({...j,stage:'conflict'});
    return {status:'conflict',confirmed:[],missing:[],contentVerified:false};
   }
-  const confirmed=[],missing=[],released=[];
-  for(const [key,p] of Object.entries(j.parts)){
+  const confirmed=[],missing=[],released=[],renewable=[];
+  for(const [key,original] of Object.entries(j.parts)){
    const n=Number(key),r=byPart.get(n),c=client.get(n);
+   let p=original;
+   if(p.phase==='issued'&&p.renewal&&(r||clock()-p.renewal.at>=120000)){
+    // An undelivered renewal loses its CAS; the original issued attempt
+    // remains authoritative. Never erase accepted bytes or reset the count.
+    const {renewal,...prior}=p;
+    p=prior;next.parts[n]=p;
+   }
    if(p.phase==='confirmed'){
     confirmed.push({part:n,size:p.size,etag:p.etag,sha256:p.sha256??null,recovered:p.recovered===true});
    }else if(p.phase==='issued'&&r){
-    requireValue(!p.renewal,'direct_renewal_pending');
     const value={part:n,size:r.Size,etag:r.ETag,sha256:c?.sha256??null,recovered:!c};
     // Recovery from listing alone remains transport evidence, not content proof.
     next.parts[n]={...p,phase:'confirmed',size:value.size,etag:value.etag,sha256:value.sha256,recovered:value.recovered,confirmedAt:clock()};
@@ -83,10 +88,12 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
    }else if(p.phase==='issued'||p.phase==='reserved'){
     // Explicit renewal is a separate operation; an ordinary list never issues URLs.
     missing.push({part:n,phase:p.phase,providerExpiresAt:p.providerExpiresAt??null,retryAllowed:false});
+    if(p.phase==='issued'&&!p.renewal&&Number.isFinite(p.useBefore)&&(p.renewals??0)<2)
+     renewable.push({part:n,attempt:p.attempt,notBefore:p.useBefore+180000,remaining:2-(p.renewals??0)});
    }
   }
   await tx.put(next);
-  return {status:'reconciled',confirmed:confirmed.sort((a,b)=>a.part-b.part),missing,released:released.sort((a,b)=>a-b),contentVerified:false};
+  return {status:'reconciled',confirmed:confirmed.sort((a,b)=>a.part-b.part),missing,released:released.sort((a,b)=>a-b),renewable,contentVerified:false};
  });
 }
 // Completion is gated by the exact current remote ledger, not the old client receipts.

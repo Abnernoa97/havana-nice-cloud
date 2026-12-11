@@ -43,7 +43,7 @@ test('reconcile exact remote evidence returns Android snapshot with no provider 
  const h=harness();await h.run({action:'issue',numbers:[1,2]});
  h.remote.push({PartNumber:1,ETag:'"one"',Size:partBytes});
  const r=await h.run({action:'reconcile',receipts:[]});
- assert.equal(r.status,'reconciled');assert.deepEqual(r.snapshot,{id,sourceHash,size,partBytes,stage:'parts',held:[2],confirmed:[{part:1,size:partBytes,etag:'"one"',sha256:null}]});
+ assert.equal(r.status,'reconciled');assert.deepEqual(r.snapshot,{id,sourceHash,size,partBytes,stage:'parts',held:[2],renewable:[{part:2,attempt:h.read().parts[2].attempt,notBefore:now+300000,remaining:2}],confirmed:[{part:1,size:partBytes,etag:'"one"',sha256:null}]});
  const writes=h.counts().writes;await h.run({action:'reconcile',receipts:[]});assert.equal(h.counts().writes,writes);
  h.remote[0].ETag='"changed"';assert.equal((await h.run({action:'reconcile',receipts:[]})).status,'conflict');assert.equal(h.read().stage,'conflict');
 });
@@ -113,4 +113,28 @@ test('late arrival during renewal prevents URL delivery',async()=>{
  h.service.directV2Sign=async(s,ns)=>{h.remote.push({PartNumber:1,ETag:'"late"',Size:partBytes});return ns.map(n=>grant(n,time));};
  assert.equal((await h.run({action:'renew',part:1,expectedHash:'d'.repeat(64)},owner,true,time)).status,'pending');
  assert.equal(h.read().parts[1].phase,'issued');assert.ok(h.read().parts[1].renewal);
+});
+
+test('interrupted renewal reconciles late arrival and preserves original attempt',async()=>{
+ const h=harness();const initial=await h.run({action:'issue',numbers:[1]});
+ const time=now+300000,expectedHash='d'.repeat(64);
+ h.service.directV2Sign=async(s,ns)=>{h.remote.push({PartNumber:1,ETag:'"late"',Size:partBytes});return ns.map(n=>grant(n,time));};
+ assert.equal((await h.run({action:'renew',part:1,expectedHash},owner,true,time)).status,'pending');
+ assert.ok(h.read().parts[1].renewal);
+ const r=await h.run({action:'reconcile',receipts:[{part:1,attempt:initial.window.attempt,size:partBytes,etag:'"late"',sha256:expectedHash}]},owner,true,time);
+ assert.equal(r.status,'reconciled');assert.equal(r.snapshot.confirmed.length,1);
+ assert.equal(h.read().parts[1].phase,'confirmed');assert.equal(h.read().parts[1].attempt,initial.window.attempt);assert.equal(h.read().parts[1].renewal,undefined);
+});
+test('stale unreturned renewal is fenced by reconcile without discarding prior issued claim',async()=>{
+ const h=harness();const initial=await h.run({action:'issue',numbers:[1]});
+ const time=now+300000,expectedHash='d'.repeat(64);
+ let entered,proceed;const started=new Promise(r=>entered=r),blocked=new Promise(r=>proceed=r);
+ h.service.directV2Sign=async(s,ns)=>{entered();await blocked;return ns.map(n=>grant(n,time));};
+ const pending=h.run({action:'renew',part:1,expectedHash},owner,true,time);await started;
+ const early=await h.run({action:'reconcile',receipts:[]},owner,true,time+119999);
+ assert.deepEqual(early.snapshot.held,[1]);assert.equal(early.snapshot.renewable,undefined);
+ const later=await h.run({action:'reconcile',receipts:[]},owner,true,time+120000);
+ assert.deepEqual(later.snapshot.held,[1]);assert.deepEqual(later.snapshot.renewable,[{part:1,attempt:initial.window.attempt,notBefore:time,remaining:1}]);
+ assert.equal(h.read().parts[1].renewal,undefined);assert.equal(h.read().parts[1].phase,'issued');
+ proceed();assert.equal((await pending).status,'pending');
 });
