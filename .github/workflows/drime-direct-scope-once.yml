@@ -1,0 +1,25 @@
+name: HAVANA CLOUD · Drime direct scope probe (NO PUT)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/drime-direct-scope-once.yml'
+permissions:
+  contents: read
+concurrency:
+  group: drime-direct-scope-once
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ github.event.head_commit.message == 'test(drime): authorized one-shot private scope probe no PUT' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Create, sign and abort one synthetic session in verified lab folder
+        env:
+          DRIME_LAB_API_TOKEN: ${{ secrets.DRIME_LAB_API_TOKEN }}
+        run: node tests/fixtures/drime-direct/live-scope-probe.mjs
