@@ -521,3 +521,20 @@ test('D2 superseded disk waits and late quota bodies cannot restart or pause the
  assert.ok(failure.indexOf('if (!isLatestRead()) return null;')<failure.indexOf('cloudQuotaUntilRef.current = reset'));
  assert.ok(failure.indexOf('if (!isLatestRead()) return null;')>failure.indexOf('await bootstrapResponse.clone().json()'));
 });
+
+
+test('E5 failed remote invalidation retains fresh intent for the next existing trigger without a retry loop',async()=>{
+ const app=readFileSync('src/app/App.tsx','utf8');
+ const a=app.indexOf('      const fresh=owner.pendingFresh;'),b=app.indexOf('    const queueRefresh=',a);
+ const block=app.slice(a,b);
+ assert.match(block,/owner.pending=false;owner.pendingFresh=false;owner.busy=true/);
+ assert.match(block,/if\(items===null\)\{owner.pendingFresh \|\|= fresh;return;\}/);
+ assert.match(block,/\.catch\(\(\)=>\{owner.pendingFresh \|\|= fresh;\}\)\.finally/);
+ assert.match(block,/if\(owner.pending\)owner.request\?\.\(\)/);
+ assert.doesNotMatch(block,/setTimeout|setInterval|fetch\(/);
+ const restore=new Function('owner','fresh','return function(){owner.pendingFresh ||= fresh;}');
+ for(const [initial,fresh,expected] of [[false,true,true],[true,false,true],[false,false,false]]){
+   const owner={pendingFresh:initial,pending:false};restore(owner,fresh)();
+   assert.equal(owner.pendingFresh,expected);assert.equal(owner.pending,false);
+ }
+});

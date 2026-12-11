@@ -3504,13 +3504,14 @@ export default function App() {
       owner.pending=false;owner.pendingFresh=false;owner.busy=true;owner.lastAttempt=Date.now();
       const before=liveCatalogRef.current?.etag;
       void (fresh ? loadPrivateData() : loadAutomaticPrivateData()).then(items=>{
-        if(disposed||items===null)return;
+        if(items===null){owner.pendingFresh ||= fresh;return;}
+        if(disposed)return;
         const after=liveCatalogRef.current?.etag;
         // If a remote change arrived while Trash was busy, a later
         // unchanged bootstrap must still reconcile its separate list.
         if(showStorageInfo&&showTrash&&!trashBusy&&trashCatalogRevisionRef.current!== (after??null))void loadTrashItems();
         if(showStorageInfo&&!showTrash&&before!==after)window.dispatchEvent(new Event('hn-drime-quota-refresh'));
-      }).finally(()=>{
+      }).catch(()=>{owner.pendingFresh ||= fresh;}).finally(()=>{
         owner.busy=false;
         // If the effect changed while this request was in flight, wake the
         // new owner instead of accidentally using the disposed timer.
