@@ -5,7 +5,7 @@ type Quota={connected?:boolean;usedBytes?:number;totalBytes?:number;availableByt
 type QuotaPort={getQuota():Promise<unknown>};
 type ReadPort=Pick<DurableObjectStorage,'get'>;
 type TxPort=Pick<DurableObjectStorage,'transaction'>;
-type DirectReservation={version:2;owner:string;spec:DrimeUploadSpec;partBytes:number;stage:'creating';updatedAt:number};
+type DirectReservation={version:2;owner:string;spec:DrimeUploadSpec;partBytes:number;stage:'creating';updatedAt:number;creationAttempts?:number};
 export function validQuota(value:unknown):value is Required<Quota>{
   const q=value as Quota|null;
   return Boolean(q?.connected&&Number.isSafeInteger(q.totalBytes)&&Number.isSafeInteger(q.usedBytes)&&
@@ -120,8 +120,24 @@ async function recoverConfirmedConflict(storage:TxPort,service:DirectStartPort,j
   });
  }catch{return false;}
 }
-// Only the transaction winner can invoke provider creation. A lost creation
-// reply is never treated as a declined admission, nor automatically repeated.
+// Creation only allocates an empty multipart session, not a file or bytes.
+// Before a session is durably published, no grant can be returned to Android.
+// A stale creation-only reservation can be claimed once, with the same
+// identity and quota reservation. A late first result cannot win the CAS.
+// An orphan EMPTY multipart session is possible, never a second original.
+const CREATION_RETRY_AFTER_MS=300_000;
+async function claimEmptyCreationRetry(storage:TxPort,existing:DirectReservation,key:string,now:number,mediaPrefix:string){
+ if(existing.stage!=='creating'||!Number.isSafeInteger(existing.updatedAt)||now-existing.updatedAt<CREATION_RETRY_AFTER_MS||
+   (existing.creationAttempts??1)!==1||
+   Object.keys(existing).some(k=>!['version','owner','spec','partBytes','stage','updatedAt','creationAttempts'].includes(k)))return false;
+ return storage.transaction(async tx=>{
+  const r=await tx.get<DirectReservation>(key);
+  if(!r||JSON.stringify(r)!==JSON.stringify(existing)||
+   await tx.get(DRIME_UPLOAD_PREFIX+existing.spec.id)||await tx.get(mediaPrefix+'drime:'+existing.spec.id))return false;
+  await tx.put(key,{...r,updatedAt:now,creationAttempts:2});
+  return true;
+ });
+}
 // Existing journals can be inspected even when admission is switched off.
 export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStartPort|undefined,enabled:boolean,
  spec:DrimeUploadSpec,owner:string,partBytes:number,folderPrefix:string,mediaPrefix:string,now=Date.now()){
@@ -133,8 +149,10 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
   if(!matchesReservation(existing,spec,owner,partBytes))return {status:'conflict'} as const;
   if(existing.stage==='conflict'&&enabled&&service&&'providerSession' in existing&&
     await recoverConfirmedConflict(storage,service,existing,key,now))return {status:'ready'} as const;
-  return {status:directBeginStatus(existing.stage)} as const;
- }
+  if(existing.stage!=='creating'||!enabled||!service?.directV2Start||
+    !await claimEmptyCreationRetry(storage,existing as DirectReservation,key,now,mediaPrefix))
+    return {status:directBeginStatus(existing.stage)} as const;
+ }else{
  if(!enabled||!service?.directV2Start)return {status:'disabled'} as const;
  const claim=await reserveDirectV2(storage,service,enabled,spec,owner,partBytes,folderPrefix,mediaPrefix,now);
  if(claim.status==='existing'){
@@ -142,6 +160,8 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
    return {status:matchesReservation(current,spec,owner,partBytes)&&current?directBeginStatus(current.stage):'conflict'} as const;
  }
  if(claim.status!=='reserved')return claim;
+ }
+ if(!service?.directV2Start)return {status:'disabled'} as const;
  try{
    const raw=await service.directV2Start({name:spec.name,size:spec.size,mime:spec.mime},partBytes);
    const s=validatedSession(raw,spec,partBytes);
@@ -156,7 +176,7 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
      return {status:'ready'} as const;
    });
  }catch{
-   // Reservation is retained until exact remote outcome can be established.
+   // Reservation is retained; only an empty creation claim may be retried once.
    return {status:'creation_pending'} as const;
  }
 }

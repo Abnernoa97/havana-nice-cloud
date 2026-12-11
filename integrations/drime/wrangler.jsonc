@@ -14,5 +14,8 @@
       "head_sampling_rate": 1,
       "persist": true
     }
+  },
+  "vars": {
+    "DRIME_DIRECT_V2_ENABLED": "1"
   }
 }

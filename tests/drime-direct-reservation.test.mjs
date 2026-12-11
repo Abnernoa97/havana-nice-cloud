@@ -57,7 +57,7 @@ test('only the reservation winner creates a provider session and stores exact pr
  assert.equal(j.geometry.count,2);assert.equal(j.sourceHash,spec.sha256);assert.doesNotMatch(JSON.stringify(j),/must-not-persist|X-Amz/);
  assert.deepEqual(await start(h,false),{status:'ready'});assert.deepEqual(await start(h,true,'d'.repeat(64)),{status:'conflict'});assert.equal(creates,1);
 });
-test('ambiguous creation preserves reservation and never creates again',async()=>{
+test('ambiguous creation preserves reservation and never immediately repeats',async()=>{
  const h=harness();let creates=0;
  h.service.directV2Start=async()=>{creates++;throw Error('lost reply');};
  assert.deepEqual(await start(h),{status:'creation_pending'});assert.deepEqual(await start(h),{status:'creation_pending'});
@@ -154,4 +154,48 @@ test('frozen recovery accepts ordinary quoted ETags and rejects malformed contro
   assert.deepEqual(h.kv.get(k).parts,frozen.parts);
   assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
  }
+});
+
+test('stale empty creation retries once without another reservation and fences concurrent callers',async()=>{
+ const h=harness();let creates=0;
+ h.service.directV2Start=async()=>{creates++;throw Error('disabled or lost reply');};
+ assert.equal((await start(h)).status,'creation_pending');
+ const k=DRIME_DIRECT_V2_PREFIX+id;
+ const at=(time,o=owner,enabled=true)=>beginDirectV2(h.storage,h.service,enabled,spec,o,5*MiB,'folder:','media:',time);
+ assert.equal((await at(300099)).status,'creation_pending');
+ assert.equal((await at(300100,'d'.repeat(64))).status,'conflict');
+ assert.equal((await at(300100,owner,false)).status,'creation_pending');
+ assert.equal(creates,1);
+ h.service.directV2Start=async()=>{creates++;return response;};
+ const results=await Promise.all([at(300100),at(300100)]);
+ assert.ok(results.some(r=>r.status==='ready'));
+ assert.equal(creates,2);assert.equal(h.kv.get(k).stage,'parts');
+ assert.equal(h.kv.get(k).creationAttempts,2);
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+ assert.equal((await at(900100)).status,'ready');assert.equal(creates,2);
+});
+test('a late first creation cannot replace the claimed second session',async()=>{
+ const h=harness();let entered,release;
+ const started=new Promise(r=>{entered=r;}),held=new Promise(r=>{release=r;});let calls=0;
+ h.service.directV2Start=async()=>{if(++calls===1){entered();await held;return response;}return {...response,uploadId:'replacement'};};
+ const first=start(h);await started;
+ const second=await beginDirectV2(h.storage,h.service,true,spec,owner,5*MiB,'folder:','media:',300100);
+ assert.equal(second.status,'ready');
+ release();assert.equal((await first).status,'creation_pending');
+ assert.equal(h.kv.get(DRIME_DIRECT_V2_PREFIX+id).remote.uploadId,'replacement');
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+});
+test('second ambiguous creation never creates a third or retries a journal with remote evidence',async()=>{
+ const h=harness();let calls=0;h.service.directV2Start=async()=>{calls++;throw Error('lost');};
+ const at=time=>beginDirectV2(h.storage,h.service,true,spec,owner,5*MiB,'folder:','media:',time);
+ await at(100);const k=DRIME_DIRECT_V2_PREFIX+id,prior=h.kv.get(k);
+ h.kv.set(k,{...prior,remote:{key:remoteKey,uploadId:'known'}});
+ assert.equal((await at(300100)).status,'creation_pending');assert.equal(calls,1);
+ h.kv.set(k,prior);await at(300100);await at(900100);
+ assert.equal(calls,2);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+});
+test('production bridge source explicitly configures the private direct gate',()=>{
+ const cfg=JSON.parse(readFileSync('integrations/drime/wrangler.jsonc','utf8'));
+ assert.equal(cfg.vars.DRIME_DIRECT_V2_ENABLED,'1');
+ assert.equal(cfg.keep_vars,true);
 });
