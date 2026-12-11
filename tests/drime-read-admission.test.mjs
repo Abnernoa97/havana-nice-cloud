@@ -662,3 +662,18 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
   for(const item of [{drimeThumbnail:{}},{drimeDisplayPreview:{}},{trashedAt:'now'},{driveTrashed:true}])assert.equal(call(true,false,true,true,item),undefined);
   assert.equal(call(true,false,true,true,{},'b'),undefined);
  });
+
+ test('a failed stored thumbnail gets one separate bounded vendor URL without inheriting receipt proof',()=>{
+  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+  const expr=g.match(/const vendorFallbackSrc=([\s\S]*?);/)[1];
+  const choose=new Function('isDrime','canReadDirect','vendorFallbackIdentity','identity','nearby','item','thumbnailBase','revision','return '+expr);
+  const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=h&drimeSize=10';
+  const run=(drime=true,auth=true,key='a',near=true,item={drimeThumbnail:{}})=>choose(drime,auth,key,'a',near,item,base,'v1');
+  assert.equal(run(),base+'&v=v1&retry=vendor');
+  assert.equal(run(false),undefined);assert.equal(run(true,false),undefined);assert.equal(run(true,true,'b'),undefined);assert.equal(run(true,true,'a',false),undefined);
+  for(const item of [{},{drimeThumbnail:{},trashedAt:'now'},{drimeThumbnail:{},driveTrashed:true}])assert.equal(run(true,true,'a',true,item),undefined);
+  assert.match(g,/vendorFallbackSrc\?null:useHd\?hdProof:proof/);
+  assert.match(g,/vendorFallbackSrc\?undefined:item/);
+  assert.match(g,/if\(directFallbackSrc\|\|vendorFallbackSrc\)\{[^}]*return;\}/);
+  assert.match(g,/setVendorFallbackIdentity\(identity\);return;/);
+ });

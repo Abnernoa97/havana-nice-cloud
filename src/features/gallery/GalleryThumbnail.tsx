@@ -41,6 +41,7 @@ export default function GalleryThumbnail({
   const ready=decodedSrc!==null;
   const [useOriginal, setUseOriginal] = useState(false);
   const [directFallbackIdentity,setDirectFallbackIdentity]=useState('');
+  const [vendorFallbackIdentity,setVendorFallbackIdentity]=useState('');
   const retryTimerRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const [nearby,setNearby]=useState(false);
@@ -174,7 +175,11 @@ export default function GalleryThumbnail({
   // Use the exact authorized provider URL, never a video original as a poster.
   const directFallbackSrc=isDrime&&!isVideo&&canReadDirect&&directFallbackIdentity===identity&&nearby&&!item.drimeThumbnail&&!item.drimeDisplayPreview&&!item.trashedAt&&!item.driveTrashed
     ? mediaSourceUrl(item,'content',true) : undefined;
-  const drimeRemote = useDrimeRemoteImage(candidateSrc, !directFallbackSrc && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, useHd?hdProof:proof, recoveringCatalog, useHd?undefined:authenticatedItem, item);
+  // A failed stored derivative may try the provider's bounded thumbnail once.
+  // Separate URL and no stored-JPEG proof: never cache vendor bytes as that receipt.
+  const vendorFallbackSrc=isDrime&&canReadDirect&&vendorFallbackIdentity===identity&&nearby&&!!item.drimeThumbnail&&!item.trashedAt&&!item.driveTrashed
+    ? thumbnailBase+'&v='+revision+'&retry=vendor' : undefined;
+  const drimeRemote = useDrimeRemoteImage(vendorFallbackSrc||candidateSrc, !directFallbackSrc && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, vendorFallbackSrc?null:useHd?hdProof:proof, recoveringCatalog, vendorFallbackSrc||useHd?undefined:authenticatedItem, vendorFallbackSrc?undefined:item);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
@@ -275,7 +280,11 @@ export default function GalleryThumbnail({
       onError={()=>{
         // Native image errors do not expose HTTP status. The original endpoint
         // performs its own session and exact live identity authorization.
-        if(directFallbackSrc){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
+        if(directFallbackSrc||vendorFallbackSrc){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
+        if(isDrime&&canReadDirect&&nearby&&item.drimeThumbnail&&!item.trashedAt&&!item.driveTrashed&&
+           !useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&src&&src===drimeRemote.url&&!src.startsWith('blob:')){
+          setDecodedSrc(null);recordDiagnosticAction('thumbnailError');setVendorFallbackIdentity(identity);return;
+        }
         if(isDrime&&!isVideo&&canReadDirect&&nearby&&!item.drimeThumbnail&&!item.drimeDisplayPreview&&!item.trashedAt&&!item.driveTrashed&&src&&src===drimeRemote.url&&!src.startsWith('blob:')){
           recordDiagnosticAction('photoOriginalFallback');setDirectFallbackIdentity(identity);return;
         }

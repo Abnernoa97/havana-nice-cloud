@@ -172,7 +172,7 @@ export default class DrimeStorage extends WorkerEntrypoint {
   // durable sidecar lifecycle is implemented.
   async readStoredThumbnail(original,thumbnail) {
     const token = this.env.DRIME_API_TOKEN?.trim();
-    return observeDrimeRead('stored-thumbnail', () => token ? drimeReadTransport(token).readStoredThumbnail(original,thumbnail) : new Response(null, { status: 503 }));
+    return observeDrimeRead('stored-thumbnail', () => token ? drimeReadTransport(token).readStoredThumbnail(original,thumbnail,undefined,(stage,status)=>console.info('DRIME_THUMB_STAGE',JSON.stringify({stage,status}))) : new Response(null, { status: 503 }));
   }
 
   async readStoredDisplay(original,preview) {

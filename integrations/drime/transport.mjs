@@ -106,18 +106,28 @@ export class DrimeTransport {
   // A self-generated JPEG thumbnail may be stored as a distinct private Drime
   // entry, linked by the original's immutable remote ID. This is read-only;
   // admission and deletion must be coordinated durably before enabling writes.
-  async readStoredThumbnail(original,thumbnail,recovery) {
+  async readStoredThumbnail(original,thumbnail,recovery,report=()=>{}) {
     requireValue(original&&typeof original.remoteId==='string'&&/^[1-9][0-9]*$/.test(original.remoteId)&&Number.isSafeInteger(Number(original.remoteId)),'invalid_catalog_identity');
     requireValue(thumbnail&&thumbnail.remoteId!==original.remoteId&&thumbnail.remoteHash!==original.remoteHash&&integer(thumbnail.size)&&thumbnail.size<=128*1024&&typeof thumbnail.sha256==='string'&&/^[a-f0-9]{64}$/.test(thumbnail.sha256),'invalid_thumbnail_identity');
-    const parent=await this.verifyCatalogEntry(original);
+    // Report fixed failure stages only, without another provider request or identifiers.
+    const notify=(stage,status)=>{try{report(stage,status);}catch{/* telemetry is optional */}};
+    const lookup=async(identity,stage)=>{
+      try{return await this.verifyCatalogEntry(identity);}
+      catch(error){const status=/^provider_http_([1-5][0-9]{2})$/.exec(error?.message||'');notify(stage,status?Number(status[1]):502);throw error;}
+    };
+    const parent=await lookup(original,'parent-model');
     requireValue((parent.public===false||parent.public===0)&&!deletionConflict(deletionEvidence(parent)),'private_entry_unverified');
-    const entry=await this.verifyCatalogEntry(thumbnail);
+    const entry=await lookup(thumbnail,'thumbnail-model');
     requireValue((entry.public===false||entry.public===0)&&!deletionConflict(deletionEvidence(entry))&&entry.name==='HAVANA-DRIME-THUMB-'+original.remoteId+'.jpg'&&entry.mime==='image/jpeg'&&entry.type==='image','thumbnail_identity_mismatch');
     if(recovery){
       const exact=deletionEvidence(entry);
       if(!confirmedLive(recovery.listing,exact)||entry.parent_id!==undefined&&entry.parent_id!==null)return new Response(null,{status:409});
     }
-    return this.readBoundedThumbnailResponse(await this.download(thumbnail.remoteHash),128*1024,thumbnail.size,thumbnail.sha256);
+    try{
+      const response=await this.readBoundedThumbnailResponse(await this.download(thumbnail.remoteHash),128*1024,thumbnail.size,thumbnail.sha256);
+      if(response.status!==200)notify('thumbnail-download',response.status);
+      return response;
+    }catch(error){const status=/^provider_http_([1-5][0-9]{2})$/.exec(error?.message||'');notify('thumbnail-download',status?Number(status[1]):502);throw error;}
   }
   // Private HD receipt: verify exact parent and distinct derived object.
   // No original bytes are downloaded. Same bounded digest reader as thumbnails.

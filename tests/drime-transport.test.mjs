@@ -502,3 +502,17 @@ test('bounded derivative failures retain actual HTTP status and only safe retry 
   body.enqueue(new TextEncoder().encode('late image bytes'));body.close();
   assert.equal(await response.text(),'late image bytes');
  });
+
+ test('stored thumbnail failure telemetry distinguishes missing parent, derivative model and download without extra requests',async()=>{
+ const original={remoteId:'9',remoteHash:'original',size:5000000};
+ const thumbnail={remoteId:'10',remoteHash:'thumb',size:6,sha256:'a'.repeat(64)};
+ const parent={id:9,hash:'original',file_size:original.size,workspace_id:0,type:'image',public:false};
+ const entry={id:10,hash:'thumb',file_size:6,workspace_id:0,type:'image',public:false,name:'HAVANA-DRIME-THUMB-9.jpg',mime:'image/jpeg'};
+ for(const [failed,stage] of [[1,'parent-model'],[2,'thumbnail-model'],[3,'thumbnail-download']]){
+  let calls=0;const reports=[];
+  const t=new DrimeTransport('secret',async()=>{calls++;if(calls===failed)return new Response(null,{status:404});return Response.json({status:'success',fileEntry:calls===1?parent:entry});});
+  try{const r=await t.readStoredThumbnail(original,thumbnail,undefined,(...args)=>reports.push(args));assert.equal(r.status,404);}
+  catch(e){assert.match(e.message,/provider_http_404/);}
+  assert.equal(calls,failed);assert.deepEqual(reports,[[stage,404]]);
+ }
+ });
