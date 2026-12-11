@@ -581,15 +581,15 @@ test('decoded gallery pixels survive catalog recovery transition with unchanged 
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  const reset=g.slice(g.indexOf('    setAttempt(0);'),g.indexOf('  }, [identity]);'));
  assert.doesNotMatch(reset,/setDecodedSrc\(|setReady\(/);
- const condition=g.match(/\$\{(src && decodedSrc===src) \? 'is-ready' : 'is-pending'\}/)[1];
- const visible=new Function('src','decodedSrc','return Boolean('+condition+')');
+ const condition=g.match(/\$\{(displayedSrc && decodedSrc===displayedSrc) \? 'is-ready' : 'is-pending'\}/)[1];
+ const visible=new Function('displayedSrc','decodedSrc','return Boolean('+condition+')');
  const url='/api/media/drime%3A1/thumbnail?v=1';
  assert.equal(visible(url,url),true);
  assert.equal(visible(undefined,url),false);
  assert.equal(visible('/api/media/drime%3A1/thumbnail?v=2',url),false);
  assert.equal(visible('/api/media/drime%3A2/thumbnail?v=1',url),false);
  assert.equal(visible(url,null),false);
- assert.match(g,/if\(node.complete&&node.naturalWidth>0\)\{\s*setDecodedSrc\(node.getAttribute\('src'\)\);/);
+ assert.match(g,/if\(node.complete&&node.naturalWidth>0\)\{\s*const decoded=node.getAttribute\('src'\);\s*setDecodedSrc\(decoded\);/);
  assert.match(g,/setDecodedSrc\(null\);/);
 });
 
