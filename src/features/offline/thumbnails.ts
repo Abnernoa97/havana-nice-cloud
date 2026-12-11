@@ -17,6 +17,7 @@ import {
   type LocalPhotoKind,
   type LocalPhotoRecord,
 } from './cache';
+import { readBoundedImageBlob } from './photo-source-validation';
 
 export type ThumbnailObjectUrlResult =
   | { status: 'hit'; url: string }
@@ -94,15 +95,16 @@ export async function readLocalPhotoObjectUrl(
   const result = await readVerifiedLocalPhoto(item, kind, access, options.ports ?? normalPorts);
   if (result.status !== 'hit') return { status: 'miss', reason: result.status };
   try {
-    const blob = await result.response.blob();
+    // Do not materialize an oversized or corrupt cached body before rejecting it.
+    const blob = await readBoundedImageBlob(result.response,result.expectedBytes);
     if (!blob.type.startsWith('image/') || blob.size !== result.expectedBytes ||
         blob.size > LOCAL_FIRST_MAX_IMAGE_BYTES) {
       return { status: 'miss', reason: 'invalid-image-blob' };
     }
     const create = options.createObjectUrl ?? (blobValue => URL.createObjectURL(blobValue));
     return { status: 'hit', url: create(blob) };
-  } catch {
-    return { status: 'miss', reason: 'decode-unavailable' };
+  } catch (error) {
+    return { status: 'miss', reason: error instanceof Error && /^offline_/.test(error.message) ? 'invalid-image-blob' : 'decode-unavailable' };
   }
 }
 

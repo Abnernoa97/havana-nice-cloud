@@ -101,3 +101,17 @@ await assert.rejects(clearPhotoCopiesIncludingNative(async()=>{throw Error('web_
    }
  }
  assert.equal(calls.put,0);assert.equal(calls.delete,0);
+
+ // E6: a corrupted stream without Content-Length is cancelled at the receipt
+ // boundary; do not accumulate the rest of an unexpectedly large body.
+ let cancelled=false;
+ const oversized={...ports,matchPhoto:async()=>new Response(new ReadableStream({
+   start(controller){controller.enqueue(new Uint8Array(6));},
+   cancel(){cancelled=true;},
+ }),{headers:{'content-type':'image/jpeg'}})};
+ const before=calls.create;
+ const bounded=await readLocalThumbnailObjectUrl(photo,online,{ports:oversized,createObjectUrl});
+ assert.deepEqual(bounded,{status:'miss',reason:'invalid-image-blob'});
+ assert.equal(cancelled,true);
+ assert.equal(calls.create,before);
+ assert.equal(calls.put,0);assert.equal(calls.delete,0);
