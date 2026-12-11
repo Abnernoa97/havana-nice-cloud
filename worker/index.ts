@@ -4019,9 +4019,7 @@ export default {
       }
       const store = googleStore(env);
 
-      // Unlike a decoding error, a failing Durable Object lookup must not
-      // become an unexplained 500 in Android Media3. Return a safe 503 while
-      // retaining the verified offline library and existing source records.
+      // Catalog errors return 503 without altering offline copies.
       let media: MediaRecord | null;
       let account: {refreshToken:string} | null;
       try {
@@ -4029,8 +4027,7 @@ export default {
           const resolved=await store.getDrimeReadableMedia(mediaKey);
           if(resolved.unavailable)return drimeCatalogUnavailableResponse(resolved);
           if(resolved.missing)return json({error:'media_not_found'},{status:404,headers:{'cache-control':'private, no-store'}});
-          // A current server-owned descriptor avoids SQL for every byte range.
-          // Preserve existing explicit access to trash through the original SQL route.
+          // Legacy fallback only for existing ineligible records (including trash).
           media=resolved.record??await store.getMedia(mediaKey);
         }else media = await store.getMedia(mediaKey);
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
