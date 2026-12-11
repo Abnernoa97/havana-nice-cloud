@@ -1,0 +1,101 @@
+{
+  "project": "HAVANA CLOUD",
+  "purpose": "H2-H3 evidence inventory only; not a deployment manifest",
+  "state": "BLOCKED_ACTIVE_UPLOAD",
+  "productionReleaseApproved": false,
+  "source": "2a1264b6b7e8c4849c8bcbd06335816542ac7335",
+  "quality": {
+    "source": "de5b16e404a974c41890c03bcd6613b220bec0f5",
+    "run": 48861334920,
+    "jobs": [
+      150252739764,
+      150252740142
+    ],
+    "conclusion": "success",
+    "runtimeDiffSinceQuality": "none at audited source",
+    "crossVersionThumbnailTest": {
+      "subtest": 225,
+      "result": "pass",
+      "scope": "synthetic"
+    }
+  },
+  "android": {
+    "published": {
+      "version": "1.1.44",
+      "versionCode": 46,
+      "run": 48748877927
+    },
+    "candidate": {
+      "version": "1.1.45",
+      "versionCode": 47,
+      "source": "bb8288a8e31ef45df3e8c456db8bced697664794",
+      "run": 48849921660,
+      "artifact": 16556804175,
+      "zipSha256": "7f32b51bb7214fc142d17b2ff16e4214bd21cf3beeb6e0f86422ded74b7330a1",
+      "apkSha256": null,
+      "signerSha256": "c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36",
+      "nonDebug": true
+    }
+  },
+  "pwa": {
+    "artifact": 16562807363,
+    "zipSha256": "a99a53f6b2917cb09f7a07cb63955e76c15a91334d8c951d9649b8876ecc9059",
+    "source": "de5b16e404a974c41890c03bcd6613b220bec0f5"
+  },
+  "cloudflare": {
+    "lastVerifiedProduction": {
+      "core": "08493c59-5e3a-47b4-8c51-dd849b90653c",
+      "bridge": "3a614a04-1fb6-4523-b35e-37ef16ab8dea"
+    },
+    "candidateCoreModuleSha256": null,
+    "candidateBridgeModuleSha256": null,
+    "liveVerificationRequiredBeforeActivation": true
+  },
+  "gitBlobs": {
+    "worker/index.ts": "77acb80348c2325b255b8d57fe5594c87978766a",
+    "integrations/drime/worker.mjs": "5312f136d2e3d1fbd367857113e7cfb38274eab8",
+    "integrations/drime/transport.mjs": "5d82c8379a933e9b9921ff2656d7e2c98c2a8788",
+    "integrations/drime/delivery.ts": "2a8e9e87c99153be435035c143d4b6a7135619a9",
+    "wrangler.jsonc": "5f06ef3c39ef14051d92022262c835c2097b4d43",
+    "integrations/drime/wrangler.jsonc": "8341e0d2412ba6f78aaa053bbfe7ee4fa78ff24c"
+  },
+  "unchangedUploadModulesComparedToSource4d79945f": {
+    "integrations/drime/direct/provider.mjs": "110129ecb80272fc19fa74320dbbeab009bc4fca",
+    "integrations/drime/direct/control.ts": "086611e891acbb45faa71b1094f9db623ed9cef1",
+    "integrations/drime/direct/finish.ts": "a31b8b3c373872d1f5b8f52674501dc8424a5995",
+    "integrations/drime/upload-admission.ts": "07d9a1457c09ce98fa8278d6b0f30046a88a2baa",
+    "integrations/drime/coordinator.ts": "3a0c2d859f6cb03e61f13aa2bd7c8a10525256dd",
+    "integrations/drime/direct/authorization.mjs": "b057ce5cd53efd4cbd611c4afdd29cd0f35e0bfa",
+    "integrations/drime/direct/reconciliation.mjs": "d17d93bae5f1aed23236c30920783c0ec294a2f7"
+  },
+  "rpcAudit": {
+    "comparisonSource": "4d79945f",
+    "methodsRetained": 29,
+    "signatureExtension": "resolveOriginal(identity, mode) vs resolveOriginal(identity); mode optional by JS behavior",
+    "limitations": "Source-level comparison, not proof of deployed bridge byte identity or complete runtime compatibility. Shared transport and delivery changed."
+  },
+  "blockers": [
+    "Owner reports active personal upload; both queues must be verified idle before any activation",
+    "No exact integrated handoff artifact or module SHA256 confirmed",
+    "No individual candidate APK SHA256 confirmed",
+    "Physical provider comparison and offline update acceptance pending",
+    "Explicit safe provider selection in isolated test not confirmed",
+    "Live F4 inventory and legacy compatibility restrictions remain",
+    "Separate owner authorization for coordinated production release required"
+  ],
+  "forbidden": [
+    "deploy",
+    "publish APK",
+    "restart",
+    "cancel sessions",
+    "release reservations",
+    "delete or move originals",
+    "clear cache or data",
+    "change admission flags"
+  ],
+  "progress": {
+    "technical": 29,
+    "certified": 7,
+    "total": 48
+  }
+}
