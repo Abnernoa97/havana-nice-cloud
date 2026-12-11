@@ -1,4 +1,4 @@
-name: HAVANA CLOUD · Plan 92 A-C physical release bundle (NO DEPLOY)
+name: HAVANA CLOUD · Plan 92 H integrated candidate (NO DEPLOY)
 on:
   push:
     branches: [main]
@@ -6,11 +6,12 @@ on:
       - '.github/workflows/plan92-physical-candidate.yml'
 permissions:
   contents: read
+  actions: read
 jobs:
   prepare:
-    if: ${{ github.event.head_commit.message == 'Prepare exact private bridge streaming candidate without deployment' }}
+    if: ${{ github.event.head_commit.message == 'Prepare Plan 92 H integrated candidate without deployment' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,28 +20,52 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify exact approved runtime source
+      - name: Pin exact QA runtime and Android source
         run: |
           set -euo pipefail
-          APPROVED=45e394e05568c97000948ac3eb49c00d01088479
-          test "$(git rev-parse HEAD^)" = "$APPROVED"
-          git diff --exit-code "$APPROVED" HEAD -- worker integrations android src public package.json package-lock.json vite.config.ts wrangler.jsonc
+          QA=de5b16e404a974c41890c03bcd6613b220bec0f5
+          ANDROID=bb8288a8e31ef45df3e8c456db8bced697664794
+          git diff --exit-code "$QA" HEAD -- worker integrations android src public scripts tests releases package.json package-lock.json vite.config.ts wrangler.jsonc 'tsconfig*.json'
+          git diff --exit-code "$ANDROID" HEAD -- android releases/android-hardening-candidate.json
+          test "$(git rev-parse HEAD^)" = fe44ba7aeff43cb20520efcd6746edd7e706a21e
+          node -e "const x=require('./00-PLAN-MAESTRO-HAVANA-CLOUD/qa/release-evidence.json'); if(x.productionReleaseApproved!==false||x.state!=='BLOCKED_ACTIVE_UPLOAD')process.exit(1)"
+      - name: Retrieve exact approved core and PWA artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: havana-cloud-react-50-candidate
+          run-id: 48861334920
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/handoff/core
+      - name: Retrieve exact signed Android candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: HAVANA-CLOUD-v1.1.45-non-debug-candidate
+          run-id: 48849921660
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/handoff/android
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
-      - name: Verify bridge streaming and original upload regressions
+      - name: Verify private transport and direct upload regressions
         run: node --test tests/drime-transport.test.mjs tests/drime-private-provider.test.mjs tests/drime-direct-provider.test.mjs
       - name: Bundle private bridge without deployment
-        run: npx wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/bridge"
-      - name: Exact compiled bridge handoff only (no credentials or live data)
+        run: npx wrangler deploy --dry-run --config integrations/drime/wrangler.jsonc --outdir "$RUNNER_TEMP/handoff/bridge"
+      - name: Verify handoff paths and generate per-file checksums
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import hashlib, gzip, base64, pathlib, os
-          data=(pathlib.Path(os.environ['RUNNER_TEMP'])/'bridge/worker.js').read_bytes()
-          assert 1000 < len(data) < 2000000
-          packed=base64.b64encode(gzip.compress(data,mtime=0)).decode()
-          print('MODULE_SHA bridge',hashlib.sha256(data).hexdigest(),len(data))
-          for i in range(0,len(packed),3000):
-              print('MODULE_CHUNK bridge',i//3000,packed[i:i+3000])
-          print('MODULE_END bridge',(len(packed)+2999)//3000)
-          PY
+          cd "$RUNNER_TEMP/handoff"
+          test -s core/havana_nice_cloud/index.js
+          test -s core/client/index.html
+          test -s bridge/worker.js
+          test -s android/HAVANA-CLOUD-non-debug-candidate.apk
+          printf '%s\n' 'Core/PWA: de5b16e404a974c41890c03bcd6613b220bec0f5; QA 48861334920' 'Android: bb8288a8e31ef45df3e8c456db8bced697664794; build 48849921660' 'Bridge: same runtime as QA source; dry run only' 'Production release approved: false' > PROVENANCE.txt
+          find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt > /dev/null
+          sha256sum core/havana_nice_cloud/index.js bridge/worker.js android/HAVANA-CLOUD-non-debug-candidate.apk
+          echo "Handoff files: $(wc -l < SHA256SUMS.txt)"
+      - name: Retain integrated candidate only (NO RELEASE)
+        uses: actions/upload-artifact@v4
+        with:
+          name: havana-cloud-plan92-H-integrated-candidate
+          path: ${{ runner.temp }}/handoff/
+          if-no-files-found: error
+          retention-days: 30
