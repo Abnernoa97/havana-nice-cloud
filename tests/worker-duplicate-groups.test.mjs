@@ -128,3 +128,16 @@ test('F1 malformed hashes, aliases and noninteger sizes cannot inflate exact dup
  assert.deepEqual(buildExactDuplicateCatalogProjection([original,{...alias,accountId:'drime:primary',storageProvider:'drime'}],0).groups[0].items.map(x=>x.storageProvider),['google','drime']);
  assert.equal(buildExactDuplicateCatalogProjection([original,item('valid',{sha256Checksum:sha,md5Checksum:'bad'})],0).groups.length,1);
 });
+
+test('F2 size collisions never share review IDs or survivor selections',async()=>{
+ const sha='a'.repeat(64);
+ const data=[item('a',{sha256Checksum:sha,size:100}),item('b',{sha256Checksum:sha,size:100}),item('c',{sha256Checksum:sha,size:200}),item('d',{sha256Checksum:sha,size:200})];
+ const result=buildExactDuplicateCatalogProjection(data,0);
+ assert.deepEqual(result.groups.map(g=>g.id),['sha256:'+sha+':size:200','sha256:'+sha+':size:100']);
+ assert.deepEqual(buildExactDuplicateCatalogProjection([...data].reverse(),0).groups.map(g=>g.id),result.groups.map(g=>g.id));
+ assert.equal(buildExactDuplicateCatalogProjection(data.slice(0,2),0).groups[0].id,'sha256:'+sha);
+ const {sameExactDuplicate}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(pureSource,{mode:'strip'})).toString('base64'));
+ assert.equal(sameExactDuplicate(data[0],data[1]),true);
+ assert.equal(sameExactDuplicate(data[0],data[2]),false);
+ for(const field of ['key','accountId','remoteId'])assert.equal(sameExactDuplicate(data[0],{...data[1],[field]:''}),false);
+});

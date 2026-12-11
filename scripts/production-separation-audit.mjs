@@ -176,7 +176,7 @@ const expected={
   "worker/cloudflare-usage.ts": "e0a1405a4f010847fcf927e5b07a3286e33e87bf",
   "worker/drive-run-cache.ts": "5cdd95ed67125ce44e8c7cd7c5d68dc35908dfc5",
   "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",
-  "worker/duplicate-groups.ts": "d72f788961cd719d34f9184a829d384ee8507385",
+  "worker/duplicate-groups.ts": "c00cddcdfe9f9d3d55c1030c4fc5e4760dbe0b9c",
   "worker/folder-validation.ts": "9736424d8fbe123d983470371305a2ec91828123",
   "worker/media-selection.ts": "ed2df373a41a2214ab91ec64040a1bf1c1eb9010",
   "worker/opfs-video-api.ts": "c5045b6ce7861ac475f4e4938732cd5dbdb2b5f8",

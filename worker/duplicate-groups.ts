@@ -30,7 +30,7 @@ function normalizedDigest(value: string|null|undefined,length:number): string|nu
 // Destructive review needs direct current evidence, not merely a transitive
 // MD5 bridge or matching filenames. Conflicting stronger hashes veto a match.
 export function sameExactDuplicate(a:DuplicateCatalogItem,b:DuplicateCatalogItem):boolean {
-  if(a.key===b.key||!Number.isSafeInteger(a.size)||a.size<=0||a.size!==b.size)return false;
+  if(![a.key,b.key,a.accountId,b.accountId,a.remoteId,b.remoteId].every(v=>typeof v==='string'&&v.trim().length>0)||a.key===b.key||!Number.isSafeInteger(a.size)||a.size<=0||a.size!==b.size)return false;
   if(a.accountId===b.accountId&&a.remoteId===b.remoteId)return false;
   const as=normalizedDigest(a.sha256Checksum,64),bs=normalizedDigest(b.sha256Checksum,64);
   const am=normalizedDigest(a.md5Checksum,32),bm=normalizedDigest(b.md5Checksum,32);
@@ -121,6 +121,13 @@ export function buildExactDuplicateCatalogProjection(
       };
     })
     .sort((a, b) => b.reclaimableBytes - a.reclaimableBytes);
+
+  // The same digest can occur with inconsistent sizes in imported metadata.
+  // Keep legacy IDs for ordinary groups; disambiguate only actual collisions
+  // so one review cannot inherit another group's selected survivor.
+  const idCounts=new Map<string,number>();
+  for(const group of groups)idCounts.set(group.id,(idCounts.get(group.id)??0)+1);
+  for(const group of groups)if((idCounts.get(group.id)??0)>1)group.id += ':size:'+group.items[0].size;
 
   const remaining = items.filter(
     (item) => !hasDigest(item),
