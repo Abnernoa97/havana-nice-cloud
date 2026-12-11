@@ -1,4 +1,4 @@
-name: HAVANA CLOUD · Direct completion lab (NO DEPLOY)
+name: HAVANA CLOUD · Direct 20 GB lab (NO DEPLOY)
 on:
   push:
     branches: [main]
@@ -11,15 +11,15 @@ concurrency:
   cancel-in-progress: false
 jobs:
   probe:
-    if: ${{ github.event.head_commit.message == 'Authorize one-shot Drime direct performance lab' }}
+    if: ${{ github.event.head_commit.message == 'Authorize one-shot Drime direct 20 GB lab' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 55
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Compare and verify two exact disposable laboratory objects
+      - name: Transfer, resume and verify one exact synthetic 20 GB laboratory object
         env:
           DRIME_LAB_API_TOKEN: ${{ secrets.DRIME_LAB_API_TOKEN }}
-        run: node tests/fixtures/drime-direct/performance-live.mjs
+        run: node tests/fixtures/drime-direct/large-live.mjs
