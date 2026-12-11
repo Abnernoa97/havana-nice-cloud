@@ -369,11 +369,16 @@ test('direct original streams audio and video byte ranges without a catalog port
 test('connected Drime image URLs bypass the JavaScript request queue and keep the exact descriptor',()=>{
  const h=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  const start=h.indexOf('  const direct=!!src&&navigator.onLine!==false');
- const end=h.indexOf('  useEffect(',start);
- assert.ok(start>=0&&end>start);
- const project=new Function('src','enabled','navigator','snapshotHint','proof','memoryKey','networkOnly','isDirectSource',h.slice(start,end)+';return {direct,directUrl,identity};');
+ const end=h.indexOf('  // The existing native image loader',start);
+ const identityStart=h.indexOf('  const identity=enabled&&src&&!direct?',end);
+ const identityEnd=h.indexOf('\n',identityStart);
+ assert.ok(start>=0&&end>start&&identityStart>end&&identityEnd>identityStart);
+ // Execute the actual pure URL expressions separately from the React
+ // subscription. Keep the same direct-lane identity assertion.
+ const project=new Function('src','enabled','navigator','snapshotHint','proof','memoryKey','networkOnly','isDirectSource','retainItem','memoryProof',h.slice(start,end)+h.slice(identityStart,identityEnd)+';return {direct,directUrl,identity,canRetainDirect};');
  const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
- const call=(src,enabled=true,online=true,hint='receipt',recovery=false)=>project(src,enabled,{onLine:online},hint,'p','m',recovery,s=>s.includes('?drimeId='));
+ const photo={mimeType:'image/jpeg',drimeThumbnail:{size:4,sha256:'a'.repeat(64)}};
+ const call=(src,enabled=true,online=true,hint='receipt',recovery=false,retainItem=undefined,memoryProof=undefined)=>project(src,enabled,{onLine:online},hint,'p','m',recovery,s=>s.includes('?drimeId='),retainItem,memoryProof);
  const direct=call(base);
  assert.equal(direct.identity,'');assert.equal(direct.direct,true);
  assert.equal(new URL(direct.directUrl,'https://example.test').searchParams.get('drimeImage'),'receipt');
@@ -392,6 +397,17 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
  assert.equal(call('/api/media/legacy/content').direct,false);
  assert.equal(call('/api/auth/status').direct,false);
  assert.equal(call(base,true,true,'receipt',true).direct,true);
+ const retained=call(base,true,true,'receipt',false,photo,{key:'m',size:4});
+ assert.equal(retained.direct,true);assert.equal(retained.identity,'');
+ assert.equal(new URL(retained.directUrl,'https://example.test').searchParams.get('hnRetain'),'1');
+ for(const x of [call(base,true,true,'receipt',true,photo,{key:'m',size:4}),call(base,true,true,'receipt',false,photo),call(base,true,true,'receipt',false,{...photo,mimeType:'video/mp4'},{key:'m',size:4}),call(base.replace('/thumbnail','/display'),true,true,'receipt',false,photo,{key:'m',size:4})]){
+  assert.equal(x.canRetainDirect,false);assert.equal(new URL(x.directUrl,'https://example.test').searchParams.has('hnRetain'),false);
+ }
+ const subscription=h.slice(end,identityStart);
+ assert.match(subscription,/navigator\.serviceWorker\.addEventListener\('message',receive\)/);
+ assert.match(subscription,/digest!==expected\.sha256/);
+ assert.match(subscription,/offerVerifiedDrimeThumbnail\(retainItem,blob/);
+ assert.doesNotMatch(subscription,/\bfetch\(/);
  assert.match(h,/if\(!identity\|\|!src\)return;/);
  assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
  const w=readFileSync('worker/index.ts','utf8');
@@ -573,7 +589,7 @@ test('decoded gallery pixels survive catalog recovery transition with unchanged 
  assert.equal(visible('/api/media/drime%3A1/thumbnail?v=2',url),false);
  assert.equal(visible('/api/media/drime%3A2/thumbnail?v=1',url),false);
  assert.equal(visible(url,null),false);
- assert.match(g,/if\(node.complete&&node.naturalWidth>0\)setDecodedSrc\(node.getAttribute\('src'\)\)/);
+ assert.match(g,/if\(node.complete&&node.naturalWidth>0\)\{\s*setDecodedSrc\(node.getAttribute\('src'\)\);/);
  assert.match(g,/setDecodedSrc\(null\);/);
 });
 
