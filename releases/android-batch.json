@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.43",
-  "versionCode": 45,
+  "version": "1.1.44",
+  "versionCode": 46,
   "variant": "non-debug",
-  "buildRun": 48745920036,
-  "qualityRun": 48745919906,
-  "artifact": "HAVANA-CLOUD-v1.1.43-non-debug-candidate",
-  "notes": "Owner-approved visual repair checkpoint; original transfer engine unchanged. Existing Drime thumbnail protocol scheduled independently after confirmed original, retained completed queue recovery on resume; no HD, no original deletion, no cache clearing. Active viewer no longer waits for missing derivative. Core/PWA 1402 active and verified; bridge 60 unchanged. Physical gallery and throughput validation pending."
+  "buildRun": 48748240298,
+  "qualityRun": 48748564178,
+  "artifact": "HAVANA-CLOUD-v1.1.44-non-debug-candidate",
+  "notes": "Owner-authorized new Drime media visual regression repair. Independent thumbnail lane while uploads active; direct original photo fallback; private read stream does not abort body after 12 seconds; preserve exact original transfer engine. Core/PWA 1405 and bridge 62 active. Source 45e394e Android unchanged in final QA 6f95ffc. Non-debug original signer; preserve existing queue and offline data. Physical validation pending."
 }
