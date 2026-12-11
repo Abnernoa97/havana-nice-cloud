@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.41",
-  "versionCode": 43,
+  "version": "1.1.42",
+  "versionCode": 44,
   "variant": "non-debug",
-  "buildRun": 48737912818,
-  "qualityRun": 48738479054,
-  "artifact": "HAVANA-CLOUD-v1.1.41-non-debug-candidate",
-  "notes": "Owner-authorized original-upload stability physical checkpoint, not final certification. Non-debug original signer, preserve existing queue and offline data. Core 1394 (e9e876fa-c11f-4789-8656-42451c03ae51) verified active 100%, bridge 59 unchanged; all 18 bindings, assets and runtime identical. Recovery of incomplete listing and exact confirmed frozen session, transient read retries, Android UIDT, live progress, bounded timeouts, smaller new blocks. New derivatives deferred. First physical test is existing 116-file queue, no cancellation or resubmission."
+  "buildRun": 48741349168,
+  "qualityRun": 48742003585,
+  "artifact": "HAVANA-CLOUD-v1.1.42-non-debug-candidate",
+  "notes": "Owner-authorized upload-only stability physical checkpoint; restore common WorkManager scheduling and safely recover empty creation reservations. Core 1400 adeffe1c-7d69-46e8-b0a3-963af0c0481b active 100%; bridge 60 active; 18 bindings, runtime, and existing assets retained; source 1990ac13080dc5b35b0c1f42086cc3cf4002a27d. Non-debug existing signer, preserve queues and offline data. No physical parity claim. Do not cancel or resubmit existing uploads."
 }
