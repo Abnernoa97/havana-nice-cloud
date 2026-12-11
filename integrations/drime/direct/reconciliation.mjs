@@ -56,7 +56,7 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
    await tx.put({...j,stage:'conflict'});
    return {status:'conflict',confirmed:[],missing:[],contentVerified:false};
   }
-  const confirmed=[],missing=[];
+  const confirmed=[],missing=[],released=[];
   for(const [key,p] of Object.entries(j.parts)){
    const n=Number(key),r=byPart.get(n),c=client.get(n);
    if(p.phase==='confirmed'){
@@ -65,13 +65,19 @@ export async function reconcileDirect({id,owner,transaction,list,receipts=[],clo
     const value={part:n,size:r.Size,etag:r.ETag,sha256:c?.sha256??null,recovered:!c};
     next.parts[n]={...p,phase:'confirmed',size:value.size,etag:value.etag,sha256:value.sha256,recovered:value.recovered,confirmedAt:clock()};
     confirmed.push(value);
+   }else if(p.phase==='reserved'&&Number.isFinite(p.reservedAt)&&clock()-p.reservedAt>=120000&&!r&&!c){
+    // The URL can only leave the control plane AFTER the durable transition
+    // reserved -> issued. The same journal CAS invalidates an in-flight
+    // signing attempt, so an obsolete signer cannot expose its result.
+    // Only after a fresh authoritative list proves this part is absent.
+    delete next.parts[n];released.push(n);
    }else if(p.phase==='issued'||p.phase==='reserved'){
     // Issued URLs may remain usable for 24h. Missing is NOT permission to send again.
     missing.push({part:n,phase:p.phase,providerExpiresAt:p.providerExpiresAt??null,retryAllowed:false});
    }
   }
   await tx.put(next);
-  return {status:'reconciled',confirmed:confirmed.sort((a,b)=>a.part-b.part),missing,contentVerified:false};
+  return {status:'reconciled',confirmed:confirmed.sort((a,b)=>a.part-b.part),missing,released:released.sort((a,b)=>a-b),contentVerified:false};
  });
 }
 // Completion is gated by the exact current remote ledger, not the old client receipts.

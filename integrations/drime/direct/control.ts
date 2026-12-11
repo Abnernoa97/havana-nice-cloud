@@ -59,6 +59,7 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
    if(result.status==='conflict')return {status:'conflict'} as const;
    return {status:'reconciled',snapshot:{id,sourceHash:initial.sourceHash,size:initial.geometry.size,
     partBytes:initial.geometry.partBytes,stage:'parts',held:result.missing.map(p=>p.part),
+    ...(result.released?.length?{released:result.released}:{}),
     confirmed:result.confirmed.map(({part,size,etag,sha256})=>({part,size,etag,sha256}))}} as const;
   }
   return {status:'invalid'} as const;

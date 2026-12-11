@@ -57,3 +57,9 @@ test('raw list adapter does not normalize missing size or depend on fixed 5MiB g
  const list=directRemoteList({request:async(path,payload)=>{assert.equal(path,'/s3/multipart/get-uploaded-parts');assert.deepEqual(payload,{key,uploadId});return {parts:remote};}});
  assert.deepEqual(await list({key,uploadId}),remote);
 });
+
+test('release only stale reserved part proven absent; never alter confirmed part',async()=>{
+ const h=harness();h.change(j=>({...j,parts:{1:{phase:'reserved',attempt:id,reservedAt:0},2:j.parts[2]}}));
+ const r=await reconcileDirect({...h.args,list:async()=>[remote[1]],clock:()=>120000});
+ assert.deepEqual(r.released,[1]);assert.equal(h.read().parts[1],undefined);assert.equal(h.read().parts[2].phase,'confirmed');
+});

@@ -20,7 +20,7 @@ function harness(){
  const remote=[];
  const storage={get:async k=>{assert.equal(k,'drime-direct-v2:'+id);return structuredClone(journal);},transaction:fn=>{const p=chain.then(async()=>{let next;const r=await fn({get:storage.get,put:async(k,v)=>{assert.equal(k,'drime-direct-v2:'+id);next=structuredClone(v);}});if(next){journal=next;writes++;}return r;});chain=p.catch(()=>{});return p;}};
  const service={getQuota:async()=>{throw Error('unexpected quota call');},directV2Sign:async(s,numbers)=>{signs++;assert.deepEqual(s,record.providerSession);assert.ok(numbers.every(n=>journal.parts[n].phase==='reserved'));return numbers.map(grant);},directV2List:async s=>{lists++;assert.deepEqual(s,record.providerSession);return structuredClone(remote);}};
- const run=(cmd,o=owner,enabled=true)=>directControl(storage,service,enabled,id,o,cmd,()=>now);
+ const run=(cmd,o=owner,enabled=true,time=now)=>directControl(storage,service,enabled,id,o,cmd,()=>time);
  return {run,service,remote,read:()=>journal,change:fn=>{journal=fn(journal);},counts:()=>({signs,lists,writes})};
 }
 test('authenticated pinned session issues window only after durable reservation; concurrent duplicate fails',async()=>{
@@ -47,4 +47,31 @@ test('lost signing response keeps pending reservation and no blind reissue',asyn
  const h=harness();h.service.directV2Sign=async()=>{throw Error('secret URL');};
  assert.deepEqual(await h.run({action:'issue',numbers:[1]}),{status:'pending'});assert.equal(h.read().parts[1].phase,'reserved');
  assert.deepEqual(await h.run({action:'issue',numbers:[1]}),{status:'pending'});
+});
+
+test('stale never-issued reservation can be released; late signer cannot deliver a grant',async()=>{
+ const h=harness();let entered,proceed;
+ const started=new Promise(r=>{entered=r;});const blocked=new Promise(r=>{proceed=r;});
+ h.service.directV2Sign=async(s,ns)=>{entered();await blocked;return ns.map(grant);};
+ const first=h.run({action:'issue',numbers:[1]});
+ await started;
+ assert.equal(h.read().parts[1].phase,'reserved');
+ const early=await h.run({action:'reconcile',receipts:[]},owner,true,now+119999);
+ assert.deepEqual(early.snapshot.held,[1]);assert.equal(early.snapshot.released,undefined);
+ const recovered=await h.run({action:'reconcile',receipts:[]},owner,true,now+120000);
+ assert.deepEqual(recovered.snapshot.released,[1]);assert.deepEqual(recovered.snapshot.held,[]);assert.equal(h.read().parts[1],undefined);
+ proceed();assert.deepEqual(await first,{status:'pending'});
+ h.service.directV2Sign=async(s,ns)=>ns.map(grant);
+ assert.equal((await h.run({action:'issue',numbers:[1]})).status,'issued');
+});
+test('issued part stays held even after local freshness and provider expiration; absence is not proof of revocation',async()=>{
+ const h=harness();await h.run({action:'issue',numbers:[1]});
+ const r=await h.run({action:'reconcile',receipts:[]},owner,true,now+86400000+120000);
+ assert.deepEqual(r.snapshot.held,[1]);assert.equal(r.snapshot.released,undefined);assert.equal(h.read().parts[1].phase,'issued');
+});
+test('a surprising remote part in a never-issued reservation freezes rather than releases',async()=>{
+ const h=harness();h.change(j=>({...j,parts:{1:{phase:'reserved',attempt:id,reservedAt:now}}}));
+ h.remote.push({PartNumber:1,ETag:'"unexpected"',Size:partBytes});
+ assert.equal((await h.run({action:'reconcile',receipts:[]},owner,true,now+120000)).status,'conflict');
+ assert.equal(h.read().stage,'conflict');
 });
