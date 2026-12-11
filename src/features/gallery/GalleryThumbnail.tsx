@@ -167,7 +167,7 @@ export default function GalleryThumbnail({
   // undefined = wait for nearby local verification; null = verified miss.
   // Online Drime can also fall back after the bounded local wait above.
   const canReadDirect = isDrime && fileSessionConfirmed && navigator.onLine !== false && thumbnailBase.includes('?drimeId=');
-  const candidateSrc = localMode === 'pending' ? (canReadDirect ? remoteSrc : undefined)
+  const normalCandidateSrc = localMode === 'pending' ? (canReadDirect ? remoteSrc : undefined)
     : sessionUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
@@ -179,7 +179,8 @@ export default function GalleryThumbnail({
   // Separate URL and no stored-JPEG proof: never cache vendor bytes as that receipt.
   const vendorFallbackSrc=isDrime&&canReadDirect&&vendorFallbackIdentity===identity&&nearby&&!!item.drimeThumbnail&&!item.trashedAt&&!item.driveTrashed
     ? thumbnailBase+'&v='+revision+'&retry=vendor' : undefined;
-  const drimeRemote = useDrimeRemoteImage(vendorFallbackSrc||candidateSrc, !directFallbackSrc && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, vendorFallbackSrc?null:useHd?hdProof:proof, recoveringCatalog, vendorFallbackSrc||useHd?undefined:authenticatedItem, vendorFallbackSrc?undefined:item);
+  const candidateSrc=vendorFallbackSrc||normalCandidateSrc;
+  const drimeRemote = useDrimeRemoteImage(candidateSrc, !directFallbackSrc && isDrime && (priority || nearby || ready) && (localMode !== 'pending' || canReadDirect) && (!recoveringCatalog || navigator.onLine !== false) && !!candidateSrc && !candidateSrc.startsWith('blob:'), priority ? 1 : 0, identity, 1024*1024, vendorFallbackSrc?null:useHd?hdProof:proof, recoveringCatalog, vendorFallbackSrc||useHd?undefined:authenticatedItem, vendorFallbackSrc?undefined:item);
   // Only an actual missing derivative may use a separately verified HD image.
   // No fallback on temporary provider errors, permission denial or offline mode.
   useEffect(()=>{
