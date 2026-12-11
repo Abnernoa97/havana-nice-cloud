@@ -44,9 +44,8 @@ export function buildExactDuplicateCatalogProjection(
 ) {
   // Preserve the existing production algorithm: both checksum types can
   // bridge groups, but a digest NEVER matches an item of a different size.
-  const fingerprinted = items.filter((item) =>
-    item.size > 0 && Boolean(item.sha256Checksum || item.md5Checksum),
-  );
+  const hasDigest = (item: DuplicateCatalogItem) => Boolean(normalizedDigest(item.sha256Checksum,64) || normalizedDigest(item.md5Checksum,32));
+  const fingerprinted = items.filter((item) => Number.isSafeInteger(item.size) && item.size > 0 && hasDigest(item));
   const parent = fingerprinted.map((_, index) => index);
   const findRoot = (index: number): number => {
     let root = index;
@@ -61,8 +60,8 @@ export function buildExactDuplicateCatalogProjection(
   const sharedDigest = new Map<string, number>();
   fingerprinted.forEach((item, index) => {
     const hashes = [
-      item.sha256Checksum ? `sha256:${item.sha256Checksum.trim().toLowerCase()}` : null,
-      item.md5Checksum ? `md5:${item.md5Checksum.trim().toLowerCase()}` : null,
+      normalizedDigest(item.sha256Checksum,64) ? `sha256:${normalizedDigest(item.sha256Checksum,64)}` : null,
+      normalizedDigest(item.md5Checksum,32) ? `md5:${normalizedDigest(item.md5Checksum,32)}` : null,
     ].filter((hash): hash is string => Boolean(hash));
     for (const hash of hashes) {
       const signature = `${item.size}:${hash}`;
@@ -85,17 +84,20 @@ export function buildExactDuplicateCatalogProjection(
 
   const groups = Array.from(groupsByRoot.values())
     .filter((group) => group.length > 1 &&
-      new Set(group.map(item=>item.sha256Checksum?.trim().toLowerCase()).filter(Boolean)).size<=1 &&
-      new Set(group.map(item=>item.md5Checksum?.trim().toLowerCase()).filter(Boolean)).size<=1)
+      group.every(item=>Boolean(item.key&&item.accountId&&item.remoteId)) &&
+      new Set(group.map(item=>item.key)).size===group.length &&
+      new Set(group.map(item=>JSON.stringify([duplicateProvider(item),item.accountId,item.remoteId]))).size===group.length &&
+      new Set(group.map(item=>normalizedDigest(item.sha256Checksum,64)).filter(Boolean)).size<=1 &&
+      new Set(group.map(item=>normalizedDigest(item.md5Checksum,32)).filter(Boolean)).size<=1)
     .map((group) => {
       const sorted = [...group].sort((a, b) => a.uploadedAt.localeCompare(b.uploadedAt));
       // Stable group IDs preserve the selected copy across repeated scans.
       const strongestHash = sorted
-        .map((item) => item.sha256Checksum?.trim().toLowerCase())
+        .map((item) => normalizedDigest(item.sha256Checksum,64))
         .find((hash) => Boolean(hash));
       const checksum = strongestHash
         ? `sha256:${strongestHash}`
-        : `md5:${sorted[0].md5Checksum?.trim().toLowerCase() ?? ''}`;
+        : `md5:${normalizedDigest(sorted[0].md5Checksum,32) ?? ''}`;
       const totalBytes = sorted.reduce((sum, item) => sum + item.size, 0);
       const keepBytes = sorted.reduce((largest, item) => Math.max(largest, item.size), 0);
 
@@ -121,7 +123,7 @@ export function buildExactDuplicateCatalogProjection(
     .sort((a, b) => b.reclaimableBytes - a.reclaimableBytes);
 
   const remaining = items.filter(
-    (item) => !item.sha256Checksum && !item.md5Checksum,
+    (item) => !hasDigest(item),
   ).length;
 
   return {
