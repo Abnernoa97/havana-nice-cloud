@@ -155,7 +155,14 @@ assert.match(queue,/job.networkOnly&&!isDirectSource\(job.src\)&&response.status
 assert.match(queue,/j.networkOnly&&!isDirectSource\(j.src\)&&Date.now\(\)<recoveryPauseUntil/);
 assert.match(viewer,/queueOriginal && isActive && loadOriginal && canRequestOriginal/);
 assert.match(viewer,/const canRequestOriginal=canOpenDirect\|\|\(localMode!=='pending'&&\(isDrime\?navigator.onLine!==false:localMode!=='offline'&&!offlineMode\)\)/);
-assert.match(viewer,/\{isActive && loadOriginal && canRequestOriginal && \(/);
+assert.match(viewer,/\{isActive && requestOriginalNow && canRequestOriginal && \(/);
+ assert.match(viewer,/const requestOriginalNow=loadOriginal\|\|directPrimary/);
+ const immediate=new Function('isDrime','isActive','canRequestOriginal','originalUrl','item','return '+viewer.match(/const directPrimary=(.*);/)[1]);
+ assert.equal(immediate(true,true,true,'/content?drimeId=1',{}),true);
+ assert.equal(immediate(false,true,true,'/content?drimeId=1',{}),false);
+ assert.equal(immediate(true,false,true,'/content?drimeId=1',{}),false);
+ assert.equal(immediate(true,true,false,'/content?drimeId=1',{}),false);
+ assert.equal(immediate(true,true,true,'/content?drimeId=1',{drimeThumbnail:{}}),false);
 console.log('PASS local preview recovery and bounded authenticated Drime fallback contract');
 
 // Exercise the actual selection predicate independently of the browser clock.
