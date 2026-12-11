@@ -165,7 +165,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 09c7896d93ced585f417e76ceb9afe3a2a35442f
+          ref: 31b5252a7ee2b6891985a4e205433edf52843cfc
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -175,7 +176,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 09c7896d93ced585f417e76ceb9afe3a2a35442f
+          test "$(git rev-parse HEAD)" = 31b5252a7ee2b6891985a4e205433edf52843cfc
+          git diff --exit-code 09c7896d93ced585f417e76ceb9afe3a2a35442f HEAD -- android integrations src worker public scripts releases package.json package-lock.json vite.config.ts wrangler.jsonc 'tsconfig*.json'
+          test "$(git diff --name-only 09c7896d93ced585f417e76ceb9afe3a2a35442f HEAD -- tests)" = tests/native-upload-recovery.test.mjs
           test "$(node -v)" = v22.23.5
           test "$(npm -v)" = 10.9.9
           node -e "const x=require('./00-PLAN-MAESTRO-HAVANA-CLOUD/qa/release-evidence.json'); if(x.productionReleaseApproved!==false||x.state!=='BLOCKED_ACTIVE_UPLOAD')process.exit(1)"
@@ -204,6 +207,10 @@ jobs:
           path: ${{ runner.temp }}/handoff/android
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund --onnxruntime-node-install-cuda=skip
+      - name: Compile browser test fixtures exactly as main quality gate
+        run: |
+          ./node_modules/.bin/esbuild src/features/media/upload-math.ts --bundle --platform=node --format=esm --outfile=src/web-upload-math-test-build.mjs
+          ./node_modules/.bin/esbuild src/features/media/runWebUploadBatch.ts --bundle --platform=node --format=esm --outfile=src/web-upload-batch-test-build.mjs
       - name: Verify targeted Drime refinements
         run: node --test tests/drime-transport.test.mjs tests/drime-private-provider.test.mjs tests/drime-direct-provider.test.mjs tests/drime-direct-finish.test.mjs tests/native-upload-recovery.test.mjs tests/web-upload-batch.test.mjs
       - name: Rebuild core and PWA and compare archived files
@@ -233,7 +240,7 @@ jobs:
           node --check core/havana_nice_cloud/index.js
           node --check bridge/worker.js
           unzip -tq android/HAVANA-CLOUD-non-debug-candidate.apk
-          printf '%s\n' 'All runtime source: 09c7896d93ced585f417e76ceb9afe3a2a35442f' 'Core/PWA QA: 48877097149 / 16568774202' 'Android verified non-debug build: 48877097183' 'Bridge: same source; dry-run only' 'Production release approved: false' > PROVENANCE.txt
+          printf '%s\n' 'All runtime source: 09c7896d93ced585f417e76ceb9afe3a2a35442f' 'Test-only correction source: 31b5252a7ee2b6891985a4e205433edf52843cfc' 'Core/PWA QA: 48877097149 / 16568774202' 'Android verified non-debug build: 48877097183' 'Bridge: same source; dry-run only' 'Production release approved: false' > PROVENANCE.txt
           cat "$RUNNER_TEMP/android-artifact.txt" >> PROVENANCE.txt
           find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt > /dev/null
