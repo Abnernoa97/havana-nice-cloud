@@ -77,6 +77,25 @@ internal class NativeDrimeDirectJournal(
         } finally { temp.delete() }
         records.clear(); records.putAll(next)
     }
+    // Cross-instance/process lock; never delete a lock path while another
+    // owner may hold it. Reload after acquiring to avoid stale snapshots.
+    internal fun <T> exclusive(block: () -> T): T {
+        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory)
+            throw IOException("Drime: no se pudo proteger la sesión.")
+        java.io.RandomAccessFile(File(directory, "direct-v2-$id.lock"), "rw").use { file ->
+            val lock = try { file.channel.tryLock() }
+            catch (_: java.nio.channels.OverlappingFileLockException) { null }
+            if (lock == null) throw IOException("Drime: otra transferencia usa esta sesión.")
+            lock.use {
+                synchronized(this) { records.clear(); if (target.exists()) load() }
+                return block()
+            }
+        }
+    }
+    @Synchronized fun releaseUnissued(parts: Set<Int>) {
+        require(parts.isNotEmpty() && parts.all { records[it]?.phase == DirectPartPhase.INTENT })
+        save(records.filterKeys { it !in parts })
+    }
     @Synchronized fun snapshot(): List<DirectPartRecord> = records.values.toList()
     @Synchronized fun unstarted(): List<Int> = (1..geometry.count).filter { !records.containsKey(it) }
     @Synchronized fun confirmedBytes(): Long = records.values.filter { it.phase == DirectPartPhase.CONFIRMED }.sumOf { geometry.length(it.part) }

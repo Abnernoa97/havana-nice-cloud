@@ -16,7 +16,8 @@ import java.util.concurrent.TimeUnit
 // This interface has no production implementation or enabled admission.
 internal data class DirectRemotePart(val part: Int, val size: Long, val etag: String, val sha256: String?)
 internal data class DirectRemoteSnapshot(val id: String, val sourceHash: String, val size: Long,
-    val partBytes: Long, val held: List<Int>, val confirmed: List<DirectRemotePart>, val stage: String = "parts")
+    val partBytes: Long, val held: List<Int>, val confirmed: List<DirectRemotePart>, val stage: String = "parts",
+    val released: List<Int> = emptyList())
 internal data class DirectFinalReceipt(val id: String, val size: Long, val sha256: String,
     val remoteId: String, val privateEntry: Boolean, val exactObject: Boolean, val verified: Boolean,
     val catalogued: Boolean)
@@ -81,6 +82,7 @@ internal class NativeDrimeDirectEngine(
         val confirmed = s.confirmed.associateBy { it.part }
         require(confirmed.size == s.confirmed.size && s.held.toSet().size == s.held.size)
         require(s.held.all { it in 1..g.count && it !in confirmed })
+        require(s.released.toSet().size == s.released.size && s.released.all { it in 1..g.count && it !in confirmed && it !in s.held })
         require(s.confirmed.all { it.part in 1..g.count && it.size == g.length(it.part) &&
             Regex("\"[^\"\\r\\n]{1,128}\"").matches(it.etag) &&
             (it.sha256 == null || Regex("[a-f0-9]{64}").matches(it.sha256)) })
@@ -98,7 +100,8 @@ internal class NativeDrimeDirectEngine(
         })
         // Do not adopt unknown server claims if the local intent was lost or
         // the wrong journal is supplied. Server-side recovery is required.
-        require((confirmed.keys + s.held).all { it in local })
+        require((confirmed.keys + s.held + s.released).all { it in local })
+        require(s.released.all { local[it]?.phase == DirectPartPhase.INTENT })
         for (r in s.confirmed) {
             active()
             when (local[r.part]?.phase) {
@@ -112,6 +115,7 @@ internal class NativeDrimeDirectEngine(
                 null -> pending()
             }
         }
+        if (s.released.isNotEmpty()) journal.releaseUnissued(s.released.toSet())
         progress(journal.confirmedBytes())
         return s.held.toSet()
     }
@@ -121,7 +125,11 @@ internal class NativeDrimeDirectEngine(
         require(provisional.size <= 2)
         return applySnapshot(control.reconcile(provisional))
     }
-    fun run(): DirectFinalReceipt {
+    fun run(): DirectFinalReceipt = journal.exclusive { runOwned() }
+    private fun runOwned(): DirectFinalReceipt {
+        // All local bytes confirmed: the server may already have consumed
+        // the session. Replay only idempotent finish, never re-upload.
+        if (journal.confirmedBytes() == g.size) return finishVerified()
         var held = reconcile()
         while (journal.confirmedBytes() < g.size) {
             active()
@@ -151,8 +159,13 @@ internal class NativeDrimeDirectEngine(
             }
             held = reconcile()
         }
+        require(held.isEmpty())
+        return finishVerified()
+    }
+    private fun finishVerified(): DirectFinalReceipt {
         active()
-        require(held.isEmpty() && journal.snapshot().size == g.count)
+        require(journal.confirmedBytes() == g.size && journal.snapshot().size == g.count)
+        progress(g.size)
         val receipt = control.finish()
         require(receipt.id == journal.id && receipt.size == g.size && receipt.sha256 == sourceHash &&
             receipt.privateEntry && receipt.exactObject && receipt.verified && receipt.catalogued &&

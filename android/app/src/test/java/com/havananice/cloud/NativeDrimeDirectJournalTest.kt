@@ -45,4 +45,24 @@ class NativeDrimeDirectJournalTest {
         assertThrows(java.io.IOException::class.java){j.begin(1)}
         assertEquals(listOf(1,2),j.unstarted())
     }
+
+    @Test fun exclusiveOwnerRejectsConcurrentInstanceAndReloadsLatestJournal() {
+        val first=journal();val second=journal()
+        first.exclusive {
+            first.begin(1)
+            assertThrows(java.io.IOException::class.java){second.exclusive { second.begin(2) }}
+        }
+        second.exclusive {
+            assertEquals(listOf(2),second.unstarted());second.begin(2)
+        }
+        first.exclusive { assertTrue(first.unstarted().isEmpty()) }
+    }
+    @Test fun releaseOnlyIntentNeverProvisionalOrConfirmed() {
+        val j=journal();j.begin(1);j.begin(2);j.provisional(receipt(2))
+        assertThrows(IllegalArgumentException::class.java){j.releaseUnissued(setOf(1,2))}
+        assertTrue(j.unstarted().isEmpty())
+        j.releaseUnissued(setOf(1));j.confirm(receipt(2))
+        assertEquals(listOf(1),journal().unstarted());assertEquals(64L,journal().confirmedBytes())
+        assertThrows(IllegalArgumentException::class.java){j.releaseUnissued(setOf(2))}
+    }
 }

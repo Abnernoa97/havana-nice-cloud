@@ -30,8 +30,13 @@ class NativeDrimeDirectEngineTest {
         var issued=0
         var finished=0
         var finalHash=hash
-        override fun reconcile(receipts:List<NativeDrimeDirectProvisional>) =
-            DirectRemoteSnapshot(id,hash,g.size,g.partBytes,emptyList(),remote.values.sortedBy{it.part})
+        var failFinish=false
+        var released=emptyList<Int>()
+        var reconciliations=0
+        override fun reconcile(receipts:List<NativeDrimeDirectProvisional>):DirectRemoteSnapshot {
+            reconciliations++
+            return DirectRemoteSnapshot(id,hash,g.size,g.partBytes,emptyList(),remote.values.sortedBy{it.part},released=released).also { released=emptyList() }
+        }
         override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
             issued+=parts.size
             assertTrue(journal().snapshot().filter{it.part in parts}.all{it.phase==DirectPartPhase.INTENT})
@@ -40,6 +45,7 @@ class NativeDrimeDirectEngineTest {
         }
         override fun finish():DirectFinalReceipt {
             finished++
+            if(failFinish)throw IOException("lost finish response")
             return DirectFinalReceipt(id,g.size,finalHash,"123",true,true,true,true)
         }
     }
@@ -69,5 +75,24 @@ class NativeDrimeDirectEngineTest {
         val c=Control();c.finalHash="b".repeat(64)
         assertThrows(IllegalArgumentException::class.java){engine(c).run()}
         assertEquals(1,c.finished)
+    }
+
+    @Test fun completedBytesResumeOnlyFinishAfterLostResponse() {
+        val c=Control(); c.failFinish=true
+        val sent=java.util.concurrent.atomic.AtomicInteger()
+        assertThrows(IOException::class.java){engine(c,sent=sent).run()}
+        assertEquals(g.size,journal().confirmedBytes())
+        val lists=c.reconciliations
+        c.failFinish=false
+        assertEquals("123",engine(c,sent=sent).run().remoteId)
+        assertEquals(lists,c.reconciliations);assertEquals(2,sent.get());assertEquals(2,c.finished)
+    }
+    @Test fun explicitlyReleasedUnissuedIntentCanResumeWithoutResendingConfirmedPart() {
+        val c=Control(); val sent=java.util.concurrent.atomic.AtomicInteger()
+        assertThrows(IOException::class.java){engine(c,missing=1,sent=sent).run()}
+        assertEquals(64L,journal().confirmedBytes())
+        c.released=listOf(1)
+        assertEquals("123",engine(c,sent=sent).run().remoteId)
+        assertEquals(3,sent.get());assertEquals(g.size,journal().confirmedBytes())
     }
 }
