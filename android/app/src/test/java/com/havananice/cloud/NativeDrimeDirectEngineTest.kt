@@ -32,6 +32,7 @@ class NativeDrimeDirectEngineTest {
         var finished=0
         var finalHash=hash
         var failFinish=false
+        var transientFinishList=0
         var released=emptyList<Int>()
         var reconciliations=0
         var transientAfterIssue=0
@@ -53,6 +54,7 @@ class NativeDrimeDirectEngineTest {
         }
         override fun finish():DirectFinalReceipt {
             finished++
+            if(transientFinishList>0){transientFinishList--;throw DirectReadRetry("synthetic incomplete pre-completion list")}
             if(failFinish)throw IOException("lost finish response")
             return DirectFinalReceipt(id,g.size,finalHash,"123",true,true,true,true)
         }
@@ -82,6 +84,25 @@ class NativeDrimeDirectEngineTest {
         assertEquals(listOf(1000L,2000L),waits);assertEquals(2,sent.get());assertEquals(0,c.finished)
         assertEquals("123",engine(c,sent=sent).run().remoteId)
         assertEquals(2,sent.get());assertEquals(g.size,journal().confirmedBytes())
+    }
+    @Test fun incompleteFinalListRecoversWithoutResendingConfirmedBytes() {
+        val c=Control();c.transientFinishList=2
+        val sent=java.util.concurrent.atomic.AtomicInteger();val waits=mutableListOf<Long>()
+        assertEquals("123",engine(c,sent=sent,waits=waits).run().remoteId)
+        assertEquals(listOf(1000L,2000L),waits)
+        assertEquals(2,sent.get());assertEquals(3,c.finished)
+        assertEquals(g.size,journal().confirmedBytes())
+    }
+    @Test fun incompleteFinalListExhaustsBudgetButResumeNeverResends() {
+        val c=Control();c.transientFinishList=3
+        val sent=java.util.concurrent.atomic.AtomicInteger();val waits=mutableListOf<Long>()
+        assertThrows(DirectReadRetry::class.java){engine(c,sent=sent,waits=waits).run()}
+        assertEquals(listOf(1000L,2000L),waits)
+        assertEquals(2,sent.get());assertEquals(3,c.finished)
+        assertEquals(g.size,journal().confirmedBytes())
+        val lists=c.reconciliations
+        assertEquals("123",engine(c,sent=sent).run().remoteId)
+        assertEquals(2,sent.get());assertEquals(4,c.finished);assertEquals(lists,c.reconciliations)
     }
     @Test fun lostReceiptRecoveredWithoutResend() {
         val c=Control(); val sent=java.util.concurrent.atomic.AtomicInteger()

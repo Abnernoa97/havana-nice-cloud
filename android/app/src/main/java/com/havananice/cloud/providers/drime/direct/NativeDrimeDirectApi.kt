@@ -33,7 +33,10 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         if (phase == "list_incomplete" || phase == "list_unavailable") {
             val message = if (phase == "list_incomplete") "Drime: verificando los bloques guardados; el servidor devolvió una lista incompleta."
                 else "Drime: verificando los bloques guardados; consulta temporalmente no disponible."
-            if (expected == "reconciled") throw DirectReadRetry(message)
+            // Only an explicit incomplete pre-completion list permits a fast
+            // finish recheck. No retry on a lost completion reply or generic HTTP.
+            if (expected == "reconciled" || (expected == "catalogued" && status == "pending" && phase == "list_incomplete"))
+                throw DirectReadRetry(message)
             throw IOException(message)
         }
         val message = recoveryMessage(phase)

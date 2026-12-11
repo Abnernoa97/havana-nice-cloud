@@ -226,7 +226,23 @@ internal class NativeDrimeDirectEngine(
         active()
         require(journal.confirmedBytes() == g.size && journal.snapshot().size == g.count)
         progress(g.size)
-        val receipt = control.finish()
+        // The server explicitly reports list_incomplete only before claiming
+        // completion. A bounded recheck can recover a transient listing
+        // without restarting WorkManager. Ambiguous mutations are not retried.
+        var retries = 0
+        val receipt: DirectFinalReceipt
+        while (true) {
+            active()
+            try {
+                receipt = control.finish()
+                break
+            } catch (e: DirectReadRetry) {
+                if (retries >= 2) throw e
+                retries++
+                active()
+                retryWait(1000L * retries)
+            }
+        }
         require(receipt.id == journal.id && receipt.size == g.size && receipt.sha256 == sourceHash &&
             receipt.privateEntry && receipt.exactObject && receipt.verified && receipt.catalogued &&
             receipt.remoteId.matches(Regex("[1-9][0-9]{0,18}")))
