@@ -1,0 +1,28 @@
+name: HAVANA CLOUD · Plan 92 A1-A2 small-file lab (NO DEPLOY)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/drime-plan92-small-lab-once.yml'
+permissions:
+  contents: read
+concurrency:
+  group: drime-plan92-small-lab-once
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ github.event.head_commit.message == 'Authorize isolated Plan 92 A1-A2 small-file lab' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit current admission and boundaries without remote writes
+        run: node tests/fixtures/drime-direct/small-file-audit.mjs
+      - name: Probe single final part in isolated Drime lab
+        env:
+          DRIME_SMALL_LAB_CONFIRM: isolated-small-only
+          DRIME_LAB_API_TOKEN: ${{ secrets.DRIME_LAB_API_TOKEN }}
+        run: node tests/fixtures/drime-direct/small-file-live.mjs
