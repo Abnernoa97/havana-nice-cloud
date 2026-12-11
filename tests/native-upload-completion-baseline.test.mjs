@@ -213,7 +213,12 @@ test('manual native retry uses the existing trusted scheduler, without cancellin
  const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt',import.meta.url),'utf8');
  const method=bridge.slice(bridge.indexOf('fun retryPending()'),bridge.indexOf('fun cancelAll()'));
  assert.match(method,/runForTrustedNativePage/);
- assert.match(method,/UploadScheduler.ensureRunning/);
+ assert.match(method,/UploadScheduler\.resumeVisible\(activity\)/);
+ const scheduler=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt',import.meta.url),'utf8');
+ const resume=scheduler.slice(scheduler.indexOf('fun resumeVisible('),scheduler.indexOf('fun ensureRunning('));
+ assert.match(resume,/NativeUploadJobService\.schedule\(context\)/);
+ assert.match(resume,/ensureRunning\(context\)/);
+ assert.doesNotMatch(resume,/cancel|delete|reset|clearCompletedBatches/);
  assert.doesNotMatch(method,/cancelNativeUploads|clear|delete|reset/);
  const banner=readFileSync(new URL('../src/features/media/NativeUploadBanner.tsx',import.meta.url),'utf8');
  assert.match(banner,/typeof window.HavanaNativeUploads\?\.retryPending==='function'/);

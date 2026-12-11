@@ -57,12 +57,12 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive native direct transport candidate: no runtime call site.
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 const expected={
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "575a0e86753d262863167abf178ebd3d9a07c5e4",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "12049cdb49e68e629c2b5d2b81c926d6ff6dc99e",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "97a8839b18e5f17ac0889a4fe897398867d5bd36",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "c8a1706c7f84c8f725396481126bb2ad8d4c1398",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "65716f31e5a8b5cfc9611eefffac380639e6c15e",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "3b172a93aac717787330c9b45a593c03d6b6c319",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "28f08b3ca38e61c69adc80ed48922d6e4987a3c9",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "0cb81c34c645b8a83518aaa6707256994dfc0c75",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectApi.kt": "8f9dc1bc93d01adae985e32d5000532b3486e761",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDerivativeRecoveryWorker.kt": "e8ee2517c3f6a1a1c2dfe64026e920adf1f9e2fc",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectTransportTest.kt": "c548b683d2050c87d93fed7074c99a4aae53d459",
   "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",

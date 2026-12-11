@@ -14,6 +14,7 @@ import java.util.concurrent.TimeUnit
 // Candidate control boundary. A real authenticated Worker adapter must
 // supply exact session identity and independent remote reconciliation.
 // This interface has no production implementation or enabled admission.
+internal class DirectReadRetry(message: String) : IOException(message)
 internal data class DirectRemotePart(val part: Int, val size: Long, val etag: String, val sha256: String?)
 internal data class DirectRenewablePart(val part: Int, val attempt: String, val notBefore: Long, val remaining: Int)
 internal data class DirectRemoteSnapshot(val id: String, val sourceHash: String, val size: Long,
@@ -75,6 +76,7 @@ internal class NativeDrimeDirectEngine(
     private val progress: (Long) -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
     private val liveProgress: (Long) -> Unit = {},
+    private val retryWait: (Long) -> Unit = { Thread.sleep(it) },
 ) {
     private val g = journal.geometry
     private fun active() {
@@ -136,7 +138,20 @@ internal class NativeDrimeDirectEngine(
         require(provisional.size <= 2)
         val intents = journal.snapshot().filter { it.phase == DirectPartPhase.INTENT }.map { it.part }
         require(intents.size + provisional.size <= 2)
-        return applySnapshot(control.reconcile(provisional, intents))
+        // Like Drive's offset probe, retry only a transient reconciliation
+        // query; never replay issue, renew, PUT or completion.
+        var retries = 0
+        while (true) {
+            active()
+            try {
+                return applySnapshot(control.reconcile(provisional, intents))
+            } catch (e: DirectReadRetry) {
+                if (retries >= 2) throw e
+                retries++
+                active()
+                retryWait(1000L * retries)
+            }
+        }
     }
     fun run(): DirectFinalReceipt = journal.exclusive { runOwned() }
     private fun runOwned(): DirectFinalReceipt {

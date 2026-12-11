@@ -34,6 +34,7 @@ class NativeDrimeDirectEngineTest {
         var failFinish=false
         var released=emptyList<Int>()
         var reconciliations=0
+        var transientAfterIssue=0
         var releaseAbsentIntents=false
         override fun reconcile(receipts:List<NativeDrimeDirectProvisional>,intents:List<Int>):DirectRemoteSnapshot {
             if(releaseAbsentIntents) released=intents.filter{it !in remote.keys}
@@ -41,6 +42,7 @@ class NativeDrimeDirectEngineTest {
         }
         override fun reconcile(receipts:List<NativeDrimeDirectProvisional>):DirectRemoteSnapshot {
             reconciliations++
+            if (issued > 0 && transientAfterIssue > 0) { transientAfterIssue--; throw DirectReadRetry("synthetic temporary status failure") }
             return DirectRemoteSnapshot(id,hash,g.size,g.partBytes,emptyList(),remote.values.sortedBy{it.part},released=released).also { released=emptyList() }
         }
         override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
@@ -55,7 +57,7 @@ class NativeDrimeDirectEngineTest {
             return DirectFinalReceipt(id,g.size,finalHash,"123",true,true,true,true)
         }
     }
-    private fun engine(c:Control, lost:Int?=null, missing:Int?=null, sent:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger()) =
+    private fun engine(c:Control, lost:Int?=null, missing:Int?=null, sent:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger(), waits:MutableList<Long> = mutableListOf()) =
         NativeDrimeDirectEngine(journal(),hash,c,::source,{ grant,body ->
             sent.incrementAndGet()
             if(grant.part==missing)throw IOException("lost before PUT")
@@ -64,7 +66,23 @@ class NativeDrimeDirectEngineTest {
             c.remote[r.part]=DirectRemotePart(r.part,r.size,r.etag,null)
             if(r.part==lost)throw IOException("lost PUT reply")
             r
-        })
+        },retryWait={ waits.add(it) })
+    @Test fun transientReadFailureRecoversInsideSameExecutionWithoutSecondPut() {
+        val c=Control(); c.transientAfterIssue=2
+        val sent=java.util.concurrent.atomic.AtomicInteger();val waits=mutableListOf<Long>()
+        assertEquals("123",engine(c,lost=1,sent=sent,waits=waits).run().remoteId)
+        assertEquals(listOf(1000L,2000L),waits)
+        assertEquals(2,sent.get());assertEquals(g.size,journal().confirmedBytes())
+        assertEquals(1,c.finished)
+    }
+    @Test fun transientReadRetryBudgetRetainsReceiptsAndNeverResends() {
+        val c=Control();c.transientAfterIssue=3
+        val sent=java.util.concurrent.atomic.AtomicInteger();val waits=mutableListOf<Long>()
+        assertThrows(DirectReadRetry::class.java){engine(c,sent=sent,waits=waits).run()}
+        assertEquals(listOf(1000L,2000L),waits);assertEquals(2,sent.get());assertEquals(0,c.finished)
+        assertEquals("123",engine(c,sent=sent).run().remoteId)
+        assertEquals(2,sent.get());assertEquals(g.size,journal().confirmedBytes())
+    }
     @Test fun lostReceiptRecoveredWithoutResend() {
         val c=Control(); val sent=java.util.concurrent.atomic.AtomicInteger()
         assertEquals("123",engine(c,lost=1,sent=sent).run().remoteId)

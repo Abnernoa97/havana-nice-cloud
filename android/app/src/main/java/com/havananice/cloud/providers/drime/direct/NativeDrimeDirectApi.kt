@@ -57,7 +57,17 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                 JSONObject(source.readUtf8())
             }
         } catch (e: UploadLoginRequired) { throw e }
-        catch (e: DirectHttpFailure) { throw IOException("Drime: recuperación pendiente; ${operationLabel(action)} (HTTP ${e.code}).") }
+        catch (e: DirectHttpFailure) {
+            val message = "Drime: recuperación pendiente; ${operationLabel(action)} (HTTP ${e.code})."
+            if (action == "reconcile" && e.code in setOf(408, 502, 503, 504)) throw DirectReadRetry(message)
+            throw IOException(message)
+        }
+        catch (e: IOException) {
+            val message = "Drime: recuperación pendiente; ${operationLabel(action)} sin respuesta válida."
+            if (action == "reconcile" && (e is java.net.SocketTimeoutException || e is java.net.ConnectException ||
+                    e is java.net.UnknownHostException || e is java.net.SocketException)) throw DirectReadRetry(message)
+            throw IOException(message)
+        }
         catch (_: Exception) { throw IOException("Drime: recuperación pendiente; ${operationLabel(action)} sin respuesta válida.") }
     }
     private fun operationLabel(action: String): String = when (action) {
