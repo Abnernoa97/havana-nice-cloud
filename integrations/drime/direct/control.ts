@@ -1,11 +1,12 @@
+import {finishDirect,type DirectCatalog,type FinishPort} from './finish';
 import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';
 import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
 import {reconcileDirect,type DirectReceipt} from './reconciliation.mjs';
 
 type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
-type Port={getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
-export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[]};
+type Port=FinishPort & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
+export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[]}|{action:'finish'};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function pinned(j:Stored|undefined,id:string,owner:string):Stored{
@@ -20,7 +21,8 @@ function pinned(j:Stored|undefined,id:string,owner:string):Stored{
 // the future authenticated route. Neither key, uploadId, scope nor grant URL
 // is accepted as an input; all are obtained from the exact stored session.
 export async function directControl(storage:Pick<DurableObjectStorage,'transaction'|'get'>,service:Port|undefined,
- enabled:boolean,id:string,owner:string,command:DirectCommand,clock=()=>Date.now()){
+ enabled:boolean,id:string,owner:string,command:DirectCommand,clock=()=>Date.now(),catalog?:DirectCatalog){
+ if(command?.action==='finish'&&catalog)return finishDirect(storage,service,enabled,id,owner,catalog,clock);
  if(!enabled||!service)return {status:'disabled'} as const;
  if(!UUID.test(id)||!HASH.test(owner))return {status:'invalid'} as const;
  try{

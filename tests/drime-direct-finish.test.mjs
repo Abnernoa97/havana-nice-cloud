@@ -1,0 +1,46 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
+const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const coordinator=url(stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'}));
+const admission=url("export const DRIME_DIRECT_V2_PREFIX='drime-direct-v2:';");
+const src=stripTypeScriptTypes(readFileSync('integrations/drime/direct/finish.ts','utf8'),{mode:'strip'}).replace("'../coordinator'","'"+coordinator+"'").replace("'../upload-admission'","'"+admission+"'");
+const {finishDirect}=await import(url(src));
+const {DRIME_RESERVATION_KEY}=await import(coordinator);
+const id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),partBytes=5*1024*1024,size=partBytes+64,key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture',approvedScope='c'.repeat(64),journalKey='drime-direct-v2:'+id;
+const spec={id,name:'fixture.mp4',size,mime:'video/mp4',sha256:sourceHash,folderKey:'album',eventName:'Fixture'};
+const proof={remoteId:'123',remoteHash:'privatehash',name:spec.name,size,mimeType:spec.mime,privateEntry:true};
+const parts=[{PartNumber:1,ETag:'"one"',Size:partBytes},{PartNumber:2,ETag:'"two"',Size:64}];
+function harness(){
+ const journal={version:2,id,owner,sourceHash,spec,geometry:{size,partBytes,count:2},remote:{key,uploadId},approvedScope,stage:'parts',parts:{1:{phase:'confirmed',etag:'"one"',size:partBytes},2:{phase:'confirmed',etag:'"two"',size:64}},providerSession:{version:2,kind:'multipart',key,uploadId,partBytes,approvedScope,file:{filename:spec.name,size,mime:spec.mime,extension:'mp4',workspaceId:0}},updatedAt:100};
+ const kv=new Map([[journalKey,journal],['folder:album',{}],[DRIME_RESERVATION_KEY,size+42]]);
+ let chain=Promise.resolve(),completed=0,registered=0,verified=0,changed=0;
+ const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
+ const service={directV2List:async()=>structuredClone(parts),directV2Complete:async(s,p)=>{completed++;assert.deepEqual(p,parts);assert.equal(kv.get(journalKey).stage,'completing');return {bytesComplete:true};},registerMultipart:async(s,h)=>{registered++;assert.equal(h,sourceHash);assert.equal(kv.get(journalKey).stage,'registering');return proof;},findRegisteredMultipart:async()=>{verified++;return proof;}};
+ const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
+ return {kv,service,run:(o=owner,e=true)=>finishDirect(storage,service,e,id,o,catalog,()=>100),counts:()=>({completed,registered,verified,changed})};
+}
+test('finish once, exact private proof, atomic catalog/index/revision and one reservation release',async()=>{
+ const h=harness();const out=await h.run();assert.equal(out.status,'catalogued');assert.equal(out.receipt.remoteId,'123');assert.equal(out.receipt.verified,true);
+ assert.equal(h.kv.get('media:drime:'+id).sha256Checksum,sourceHash);assert.equal(h.kv.get('index:drime:primary:123'),'drime:'+id);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),42);
+ assert.deepEqual(await h.run(owner,false),out);assert.deepEqual(h.counts(),{completed:1,registered:1,verified:1,changed:1});
+});
+test('concurrent finish has only one complete and register',async()=>{
+ const h=harness();await Promise.all([h.run(),h.run()]);assert.equal((await h.run()).status,'catalogued');assert.equal(h.counts().completed,1);assert.equal(h.counts().registered,1);assert.equal(h.counts().changed,1);
+});
+test('lost completion reply never retries or publishes',async()=>{
+ const h=harness();let calls=0;h.service.directV2Complete=async()=>{calls++;throw Error('lost');};
+ assert.equal((await h.run()).status,'pending');assert.equal((await h.run()).status,'pending');assert.equal(calls,1);assert.equal(h.kv.get(journalKey).stage,'completing');assert.equal(h.kv.get(DRIME_RESERVATION_KEY),size+42);
+});
+test('lost registration reply recovers exact private object without repeating register',async()=>{
+ const h=harness();let calls=0;h.service.registerMultipart=async()=>{calls++;throw Error('lost');};
+ assert.equal((await h.run()).status,'pending');assert.equal((await h.run()).status,'catalogued');assert.equal(calls,1);
+});
+test('wrong owner, incomplete parts, altered ETag, missing proof and catalog collision do not publish',async()=>{
+ const h=harness();assert.equal((await h.run('d'.repeat(64))).status,'pending');assert.equal(h.counts().completed,0);
+ const i=harness();delete i.kv.get(journalKey).parts[2];assert.equal((await i.run()).status,'incomplete');
+ const m=harness();m.service.directV2List=async()=>[{...parts[0],ETag:'"changed"'},parts[1]];assert.equal((await m.run()).status,'conflict');
+ const n=harness();n.service.findRegisteredMultipart=async()=>null;assert.equal((await n.run()).status,'pending');assert.equal(n.kv.get(journalKey).stage,'remote_saved');assert.equal(n.kv.get(DRIME_RESERVATION_KEY),size+42);
+ const c=harness();c.kv.set('index:drime:primary:123','unrelated');assert.equal((await c.run()).status,'pending');assert.equal(c.kv.get('index:drime:primary:123'),'unrelated');assert.equal(c.kv.get(DRIME_RESERVATION_KEY),size+42);
+});

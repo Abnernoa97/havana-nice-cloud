@@ -1,0 +1,123 @@
+import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';
+import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,projectDrimeMedia,safeDrimeRemote,sameIdentity,validDrimeSpec,type DrimeUploadSpec,type DrimeRemoteEntry,type DrimeMultipart,type DrimeUploadJournal} from '../coordinator';
+import type {DirectJournal} from './authorization.mjs';
+
+type Session=DrimeMultipart & {version:2;approvedScope:string};
+type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>};
+type Part={PartNumber:number;ETag:string;Size:number};
+export type FinishPort={directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry|null>};
+export type DirectCatalog={folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
+const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const HASH=/^[a-f0-9]{64}$/;
+function owned(j:Stored|undefined,id:string,owner:string):j is Stored{
+ return Boolean(j?.version===2&&j.id===id&&j.owner===owner&&validDrimeSpec(j.spec)&&j.spec.id===id&&
+ j.sourceHash===j.spec.sha256&&j.geometry?.size===j.spec.size&&Number.isSafeInteger(j.geometry.partBytes)&&j.geometry.partBytes>0&&
+ j.geometry.count===Math.ceil(j.spec.size/j.geometry.partBytes)&&j.providerSession?.version===2&&
+ j.providerSession.kind==='multipart'&&j.providerSession.key===j.remote?.key&&j.providerSession.uploadId===j.remote?.uploadId&&
+ HASH.test(j.approvedScope)&&j.providerSession.approvedScope===j.approvedScope&&j.providerSession.partBytes===j.geometry.partBytes&&
+ j.providerSession.file?.filename===j.spec.name&&j.providerSession.file.size===j.spec.size&&j.providerSession.file.mime===j.spec.mime);
+}
+function same(j:Stored,k:Stored){
+ return j.id===k.id&&j.owner===k.owner&&j.sourceHash===k.sourceHash&&
+ JSON.stringify(j.spec)===JSON.stringify(k.spec)&&JSON.stringify(j.providerSession)===JSON.stringify(k.providerSession)&&
+ JSON.stringify(j.geometry)===JSON.stringify(k.geometry)&&JSON.stringify(j.parts)===JSON.stringify(k.parts);
+}
+function expected(j:Stored):Part[]|null{
+ if(Object.keys(j.parts).length!==j.geometry.count)return null;
+ const result:Part[]=[];
+ for(let n=1;n<=j.geometry.count;n++){
+  const p=j.parts[n],size=Math.min(j.geometry.partBytes,j.geometry.size-(n-1)*j.geometry.partBytes);
+  if(p?.phase!=='confirmed'||p.size!==size||typeof p.etag!=='string'||!/^"[^"\r\n]{1,128}"$/.test(p.etag))return null;
+  result.push({PartNumber:n,ETag:p.etag,Size:size});
+ }
+ return result;
+}
+function matchParts(raw:unknown,parts:Part[]){
+ return Array.isArray(raw)&&raw.length===parts.length&&raw.every((p,i)=>p?.PartNumber===parts[i].PartNumber&&p.ETag===parts[i].ETag&&p.Size===parts[i].Size);
+}
+function legacy(j:Stored,remote:DrimeRemoteEntry,stage:'verified'|'remote_saved'):DrimeUploadJournal{
+ return {spec:j.spec,stage,remote,nextPart:j.geometry.count+1,updatedAt:j.updatedAt};
+}
+function receipt(j:Stored){
+ const r=j.item;
+ if(j.stage!=='catalogued'||!r||r.key!=='drime:'+j.id||r.storageProvider!=='drime'||r.accountId!=='drime:primary'||
+ r.size!==j.spec.size||r.sha256Checksum!==j.sourceHash||!j.registered?.privateEntry||r.remoteId!==j.registered.remoteId)return {status:'pending'} as const;
+ return {status:'catalogued',receipt:{id:j.id,size:r.size,sha256:j.sourceHash,remoteId:r.remoteId,
+  privateEntry:true,exactObject:true,verified:true,catalogued:true}} as const;
+}
+// At-most-one complete/register mutation. Ambiguous complete is not retried:
+// Drime currently exposes no verified lookup of a completed unregistered object.
+// Registration recovery is read-only and must prove exact object UUID and digest.
+export async function finishDirect(storage:Pick<DurableObjectStorage,'transaction'|'get'>,service:FinishPort|undefined,
+ enabled:boolean,id:string,owner:string,catalog:DirectCatalog,clock=()=>Date.now()){
+ if(!UUID.test(id)||!HASH.test(owner))return {status:'invalid'} as const;
+ const key=DRIME_DIRECT_V2_PREFIX+id;
+ try{
+  let j=await storage.get<Stored>(key);
+  if(!owned(j,id,owner))return {status:'pending'} as const;
+  if(j.stage==='catalogued')return receipt(j);
+  if(!enabled||!service?.directV2List||!service.directV2Complete||!service.registerMultipart||!service.findRegisteredMultipart)return {status:'disabled'} as const;
+  const advance=async(before:Stored,stage:string,registered?:DrimeRemoteEntry)=>storage.transaction(async tx=>{
+   const current=await tx.get<Stored>(key);
+   if(!owned(current,id,owner)||current.stage!==before.stage||!same(current,before))return null;
+   const next:Stored={...current,stage,updatedAt:clock(),...(registered?{registered}:{})};
+   await tx.put(key,next);return next;
+  });
+  if(j.stage==='parts'){
+   const parts=expected(j);
+   if(!parts)return {status:'incomplete'} as const;
+   const raw=await service.directV2List(j.providerSession);
+   if(!matchParts(raw,parts)){await advance(j,'conflict');return {status:'conflict'} as const;}
+   const claimed=await advance(j,'completing');
+   if(!claimed)return {status:'pending'} as const;
+   const completed=await service.directV2Complete(claimed.providerSession,parts) as {bytesComplete?:boolean};
+   if(completed?.bytesComplete!==true)return {status:'pending'} as const;
+   const next=await advance(claimed,'bytes_complete');
+   if(!next)return {status:'pending'} as const;
+   j=next;
+  }
+  if(j.stage==='bytes_complete'){
+   const claimed=await advance(j,'registering');
+   if(!claimed)return {status:'pending'} as const;
+   const remote=await service.registerMultipart(claimed.providerSession,claimed.sourceHash);
+   if(!safeDrimeRemote(legacy(claimed,remote,'remote_saved'),remote))return {status:'pending'} as const;
+   // This receipt alone is not identity proof. Re-read exact object and digest.
+   const next=await advance(claimed,'remote_saved',remote);
+   if(!next)return {status:'pending'} as const;
+   j=next;
+  }
+  if(j.stage==='registering'||j.stage==='remote_saved'){
+   const proof=await service.findRegisteredMultipart(j.providerSession,j.sourceHash);
+   // Existing private provider method verifies exact object UUID, live metadata
+   // and independently computed full SHA-256; no client proof accepted.
+   if(!proof||proof.privateEntry!==true||!safeDrimeRemote(legacy(j,proof,'verified'),proof)||
+     (j.registered&&!sameIdentity(j.registered,proof)))return {status:'pending'} as const;
+   const next=await advance(j,'verified',proof);
+   if(!next)return {status:'pending'} as const;
+   j=next;
+  }
+  if(j.stage!=='verified')return {status:'pending'} as const;
+  const before=j;
+  const commit=await storage.transaction(async tx=>{
+   const current=await tx.get<Stored>(key);
+   if(!owned(current,id,owner))return null;
+   if(current.stage==='catalogued')return {journal:current};
+   if(current.stage!=='verified'||!same(current,before)||!current.registered||current.registered.privateEntry!==true||
+    !sameIdentity(current.registered,before.registered))return null;
+   const exists=!current.spec.folderKey||Boolean(await tx.get(catalog.folderPrefix+current.spec.folderKey));
+   const record=projectDrimeMedia(legacy(current,current.registered,'verified'),exists,new Date(clock()).toISOString());
+   const index=catalog.remoteIndex(record.accountId,record.remoteId);
+   if(await tx.get(index)||await tx.get(catalog.mediaPrefix+record.key)||await tx.get(DRIME_UPLOAD_PREFIX+id))return null;
+   const reserved=await tx.get<number>(DRIME_RESERVATION_KEY)??0;
+   if(!Number.isSafeInteger(reserved)||reserved<record.size)return null;
+   const from=await tx.get<string>(catalog.revisionKey)??'legacy',to=crypto.randomUUID();
+   const next:Stored={...current,stage:'catalogued',item:record,updatedAt:clock()};
+   await tx.put(catalog.mediaPrefix+record.key,record);await tx.put(index,record.key);
+   await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved-record.size);await tx.put(catalog.revisionKey,to);
+   return {journal:next,change:{from,to,key:record.key}};
+  });
+  if(!commit)return {status:'pending'} as const;
+  if(commit.change)catalog.changed(commit.change.from,commit.change.to,commit.change.key);
+  return receipt(commit.journal);
+ }catch{return {status:'pending'} as const;}
+}
