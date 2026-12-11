@@ -54,7 +54,10 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-09 B3: no-op duplicate metadata and unchanged post-trash quota observations.
 // 2026-12-09 C1: reuse only current verified duplicate preflight catalog; retain exact comparison and legacy fallback.
 // 2026-12-09 C2-C4: verified legacy locators, OPFS absence proof, idempotent AUDIO confirmation.
+// Authorized inactive native direct transport candidate: no runtime call site.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectTransport.kt": "fbe4bc8a85bd65d0884a99a7ea2fe853e3e792ba",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectTransportTest.kt": "5e583108969a09273f5790a8ae46aabb93686f4e",
   "worker/sql-audit.ts": "ab062a88ac80c75a08c7d795b53eb5211afa5784",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
