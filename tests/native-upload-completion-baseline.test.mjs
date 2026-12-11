@@ -199,8 +199,11 @@ test('G5 concurrent automatic catalog requests share only the current in-flight 
 });
 
 test('remote catalog changes reconcile an outdated Trash revision even after a busy operation',()=>{
- const branch=app.slice(app.indexOf('const after=liveCatalogRef.current?.etag;'),app.indexOf('}).finally(()=>{',app.indexOf('const after=liveCatalogRef.current?.etag;')));
- const decide=new Function('showStorageInfo','showTrash','trashBusy','trashCatalogRevisionRef','liveCatalogRef','before','loadTrashItems','window','Event',branch.replace('const after=liveCatalogRef.current?.etag;','const after=liveCatalogRef.current?.etag;'));
+ const start=app.indexOf('const after=liveCatalogRef.current?.etag;');
+ const end=app.indexOf('}).catch(()=>{owner.pendingFresh ||= fresh;}).finally(()=>{',start);
+ assert.ok(start>=0&&end>start,'extract only the successful catalog reconciliation callback');
+ const branch=app.slice(start,end);
+ const decide=new Function('showStorageInfo','showTrash','trashBusy','trashCatalogRevisionRef','liveCatalogRef','before','loadTrashItems','window','Event',branch);
  let trash=0,quota=0;
  const run=(open,bin,busy,last,current,before)=>decide(open,bin,busy,{current:last},{current:{etag:current}},before,()=>trash++,{dispatchEvent:()=>quota++},class {});
  run(true,true,true,'old','new','old');assert.equal(trash,0);
