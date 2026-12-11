@@ -8,16 +8,31 @@ RUN=$(jq -er '.buildRun' "$MANIFEST")
 QA=$(jq -er '.qualityRun' "$MANIFEST")
 ARTIFACT=$(jq -er '.artifact' "$MANIFEST")
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$CODE" =~ ^[0-9]+$ && "$RUN" =~ ^[0-9]+$ && "$QA" =~ ^[0-9]+$ ]]
-grep -Fx "        versionName '$VERSION'" android/app/build.gradle
-grep -Fx "        versionCode $CODE" android/app/build.gradle
+VARIANT=$(jq -r '.variant // "debug"' "$MANIFEST")
+case "$VARIANT" in
+  debug)
+    grep -Fx "        versionName '$VERSION'" android/app/build.gradle
+    grep -Fx "        versionCode $CODE" android/app/build.gradle
+    EXPECTED_WORKFLOW='Android APK'
+    ;;
+  non-debug)
+    jq -e --arg version "$VERSION" --argjson code "$CODE" '.version == $version and .versionCode == $code and .package == "com.havananice.cloud"' releases/android-hardening-candidate.json >/dev/null
+    test "$ARTIFACT" = "HAVANA-CLOUD-v$VERSION-non-debug-candidate"
+    EXPECTED_WORKFLOW='Android non-debug candidate (NO RELEASE)'
+    ;;
+  *) echo 'Unknown APK variant'; exit 1 ;;
+esac
 build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN")
 quality=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$QA")
-jq -e '.name == "Android APK" and .conclusion == "success" and .head_branch == "main"' <<< "$build" >/dev/null
+jq -e --arg name "$EXPECTED_WORKFLOW" '.name == $name and .conclusion == "success" and .head_branch == "main"' <<< "$build" >/dev/null
 jq -e '.name == "HAVANA CLOUD · Main quality gate (NO DEPLOY)" and .conclusion == "success" and .head_branch == "main"' <<< "$quality" >/dev/null
 build_sha=$(jq -r .head_sha <<< "$build")
 qa_sha=$(jq -r .head_sha <<< "$quality")
 # The compiled native source must be identical to the approved current source.
 git diff --exit-code "$build_sha" HEAD -- android
+if [[ "$VARIANT" == non-debug ]]; then
+  git diff --exit-code "$build_sha" HEAD -- releases/android-hardening-candidate.json
+fi
 git diff --exit-code "$qa_sha" HEAD -- src worker public android integrations package.json package-lock.json vite.config.ts wrangler.jsonc tsconfig.json tsconfig.app.json tsconfig.worker.json tsconfig.node.json
 DIR="$RUNNER_TEMP/cloud-release"
 mkdir -p "$DIR/new" "$DIR/old" "$DIR/verify"
@@ -25,6 +40,10 @@ LATEST=HAVANA-NICE-CLOUD-latest.apk
 PREVIOUS=HAVANA-NICE-CLOUD-previous.apk
 gh run download "$RUN" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT" --dir "$DIR/new"
 NEW="$DIR/new/$LATEST"
+if [[ "$VARIANT" == non-debug ]]; then
+  test -s "$DIR/new/HAVANA-CLOUD-non-debug-candidate.apk"
+  mv "$DIR/new/HAVANA-CLOUD-non-debug-candidate.apk" "$NEW"
+fi
 test -s "$NEW"
 SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
 TOOLS="$SDK/build-tools/35.0.0"
@@ -36,6 +55,9 @@ cert() { "$TOOLS/apksigner" verify --print-certs "$1" | sed -n 's/^Signer #1 cer
 test "$(cert "$NEW")" = c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36
 "$TOOLS/aapt" dump badging "$NEW" > "$DIR/new-info"
 grep -F "package: name='com.havananice.cloud' versionCode='$CODE' versionName='$VERSION'" "$DIR/new-info"
+if [[ "$VARIANT" == non-debug ]] && grep -q application-debuggable "$DIR/new-info"; then
+  echo "::error::Refusing a debuggable APK for non-debug release"; exit 1
+fi
 # The device-confirmed 1.1.20 begins a new stable release lineage. Never
 # overwrite the October legacy release, which used an incompatible signer.
 TAG=android-current

@@ -2,10 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.37",
-  "versionCode": 39,
-  "buildRun": 48676562701,
-  "qualityRun": 48677540719,
-  "artifact": "HAVANA-NICE-CLOUD-v1.1.37-debug",
-  "notes": "Owner approved integral Drime Android A-E release. Upload recovery, exact duplicate survivor guard, trash, existing offline preservation, synchronization and safe manual retry. No native storage schema changes. Same signing certificate; install in place. Production native cap 4 GiB retained pending physical large-file validation; two-device and actual pending upload checks remain outstanding."
+  "version": "1.1.38",
+  "versionCode": 40,
+  "variant": "non-debug",
+  "buildRun": 48716502336,
+  "qualityRun": 48717129519,
+  "artifact": "HAVANA-CLOUD-v1.1.38-non-debug-candidate",
+  "notes": "Owner authorized controlled Android device rollout. Native Drime direct-v2 lab verified 10 decimal GB, backend candidate QA 48717457672 and Cloudflare bridge v57/core v1372 active. Same signer, existing sessions and offline unchanged by release. Preserve previous APK. Physical Android validation remains pending; no new large-file lab."
 }
