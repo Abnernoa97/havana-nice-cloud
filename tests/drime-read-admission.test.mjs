@@ -525,7 +525,7 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  const start=g.indexOf('  const canReadDirect = isDrime');
  const end=g.indexOf('  const recoveringCatalog =',start);
  assert.ok(start>=0&&end>start);
- const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionUrl','canReadLocal','localUrl',g.slice(start,end)+';return candidateSrc;');
+ const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionUrl','canReadLocal','localUrl',g.slice(start,end)+';return normalCandidateSrc;');
  const direct='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
  const select=(drime=true,session=true,online=true,url=direct,mode='pending',local=undefined)=>choose(drime,session,{onLine:online},url,mode,url,undefined,true,local);
  assert.equal(select(),direct);
