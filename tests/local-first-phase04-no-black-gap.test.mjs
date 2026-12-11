@@ -38,6 +38,7 @@ assert.equal((await readLocalPhotoObjectUrl({...photo,accountId:'wrong'},'previe
 assert.equal((await readLocalPhotoObjectUrl({...photo,driveModifiedAt:'new-version'},'thumbnail',{...access,catalogItem:{...photo,driveModifiedAt:'new-version'}},{ports,createObjectUrl:creator})).status,'miss');
 const code=readFileSync('src/app/App.tsx','utf8');
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
 const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
 assert(viewer.includes('prepareLocal'),'viewer must distinguish allowed local neighbors');
 assert(viewer.includes('Math.abs')===false,'only owner chooses exact neighbor radius');
@@ -65,10 +66,10 @@ assert(grid.includes('useDrimeRemoteImage(candidateSrc'),'Drime derivatives use 
 assert(viewer.includes("URL.revokeObjectURL(previewObjectUrl)"));
 assert(viewer.includes("URL.revokeObjectURL(thumbnailObjectUrl)"));
 assert(viewer.includes("if (prepareLocal) return;"),'evict released neighbor UI layers');
-assert(viewer.includes("Keep the neighboring cached preview decoded and visible"),'deactivating a preloaded neighbor must not blank the image');
-assert(!viewer.includes('setTimeout(() => setLoadOriginal(true)'), 'old unconditional original prefetch prohibited');
+assert(gestures.includes("Keep the neighboring cached preview decoded and visible"),'deactivating a preloaded neighbor must not blank the image');
+assert(!(viewer+gestures).includes('setTimeout(() => setLoadOriginal(true)'), 'old unconditional original prefetch prohibited');
 assert(!viewer.includes('neighbor.src ='), 'old neighbor network prefetch prohibited');
-assert(viewer.includes("scale >= 2.25 && !originalRequestedRef.current"),'normal zoom still requests the original');
+assert(gestures.includes("scale >= 2.25 && !originalRequestedRef.current"),'normal zoom still requests the original');
 assert(carousel.includes("prepareLocal={Math.abs(slideIndex - index) <= 1}"),'bounded neighboring photo reads');
 assert(code.includes('index={viewerIndex}'),'single viewer index stays in App state');
 console.log('PASS: verified neighbor preview and thumbnail read from existing phone cache, no network, no originals, decoded image retained across swipe; version/auth checks intact.');

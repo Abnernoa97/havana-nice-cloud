@@ -63,7 +63,7 @@ test('C15 decoded HD is an independent visible layer, clears on identity or slid
  const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
  assert.match(gestures,/scale >= 2\.25 && !originalRequestedRef.current/);
  assert.match(v,/usePhotoGestures\(\{/);
- assert.match(v,/if\(hdRef.current\)hdRef.current.style.transform=value/);
+ assert.match(gestures,/if\(hdRef.current\)hdRef.current.style.transform=value/);
  assert.match(layer,/await node.decode\(\)/);
  assert.match(layer,/onVisibilityChange\(visible\)/);
  assert.match(layer,/return\(\)=>onVisibilityChange\(false\)/);
@@ -113,8 +113,9 @@ test('Drime neighbor retains decoded HD without a cold HD request; exact proof r
  assert.match(layer,/setRetainedKey\(proofKey\)/);
  assert.match(layer,/useDrimeSessionImage\(proof,!!proof\)/);
  assert.doesNotMatch(layer,/warmKey/);
- assert.match(v,/\(!isDrime \|\| !remoteAccessDenied\)/);
-  assert.match(v,/isActive && canRequestOriginal && scale >= 2\.25/);
+ const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
+ assert.match(gestures,/\(!isDrime \|\| !remoteAccessDenied\)/);
+  assert.match(gestures,/isActive && canRequestOriginal && scale >= 2\.25/);
 });
 
 
