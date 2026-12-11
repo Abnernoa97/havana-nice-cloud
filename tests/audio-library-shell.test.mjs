@@ -251,9 +251,24 @@ test('updated APK remains install-compatible and release is still manually gated
   const script=read('android/build-media3-apk.sh');
   const workflow=read('.github/workflows/android-apk.yml');
   assert.match(gradle,/applicationId 'com\.havananice\.cloud'/);
-  const code = Number(gradle.match(/^\s*versionCode (\d+)$/m)?.[1]);
-  const version = gradle.match(/^\s*versionName '(\d+\.\d+\.\d+)'$/m)?.[1];
   const published = JSON.parse(read('releases/android-batch.json'));
+  const variant = published.variant ?? 'debug';
+  assert.ok(['debug', 'non-debug'].includes(variant));
+  const candidate = JSON.parse(read('releases/android-hardening-candidate.json'));
+  const code = variant === 'non-debug'
+    ? candidate.versionCode : Number(gradle.match(/^\s*versionCode (\d+)$/m)?.[1]);
+  const version = variant === 'non-debug'
+    ? candidate.version : gradle.match(/^\s*versionName '(\d+\.\d+\.\d+)'$/m)?.[1];
+  if (variant === 'non-debug') {
+    assert.equal(candidate.package, 'com.havananice.cloud');
+    assert.equal(published.artifact, `HAVANA-CLOUD-v${published.version}-non-debug-candidate`);
+    assert.match(gradle, /debuggable false/);
+    const releaseWorkflow = read('.github/workflows/android-hardening-candidate.yml');
+    assert.match(releaseWorkflow, /HNC_APK_VARIANT=release/);
+    assert.match(releaseWorkflow, /application-debuggable/);
+    assert.match(releaseWorkflow, /apksigner.*verify/);
+    assert.doesNotMatch(releaseWorkflow, /gh release upload/);
+  }
   assert.ok(Number.isSafeInteger(code) && code >= published.versionCode);
   assert.ok(version);
   if (code === published.versionCode) assert.equal(version, published.version);
