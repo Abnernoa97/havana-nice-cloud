@@ -109,6 +109,8 @@ export async function runPhotoSync(
       // Later catalog reads or edits invalidate this precise authorization.
       // A long-running download must not prune against a superseded snapshot.
       const syncCatalogVersion = privateDataReadVersionRef.current;
+      const isCurrentSyncCatalog = () =>
+        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // No native inventory request when this verified catalog has no video.
       const syncVideoCopies = context.nativeVideoOnly || liveItems.some(item=>item.mimeType.startsWith('video/'))
         ? context.syncVideoCopies : undefined;
@@ -146,10 +148,12 @@ export async function runPhotoSync(
         } catch { verifiedPreflight = undefined; }
         if (controller.signal.aborted) return;
       }
+      if (!isCurrentSyncCatalog()) {
+        setOfflineNote('El catálogo cambió antes de sincronizar. Tus fotos preparadas se conservan.');
+        return;
+      }
       const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight,
         (item,kind,canonical) => resolveOfflinePhotoSource(item as MediaRecord,kind,canonical));
-      const isCurrentSyncCatalog = () =>
-        !controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion;
       // Only a fully downloaded and still-current catalog may complete the
       // existing cleanup. Its successful end writes the sync timestamp once.
       const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()
@@ -170,11 +174,14 @@ export async function runPhotoSync(
     } catch (error) {
       setOfflineNote(error instanceof Error ? error.message : 'No se pudo sincronizar.');
     } finally {
-      offlineAbortRef.current = null;
-      offlineSyncActiveRef.current = false;
-      // Sync may have just written 6,000+ new receipts/cached bytes. Never
-      // reuse the previous physical inventory for the final verified count.
-      await refreshOfflineOverview(catalogForSync, true);
-      setOfflineSyncDetail(null);
+      // Retain ownership until the final physical inventory is published.
+      // A second sync must not start and have its progress cleared by this one.
+      try {
+        await refreshOfflineOverview(catalogForSync, true);
+      } finally {
+        offlineAbortRef.current = null;
+        offlineSyncActiveRef.current = false;
+        setOfflineSyncDetail(null);
+      }
     }
   }

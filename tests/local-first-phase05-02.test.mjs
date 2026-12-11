@@ -81,3 +81,23 @@ const guard=readFileSync('src/features/offline/coordination.ts','utf8');
 assert(!/fetch\s*\(|caches\.delete|cache\.put|indexedDB|googleStore|ctx\.storage/.test(guard),
   'coordination is pure and has no remote/local destructive I/O');
 console.log('PASS Local First 05.2: 17 synthetic conditions, drive/offline mutual exclusion, retry cooldown, manual sync unchanged.');
+
+ // E3: stop a superseded catalog before the writer, and hold ownership until
+ // the final physical inventory has completed or failed.
+ const preflightEnd=offline.indexOf('if (!isCurrentSyncCatalog()) {');
+ assert.ok(preflightEnd>offline.indexOf('verifiedPreflight = {settings, inventory}'));
+ assert.ok(preflightEnd<offline.indexOf('const result = await runOfflinePhotoSync('));
+ assert.match(offline,/const isCurrentSyncCatalog = \(\) =>\s*!controller.signal.aborted && privateDataReadVersionRef.current === syncCatalogVersion/);
+ const finish=offline.slice(offline.lastIndexOf('// Retain ownership until the final physical inventory'));
+ assert.match(finish,/try \{\s*await refreshOfflineOverview\(catalogForSync, true\);\s*\} finally \{\s*offlineAbortRef.current = null;\s*offlineSyncActiveRef.current = false;\s*setOfflineSyncDetail\(null\);/);
+ // Execute the real finalization fragment with a deferred and failing inventory.
+ const block=finish.slice(finish.indexOf('try {'),finish.lastIndexOf('    }'));
+ const execute=new Function('refreshOfflineOverview','catalogForSync','offlineAbortRef','offlineSyncActiveRef','setOfflineSyncDetail','return (async()=>{'+block+'})();');
+ for(const fail of [false,true]){
+   const active={current:true},abort={current:{}},events=[];let release;
+   const promise=execute(()=>new Promise((ok,bad)=>{release=()=>fail?bad(Error('inventory')):ok();}),[],abort,active,value=>events.push(value));
+   const result=promise.then(()=>false,()=>true);
+   assert.equal(active.current,true);assert.notEqual(abort.current,null);assert.deepEqual(events,[]);
+   release();assert.equal(await result,fail);
+   assert.equal(active.current,false);assert.equal(abort.current,null);assert.deepEqual(events,[null]);
+ }
