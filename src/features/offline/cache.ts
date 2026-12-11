@@ -59,7 +59,7 @@ export interface LocalCacheReadPorts {
 }
 
 export type LocalPhotoLookup =
-  | { status: 'hit'; response: Response }
+  | { status: 'hit'; response: Response; expectedBytes: number }
   | { status: 'unauthorized' | 'unsupported' | 'not-prepared' | 'stale' | 'missing' | 'unavailable' };
 
 // Public compatibility names for callers/tests, but all computations now
@@ -145,7 +145,7 @@ export async function readVerifiedLocalPhoto(
         (length > 0 && length !== receipt.bytes)) {
       return { status: 'stale' };
     }
-    return { status: 'hit', response };
+    return { status: 'hit', response, expectedBytes: receipt.bytes };
   } catch {
     // The user still has the normal online gallery path. Never evict a valid
     // response or delete an IDB entry because one read failed.

@@ -89,3 +89,15 @@ let cleared=0;
 await clearPhotoCopiesIncludingNative(async()=>{cleared++;});
 assert.equal(cleared,1);
 await assert.rejects(clearPhotoCopiesIncludingNative(async()=>{throw Error('web_clear_failed');}),/web_clear_failed/);
+
+ // Body length is authoritative even when a cache response omits Content-Length.
+ for(const body of ['IMAG','IMAGE-EXTRA']){
+   const corrupt={...ports,matchPhoto:async()=>new Response(body,{headers:{'content-type':'image/jpeg'}})};
+   for(const access of [online,offline]){
+     const count=calls.create;
+     const result=await readLocalThumbnailObjectUrl(photo,access,{ports:corrupt,createObjectUrl});
+     assert.deepEqual(result,{status:'miss',reason:'invalid-image-blob'});
+     assert.equal(calls.create,count);
+   }
+ }
+ assert.equal(calls.put,0);assert.equal(calls.delete,0);

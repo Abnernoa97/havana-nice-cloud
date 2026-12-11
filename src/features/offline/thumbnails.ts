@@ -95,7 +95,7 @@ export async function readLocalPhotoObjectUrl(
   if (result.status !== 'hit') return { status: 'miss', reason: result.status };
   try {
     const blob = await result.response.blob();
-    if (!blob.type.startsWith('image/') || !blob.size ||
+    if (!blob.type.startsWith('image/') || blob.size !== result.expectedBytes ||
         blob.size > LOCAL_FIRST_MAX_IMAGE_BYTES) {
       return { status: 'miss', reason: 'invalid-image-blob' };
     }
