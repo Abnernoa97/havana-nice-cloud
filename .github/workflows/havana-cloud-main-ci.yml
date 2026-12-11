@@ -53,7 +53,7 @@ jobs:
       - name: Classify same-file CSS rule repetitions (NO DEPLOY)
         run: node --test tests/css-rule-repetition.test.mjs
       - name: Drime private provider transport regression (synthetic only)
-        run: node --test tests/drime-private-provider.test.mjs tests/drime-read-admission.test.mjs tests/drime-transport.test.mjs tests/drime-display-preview.test.mjs tests/drime-direct-lab.test.mjs
+        run: node --test tests/drime-private-provider.test.mjs tests/drime-read-admission.test.mjs tests/drime-transport.test.mjs tests/drime-display-preview.test.mjs tests/drime-direct-lab.test.mjs tests/drime-direct-window.test.mjs
       - name: Check PWA TypeScript strictly
         run: npx tsc --noEmit -p tsconfig.app.json
       - name: Check Worker TypeScript strictly
