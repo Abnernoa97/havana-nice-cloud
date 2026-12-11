@@ -7,6 +7,7 @@ import test from 'node:test';
 // Execute the actual canonical offline.ts helper, with synthetic Cache Storage.
 // No accounts, browser IndexedDB, Drive, worker deployments or private photos.
 const source = readFileSync(new URL('../src/features/offline/engine.ts', import.meta.url), 'utf8');
+const receiptPolicy = readFileSync(new URL('../src/features/offline/receipt-policy.ts', import.meta.url), 'utf8');
 const js = strippedOfflineEngineForLab();
 const {storeOfflineCacheCopyWithRollback, limitedImageBlob, planOfflineReconciliation, isPreparedOfflineReceipt, accountedOfflineReceiptBytes} = await import(
   'data:text/javascript;base64,' + Buffer.from(js).toString('base64')
@@ -283,7 +284,7 @@ test('progress totals and sync reuse use the one receipt validator, never inline
   assert.equal((source.match(/export function isPreparedOfflineReceipt\(/g)||[]).length,1);
   // The second cache-key lookup snapshots a previous copy for rollback.
   // It must not be deleted merely to make the one receipt verifier test pass.
-  assert.equal((source.match(/cachedUrls\.has\(new URL\(receipt\.url/g)||[]).length,1);
+  assert.equal((receiptPolicy.match(/cachedUrls\.has\(new URL\(receipt\.url/g)||[]).length,1);
 });
 
 test('rejects a quietly truncated 200 response before publishing a receipt',async()=>{
@@ -372,7 +373,7 @@ test('quota preflight, commit and already-prepared use the same physical account
   assert.equal((sync.match(/bytes - previouslyAccounted/g)||[]).length,2);
   assert.match(sync,/bytes \+= blob\.size - previouslyAccounted;/);
   assert.doesNotMatch(sync,/bytes - \(current\?\.bytes \|\| 0\)/);
-  assert.match(source,/accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
+  assert.match(receiptPolicy,/accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
 });
 
 test('the download loop revokes old completion but never writes success before cleanup',()=>{

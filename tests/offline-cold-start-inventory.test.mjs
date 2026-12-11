@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const engine = read('src/features/offline/engine.ts');
+const receiptPolicy = read('src/features/offline/receipt-policy.ts');
 const owner = read('src/features/offline/useOfflineRuntimeState.ts');
 const app = read('src/app/App.tsx');
 
@@ -34,7 +35,7 @@ test('no new fake counters, no extra online calls or destructive actions in over
   assert.doesNotMatch(owner, /caches\.open\(|indexedDB\.open\(/);
   assert.match(owner, /const invalidateOfflineOverview = useCallback/);
   assert.match(owner, /offlineCopyInventoryRef\.current = null/);
-  assert.match(engine, /accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
+  assert.match(receiptPolicy, /accountedOfflineReceiptBytes\(receipt, cachedUrls, baseHref\) > 0/);
 });
 
 test('actual offline writes invalidate the recent verified inventory before showing fresh numbers', () => {

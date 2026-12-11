@@ -12,7 +12,13 @@ export function strippedOfflineEngineForLab() {
   const sharedGuard = readFileSync(new URL('../../src/services/offline-origin-capacity.ts', import.meta.url), 'utf8');
   const importMarker = "import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';";
   if (!engine.includes(importMarker)) throw Error('Canonical offline capacity import changed.');
-  const withoutImport = engine.replace(importMarker, '');
-  return stripTypeScriptTypes(sharedGuard, { mode: 'strip' }) +
-    '\n' + stripTypeScriptTypes(withoutImport, { mode: 'strip' });
+  const policy = readFileSync(new URL('../../src/features/offline/receipt-policy.ts', import.meta.url), 'utf8');
+  const validation = readFileSync(new URL('../../src/features/offline/photo-source-validation.ts', import.meta.url), 'utf8');
+  const aliases = {"offlinePhotoUrl":"receiptPhotoUrl","idFor":"receiptIdFor","versionFor":"receiptVersionFor","accountedOfflineReceiptBytes":"receiptAccountedBytes","isPreparedOfflineReceipt":"receiptIsPrepared","offlineCatalogSignature":"receiptCatalogSignature","planOfflineReconciliation":"receiptReconciliationPlan"};
+  const policyForLab = policy.replace(/\b(offlinePhotoUrl|idFor|versionFor|accountedOfflineReceiptBytes|isPreparedOfflineReceipt|offlineCatalogSignature|planOfflineReconciliation)\b/g, name => aliases[name]);
+  const withoutImport = engine.replace(importMarker, '')
+    .replace(/^import .* from '\.\/receipt-policy';$/m, '')
+    .replace(/^import .* from '\.\/photo-source-validation';$/m, '')
+    .replace(/^export \{ MAX_RESPONSE \} from '\.\/receipt-policy';$/m, '');
+  return [sharedGuard, policyForLab, validation, withoutImport].map(code => stripTypeScriptTypes(code, { mode: 'strip' })).join('\n');
 }

@@ -1,0 +1,136 @@
+export interface OfflineMedia {
+  key: string;
+  mimeType: string;
+  driveModifiedAt?: string | null;
+  uploadedAt: string;
+}
+/** Only verified server-deletion receipts may use this account-bound path. */
+export interface ConfirmedDeletedOfflineMedia extends OfflineMedia {
+  accountId: string;
+}
+export type StoredEntry = { id: string; url: string; version: string; bytes: number; verifiedAt: string };
+export const MAX_RESPONSE = 15 * 1024 * 1024; // Reject unexpected originals and huge bodies.
+
+export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
+  const base = '/api/media/' + encodeURIComponent(item.key) + '/' + kind;
+  if (kind === 'thumbnail') return base;
+  return base + '?v=' + encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
+}
+export function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
+  return kind + ':' + item.key;
+}
+export function versionFor(item: OfflineMedia) {
+  return item.driveModifiedAt || item.uploadedAt || '1';
+}
+
+/**
+ * Single definition of "prepared": writer, progress counters and automatic
+ * sync must agree. Cache presence alone does NOT verify a legacy zero-byte or
+ * oversized receipt. The gallery's existing read-only viewer validates bytes
+ * and account authorization separately.
+ */
+/**
+ * Budget only the receipts whose physical Cache Storage copy is still present.
+ * Browser eviction can leave IndexedDB receipts without bodies for days.
+ * Missing/malformed receipts are *not* proof of physical occupancy; unknown
+ * orphan cache entries remain subject to the browser's own storage quota.
+ * No cache deletion, mutation or extra cache scan is performed.
+ */
+export function accountedOfflineReceiptBytes(
+  receipt: Pick<StoredEntry, 'url' | 'bytes'> | undefined,
+  cachedUrls: ReadonlySet<string>,
+  baseHref: string,
+): number {
+  if (!receipt || typeof receipt.url !== 'string' ||
+      !Number.isSafeInteger(receipt.bytes) ||
+      receipt.bytes < 1 || receipt.bytes > MAX_RESPONSE) return 0;
+  try {
+    return cachedUrls.has(new URL(receipt.url, baseHref).href) ? receipt.bytes : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export function isPreparedOfflineReceipt(
+  item: OfflineMedia,
+  kind: 'thumbnail' | 'preview',
+  receipt: StoredEntry | undefined,
+  cachedUrls: ReadonlySet<string>,
+  baseHref: string,
+): boolean {
+  return Boolean(receipt &&
+    receipt.id === idFor(item, kind) &&
+    receipt.version === versionFor(item) &&
+    receipt.url === offlinePhotoUrl(item, kind) &&
+    accountedOfflineReceiptBytes(receipt, cachedUrls, baseHref) > 0);
+}
+/** Stable catalog-version signature; no remote keys/files or private names
+ * are persisted in the checkpoint itself. This is a display-only match gate.
+ */
+export function offlineCatalogSignature(items: readonly OfflineMedia[]): string {
+  const descriptors = items.filter(item => item.mimeType.startsWith('image/'))
+    .map(item => JSON.stringify([item.key, item.mimeType, versionFor(item)])).sort();
+  let first = 2166136261, second = 3339675911;
+  for (const descriptor of descriptors) {
+    for (let i = 0; i < descriptor.length; i++) {
+      const code = descriptor.charCodeAt(i);
+      first = Math.imul(first ^ code, 16777619) >>> 0;
+      second = Math.imul(second ^ (code + 17), 2246822519) >>> 0;
+    }
+    first = Math.imul(first ^ 255, 16777619) >>> 0;
+    second = Math.imul(second ^ 127, 2246822519) >>> 0;
+  }
+  return descriptors.length + ':' + first.toString(16).padStart(8,'0') +
+    ':' + second.toString(16).padStart(8,'0');
+}
+/**
+ * One reconciliation policy for Smart Offline Sync and cleanup.
+ * - A missing catalog key never proves that an offline copy was deleted.
+ * - A newer version positively present in the catalog may supersede a receipt
+ *   only after the new library pass succeeds.
+ * - An empty catalog with existing receipts cannot authorize reconciliation.
+ * Explicit sign-out/opt-out/clear-copies remain separate user actions.
+ */
+export function planOfflineReconciliation(
+  items: readonly OfflineMedia[],
+  receipts: readonly StoredEntry[],
+  confirmed?: {
+    deleted: readonly ConfirmedDeletedOfflineMedia[];
+    savedItems: readonly (OfflineMedia & {accountId?: string})[];
+  },
+): { hold: boolean; superseded: StoredEntry[]; confirmedDeleted: StoredEntry[] } {
+  const wanted = new Map<string, { url: string; version: string }>();
+  let photoCount = 0;
+  for (const item of items) {
+    if (!item.mimeType.startsWith('image/')) continue;
+    photoCount++;
+    for (const kind of ['thumbnail', 'preview'] as const) {
+      wanted.set(idFor(item, kind), {url:offlinePhotoUrl(item, kind),version:versionFor(item)});
+    }
+  }
+  const superseded = receipts.filter(entry => {
+    const target = wanted.get(entry.id);
+    return target !== undefined &&
+      (target.url !== entry.url || target.version !== entry.version);
+  });
+  // Remote deletion must be positively confirmed AND tied to the exact
+  // account/version previously authorized in this device's saved snapshot.
+  // A missing snapshot item is not an authorization to remove cached bytes.
+  const saved = new Map(confirmed?.savedItems.map(item => [item.key, item]) ?? []);
+  const confirmedPaths = new Map<string, {url: string; version: string}>();
+  for (const item of confirmed?.deleted ?? []) {
+    const local = saved.get(item.key);
+    if (!item.key || !item.accountId || !item.mimeType.startsWith('image/') ||
+        !local || local.accountId !== item.accountId ||
+        local.mimeType !== item.mimeType || versionFor(local) !== versionFor(item)) continue;
+    for (const kind of ['thumbnail', 'preview'] as const) {
+      confirmedPaths.set(idFor(item, kind), {url: offlinePhotoUrl(item, kind), version: versionFor(item)});
+    }
+  }
+  const confirmedDeleted = receipts.filter(entry => {
+    const target = confirmedPaths.get(entry.id);
+    return target !== undefined && entry.url === target.url && entry.version === target.version;
+  });
+  return {hold: photoCount === 0 && receipts.length > 0, superseded, confirmedDeleted};
+}
+

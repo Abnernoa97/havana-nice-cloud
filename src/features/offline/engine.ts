@@ -1,4 +1,6 @@
 import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';
+import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
+import { verifyPhotoSource, readBoundedImageBlob } from './photo-source-validation';
 
 /**
  * HAVANA CLOUD 2 — opt-in offline photo library.
@@ -6,16 +8,7 @@ import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';
  * Cache Storage holds only small thumbnails and display-resolution previews.
  * Neither original images nor videos are downloaded by this module.
  */
-export interface OfflineMedia {
-  key: string;
-  mimeType: string;
-  driveModifiedAt?: string | null;
-  uploadedAt: string;
-}
-/** Only verified server-deletion receipts may use this account-bound path. */
-export interface ConfirmedDeletedOfflineMedia extends OfflineMedia {
-  accountId: string;
-}
+export type { OfflineMedia, ConfirmedDeletedOfflineMedia } from './receipt-policy';
 export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G = unknown> {
   folders: F[];
   items: M[];
@@ -48,26 +41,17 @@ export interface OfflineProgress {
   autoWifi: boolean;
   lastSyncedAt: string | null;
 }
-type StoredEntry = { id: string; url: string; version: string; bytes: number; verifiedAt: string };
 // Transfer-only proof. Existing receipt names, versions, cache URLs and
 // database schema are deliberately unchanged across app updates.
 export type OfflinePhotoSource = {url:string;hint?:string;expected?:{size:number;sha256:string};preferDisplay?:boolean;fallback?:OfflinePhotoSource};
 
-export async function verifyOfflinePhotoSource(blob:Blob,expected:OfflinePhotoSource['expected']):Promise<boolean>{
-  if(!expected)return true;
-  if(blob.type!=='image/jpeg'||blob.size!==expected.size||!Number.isSafeInteger(expected.size)||
-     expected.size<4||expected.size>1024*1024||!/^[a-f0-9]{64}$/.test(expected.sha256))return false;
-  const body=new Uint8Array(await blob.arrayBuffer());
-  if(body[0]!==255||body[1]!==216||body.at(-2)!==255||body.at(-1)!==217)return false;
-  const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
-  return digest===expected.sha256;
-}
+export async function verifyOfflinePhotoSource(blob:Blob,expected:OfflinePhotoSource['expected']):Promise<boolean>{ return verifyPhotoSource(blob,expected); }
 type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string; etag?: string };
 type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
 export const DATABASE = 'hn-cloud-private-offline-v1';
 export const CACHE = 'hn-cloud-private-photos-v1';
 const DEFAULT_BYTES = 2 * 1024 * 1024 * 1024;
-export const MAX_RESPONSE = 15 * 1024 * 1024; // Reject unexpected originals and huge bodies.
+export { MAX_RESPONSE } from './receipt-policy';
 const DB_VERSION = 1;
 
 // Serialize existing physical writes with opportunistic Drime retention.
@@ -210,25 +194,7 @@ type StoredVerifiedOverview = LastVerifiedOfflineOverview & {
   catalogSignature: string;
 };
 
-/** Stable catalog-version signature; no remote keys/files or private names
- * are persisted in the checkpoint itself. This is a display-only match gate.
- */
-export function offlineCatalogSignature(items: readonly OfflineMedia[]): string {
-  const descriptors = items.filter(item => item.mimeType.startsWith('image/'))
-    .map(item => JSON.stringify([item.key, item.mimeType, versionFor(item)])).sort();
-  let first = 2166136261, second = 3339675911;
-  for (const descriptor of descriptors) {
-    for (let i = 0; i < descriptor.length; i++) {
-      const code = descriptor.charCodeAt(i);
-      first = Math.imul(first ^ code, 16777619) >>> 0;
-      second = Math.imul(second ^ (code + 17), 2246822519) >>> 0;
-    }
-    first = Math.imul(first ^ 255, 16777619) >>> 0;
-    second = Math.imul(second ^ 127, 2246822519) >>> 0;
-  }
-  return descriptors.length + ':' + first.toString(16).padStart(8,'0') +
-    ':' + second.toString(16).padStart(8,'0');
-}
+export function offlineCatalogSignature(items: readonly OfflineMedia[]): string { return receiptCatalogSignature(items); }
 export async function loadLastVerifiedOfflineOverview(
   items: readonly OfflineMedia[],
 ): Promise<LastVerifiedOfflineOverview | null> {
@@ -267,59 +233,11 @@ export async function saveLastVerifiedOfflineOverview(
   catch { /* Last display checkpoint is optional; never block a verified scan. */ }
 }
 
-export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
-  const base = '/api/media/' + encodeURIComponent(item.key) + '/' + kind;
-  if (kind === 'thumbnail') return base;
-  return base + '?v=' + encodeURIComponent(item.driveModifiedAt || item.uploadedAt || '1');
-}
-export function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
-  return kind + ':' + item.key;
-}
-export function versionFor(item: OfflineMedia) {
-  return item.driveModifiedAt || item.uploadedAt || '1';
-}
-
-/**
- * Single definition of "prepared": writer, progress counters and automatic
- * sync must agree. Cache presence alone does NOT verify a legacy zero-byte or
- * oversized receipt. The gallery's existing read-only viewer validates bytes
- * and account authorization separately.
- */
-/**
- * Budget only the receipts whose physical Cache Storage copy is still present.
- * Browser eviction can leave IndexedDB receipts without bodies for days.
- * Missing/malformed receipts are *not* proof of physical occupancy; unknown
- * orphan cache entries remain subject to the browser's own storage quota.
- * No cache deletion, mutation or extra cache scan is performed.
- */
-export function accountedOfflineReceiptBytes(
-  receipt: Pick<StoredEntry, 'url' | 'bytes'> | undefined,
-  cachedUrls: ReadonlySet<string>,
-  baseHref: string,
-): number {
-  if (!receipt || typeof receipt.url !== 'string' ||
-      !Number.isSafeInteger(receipt.bytes) ||
-      receipt.bytes < 1 || receipt.bytes > MAX_RESPONSE) return 0;
-  try {
-    return cachedUrls.has(new URL(receipt.url, baseHref).href) ? receipt.bytes : 0;
-  } catch {
-    return 0;
-  }
-}
-
-export function isPreparedOfflineReceipt(
-  item: OfflineMedia,
-  kind: 'thumbnail' | 'preview',
-  receipt: StoredEntry | undefined,
-  cachedUrls: ReadonlySet<string>,
-  baseHref: string,
-): boolean {
-  return Boolean(receipt &&
-    receipt.id === idFor(item, kind) &&
-    receipt.version === versionFor(item) &&
-    receipt.url === offlinePhotoUrl(item, kind) &&
-    accountedOfflineReceiptBytes(receipt, cachedUrls, baseHref) > 0);
-}
+export function offlinePhotoUrl(item: OfflineMedia, kind: 'thumbnail' | 'preview') { return receiptPhotoUrl(item,kind); }
+export function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') { return receiptIdFor(item,kind); }
+export function versionFor(item: OfflineMedia) { return receiptVersionFor(item); }
+export function accountedOfflineReceiptBytes(receipt: Pick<StoredEntry, 'url' | 'bytes'> | undefined,cachedUrls: ReadonlySet<string>,baseHref: string):number { return receiptAccountedBytes(receipt,cachedUrls,baseHref); }
+export function isPreparedOfflineReceipt(item: OfflineMedia,kind: 'thumbnail' | 'preview',receipt: StoredEntry | undefined,cachedUrls: ReadonlySet<string>,baseHref: string):boolean { return receiptIsPrepared(item,kind,receipt,cachedUrls,baseHref); }
 function networkPolicyAllowsAuto() {
   const nav = navigator as Navigator & { connection?: { type?: string; saveData?: boolean } };
   // Unknown connection type is NOT proof of Wi-Fi. User can always start manually.
@@ -416,39 +334,7 @@ export function planOfflineReconciliation(
     savedItems: readonly (OfflineMedia & {accountId?: string})[];
   },
 ): { hold: boolean; superseded: StoredEntry[]; confirmedDeleted: StoredEntry[] } {
-  const wanted = new Map<string, { url: string; version: string }>();
-  let photoCount = 0;
-  for (const item of items) {
-    if (!item.mimeType.startsWith('image/')) continue;
-    photoCount++;
-    for (const kind of ['thumbnail', 'preview'] as const) {
-      wanted.set(idFor(item, kind), {url:offlinePhotoUrl(item, kind),version:versionFor(item)});
-    }
-  }
-  const superseded = receipts.filter(entry => {
-    const target = wanted.get(entry.id);
-    return target !== undefined &&
-      (target.url !== entry.url || target.version !== entry.version);
-  });
-  // Remote deletion must be positively confirmed AND tied to the exact
-  // account/version previously authorized in this device's saved snapshot.
-  // A missing snapshot item is not an authorization to remove cached bytes.
-  const saved = new Map(confirmed?.savedItems.map(item => [item.key, item]) ?? []);
-  const confirmedPaths = new Map<string, {url: string; version: string}>();
-  for (const item of confirmed?.deleted ?? []) {
-    const local = saved.get(item.key);
-    if (!item.key || !item.accountId || !item.mimeType.startsWith('image/') ||
-        !local || local.accountId !== item.accountId ||
-        local.mimeType !== item.mimeType || versionFor(local) !== versionFor(item)) continue;
-    for (const kind of ['thumbnail', 'preview'] as const) {
-      confirmedPaths.set(idFor(item, kind), {url: offlinePhotoUrl(item, kind), version: versionFor(item)});
-    }
-  }
-  const confirmedDeleted = receipts.filter(entry => {
-    const target = confirmedPaths.get(entry.id);
-    return target !== undefined && entry.url === target.url && entry.version === target.version;
-  });
-  return {hold: photoCount === 0 && receipts.length > 0, superseded, confirmedDeleted};
+  return receiptReconciliationPlan(items,receipts,confirmed);
 }
 
 /** One physical deletion routine for positively planned receipts, not a new cache. */
@@ -516,39 +402,7 @@ export async function removeConfirmedDeletedOfflineCopies(
   });
 }
 
-export async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> {
-  const type = response.headers.get('content-type') || '';
-  if (!type.toLowerCase().startsWith('image/')) throw Error('offline_not_image');
-  if (Number(response.headers.get('content-length') || 0) > maxSize) throw Error('offline_too_large');
-  if (!response.body) throw Error('offline_no_body');
-  const reader = response.body.getReader();
-  const parts: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (true) {
-      const {done, value} = await reader.read();
-      if (done) break;
-      total += value.byteLength;
-      if (total > maxSize) throw Error('offline_media_too_large');
-      parts.push(value);
-    }
-  } catch (error) {
-    await reader.cancel().catch(()=>undefined);
-    throw error;
-  } finally {reader.releaseLock();}
-  // A 200 image/* response can still contain an empty body. Never replace a
-  // verified thumbnail with an empty blob and count it as a prepared copy.
-  if (total === 0) throw Error('offline_empty_image');
-  // Content-Length refers to wire bytes for encoded responses; a decoded
-  // body cannot be compared to it safely. For unencoded responses, reject a
-  // quietly truncated 200 image before Cache Storage/IndexedDB are modified.
-  const declared = Number(response.headers.get('content-length') || 0);
-  const encoded = response.headers.get('content-encoding');
-  if (!encoded && Number.isSafeInteger(declared) && declared > 0 && total !== declared) {
-    throw Error('offline_image_length_mismatch');
-  }
-  return new Blob(parts as BlobPart[], {type});
-}
+export async function limitedImageBlob(response: Response, maxSize: number): Promise<Blob> { return readBoundedImageBlob(response,maxSize); }
 
 /**
  * Persist one verified photo copy without sacrificing a previously prepared

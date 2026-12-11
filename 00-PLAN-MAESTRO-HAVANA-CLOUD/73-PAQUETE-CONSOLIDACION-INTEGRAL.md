@@ -22,3 +22,6 @@ Los tres contratos de laboratorio se trasladaron sin cambiar sus blobs a `tests/
 
 ### Corte 3 — transporte Drime
 Separación literal de validadores y sondas sintéticas en transport-validation.mjs y transport-synthetic-probes.mjs. DrimeTransport conserva constructor, API pública y contexto this; misma cuota, tamaño de partes, validación R2, autenticación, URLs y recibos. No se activa ninguna sonda ni se despliega. Tamaño del archivo central: 39519 → 29764 caracteres. Pendiente QA integral.
+
+### Corte 4 — motor offline
+Validadores de fuente y lectura de imagen acotada a photo-source-validation.ts; identidad, huella de catálogo, presupuesto de recibos y reconciliación pura a receipt-policy.ts. El motor mantiene fachada compatible, IndexedDB, nombres de caché, transacciones, bloqueo de escrituras y rollback físico. Pruebas siguen verificando los cuerpos reales de políticas; laboratorio recompone los módulos sin datos privados. Motor 44408 → 38821 caracteres. Sin deploy.
