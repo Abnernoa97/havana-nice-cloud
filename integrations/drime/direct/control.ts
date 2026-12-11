@@ -99,7 +99,7 @@ export async function handleDirectV2Request(request:Request,enabled:boolean,stor
  try{
   const bytes=new Uint8Array(8192);let length=0;
   for(;;){const {done,value}=await reader.read();if(done)break;if(length+value.length>bytes.length)return reply({status:'invalid'},413);bytes.set(value,length);length+=value.length;}
-  const data:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes.subarray(0,length)));
+  const data:unknown=JSON.parse(new TextDecoder('utf-8',{fatal:true,ignoreBOM:false}).decode(bytes.subarray(0,length)));
   if(!data||typeof data!=='object'||Array.isArray(data))return reply({status:'invalid'},400);
   body=data as Record<string,unknown>;
  }catch{return reply({status:'invalid'},400);}
