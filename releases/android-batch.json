@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.40",
-  "versionCode": 42,
+  "version": "1.1.41",
+  "versionCode": 43,
   "variant": "non-debug",
-  "buildRun": 48732134994,
-  "qualityRun": 48732134584,
-  "artifact": "HAVANA-CLOUD-v1.1.40-non-debug-candidate",
-  "notes": "Owner-authorized Plan 92 A-C physical checkpoint, not final certification. Same installed signing certificate, non-debug; preserve existing queue and offline data. Compatible deployed core 1387 (74006b26-f63f-46d2-a1dc-0c8bf5d917f6) and bridge 59 (d55169d1-dadb-48b3-b218-f4fb781fa91a), verified bindings and 100% active. Prior APK preserved. First test resume Down town 116-file batch. No cancellation or resubmission."
+  "buildRun": 48737912818,
+  "qualityRun": 48738479054,
+  "artifact": "HAVANA-CLOUD-v1.1.41-non-debug-candidate",
+  "notes": "Owner-authorized original-upload stability physical checkpoint, not final certification. Non-debug original signer, preserve existing queue and offline data. Core 1394 (e9e876fa-c11f-4789-8656-42451c03ae51) verified active 100%, bridge 59 unchanged; all 18 bindings, assets and runtime identical. Recovery of incomplete listing and exact confirmed frozen session, transient read retries, Android UIDT, live progress, bounded timeouts, smaller new blocks. New derivatives deferred. First physical test is existing 116-file queue, no cancellation or resubmission."
 }
