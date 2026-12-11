@@ -151,7 +151,13 @@ internal class NativeDrimeDirectEngine(
             val parts: List<Int>
             val grants: List<NativeDrimeDirectGrant>
             if (held.isNotEmpty()) {
-                if (retry == null) pending()
+                if (retry == null) {
+                    val later = renewable.filter { local[it.part]?.phase == DirectPartPhase.INTENT }
+                        .minOfOrNull { it.notBefore }
+                    if (later != null && later > clock())
+                        throw IOException("Drime: recuperación pendiente; esperando confirmar el bloque interrumpido. Se reanudará automáticamente.")
+                    throw IOException("Drime: recuperación pendiente; verificando los bloques remotos. Se reanudará automáticamente.")
+                }
                 parts = listOf(retry.part)
                 expectedHash = directSliceHash({ openAt(g.offset(retry.part)) }, g.length(retry.part), stopped)
                 grants = listOf(control.renew(retry.part, expectedHash))

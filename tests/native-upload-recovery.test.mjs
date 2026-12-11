@@ -148,3 +148,18 @@ test('optional derivatives arm durable receipt recovery before remote mutation, 
  assert.match(recovery,/runAttemptCount >= 3/);
  assert.doesNotMatch(recovery,/UploadStore|UPLOAD_WORK_NAME|PeriodicWorkRequest|ExistingWorkPolicy\.REPLACE|delete|abort/);
 });
+
+test('foreground retry can wake only sleeping exact Direct V2 gallery queue without erasing receipts',()=>{
+ const scheduler=read(root+'uploads/UploadScheduler.kt');
+ const wake=scheduler.slice(scheduler.indexOf('private fun wakeCapacityRetry'),scheduler.indexOf('private fun request()'));
+ assert.match(wake,/waiting.state != WorkInfo.State.ENQUEUED/);
+ assert.match(wake,/waiting.runAttemptCount == 0/);
+ assert.match(wake,/waiting.nextScheduleTimeMillis <= System.currentTimeMillis\(\) \+ 30_000L/);
+ assert.equal((wake.match(/canWakeSleepingQueue\(UploadStore.pending\(context\)\)/g)||[]).length,2);
+ assert.match(wake,/now - lastCapacityWake < 60_000L/);
+ assert.doesNotMatch(wake,/UploadStore\.update|clearCompletedBatches|cancelQueued|\.delete\(/);
+ const policy=scheduler.slice(scheduler.indexOf('internal fun canWakeDirectQueue'),scheduler.indexOf('private fun canWakeSleepingQueue'));
+ assert.match(policy,/item.state == "QUEUED" && item.category == "gallery"/);
+ assert.match(policy,/item.storageProvider == "drime" && item.drimeDirectV2/);
+ assert.match(policy,/NativeDrimeDirectUpload.eligible\(item\)/);
+});

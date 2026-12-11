@@ -24,8 +24,25 @@ object UploadScheduler {
                  it.error?.startsWith("Drime: recuperación pendiente") == true)
         }
 
+    // A sleeping Direct V2 queue can resume its exact journal even after
+    // confirmed bytes exist. Do not wake a running, mixed or legacy queue.
+    internal fun canWakeDirectQueue(items: List<QueueItem>): Boolean =
+        items.isNotEmpty() && items.any {
+            it.drimeDirectV2 && it.error?.startsWith("Drime:") == true
+        } && items.all { item ->
+            item.state == "QUEUED" && item.category == "gallery" &&
+                ((item.storageProvider == "drime" && item.drimeDirectV2 &&
+                    item.drimeSha256?.matches(Regex("[a-f0-9]{64}")) == true &&
+                    item.sessionUrl.isNullOrBlank() &&
+                    item.uploadedBytes in 0L..item.size) ||
+                 NativeDrimeDirectUpload.eligible(item))
+        }
+
+    private fun canWakeSleepingQueue(items: List<QueueItem>) =
+        canWakeCapacityQueue(items) || canWakeDirectQueue(items)
+
     private fun wakeCapacityRetry(context: Context, manager: WorkManager) {
-        if (!canWakeCapacityQueue(UploadStore.pending(context))) return
+        if (!canWakeSleepingQueue(UploadStore.pending(context))) return
         val future = manager.getWorkInfosForUniqueWork(AppConfig.UPLOAD_WORK_NAME)
         future.addListener({
             runCatching {
@@ -35,7 +52,7 @@ object UploadScheduler {
                 // racing a worker already about to start normally.
                 if (waiting.state != WorkInfo.State.ENQUEUED || waiting.runAttemptCount == 0 ||
                     waiting.nextScheduleTimeMillis <= System.currentTimeMillis() + 30_000L) return@runCatching
-                if (!canWakeCapacityQueue(UploadStore.pending(context))) return@runCatching
+                if (!canWakeSleepingQueue(UploadStore.pending(context))) return@runCatching
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastCapacityWake < 60_000L) return@runCatching
                 lastCapacityWake = now

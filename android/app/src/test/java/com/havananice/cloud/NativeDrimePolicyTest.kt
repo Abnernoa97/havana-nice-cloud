@@ -30,6 +30,24 @@ class NativeDrimePolicyTest {
         assertFalse(UploadScheduler.canWakeCapacityQueue(listOf(queued.copy(storageProvider = "drime"))))
     }
 
+    @Test fun directRecoveryWakePreservesStartedQueueAndRejectsMixedOrRunningWork() {
+        val direct = QueueItem("id", "batch", 42, 116, "content://file", "video.mp4",
+            80_000_000L, "video/mp4", null, "ROOT", uploadedBytes = 5L*1024*1024,
+            storageProvider = "drime", drimeDirectV2 = true, drimeSha256 = "a".repeat(64),
+            error = "Drime: recuperación pendiente de confirmación remota.")
+        val fresh = direct.copy(id = "next", storageProvider = "auto", drimeDirectV2 = false,
+            drimeSha256 = null, uploadedBytes = 0L, error = null)
+        assertTrue(UploadScheduler.canWakeDirectQueue(listOf(direct, fresh)))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(fresh)))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct.copy(state = "UPLOADING"), fresh)))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct, fresh.copy(storageProvider = "google"))))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct, fresh.copy(category = "audio"))))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct.copy(drimeDirectV2 = false))))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct.copy(drimeSha256 = null))))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct.copy(sessionUrl = "legacy"))))
+        assertFalse(UploadScheduler.canWakeDirectQueue(listOf(direct.copy(uploadedBytes = direct.size + 1))))
+    }
+
     @Test fun boundedPartsAndProviderIsolation() {
         val p = NativeDrimePolicy.PART_BYTES.toLong()
         assertEquals(1, NativeDrimePolicy.parts(p))
