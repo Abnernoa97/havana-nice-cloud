@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const source=read('src/features/offline-video/video-record.ts');
+const source=read('tests/fixtures/opfs/video-record.ts');
 const {opaqueVideoPaths,beginVideoReceipt,transitionVideoReceipt}=
   await import('data:text/javascript;base64,'+
     Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));

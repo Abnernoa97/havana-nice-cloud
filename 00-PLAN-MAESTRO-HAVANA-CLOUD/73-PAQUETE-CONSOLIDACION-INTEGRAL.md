@@ -16,3 +16,6 @@ Conservar producción 4 GiB. El código admite 20.000.000.000 bytes con partes d
 
 ## E. Central files
 Primera extracción: normalización de cuota Drime a quota.mjs con reexportación compatible. Presupuesto de no crecimiento de los cinco archivos centrales; siguientes cortes: Worker rutas/auth/Drive por responsabilidad; App composición de pantallas, navegación y catálogo; offline engine separar funciones puras de IO manteniendo serialización y DB; visor fuentes y ciclo de vida; transport por tipo de operación. Cada corte requiere compilación, regresión y comparación de rendimiento antes de promoción. No mover almacenamiento, cambiar contratos ni duplicar motores.
+
+### Corte 2 — organización OPFS
+Los tres contratos de laboratorio se trasladaron sin cambiar sus blobs a `tests/fixtures/opfs/`. Se actualizaron las tres suites y el navegador sintético. Las declaraciones `.d.ts` no son módulos de runtime; siguen dentro de TypeScript. El inventario valida los cuatro archivos en sus ubicaciones reales. No se modifican bases, permisos, archivos de usuario ni APIs.

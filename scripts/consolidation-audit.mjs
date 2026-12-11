@@ -2,11 +2,11 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
-const files=execFileSync('git',['ls-files','--','src','worker','integrations','android'],{encoding:'utf8'}).trim().split(/\r?\n/);
+const files=execFileSync('git',['ls-files','--','src','worker','integrations','android','tests/fixtures/opfs'],{encoding:'utf8'}).trim().split(/\r?\n/);
 const baseline={'worker/index.ts':256643,'src/app/App.tsx':198342,'src/features/offline/engine.ts':44420,'integrations/drime/transport.mjs':39998,'src/features/viewer/ViewerPhotoSurface.tsx':38355};
 const central=Object.entries(baseline).map(([path,max])=>({path,bytes:statSync(path).size,baseline:max}));
 for(const row of central) assert.ok(row.bytes<=row.baseline,'Central file grew: '+row.path);
-const candidates=['src/features/books/page-flip.d.ts','src/features/offline-video/opfs-diagnostics.ts','src/features/offline-video/video-budget.ts','src/features/offline-video/video-record.ts'];
+const candidates=['src/features/books/page-flip.d.ts','tests/fixtures/opfs/opfs-diagnostics.ts','tests/fixtures/opfs/video-budget.ts','tests/fixtures/opfs/video-record.ts'];
 const classified=candidates.map(path=>{
   assert.ok(files.includes(path),'Protected type or test fixture missing: '+path);
   return {path,role:path.endsWith('.d.ts')?'ambient TypeScript declaration':'isolated OPFS regression contract'};

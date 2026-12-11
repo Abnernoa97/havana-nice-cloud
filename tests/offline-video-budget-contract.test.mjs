@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
-const source=read('src/features/offline-video/video-budget.ts');
+const source=read('tests/fixtures/opfs/video-budget.ts');
 const mod=await import('data:text/javascript;base64,'+
   Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const evaluate=mod.evaluateSharedOfflineBudget;

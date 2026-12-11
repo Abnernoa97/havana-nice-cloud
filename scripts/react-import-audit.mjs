@@ -122,7 +122,7 @@ export function auditReactGraph() {
   // TypeScript's ambient Vite declarations are consumed at type-check time,
   // not through JavaScript imports; they are not runtime orphan candidates.
   const possibleUnreferenced = [...nodes]
-    .filter(path => path !== 'src/vite-env.d.ts' && !reachableRuntime.has(path))
+    .filter(path => !path.endsWith('.d.ts') && !reachableRuntime.has(path))
     .sort();
 
   // Extend the SAME import audit to the private provider and Worker. The

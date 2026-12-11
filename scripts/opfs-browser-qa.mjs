@@ -8,7 +8,7 @@ import {resolve} from 'node:path';
 import {transformSync} from 'esbuild';
 import {runChromeDom} from './chrome-cdp.mjs';
 
-const entry=resolve(import.meta.dirname, '..','src/features/offline-video/opfs-diagnostics.ts');
+const entry=resolve(import.meta.dirname, '..','tests/fixtures/opfs/opfs-diagnostics.ts');
 const compiled=transformSync(readFileSync(entry,'utf8'),{
   loader:'ts',format:'esm',target:'es2022'
 }).code;
