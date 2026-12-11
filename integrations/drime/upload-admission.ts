@@ -14,7 +14,7 @@ const validReserved=(v:number)=>Number.isSafeInteger(v)&&v>=0;
 
 // Extracted read-only legacy check; same quota policy, with explicit protection
 // against handing an already pinned direct-v2 item to the v1 upload path.
-export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPort|undefined,enabled:string|undefined,spec:DrimeUploadSpec,folderPrefix:string){
+export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPort|undefined,enabled:string|undefined,spec:DrimeUploadSpec,folderPrefix:string,bestGoogleFree=-1){
   if(enabled!=='1'||!service)return {ready:false,reason:'disabled'};
   if(!validDrimeSpec(spec))return {ready:false,reason:'invalid_file'};
   const [existing,direct,folder,reserved,quota]=await Promise.all([
@@ -28,13 +28,13 @@ export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPor
   if(!folder)return {ready:false,reason:'folder_missing'};
   if(!validQuota(quota)||!validReserved(reserved??0))return {ready:false,reason:'quota_unverified'};
   if(quota.availableBytes-(reserved??0)<spec.size)return {ready:false,reason:'insufficient_space'};
+  if(quota.availableBytes-(reserved??0)<=bestGoogleFree)return {ready:false,reason:'google_preferred'};
   return {ready:true,reason:'ready'};
 }
 
-// Owner-defined practical ceiling for NEW direct admissions. The currently
-// verified rollout stays at 128 MiB until its live gate is enabled.
+// Practical ceiling confirmed by full provider and independent 10 GB SHA-256 lab.
 export const DIRECT_MAX_NEW_BYTES=10_000_000_000;
-export const DIRECT_VERIFIED_PILOT_BYTES=128*1024*1024;
+export const DIRECT_VERIFIED_PILOT_BYTES=DIRECT_MAX_NEW_BYTES;
 export function validDirectNewGeometry(size:unknown,partBytes:unknown):partBytes is number{
  return typeof size==='number'&&Number.isSafeInteger(size)&&typeof partBytes==='number'&&
   [DRIME_PART_BYTES,64*1024*1024].includes(partBytes)&&size>=partBytes&&size<=DIRECT_MAX_NEW_BYTES;
@@ -48,7 +48,7 @@ export function validDirectPilotGeometry(size:unknown,partBytes:unknown):partByt
 export async function reserveDirectV2(storage:TxPort,service:QuotaPort|undefined,enabled:boolean,
   spec:DrimeUploadSpec,owner:string,partBytes:number,folderPrefix:string,mediaPrefix:string,now=Date.now()){
   if(!enabled||!service)return {status:'disabled'} as const;
-  // 5 and 64 MiB verified in the lab. Keep 128 MiB pilot until device tests.
+  // 64 MiB geometry and 10 GB full transfer verified in the laboratory.
   if(!validDrimeSpec(spec)||spec.id!==spec.id.toLowerCase()||! /^[a-f0-9]{64}$/.test(owner)||
     !validDirectPilotGeometry(spec.size,partBytes)||!Number.isFinite(now))
     return {status:'invalid'} as const;

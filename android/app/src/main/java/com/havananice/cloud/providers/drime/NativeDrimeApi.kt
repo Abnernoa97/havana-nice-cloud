@@ -47,6 +47,17 @@ internal class NativeDrimeApi(base: OkHttpClient, private val cookie: String) {
         if (!available) throw java.io.IOException("Drime: recuperación pendiente; la escritura nativa no está habilitada.")
     }
 
+    fun directAdmission(item: QueueItem, recovery: Boolean): Boolean {
+        val payload = JSONObject().put("id", item.id).put("name", item.name)
+            .put("size", item.size).put("mime", item.mimeType)
+            .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName)
+        // Read-only selection using the same quota policy, before pinning.
+        val mode = if (recovery) "recovery" else "auto"
+        return try { post("recovery-check?direct=$mode", payload).optBoolean("ready", false) }
+        catch (e: UploadLoginRequired) { throw e }
+        catch (_: Exception) { false }
+    }
+
     fun requireRecoveryAdmission(item: QueueItem) {
         val payload = JSONObject().put("id", item.id).put("name", item.name)
             .put("size", item.size).put("mime", item.mimeType)

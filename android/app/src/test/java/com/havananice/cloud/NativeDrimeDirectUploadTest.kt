@@ -18,7 +18,7 @@ class NativeDrimeDirectUploadTest {
             item.copy(drimeDirectV2=true), item.copy(drimeSha256="a".repeat(64)),
             item.copy(uploadedBytes=1), item.copy(finalChunkUncertain=true), item.copy(sessionUrl="old"),
             item.copy(nativeUploadKey="old"), item.copy(accountId="old"), item.copy(remoteId="old"),
-            item.copy(size=1), item.copy(size=129L*1024*1024), item.copy(category="audio")))
+            item.copy(size=1), item.copy(size=10_000_000_001L), item.copy(category="audio")))
             assertFalse(NativeDrimeDirectUpload.eligible(excluded))
     }
     @Test fun ownerSurvivesRestartAndMissingOrCorruptProofNeverRotates() {
@@ -45,10 +45,10 @@ class NativeDrimeDirectUploadTest {
         assertEquals(2,NativeDrimeDirectGeometry(legacy.size,64*mib).count)
     }
 
-    @Test fun practicalCeilingDoesNotExpandUnverifiedPilot() {
+    @Test fun practicalCeilingMatchesVerifiedLab() {
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.MAX_NEW_BYTES)
-        assertEquals(128L*1024*1024,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)
+        assertEquals(10_000_000_000L,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)
         assertFalse(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_001L)))
-        assertFalse(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_000L)))
+        assertTrue(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_000L)))
     }
 }

@@ -27,15 +27,15 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
                 original.size, original.mimeType, original.folderKey, original.folderName))) return null
         if (!first && original.storageProvider != "drime") return null
         if (first) {
+            // Same provider choice, but direct-v2 when selected and enabled.
+            // This read-only preflight never pins an unselected upload.
+            if (NativeDrimeDirectUpload.eligible(original) &&
+                (directEnabled ?: NativeDrimeDirectApi.enabled(cookie).also { directEnabled = it }) &&
+                api.directAdmission(original, capacityRecovery))
+                return direct.upload(original, cookie, persist, progress, stopped)
             if (capacityRecovery) api.requireRecoveryAdmission(original)
             else if (!enabled(api)) return null
         }
-        // Pilot only: an unstarted Google capacity recovery already passed
-        // the same quota/folder preflight. Normal legacy provider selection
-        // remains unchanged until physical direct-v2 validation.
-        if (capacityRecovery && NativeDrimeDirectUpload.eligible(original) &&
-            (directEnabled ?: NativeDrimeDirectApi.enabled(cookie).also { directEnabled = it }))
-            return direct.upload(original, cookie, persist, progress, stopped)
         val source = NativeDrimeSource(context, original, stopped)
         if (capacityRecovery) {
             // No bytes are counted as uploaded during hashing.

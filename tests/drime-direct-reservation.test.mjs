@@ -80,14 +80,21 @@ test('verified 64 MiB geometry reserves within pilot and never changes existing 
  assert.equal((await h.run(large,owner,64*MiB)).status,'reserved');
  assert.equal(h.kv.get(DRIME_DIRECT_V2_PREFIX+id).partBytes,64*MiB);
  assert.equal((await h.run(large,owner,5*MiB)).status,'conflict');
- assert.equal((await h.run({...large,size:129*MiB},owner,64*MiB)).status,'invalid');
+ assert.equal((await h.run({...large,size:10_000_000_001},owner,64*MiB)).status,'invalid');
  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),133*MiB);
 });
 
-test('owner practical ceiling is 10 decimal GB; verified live pilot stays bounded',()=>{
+test('10 GB lab verified; exact practical ceiling',()=>{
  assert.equal(validDirectNewGeometry(10_000_000_000,64*MiB),true);
  assert.equal(validDirectNewGeometry(10_000_000_001,64*MiB),false);
  assert.equal(validDirectNewGeometry(11_000_000_000,64*MiB),false);
- assert.equal(validDirectPilotGeometry(10_000_000_000,64*MiB),false);
+ assert.equal(validDirectPilotGeometry(10_000_000_000,64*MiB),true);
  assert.equal(validDirectPilotGeometry(128*MiB,64*MiB),true);
+});
+
+test('10 GB reservation fits actual verified geometry and 11 GB never reserves',async()=>{
+ const h=harness(12_000_000_000);
+ assert.equal((await h.run({...spec,size:10_000_000_000},owner,64*MiB)).status,'reserved');
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),10_000_000_000+5*MiB);
+ assert.equal((await h.run({...spec,size:11_000_000_000},owner,64*MiB)).status,'invalid');
 });

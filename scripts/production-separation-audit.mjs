@@ -90,13 +90,13 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoLayout.kt": "fc5f0a1f181ab8e0780bdf647430a5824584c717",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadErrors.kt": "e7d9501013fb3bd0c78c40aa356ee864290d651b",
   "android/app/src/main/java/com/havananice/cloud/providers/google/GoogleDriveUploadApi.kt": "fa4b288dae2cbd84f3f0a5697e3e1e536adf6c39",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "919b651f26c5ac82fe9312a8c584a54ca4aa8334",
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectUploadTest.kt": "e0764f2d3779c4bc06b7e0d275e166729c7cec1a",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectUpload.kt": "1bd1da2d8167a8ae33d6eb8c7eaf8f6fcb6dff5c",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "9806b712b9f2d91f0de5b5aee39d08e1917a5d36",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectUploadTest.kt": "dc3adbd0a300a88faeb8d3bf1b0c7992214033f2",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectUpload.kt": "de57a32d1104402ac8f1b9396122c1b34d2fdb40",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeThumbnail.kt": "17672dc82e58f73aebc42c9ca30dacf72aaa9d91",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeSource.kt": "61e4d886e523dfbd801cae1a19a461473a319035",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePolicy.kt": "a8a4e0120e8947c5b76705d4a6f70beaf7bdd0ea",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeApi.kt": "17d5a2edd46ed4c24be53289910b6a77f0c2d396",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeApi.kt": "a60e46e44c7139acb318fdccb4b9c748ea73f9cd",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalFilePaths.kt": "94def84c4c327d3a58e8810bda05e53a681429a4",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoPlaylist.kt": "80d9cf05219c9e172699c67f0d76ac97f276a512",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoTime.kt": "b7245b80c8c9294a6e811ea637cd7c3748746b9c",
@@ -212,7 +212,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='25042ca5778f8daccd61d95659ceb34230f5b8b7';
+const approvedWorkerBlob='5981f5c5d804a8fd05f18e85d2661d87c71c731b';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

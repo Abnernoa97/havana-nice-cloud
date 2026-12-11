@@ -16,7 +16,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
-import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2 } from '../integrations/drime/upload-admission';
+import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry } from '../integrations/drime/upload-admission';
 import { directControl, handleDirectV2Request, type DirectCommand } from '../integrations/drime/direct/control';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
@@ -129,15 +129,12 @@ interface Env {
   DRIME_DISPLAY_PREVIEW_ENABLED?: string;
   // Explicit server-side rollout gate. Unset in production until live validation.
   DRIME_WRITE_ENABLED?: string;
-  // Independent, explicit admission gate for newly enqueued Android uploads.
   DRIME_NATIVE_WRITE_ENABLED?: string;
   DRIME_NATIVE_PILOT_MIB?: string;
   DRIME_DIRECT_V2_ENABLED?: string;
   // Internal maintenance only; never enabled by the app or automatically.
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
-  // Independent rollout gate; never enabled by a request or automatically.
   CATALOG_DELTA_ENABLED?: string;
-  // Native fresh upload registration only; independent rollout, OFF by default.
   NATIVE_GOOGLE_DIRECT_INDEX_ENABLED?: string;
 }
 
@@ -1444,8 +1441,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(!quota?.connected||typeof quota.usedBytes!=='number'||typeof quota.totalBytes!=='number'||typeof quota.availableBytes!=='number'||
       !Number.isSafeInteger(quota.usedBytes)||!Number.isSafeInteger(quota.totalBytes)||quota.usedBytes<0||quota.totalBytes<0||
       quota.availableBytes!==Math.max(0,quota.totalBytes-quota.usedBytes))return {selected:false};
-    // Only NEW provider admission needs comparison with Google accounts.
-    // Resuming a known Drime journal never scans those accounts.
     const accounts=preferDrime?[]:await this.listStoredGoogleAccounts();
     const bestGoogleFree=eligibleDriveUploadAccounts(accounts,spec.size)[0]?.freeBytes??-1;
     const claim=await this.ctx.storage.transaction(async tx=>{
@@ -1483,8 +1478,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     }catch{return {selected:true,error:'drime_initialization_unconfirmed'};}
   }
 
-  // Private account-level RPC for a bounded transfer audit; no public HTTP route.
-  // Read-only: do not reconcile, release reservations, retry, or delete here.
   /** Internal-only, bounded read-only diagnostic. Cursor is a journal key,
    * not a public token. Page totals must not be mistaken for global counts. */
   async inspectDrimeUploads(cursor:string|null=null){
@@ -1509,8 +1502,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
       rows};
   }
 
-  async checkDrimeRecovery(spec:DrimeUploadSpec){
-    return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX);
+  async checkDrimeRecovery(spec:DrimeUploadSpec,compareGoogle=false){
+    const free=compareGoogle?eligibleDriveUploadAccounts(await this.listStoredGoogleAccounts(),spec.size)[0]?.freeBytes??-1:-1;
+    return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX,free);
   }
   async reserveDrimeDirectV2(spec:DrimeUploadSpec,owner:string,partBytes:number){
     return beginDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX);
@@ -4368,6 +4362,8 @@ export default {
         const body=await request.json().catch(()=>null) as Omit<DrimeUploadSpec,'sha256'>|null;
         const spec=body?{...body,sha256:'0'.repeat(64)}:null;
         if(!spec||!validDrimeSpec(spec))return json({ready:false,reason:'invalid_file'},{headers});
+        const mode=url.searchParams.get('direct');
+        if(mode)return json(env.DRIME_DIRECT_V2_ENABLED==='1'&&env.DRIME_NATIVE_WRITE_ENABLED==='1'&&validDirectPilotGeometry(spec.size,DRIME_PART_BYTES)?await store.checkDrimeRecovery(spec,mode!=='recovery'):{ready:false,reason:'disabled'},{headers});
         if(!nativeDrimeAllowsNew(env.DRIME_NATIVE_WRITE_ENABLED,env.DRIME_NATIVE_PILOT_MIB,spec.size))return json({ready:false,reason:'native_limit_or_disabled'},{headers});
         return json(await store.checkDrimeRecovery(spec),{headers});
       }
