@@ -713,3 +713,22 @@ test('C5 retains a decoded native image during a derivative-only catalog gap wit
  assert.match(g,/src=\{displayedSrc\}/);
  assert.match(g,/if\(!src&&displayedSrc\)\{paintedKey.current='';setDecodedSrc\(null\);return;\}/);
 });
+
+test('D4 first-render Drime original retains its request when the optional derivative arrives, with once-per-visit timing',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const begin=v.indexOf('  // Keep a first-render original requested'),end=v.indexOf('  const drimeOriginal =',begin);
+ assert.ok(begin>=0&&end>begin);
+ const execute=new Function('useEffect','directPrimary','originalRequestedRef','originalIdentity','recordCloudActivity','setLoadOriginal',v.slice(begin,end));
+ const ref={current:false},events=[];
+ let loaded=false;
+ const run=primary=>execute(fn=>fn(),primary,ref,'original',x=>events.push(x),x=>{loaded=x;});
+ run(false);assert.equal(loaded,false);
+ run(true);assert.equal(loaded,true);assert.equal(ref.current,true);
+ run(true);run(false);assert.deepEqual(events,['galleryOriginalOnDemand']);
+ assert.match(v,/const requestOriginalNow=loadOriginal\|\|directPrimary/);
+ assert.match(v,/setLoadOriginal\(false\);[\s\S]*?\}, \[originalIdentity\]\);/);
+ assert.match(v,/layerStart.current=isActive\?performance.now\(\):null;\},\[isActive,originalIdentity\]/);
+ assert.match(v,/originalStart.current=isActive&&requestOriginalNow\?performance.now\(\):null;\},\[isActive,requestOriginalNow,originalIdentity\]/);
+ const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
+ assert.match(gestures,/setLoadOriginal\(false\);\s*originalRequestedRef.current = false;/);
+});

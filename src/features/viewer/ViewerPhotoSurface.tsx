@@ -198,6 +198,14 @@ export default function ViewerPhotoSurface({
   // original image from the first render, not a fallback waiting on a timer.
   const directPrimary=isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
   const requestOriginalNow=loadOriginal||directPrimary;
+  // Keep a first-render original requested when its optional JPEG arrives.
+  // The existing identity/deactivation resets still own its lifetime.
+  useEffect(()=>{
+    if(!directPrimary||originalRequestedRef.current)return;
+    originalRequestedRef.current=true;
+    recordCloudActivity('galleryOriginalOnDemand');
+    setLoadOriginal(true);
+  },[directPrimary,originalIdentity]);
   const drimeOriginal = useDrimeRemoteImage(originalUrl, queueOriginal && isActive && loadOriginal && canRequestOriginal, 3, originalIdentity, Math.min(64*1024*1024,Math.max(1024*1024,item.size)));
   const originalSrc = queueOriginal ? drimeOriginal.url || undefined : originalUrl;
   // A previous object URL is not a decoded frame of the replacement.
@@ -292,15 +300,15 @@ export default function ViewerPhotoSurface({
   // happens silently. Count at most once per active visit.
   const layerStart=useRef<number|null>(null);
   const originalStart=useRef<number|null>(null);
-  useEffect(()=>{layerStart.current=isActive?performance.now():null;},[isActive,previewIdentity]);
-  useEffect(()=>{originalStart.current=isActive&&loadOriginal?performance.now():null;},[isActive,loadOriginal,previewIdentity]);
+  useEffect(()=>{layerStart.current=isActive?performance.now():null;},[isActive,originalIdentity]);
+  useEffect(()=>{originalStart.current=isActive&&requestOriginalNow?performance.now():null;},[isActive,requestOriginalNow,originalIdentity]);
   useEffect(()=>{
     if(!isActive||(!visibleDisplay&&!visibleHd&&!originalReady&&!(placeholderSrc&&placeholderReady===placeholderSrc))||layerStart.current===null)return;
     recordParity(parityProvider(item),'photo-layer-ready',previewSrc===localUrl&&!!localUrl?'local':'unknown',performance.now()-layerStart.current);layerStart.current=null;
   },[isActive,visibleDisplay,visibleHd,originalReady,previewSrc,localUrl,previewIdentity,placeholderSrc,placeholderReady]);
   useEffect(()=>{
     if(isActive&&originalReady&&originalStart.current!==null){recordParity(parityProvider(item),'original-layer-ready','unknown',performance.now()-originalStart.current);originalStart.current=null;}
-  },[isActive,originalReady,previewIdentity]);
+  },[isActive,originalReady,originalIdentity]);
   const reportedLocalPreviewRef = useRef(false);
   useEffect(() => {
     if (!isActive) {
