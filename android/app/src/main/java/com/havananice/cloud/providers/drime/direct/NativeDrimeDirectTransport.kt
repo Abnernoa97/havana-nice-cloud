@@ -137,7 +137,8 @@ internal class NativeDrimeDirectTransport {
         private val sharedClient = OkHttpClient.Builder()
             .cookieJar(CookieJar.NO_COOKIES).authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
             .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false)
-            .callTimeout(180, TimeUnit.SECONDS).build()
+            .connectTimeout(30, TimeUnit.SECONDS).writeTimeout(60, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
     }
 
     fun put(grant: NativeDrimeDirectGrant, body: NativeDrimeDirectBody, now: Long = System.currentTimeMillis()): NativeDrimeDirectProvisional {

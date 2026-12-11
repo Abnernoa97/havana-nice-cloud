@@ -298,3 +298,15 @@ test('HD recovery command is owner-protected and shares the existing bounded rec
  const worker=readFileSync('worker/index.ts','utf8');
  assert.match(worker,/recoveryGate:this\.drimeDisplayRecoveryAdmission/);
 });
+
+test('transient provider list failure is explicitly retryable without changing the upload journal',async()=>{
+ const h=harness();await h.run({action:'issue',numbers:[1]});const before=structuredClone(h.read());
+ const real=h.service.directV2List;
+ h.service.directV2List=async()=>{throw Error('private transport detail');};
+ assert.deepEqual(await h.run({action:'reconcile',receipts:[]}),{status:'pending',phase:'list_unavailable'});
+ assert.deepEqual(h.read(),before);
+ h.service.directV2List=real;
+ h.remote.push({PartNumber:1,ETag:'"one"',Size:partBytes});
+ const result=await h.run({action:'reconcile',receipts:[]});
+ assert.equal(result.status,'reconciled');assert.equal(result.snapshot.confirmed.length,1);
+});

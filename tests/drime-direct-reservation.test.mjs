@@ -115,3 +115,27 @@ test('small final part admission uses exact size and existing reservation withou
  assert.deepEqual(await startSmall(),{status:'creation_pending'});
  assert.equal(creates,1);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),5*MiB+small.size);
 });
+
+test('an older frozen journal can resume only after positive proof of every confirmed part',async()=>{
+ const h=harness();let creates=0,lists=0;
+ h.service.directV2Start=async()=>{creates++;return response;};
+ assert.equal((await start(h)).status,'ready');
+ const k=DRIME_DIRECT_V2_PREFIX+id,first={PartNumber:1,Size:5*MiB,ETag:'"one"'};
+ const frozen={...h.kv.get(k),stage:'conflict',parts:{1:{phase:'confirmed',size:first.Size,etag:first.ETag}}};
+ h.kv.set(k,frozen);
+ let list=[];
+ h.service.directV2List=async(s)=>{lists++;assert.deepEqual(s,response);return list;};
+ assert.equal((await start(h,true,'d'.repeat(64))).status,'conflict');assert.equal(lists,0);
+ for(const candidate of [[],[{...first,ETag:'"wrong"'}],[first,{PartNumber:2,Size:5*MiB,ETag:'"unknown"'}]]){
+  list=candidate;
+  assert.equal((await start(h)).status,'conflict');assert.deepEqual(h.kv.get(k),frozen);
+ }
+ list=[first];
+ assert.equal((await start(h)).status,'ready');
+ assert.equal(h.kv.get(k).stage,'parts');assert.deepEqual(h.kv.get(k).parts,frozen.parts);
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);assert.equal(creates,1);
+ for(const bad of [{...frozen,completionAttempts:1},{...frozen,parts:{1:{phase:'issued'}}},{...frozen,remote:{...frozen.remote,uploadId:'wrong'}}]){
+  h.kv.set(k,bad);const before=lists;
+  assert.equal((await start(h)).status,'conflict');assert.equal(lists,before);
+ }
+});

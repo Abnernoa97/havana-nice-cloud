@@ -30,8 +30,9 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         val status = result.optString("status")
         if (status == expected) return
         val phase = if (status == "pending") result.optString("phase") else status
-        if (phase == "list_incomplete") {
-            val message = "Drime: verificando los bloques guardados; el servidor devolvió una lista incompleta."
+        if (phase == "list_incomplete" || phase == "list_unavailable") {
+            val message = if (phase == "list_incomplete") "Drime: verificando los bloques guardados; el servidor devolvió una lista incompleta."
+                else "Drime: verificando los bloques guardados; consulta temporalmente no disponible."
             if (expected == "reconciled") throw DirectReadRetry(message)
             throw IOException(message)
         }
@@ -233,7 +234,8 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
         private val sharedClient = OkHttpClient.Builder().cookieJar(CookieJar.NO_COOKIES)
             .authenticator(Authenticator.NONE).proxyAuthenticator(Authenticator.NONE)
             .retryOnConnectionFailure(false).followRedirects(false).followSslRedirects(false)
-            .callTimeout(180, TimeUnit.SECONDS).build()
+            .connectTimeout(30, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(175, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
         // The fingerprint is public, not a credential. Explicitly pin the
         // same private provider bucket verified in the lab and Worker.
         private const val APPROVED_SCOPE = "a3ff64fa6e2bfdb05afd870f73bbf7f47dc8928247cb30e71969edcd2146f150"

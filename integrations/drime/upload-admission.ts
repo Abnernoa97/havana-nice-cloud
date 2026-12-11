@@ -73,8 +73,8 @@ export async function reserveDirectV2(storage:TxPort,service:QuotaPort|undefined
 }
 
 type DirectSession={version:2;kind:'multipart';key:string;uploadId:string;approvedScope:string;partBytes:number;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
-type DirectStartPort=QuotaPort & {directV2Start?(file:{name:string;size:number;mime:string},partBytes:number):Promise<unknown>};
-type DirectStarted=Omit<DirectReservation,'stage'> & {stage:'parts';id:string;sourceHash:string;geometry:{size:number;partBytes:number;count:number};remote:{key:string;uploadId:string};approvedScope:string;providerSession:DirectSession;parts:Record<string,never>};
+type DirectStartPort=QuotaPort & {directV2Start?(file:{name:string;size:number;mime:string},partBytes:number):Promise<unknown>;directV2List?(s:DirectSession):Promise<unknown>};
+type DirectStarted=Omit<DirectReservation,'stage'> & {stage:string;id:string;sourceHash:string;geometry:{size:number;partBytes:number;count:number};remote:{key:string;uploadId:string};approvedScope:string;providerSession:DirectSession;parts:Record<string,{phase:string;size?:number;etag?:string}>;completionAttempts?:number;registered?:unknown;item?:unknown};
 function validatedSession(raw:unknown,spec:DrimeUploadSpec,partBytes:number):DirectSession{
   const s=raw as Partial<DirectSession>|null;
   const uuid='[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}';
@@ -95,6 +95,31 @@ function matchesReservation(r:DirectReservation|DirectStarted|undefined,spec:Dri
 function directBeginStatus(stage:string){
  return ['parts','completing','bytes_complete','registering','remote_saved','verified','catalogued'].includes(stage)?'ready':stage==='creating'?'creation_pending':'conflict';
 }
+// Recover an older false freeze only with positive evidence: every recorded
+// part was confirmed and the provider now reports exactly those same parts.
+// No unknown/issued part, completion attempt, registration or replacement.
+async function recoverConfirmedConflict(storage:TxPort,service:DirectStartPort,j:DirectStarted,key:string,now:number){
+ try{
+  if(j.stage!=='conflict'||!service.directV2List||j.completionAttempts!==undefined||j.registered||j.item||
+    j.id!==j.spec.id||j.sourceHash!==j.spec.sha256||j.geometry?.size!==j.spec.size||
+    j.geometry.partBytes!==j.partBytes||j.geometry.count!==Math.ceil(j.spec.size/j.partBytes))return false;
+  const session=validatedSession(j.providerSession,j.spec,j.partBytes);
+  if(j.remote?.key!==session.key||j.remote.uploadId!==session.uploadId||j.approvedScope!==session.approvedScope)return false;
+  const parts=Object.entries(j.parts??{}).map(([key,p])=>({n:Number(key),key,p})).sort((a,b)=>a.n-b.n);
+  if(!parts.length||parts.length>j.geometry.count||parts.some(({n,key,p})=>
+    !Number.isSafeInteger(n)||n<1||n>j.geometry.count||String(n)!==key||p.phase!=='confirmed'||
+    p.size!==Math.min(j.partBytes,j.spec.size-(n-1)*j.partBytes)||!/^"[^"\\r\\n]{1,128}"$/.test(p.etag??'')))return false;
+  const list=await service.directV2List(session);
+  if(!Array.isArray(list)||list.length!==parts.length||!list.every((r,i)=>
+    r?.PartNumber===parts[i].n&&r.Size===parts[i].p.size&&r.ETag===parts[i].p.etag))return false;
+  return storage.transaction(async tx=>{
+   const current=await tx.get<DirectStarted>(key);
+   if(!current||JSON.stringify(current)!==JSON.stringify(j))return false;
+   await tx.put(key,{...current,stage:'parts',updatedAt:now});
+   return true;
+  });
+ }catch{return false;}
+}
 // Only the transaction winner can invoke provider creation. A lost creation
 // reply is never treated as a declined admission, nor automatically repeated.
 // Existing journals can be inspected even when admission is switched off.
@@ -104,7 +129,12 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
    return {status:'invalid'} as const;
  const key=DRIME_DIRECT_V2_PREFIX+spec.id;
  const existing=await storage.get<DirectReservation|DirectStarted>(key);
- if(existing)return {status:matchesReservation(existing,spec,owner,partBytes)?directBeginStatus(existing.stage):'conflict'} as const;
+ if(existing){
+  if(!matchesReservation(existing,spec,owner,partBytes))return {status:'conflict'} as const;
+  if(existing.stage==='conflict'&&enabled&&service&&'providerSession' in existing&&
+    await recoverConfirmedConflict(storage,service,existing,key,now))return {status:'ready'} as const;
+  return {status:directBeginStatus(existing.stage)} as const;
+ }
  if(!enabled||!service?.directV2Start)return {status:'disabled'} as const;
  const claim=await reserveDirectV2(storage,service,enabled,spec,owner,partBytes,folderPrefix,mediaPrefix,now);
  if(claim.status==='existing'){
