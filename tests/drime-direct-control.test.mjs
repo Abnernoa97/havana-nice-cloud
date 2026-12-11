@@ -171,3 +171,72 @@ test('intent before issue or lost release reply is safely recoverable without de
  const invalid=await h.run({action:'reconcile',receipts:[],intents:[3]});
  assert.equal(invalid.status,'pending');
 });
+
+test('two independent upload owners, 20 GB simulated ledger, restart and lost receipts preserve exact catalog ownership',async()=>{
+ const partBytes=64*MiB;
+ const specs=[
+  {id:'44444444-4444-4444-8444-444444444444',size:20_000_000_000,owner:'d'.repeat(64),sha256:'1'.repeat(64),remoteId:'501'},
+  {id:'55555555-5555-4555-8555-555555555555',size:128*MiB,owner:'e'.repeat(64),sha256:'2'.repeat(64),remoteId:'502'}
+ ];
+ const sessions=new Map(),remote=new Map(),records=new Map(),counts=new Map(),published=[];
+ const reservation='drime-meta:reserved-bytes';
+ records.set(reservation,specs.reduce((sum,s)=>sum+s.size,0)+42);
+ for(const s of specs){
+  const spec={id:s.id,name:s.remoteId+'.mp4',size:s.size,mime:'video/mp4',sha256:s.sha256,folderKey:null,eventName:'Lab'};
+  const providerSession={version:2,kind:'multipart',key:'uploads/'+s.id+'/'+id,uploadId:'fixture-'+s.remoteId,partBytes,approvedScope,file:{filename:spec.name,size:spec.size,mime:spec.mime,extension:'mp4',workspaceId:0}};
+  sessions.set(providerSession.uploadId,s);remote.set(s.id,[]);counts.set(s.id,{signed:0,completed:0,registered:0,verified:0});
+  records.set('drime-direct-v2:'+s.id,{version:2,id:s.id,owner:s.owner,spec,sourceHash:s.sha256,geometry:{size:s.size,partBytes,count:Math.ceil(s.size/partBytes)},remote:{key:providerSession.key,uploadId:providerSession.uploadId},approvedScope,providerSession,stage:'parts',parts:{},updatedAt:now});
+ }
+ let chain=Promise.resolve();
+ const storage={get:async k=>structuredClone(records.get(k)),transaction:fn=>{
+  const p=chain.then(async()=>{const next=new Map(records);const out=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});records.clear();for(const [k,v] of next)records.set(k,v);return out;});chain=p.catch(()=>{});return p;
+ }};
+ const identify=session=>{const s=sessions.get(session.uploadId);assert.ok(s);assert.equal(session.key,'uploads/'+s.id+'/'+id);assert.equal(session.file.size,s.size);return s;};
+ const proof=s=>({remoteId:s.remoteId,remoteHash:'hash-'+s.remoteId,name:s.remoteId+'.mp4',size:s.size,mimeType:'video/mp4',privateEntry:true});
+ const service={
+  getQuota:async()=>{throw Error('unexpected quota read');},
+  directV2Sign:async(session,numbers)=>{
+   const s=identify(session);counts.get(s.id).signed+=numbers.length;
+   return numbers.map(partNumber=>({partNumber,url:grant(partNumber,now).url.replace(key,session.key).replace('uploadId=fixture','uploadId='+session.uploadId)}));
+  },
+  directV2List:async session=>structuredClone(remote.get(identify(session).id)),
+  directV2Complete:async(session,parts)=>{const s=identify(session);assert.deepEqual(parts,remote.get(s.id));counts.get(s.id).completed++;return {bytesComplete:true};},
+  registerMultipart:async(session,hash)=>{const s=identify(session);assert.equal(hash,s.sha256);counts.get(s.id).registered++;return proof(s);},
+  findRegisteredMultipart:async(session,hash)=>{const s=identify(session);assert.equal(hash,s.sha256);counts.get(s.id).verified++;return proof(s);}
+ };
+ const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:(from,to,k)=>published.push(k)};
+ const run=(s,command,owner=s.owner)=>directControl(storage,service,true,s.id,owner,command,()=>now,catalog);
+ const transfer=async s=>{
+  const count=Math.ceil(s.size/partBytes);
+  assert.equal((await run(s,{action:'issue',numbers:[1]},'f'.repeat(64))).status,'pending');
+  for(let n=1;n<=count;n+=2){
+   const numbers=Array.from({length:Math.min(2,count-n+1)},(_,i)=>n+i);
+   const result=await run(s,{action:'issue',numbers});assert.equal(result.status,'issued');
+   const receipts=[];
+   for(const g of result.window.grants){
+    const size=Math.min(partBytes,s.size-(g.partNumber-1)*partBytes);
+    assert.equal(g.expectedBytes,size);
+    const etag='"'+s.remoteId+'-'+g.partNumber+'"';
+    remote.get(s.id).push({PartNumber:g.partNumber,ETag:etag,Size:size});
+    if(g.partNumber!==100)receipts.push({part:g.partNumber,size,etag,sha256:s.sha256,attempt:result.window.attempt});
+   }
+   const r=await run(s,{action:'reconcile',receipts,intents:numbers.filter(part=>!receipts.some(x=>x.part===part))});
+   assert.equal(r.status,'reconciled');assert.equal(r.snapshot.confirmed.length,Math.min(n+1,count));
+   assert.deepEqual(r.snapshot.held,[]);
+   if(n===99){
+    const reloaded=JSON.parse(JSON.stringify(await storage.get('drime-direct-v2:'+s.id)));
+    assert.equal(Object.keys(reloaded.parts).length,100);assert.equal(reloaded.parts[100].recovered,true);
+    await storage.transaction(tx=>tx.put('drime-direct-v2:'+s.id,reloaded));
+    assert.equal((await run(s,{action:'reconcile',receipts:[]})).snapshot.confirmed.length,100);
+   }
+  }
+  const end=await run(s,{action:'finish'});assert.equal(end.status,'catalogued');
+  assert.equal(end.receipt.size,s.size);assert.equal(end.receipt.sha256,s.sha256);assert.equal(end.receipt.remoteId,s.remoteId);
+  assert.deepEqual(await run(s,{action:'finish'}),end);
+  assert.deepEqual(counts.get(s.id),{signed:count,completed:1,registered:1,verified:1});
+ };
+ await Promise.all(specs.map(transfer));
+ assert.equal(records.get(reservation),42);
+ assert.equal(published.length,2);
+ for(const s of specs){assert.equal(records.get('media:drime:'+s.id).remoteId,s.remoteId);assert.equal(records.get('index:drime:primary:'+s.remoteId),'drime:'+s.id);}
+});
