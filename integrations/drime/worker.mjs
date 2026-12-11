@@ -251,8 +251,8 @@ export default class DrimeStorage extends WorkerEntrypoint {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());
     return transport.register(session,sha256);
   }
-  async findRegisteredMultipart(session,sha256) {
-    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).findRegisteredMultipart(session,sha256);
+  async findRegisteredMultipart(session,sha256,known) {
+    return new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()).findRegisteredMultipart(session,sha256,known);
   }
   async storeSmall(file,buffer) {
     const transport=new DrimeTransport(this.env.DRIME_API_TOKEN?.trim());

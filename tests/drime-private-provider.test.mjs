@@ -1046,7 +1046,7 @@ test('lost multipart registration receipt requires exact object UUID and indepen
  const session={key:'uploads/'+uuid+'/'+uuid,uploadId:'fixture',file:{filename:'fixture.mp4',mime:'video/mp4',size:70000000,workspaceId:0}};
  const entry={id:99,file_hash:sha,name:session.file.filename,file_size:session.file.size,workspace_id:0,deleted_at:null,is_deleted:false};
  const model={...entry,file_name:uuid,mime:session.file.mime,public:false,hash:'fixture_hash'};
- const exercise=async({hit=entry,remoteModel=model,integrity={verified:true,serverHash:sha}}={})=>{
+ const exercise=async({hit=entry,remoteModel=model,integrity={verified:true,serverHash:sha},known}={})=>{
   const requests=[];
   const transport=new DrimeTransport('fixture',async(url,init)=>{
    const path=new URL(url).pathname;requests.push(path);
@@ -1056,10 +1056,20 @@ test('lost multipart registration receipt requires exact object UUID and indepen
    if(path.endsWith('/verify-integrity'))return Response.json({status:'success',...integrity});
    assert.fail('unexpected provider operation');
   });
-  return {result:await transport.findRegisteredMultipart(session,sha),requests};
+  return {result:await transport.findRegisteredMultipart(session,sha,known),requests};
  };
  const good=await exercise();
  assert.equal(good.result.remoteId,'99');assert.equal(good.result.privateEntry,true);assert.equal(good.requests.length,3);
+ const known={remoteId:'99',remoteHash:'fixture_hash',size:session.file.size,name:session.file.filename,mimeType:session.file.mime};
+ const pinned=await exercise({known,hit:{...entry,id:100}});
+ assert.equal(pinned.result.remoteId,'99');assert.equal(pinned.requests.length,2);
+ assert.ok(pinned.requests.every(p=>!p.endsWith('/hash/check')));
+ const partial={...model,is_deleted:undefined};
+ const fallback=await exercise({known,remoteModel:partial});
+ assert.equal(fallback.result.remoteId,'99');assert.equal(fallback.requests.length,3);
+ for(const variant of [{remoteModel:{...model,hash:'different'}},{remoteModel:{...model,file_name:'other'}},{remoteModel:{...model,public:true}},{remoteModel:{...model,is_deleted:true}},{remoteModel:{...model,file_hash:'b'.repeat(64)}},{remoteModel:partial,hit:{...entry,id:100}},{integrity:{verified:false,serverHash:sha}}]){
+  assert.equal((await exercise({known,...variant})).result,null);
+ }
  for(const variant of [{hit:null},{hit:{...entry,file_hash:'b'.repeat(64)}},{remoteModel:{...model,file_name:'other'}},{remoteModel:{...model,public:true}},{remoteModel:{...model,deleted_at:'deleted'}},{remoteModel:{...model,workspace_id:1}},{integrity:{verified:false,serverHash:sha}}]){
   assert.equal((await exercise(variant)).result,null);
  }

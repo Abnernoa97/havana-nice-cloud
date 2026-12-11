@@ -423,14 +423,33 @@ export class DrimeTransport {
   }
   // Recover a lost registration reply, not a missing registration.
   // The hash lookup is read-only; its result alone is NOT identity proof.
-  async findRegisteredMultipart(s,sha256) {
+  async findRegisteredMultipart(s,sha256,known) {
     const {key}=session(s,true),m=s.file;
     requireValue(m?.workspaceId===0&&/^[a-f0-9]{64}$/.test(sha256),'invalid_file_hash');
     const filename=key.split('/').pop();
-    const lookup=await this.request('/file-entries/hash/check',{fileHash:sha256,workspaceId:0});
-    const hit=lookup.entry;
-    if(lookup.exists!==true||!integer(hit?.id)||hit.file_hash!==sha256||hit.workspace_id!==0||hit.file_size!==m.size||hit.name!==m.filename)return null;
-    const model=(await this.request('/file-entries/'+hit.id+'/model?workspaceId=0')).fileEntry;
+    // A durable registration reply already pins the exact object. Prefer its
+    // model, not the possibly non-unique content-hash search. Require explicit
+    // live markers; incomplete models retain the existing two-source proof.
+    let model,hit;
+    if(known!==undefined){
+      if(typeof known?.remoteId!=='string'||! /^[1-9][0-9]*$/.test(known.remoteId)||!integer(Number(known.remoteId))||
+        typeof known.remoteHash!=='string'||! /^[A-Za-z0-9_-]{1,512}$/.test(known.remoteHash)||
+        known.size!==m.size||known.name!==m.filename||known.mimeType!==m.mime)return null;
+      model=(await this.request('/file-entries/'+known.remoteId+'/model?workspaceId=0')).fileEntry;
+      if(!model||model.id!==Number(known.remoteId)||model.hash!==known.remoteHash||model.file_name!==filename||
+        model.workspace_id!==0||model.name!==m.filename||model.file_size!==m.size||model.mime!==m.mime||
+        !(model.public===false||model.public===0)||deletionConflict(deletionEvidence(model))||
+        (model.file_hash!==undefined&&model.file_hash!==sha256))return null;
+      if(confirmedLive(deletionEvidence(model),deletionEvidence(model)))
+        hit=model;
+    }
+    if(!hit){
+      const lookup=await this.request('/file-entries/hash/check',{fileHash:sha256,workspaceId:0});
+      hit=lookup.entry;
+      if(lookup.exists!==true||!integer(hit?.id)||hit.file_hash!==sha256||hit.workspace_id!==0||hit.file_size!==m.size||hit.name!==m.filename||
+        (known!==undefined&&String(hit.id)!==known.remoteId))return null;
+      if(!model)model=(await this.request('/file-entries/'+hit.id+'/model?workspaceId=0')).fileEntry;
+    }
     if(!model||model.id!==hit.id||model.file_name!==filename||model.workspace_id!==0||
       model.name!==m.filename||model.file_size!==m.size||model.mime!==m.mime||
       !(model.public===false||model.public===0)||!confirmedLive(deletionEvidence(hit),deletionEvidence(model))||

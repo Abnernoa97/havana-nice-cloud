@@ -186,3 +186,12 @@ test('incomplete listing before final completion is retryable, not permanent con
  h.service.directV2List=originalList;
  assert.equal((await h.run()).status,'catalogued');
 });
+
+test('B3 durable registration identity is passed to proof; lost registration still uses discovery',async()=>{
+ const h=harness();let seen;
+ h.service.findRegisteredMultipart=async(s,hash,known)=>{seen=known;return proof;};
+ assert.equal((await h.run()).status,'catalogued');assert.deepEqual(seen,proof);
+ const lost=harness();lost.service.registerMultipart=async()=>{throw Error('lost');};
+ lost.service.findRegisteredMultipart=async(s,hash,known)=>{assert.equal(known,undefined);return proof;};
+ assert.equal((await lost.run()).status,'pending');assert.equal((await lost.run()).status,'catalogued');
+});
