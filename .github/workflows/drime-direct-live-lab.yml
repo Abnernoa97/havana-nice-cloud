@@ -1,0 +1,30 @@
+name: HAVANA CLOUD · Drime direct live lab (MANUAL ONLY)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type isolated-test-only; dedicated Drime test account/folder only'
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: havana-cloud-drime-direct-live-lab
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: ${{ inputs.confirmation == 'isolated-test-only' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Direct multipart probe; abort fixture, no registration
+        env:
+          DRIME_LAB_CONFIRM: ${{ inputs.confirmation }}
+          DRIME_LAB_API_TOKEN: ${{ secrets.DRIME_LAB_API_TOKEN }}
+          DRIME_LAB_R2_SCOPE: ${{ secrets.DRIME_LAB_R2_SCOPE }}
+          DRIME_LAB_FOLDER_ID: ${{ vars.DRIME_LAB_FOLDER_ID }}
+        run: node tests/fixtures/drime-direct/live-probe.mjs
