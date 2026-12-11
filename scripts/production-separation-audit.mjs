@@ -206,7 +206,8 @@ const expected={
 // Approved authenticated Drime image URL descriptor, exact identity checks unchanged.
 // 2026-12-08: authorized D/E and G1-G3 SQL optimizations; retain exact hash enforcement.
  // Approved extraction of legacy read-only admission + inactive direct-v2 reservation RPC.
-const approvedWorkerBlob='12b3a99639a1932d3eb49b93f55829c58c36763c';
+// Approved direct-v2 creation lifecycle, internal and disabled.
+const approvedWorkerBlob='c50ae6ca981359d26f607fb1b349bd2081712b74';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

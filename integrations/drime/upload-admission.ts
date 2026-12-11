@@ -60,3 +60,59 @@ export async function reserveDirectV2(storage:TxPort,service:QuotaPort|undefined
     return {status:'reserved'} as const;
   });
 }
+
+type DirectSession={version:2;kind:'multipart';key:string;uploadId:string;approvedScope:string;partBytes:number;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
+type DirectStartPort=QuotaPort & {directV2Start?(file:{name:string;size:number;mime:string},partBytes:number):Promise<unknown>};
+type DirectStarted=Omit<DirectReservation,'stage'> & {stage:'parts';id:string;sourceHash:string;geometry:{size:number;partBytes:number;count:number};remote:{key:string;uploadId:string};approvedScope:string;providerSession:DirectSession;parts:Record<string,never>};
+function validatedSession(raw:unknown,spec:DrimeUploadSpec,partBytes:number):DirectSession{
+  const s=raw as Partial<DirectSession>|null;
+  const uuid='[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}';
+  if(!s||s.version!==2||s.kind!=='multipart'||s.partBytes!==partBytes||
+    typeof s.key!=='string'||!new RegExp('^uploads/'+uuid+'/'+uuid+'$').test(s.key)||
+    typeof s.uploadId!=='string'||!s.uploadId||s.uploadId.length>2048||
+    typeof s.approvedScope!=='string'||!/^[a-f0-9]{64}$/.test(s.approvedScope)||
+    s.file?.filename!==spec.name||s.file.size!==spec.size||s.file.mime!==spec.mime||
+    s.file.extension!==spec.name.split('.').pop()?.toLowerCase()||s.file.workspaceId!==0||s.file.parentId!==undefined)
+    throw Error('direct_session_identity_unverified');
+  // Copy allowlisted fields; a provider response never becomes arbitrary journal data.
+  return {version:2,kind:'multipart',key:s.key,uploadId:s.uploadId,approvedScope:s.approvedScope,partBytes,
+    file:{filename:spec.name,size:spec.size,mime:spec.mime,extension:s.file.extension,workspaceId:0}};
+}
+function matchesReservation(r:DirectReservation|DirectStarted|undefined,spec:DrimeUploadSpec,owner:string,partBytes:number){
+  return Boolean(r?.version===2&&r.owner===owner&&r.partBytes===partBytes&&sameDrimeSpec(r.spec,spec));
+}
+// Only the transaction winner can invoke provider creation. A lost creation
+// reply is never treated as a declined admission, nor automatically repeated.
+// Existing journals can be inspected even when admission is switched off.
+export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStartPort|undefined,enabled:boolean,
+ spec:DrimeUploadSpec,owner:string,partBytes:number,folderPrefix:string,mediaPrefix:string,now=Date.now()){
+ if(!validDrimeSpec(spec)||spec.id!==spec.id.toLowerCase()||! /^[a-f0-9]{64}$/.test(owner))
+   return {status:'invalid'} as const;
+ const key=DRIME_DIRECT_V2_PREFIX+spec.id;
+ const existing=await storage.get<DirectReservation|DirectStarted>(key);
+ if(existing)return {status:matchesReservation(existing,spec,owner,partBytes)?existing.stage==='parts'?'ready':'creation_pending':'conflict'} as const;
+ if(!enabled||!service?.directV2Start)return {status:'disabled'} as const;
+ const claim=await reserveDirectV2(storage,service,enabled,spec,owner,partBytes,folderPrefix,mediaPrefix,now);
+ if(claim.status==='existing'){
+   const current=await storage.get<DirectReservation|DirectStarted>(key);
+   return {status:matchesReservation(current,spec,owner,partBytes)&&current?.stage==='parts'?'ready':'creation_pending'} as const;
+ }
+ if(claim.status!=='reserved')return claim;
+ try{
+   const raw=await service.directV2Start({name:spec.name,size:spec.size,mime:spec.mime},partBytes);
+   const s=validatedSession(raw,spec,partBytes);
+   return await storage.transaction(async tx=>{
+     const r=await tx.get<DirectReservation>(key);
+     if(!r||r.stage!=='creating'||r.updatedAt!==now||!matchesReservation(r,spec,owner,partBytes))
+       return {status:'creation_pending'} as const;
+     const started:DirectStarted={...r,stage:'parts',id:spec.id,sourceHash:spec.sha256,
+       geometry:{size:spec.size,partBytes,count:Math.ceil(spec.size/partBytes)},
+       remote:{key:s.key,uploadId:s.uploadId},approvedScope:s.approvedScope,providerSession:s,parts:{}};
+     await tx.put(key,started);
+     return {status:'ready'} as const;
+   });
+ }catch{
+   // Reservation is retained until exact remote outcome can be established.
+   return {status:'creation_pending'} as const;
+ }
+}

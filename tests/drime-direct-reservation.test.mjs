@@ -5,17 +5,17 @@ import {stripTypeScriptTypes} from 'node:module';
 const coordinator=stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'});
 const url='data:text/javascript;base64,'+Buffer.from(coordinator).toString('base64');
 const code=stripTypeScriptTypes(readFileSync('integrations/drime/upload-admission.ts','utf8'),{mode:'strip'}).replace("'./coordinator'","'"+url+"'");
-const {reserveDirectV2,DRIME_DIRECT_V2_PREFIX}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX}=await import(url);
 const MiB=1024*1024,owner='a'.repeat(64),id='11111111-1111-4111-8111-111111111111';
 const spec={id,name:'fixture.mp4',size:10*MiB,mime:'video/mp4',sha256:'b'.repeat(64),folderKey:'album',eventName:'Fixture'};
 function harness(quota=20*MiB){
  const kv=new Map([['folder:album',{}],[DRIME_RESERVATION_KEY,5*MiB]]);
  let chain=Promise.resolve(),calls=0;
- const storage={transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>next.get(k),put:async(k,v)=>next.set(k,v)});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
+ const storage={get:async k=>kv.get(k),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>next.get(k),put:async(k,v)=>next.set(k,v)});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
  const service={getQuota:async()=>{calls++;return {connected:true,totalBytes:quota,usedBytes:0,availableBytes:quota};}};
  const run=(s=spec,o=owner,part=5*MiB,enabled=true)=>reserveDirectV2(storage,service,enabled,s,o,part,'folder:','media:',100);
- return {kv,run,calls:()=>calls};
+ return {kv,run,storage,service,calls:()=>calls};
 }
 test('off and unverified geometry make zero calls and zero mutations',async()=>{
  const h=harness();assert.equal((await h.run(spec,owner,5*MiB,false)).status,'disabled');assert.equal((await h.run(spec,owner,16*MiB)).status,'invalid');assert.equal(h.calls(),0);assert.equal(h.kv.size,2);
@@ -38,4 +38,39 @@ test('legacy begin also rejects a pinned v2 ID within its actual reservation tra
  assert.match(legacy,/if\('conflict' in claim\)return \{selected:true,error:'direct_v2_upload_exists'\}/);
  assert.match(worker,/this\.env\.DRIME_WRITE_ENABLED==='1'&&this\.env\.DRIME_DIRECT_V2_ENABLED==='1'/);
  assert.doesNotMatch(worker,/store\.reserveDrimeDirectV2\(/);
+});
+
+const remoteKey='uploads/'+id+'/22222222-2222-4222-8222-222222222222';
+const response={version:2,kind:'multipart',key:remoteKey,uploadId:'fixture',approvedScope:'c'.repeat(64),partBytes:5*MiB,file:{filename:spec.name,size:spec.size,mime:spec.mime,extension:'mp4',workspaceId:0}};
+const start=(h,enabled=true,o=owner)=>beginDirectV2(h.storage,h.service,enabled,spec,o,5*MiB,'folder:','media:',100);
+test('only the reservation winner creates a provider session and stores exact private identity',async()=>{
+ const h=harness();let creates=0;
+ h.service.directV2Start=async(file,partBytes)=>{
+  creates++;assert.equal(h.kv.get(DRIME_DIRECT_V2_PREFIX+id).stage,'creating');assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+  assert.deepEqual(file,{name:spec.name,size:spec.size,mime:spec.mime});assert.equal(partBytes,5*MiB);
+  return {...response,secret:'must-not-persist'};
+ };
+ const results=await Promise.all([start(h),start(h)]);
+ assert.equal(creates,1);assert.ok(results.some(r=>r.status==='ready'));
+ const j=h.kv.get(DRIME_DIRECT_V2_PREFIX+id);
+ assert.equal(j.stage,'parts');assert.deepEqual(j.remote,{key:remoteKey,uploadId:'fixture'});
+ assert.equal(j.geometry.count,2);assert.equal(j.sourceHash,spec.sha256);assert.doesNotMatch(JSON.stringify(j),/must-not-persist|X-Amz/);
+ assert.deepEqual(await start(h,false),{status:'ready'});assert.deepEqual(await start(h,true,'d'.repeat(64)),{status:'conflict'});assert.equal(creates,1);
+});
+test('ambiguous creation preserves reservation and never creates again',async()=>{
+ const h=harness();let creates=0;
+ h.service.directV2Start=async()=>{creates++;throw Error('lost reply');};
+ assert.deepEqual(await start(h),{status:'creation_pending'});assert.deepEqual(await start(h),{status:'creation_pending'});
+ assert.equal(creates,1);assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+ assert.equal(h.kv.get(DRIME_DIRECT_V2_PREFIX+id).stage,'creating');
+});
+test('wrong provider metadata never becomes usable session and no blind fallback',async()=>{
+ const h=harness();h.service.directV2Start=async()=>({...response,file:{...response.file,size:1}});
+ assert.deepEqual(await start(h),{status:'creation_pending'});assert.equal(h.kv.get(DRIME_DIRECT_V2_PREFIX+id).stage,'creating');
+ assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+});
+test('disabled admission or missing private RPC cannot reserve space',async()=>{
+ const h=harness();assert.deepEqual(await start(h),{status:'disabled'});assert.equal(h.calls(),0);
+ h.service.directV2Start=async()=>{throw Error('should not create');};
+ assert.deepEqual(await start(h,false),{status:'disabled'});assert.equal(h.kv.size,2);
 });

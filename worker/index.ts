@@ -16,7 +16,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
-import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, reserveDirectV2 } from '../integrations/drime/upload-admission';
+import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2 } from '../integrations/drime/upload-admission';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, deliverDrimeDirectThumbnail, drimeDirectIdentity, type DrimeReadService } from '../integrations/drime/delivery';
@@ -1516,7 +1516,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
   // Internal RPC only. No HTTP admission route yet.
   async reserveDrimeDirectV2(spec:DrimeUploadSpec,owner:string,partBytes:number){
-    return reserveDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX);
+    return beginDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX);
   }
 
   async getDrimeUpload(id:string){
