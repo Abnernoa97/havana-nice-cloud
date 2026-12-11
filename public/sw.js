@@ -83,11 +83,28 @@ self.addEventListener('fetch', event => {
     event.respondWith((async () => {
       try {
         const fresh = await fetch(req);
+        // The exact authenticated descriptor is not the canonical offline
+        // cache key. Never substitute a different revision on an online miss.
+        if (url.searchParams.has('drimeId')) {
+          if (imageMatch[1] === 'thumbnail' && req.destination === 'image' &&
+              url.searchParams.get('hnRetain') === '1' && event.clientId &&
+              url.searchParams.has('drimeImage') && fresh.status === 200 &&
+              fresh.headers.get('content-type') === 'image/jpeg' &&
+              ['HIT','MISS'].includes(fresh.headers.get('x-hn-drime-edge')) &&
+              /^\d+$/.test(fresh.headers.get('content-length') || '') &&
+              Number(fresh.headers.get('content-length')) >= 4 &&
+              Number(fresh.headers.get('content-length')) <= 131072) {
+            // Reuse this very response. No second HTTP request or SW write.
+            event.waitUntil(offerDrimeImage(event.clientId, req.url, fresh.clone()).catch(() => {}));
+          }
+          return fresh;
+        }
         // Authentication/permission failures must never be bypassed by cache.
         if (fresh.ok || fresh.status === 401 || fresh.status === 403 || fresh.status === 404) return fresh;
         const fallback = await offlinePhotoMatch(url, imageMatch[1]);
         return fallback || fresh;
       } catch {
+        if (url.searchParams.has('drimeId')) return new Response(null, { status: 503 });
         return await offlinePhotoMatch(url, imageMatch[1]) ||
           new Response(null, { status: 503, statusText: 'Offline photo unavailable' });
       }
@@ -151,4 +168,28 @@ async function offlinePhotoMatch(url, kind) {
   } catch {
     return undefined;
   }
+}
+
+
+// Send at most 128 KiB to the originating page, never other tabs. The page
+// independently rechecks live authorization, identity, SHA and offline opt-in.
+async function offerDrimeImage(clientId, url, response) {
+  const size = Number(response.headers.get('content-length'));
+  const reader = response.body?.getReader();
+  if (!reader) return;
+  let offset = 0;
+  const bytes = new Uint8Array(size);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (offset + value.length > bytes.length) return;
+      bytes.set(value, offset);
+      offset += value.length;
+    }
+  } finally { await reader.cancel().catch(() => {}); }
+  if (offset !== size || bytes[0] !== 255 || bytes[1] !== 216 ||
+      bytes[size - 2] !== 255 || bytes[size - 1] !== 217) return;
+  const client = await self.clients.get(clientId);
+  if (client) client.postMessage({ type: 'hn-drime-image', url, blob: new Blob([bytes], {type:'image/jpeg'}) });
 }

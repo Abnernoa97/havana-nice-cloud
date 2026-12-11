@@ -272,7 +272,31 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   // Historical derivatives also use native image loading during normal online
   // browsing. Keep the explicit network-only recovery and original lanes intact.
   const direct=!!src&&navigator.onLine!==false&&(isDirectSource(src)||!networkOnly&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(src));
-  const directUrl=enabled&&src&&direct?(snapshotHint&&isDirectSource(src)?src+'&drimeImage='+encodeURIComponent(snapshotHint):src):null;
+  const canRetainDirect=!!(retainItem&&memoryProof&&retainItem.mimeType.startsWith('image/')&&retainItem.drimeThumbnail&&
+    !networkOnly&&snapshotHint&&src&&/\/thumbnail(?:\?|$)/.test(src)&&isDirectSource(src));
+  const directUrl=enabled&&src&&direct?(snapshotHint&&isDirectSource(src)?src+'&drimeImage='+encodeURIComponent(snapshotHint)+(canRetainDirect?'&hnRetain=1':''):src):null;
+  // The existing native image loader remains the request owner. Its SW may
+  // offer the same verified bytes, only to this page, with no second download.
+  useLayoutEffect(()=>{
+    if(!directUrl||!canRetainDirect||!retainItem||!memoryKey||!navigator.serviceWorker)return;
+    const expected=retainItem.drimeThumbnail!,generation=memory.generation;
+    const url=new URL(directUrl,location.href).href;
+    let current=true;
+    const receive=(event:MessageEvent)=>{
+      const data=event.data;
+      if(!current||generation!==memory.generation||data?.type!=='hn-drime-image'||data.url!==url||
+        !(data.blob instanceof Blob)||data.blob.type!=='image/jpeg'||data.blob.size!==expected.size)return;
+      const blob=data.blob as Blob;
+      void (async()=>{
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
+        if(!current||generation!==memory.generation||digest!==expected.sha256)return;
+        memory.put({key:memoryKey,size:memorySize},blob,generation);
+        offerVerifiedDrimeThumbnail(retainItem,blob,()=>generation===memory.generation);
+      })().catch(()=>{});
+    };
+    navigator.serviceWorker.addEventListener('message',receive);
+    return()=>{current=false;navigator.serviceWorker.removeEventListener('message',receive);};
+  },[directUrl,canRetainDirect,memoryKey,memorySize]);
   const identity=enabled&&src&&!direct?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
     if(!identity||!src)return;

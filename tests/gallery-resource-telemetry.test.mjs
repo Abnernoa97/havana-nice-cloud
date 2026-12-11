@@ -64,3 +64,17 @@ const stop2=observeGalleryMediaResources();observed({getEntries:()=>[valid,{...v
 for(let i=1;i<=200;i++)recordParity('drime','drime-queue','unknown',i);
 const metrics=readParityMetrics();const queue=metrics.find(x=>x.category==='drime / drime-queue / unknown');assert.equal(queue.count,200);assert.equal(queue.samples,128);assert.equal(queue.p50,136);assert.equal(queue.p95,194);
 assert.equal(metrics.find(x=>x.category==='drime / thumbnail-resource / browser-cache-indicated').count,1);assert(!JSON.stringify(metrics).includes('private-key'));assert(!JSON.stringify(metrics).includes('attacker.test'));stop2();
+
+const {readFileSync}=await import('node:fs');
+const {stripTypeScriptTypes}=await import('node:module');
+const metricSource=stripTypeScriptTypes(readFileSync('src/services/gallery-parity-metrics.ts','utf8'),{mode:'strip'});
+const timing=await import('data:text/javascript;base64,'+Buffer.from(metricSource).toString('base64'));
+const item={storageProvider:'drime',accountId:'drime:primary',remoteId:'123'};
+timing.observeDrimeUploadDone(['123','456'],100);
+timing.observeDrimeUploadThumbnail({...item,storageProvider:'google'},110);
+timing.observeDrimeUploadThumbnail(item,250);
+timing.observeDrimeUploadThumbnail(item,350);
+timing.observeDrimeUploadThumbnail({...item,remoteId:'456'},300101);
+const summary=timing.readParityMetrics();
+assert.deepEqual(summary,[{category:'drime / upload-observed-to-thumbnail / unknown',count:1,samples:1,p50:150,p95:150,max:150}]);
+assert(!JSON.stringify(summary).includes('"remoteId"'));

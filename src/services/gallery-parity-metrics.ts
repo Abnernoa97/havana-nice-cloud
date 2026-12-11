@@ -2,10 +2,10 @@
  * Time to decoded DOM layer is not a physical display/pixel measurement.
  * Percentiles use the most recent 128 samples per controlled category. */
 export type ParityProvider='google'|'drime'|'shared';
-export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'original-resource'|'thumbnail-visible'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
+export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'original-resource'|'thumbnail-visible'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
 export type ParitySource='network-or-cache'|'browser-cache-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
 // Typed callers supply only fixed categories. Guard untyped runtime input as well.
-const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|original-resource|thumbnail-visible|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
+const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|original-resource|thumbnail-visible|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
 type Bucket={count:number;recent:number[]};
 const buckets=new Map<string,Bucket>();
 export function parityProvider(item:{storageProvider?:string;accountId:string}):ParityProvider{
@@ -38,4 +38,23 @@ export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'init
   const metric=match[2]==='thumbnail'?'thumbnail-resource':match[2]==='preview'?'preview-resource':'original-resource';
   recordParity(provider,metric,entry.transferSize===0&&entry.decodedBodySize>0?'browser-cache-indicated':'network-or-cache',entry.duration);
  }catch{/* Optional observation only. */}
+}
+
+
+// Only current-session receipts observed after the first status poll count.
+// IDs are transient matching keys, not reported metrics or stored telemetry.
+const recentDrimeDone=new Map<string,number>();
+export function observeDrimeUploadDone(ids:readonly string[],at=performance.now()):void{
+ for(const id of ids){
+  if(!/^[1-9][0-9]{0,15}$/.test(id)||recentDrimeDone.has(id))continue;
+  recentDrimeDone.set(id,at);
+  if(recentDrimeDone.size>128)recentDrimeDone.delete(recentDrimeDone.keys().next().value!);
+ }
+}
+export function observeDrimeUploadThumbnail(item:{storageProvider?:string;accountId:string;remoteId:string},at=performance.now()):void{
+ if(item.storageProvider!=='drime'||item.accountId!=='drime:primary')return;
+ const start=recentDrimeDone.get(item.remoteId);
+ if(start===undefined)return;
+ recentDrimeDone.delete(item.remoteId);
+ if(at>=start&&at-start<=300000)recordParity('drime','upload-observed-to-thumbnail','unknown',at-start);
 }

@@ -1,6 +1,6 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
-import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
+import { parityProvider, recordParity, observeDrimeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
@@ -62,6 +62,8 @@ export default function GalleryThumbnail({
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
     authenticatedItem?.trashedAt || '',
     item.trashedAt || '',
+    ...(isDrime ? [item.remoteId,item.remoteHash,item.size,item.drimeThumbnail?.sha256,item.drimeDisplayPreview?.sha256,
+      authenticatedItem?.drimeThumbnail?.sha256,authenticatedItem?.drimeDisplayPreview?.sha256] : []),
   ].join('|');
   useEffect(() => {
     setAttempt(0);
@@ -253,7 +255,11 @@ export default function GalleryThumbnail({
         if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);
         retryTimerRef.current = null;
         const node=event.currentTarget;
-        if(node.complete&&node.naturalWidth>0)setDecodedSrc(node.getAttribute('src'));
+        if(node.complete&&node.naturalWidth>0){
+          setDecodedSrc(node.getAttribute('src'));
+          if(isDrime&&authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed)
+            observeDrimeUploadThumbnail(item);
+        }
         if(proof&&authenticatedItem&&sessionThumb&&src===sessionUrl){
           const generation=sessionThumb.generation;
           retainDecodedDrimeThumbnail(authenticatedItem,sessionThumb.blob,generation);

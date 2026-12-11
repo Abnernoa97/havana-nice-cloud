@@ -18,6 +18,7 @@ const offlineNetwork = async () => { throw new TypeError('synthetic airplane mod
 function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) {
   const handlers = {};
   let skipWaitingCalls = 0;
+  const messages = [];
   const touches = [];
   const calls = [];
   const cacheEntries = new Map();
@@ -54,21 +55,23 @@ function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) 
     location:{origin},
     addEventListener(name,listener) { handlers[name]=listener; },
     skipWaiting(){ skipWaitingCalls++; },
-    clients:{claim:async()=>{}},
+    clients:{claim:async()=>{},get:async id=>({postMessage:message=>messages.push({id,message})})},
   };
   vm.runInNewContext(worker,{self,caches,fetch:async request=>{
     calls.push(request);
     return network(request);
-  },URL,Response,Request,encodeURIComponent}, {filename:'public/sw.js',timeout:2000});
-  async function request(path,{method='GET',headers={},mode}={}) {
+  },URL,Response,Request,Blob,Uint8Array,encodeURIComponent}, {filename:'public/sw.js',timeout:2000});
+  async function request(path,{method='GET',headers={},mode,destination,clientId}={}) {
     let result;
     // Node's Request constructor does not permit mode=navigate; emulate
     // that browser-only input while still executing the actual SW handler.
     const incoming = mode === 'navigate'
       ? {url:origin+path, method, mode, headers:new Headers(headers)}
       : new Request(origin+path,{method,headers});
+    if(destination)Object.defineProperty(incoming,'destination',{value:destination});
     const background=[];
     handlers.fetch({
+      clientId,
       request:incoming,
       respondWith(answer){result=Promise.resolve(answer);},
       waitUntil(promise){background.push(Promise.resolve(promise));},
@@ -83,7 +86,7 @@ function harness({network=offlineNetwork, photoCopies={}, initialCaches={}}={}) 
     handlers[name]({waitUntil(value){work=Promise.resolve(value);}});
     await work;
   }
-  return {request,lifecycle,calls,touches,cacheEntries,get skipWaitingCalls(){return skipWaitingCalls;}};
+  return {request,lifecycle,calls,touches,messages,cacheEntries,get skipWaitingCalls(){return skipWaitingCalls;}};
 }
 const thumb = '/api/media/photo-1/thumbnail';
 const preview = '/api/media/photo-1/preview?v=2026-11-03T10%3A00%3A00Z';
@@ -306,4 +309,25 @@ test('service worker remains independent of photo cache receipts and does not de
   assert.match(worker,/if \(fresh\.ok \|\| fresh\.status === 401 \|\| fresh\.status === 403 \|\| fresh\.status === 404\)/);
   assert.doesNotMatch(worker,/caches\.delete\(PHOTOS\)/);
   assert.doesNotMatch(worker,/cache\.put\(.*PHOTOS/);
+});
+
+test('direct Drime descriptor does not substitute a canonical stale offline photo',async()=>{
+ const path='/api/media/drime%3Afixture/thumbnail',url=path+'?drimeId=123&drimeImage=hint';
+ const state=harness({photoCopies:cachePhoto(path),network:async()=>new Response('unavailable',{status:503})});
+ assert.equal((await state.request(url)).status,503);
+ assert.equal(await (await state.request(path)).text(),'PHOTO');
+ assert.deepEqual(state.touches,[]);
+});
+test('native image handoff reuses the one private response only for its requesting client',async()=>{
+ const bytes=new Uint8Array([255,216,1,2,255,217]);
+ const path='/api/media/drime%3Afixture/thumbnail?drimeId=123&drimeImage=hint&hnRetain=1';
+ const state=harness({network:async()=>new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':String(bytes.length),'x-hn-drime-edge':'MISS'}})});
+ const result=await state.request(path,{clientId:'page-one',destination:'image'});
+ assert.deepEqual(new Uint8Array(await result.arrayBuffer()),bytes);
+ assert.equal(state.calls.length,1);assert.equal(state.messages.length,1);
+ assert.equal(state.messages[0].id,'page-one');assert.equal(state.messages[0].message.url,origin+path);
+ assert.deepEqual(new Uint8Array(await state.messages[0].message.blob.arrayBuffer()),bytes);
+ assert.deepEqual(state.touches,[]);
+ await state.request(path.replace('&hnRetain=1',''),{clientId:'page-two',destination:'image'});
+ assert.equal(state.messages.length,1);
 });

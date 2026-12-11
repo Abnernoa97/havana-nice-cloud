@@ -223,6 +223,7 @@ object UploadStore {
             })
             .put("queueId", queue.first().id)
             .put("completedRemoteIds", JSONArray(queue.filter { it.state == "DONE" }.mapNotNull { it.remoteId }))
+            .put("completedDrimeRemoteIds", JSONArray(queue.filter { it.state == "DONE" && it.storageProvider == "drime" }.mapNotNull { it.remoteId }))
             .put("total", queue.size)
             .put("current", current)
             .put("percent", if (completed && skipped == 0) 100 else percent)
