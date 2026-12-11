@@ -230,7 +230,7 @@ test('private HTTP derivative revalidation uses exact live identity, never provi
 test('definitive missing descriptor coalesces for five seconds and invalidates on mutation',async()=>{
  const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
  const m=new DrimeReadCatalogMemory();let calls=0;const key='drime:missing';const read=now=>m.read(key,1,()=>true,async()=>{calls++;return null;},()=>false,now);
- assert.deepEqual(await read(1000),{record:null,unavailable:false});assert.deepEqual(await read(1001),{record:null,unavailable:false});assert.equal(calls,1);
+ assert.deepEqual(await read(1000),{record:null,unavailable:false,missing:true});assert.deepEqual(await read(1001),{record:null,unavailable:false,missing:true});assert.equal(calls,1);
  await read(6000);assert.equal(calls,2);m.begin(key)();await read(6001);assert.equal(calls,3);
 });
 
