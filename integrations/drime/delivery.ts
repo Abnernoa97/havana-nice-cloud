@@ -2,7 +2,7 @@ import type { MediaRecord } from '../../src/services/media-types';
 
 export interface DrimeReadService {
   readMedia(remoteHash: string, range?: string): Promise<Response>;
-  resolveOriginal?(identity: {remoteId:string;remoteHash:string;size:number}): Promise<Response>;
+  resolveOriginal?(identity: {remoteId:string;remoteHash:string;size:number},mode?:'thumbnail'): Promise<Response>;
   readThumbnail(identity: {remoteId:string;remoteHash:string;size:number}): Promise<Response>;
   readStoredDisplay?(original:{remoteId:string;remoteHash:string;size:number},preview:NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<Response>;
   readStoredThumbnail?(original:{remoteId:string;remoteHash:string;size:number},thumbnail:NonNullable<MediaRecord['drimeThumbnail']>):Promise<Response>;
@@ -12,7 +12,7 @@ const safeInline = /^(?:image\/(?:jpeg|png|gif|webp|avif|heic|heif|bmp|tiff)|vid
 
 // Normalize known raster aliases from the provider, not from browser input.
 // Never allow HTML, SVG or arbitrary MIME values as inline media.
-function canonicalInlineMime(value:unknown):string|null{
+export function canonicalInlineMime(value:unknown):string|null{
  if(typeof value!=='string')return null;
  const raw=value.trim().toLowerCase().split(';')[0].trim();
  const aliases:Record<string,string>={'image/jpg':'image/jpeg','image/pjpeg':'image/jpeg','image/x-jpeg':'image/jpeg','image/jfif':'image/jpeg','image/x-png':'image/png','image/x-ms-bmp':'image/bmp','image/x-tiff':'image/tiff'};
@@ -112,6 +112,12 @@ export async function deliverDrimeThumbnail(service: DrimeReadService | undefine
     const r=record.drimeThumbnail
       ? (service.readStoredThumbnail?await service.readStoredThumbnail(identity,record.drimeThumbnail):new Response(null,{status:503}))
       : await service.readThumbnail(identity);
+    return await deliverThumbnailResponse(r);
+  }catch{return failure('drime_thumbnail_failed',502);}
+}
+
+// Single bounded response validator for both legacy and combined provider reads.
+async function deliverThumbnailResponse(r:Response):Promise<Response>{
     if(r.status===429){if(r.body)await r.body.cancel().catch(()=>{});return throttled(r);}
     const rejected=await upstreamFailure(r,'drime_thumbnail_provider_failed');if(rejected)return rejected;
     const mime=r.headers.get('content-type')||'';
@@ -126,7 +132,6 @@ export async function deliverDrimeThumbnail(service: DrimeReadService | undefine
       'x-content-type-options':'nosniff','content-security-policy':"default-src 'none'; sandbox",
       'x-hn-thumbnail-cache':'DRIME',
     }});
-  }catch{return failure('drime_thumbnail_failed',502);}
 }
 
 /** Screen layer uses the same private response discipline. No thumbnail or
@@ -180,7 +185,12 @@ export async function deliverDrimeDirectThumbnail(service:DrimeReadService|undef
  if(!identity)return failure('invalid_drime_source',400);
  if(!service?.resolveOriginal)return failure('drime_source_unavailable',503);
  try{
-  const r=await service.resolveOriginal(identity);
+  const r=await service.resolveOriginal(identity,'thumbnail');
+  // Old bridge versions ignore the optional mode and return JSON metadata.
+  // Only the combined bridge response has this internal marker. Never retry
+  // an error through another route or bypass the exact original checks.
+  if(r.headers.get('x-hn-drime-direct-thumbnail')==='1')return await deliverThumbnailResponse(r);
+  if(r.status===415){await r.body?.cancel().catch(()=>{});return failure('drime_source_type_unsupported',415);}
   if(r.status===429){await r.body?.cancel().catch(()=>{});return throttled(r);}
   const rejected=await upstreamFailure(r,'drime_source_provider_failed');if(rejected)return rejected;
   if(!r.ok){await r.body?.cancel().catch(()=>{});return failure('drime_source_unavailable',502);}

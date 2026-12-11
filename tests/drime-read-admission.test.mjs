@@ -777,3 +777,25 @@ test('D3 executes authenticated direct content and derivative route fragments wi
  await assert.rejects(route(new Request('https://example.test/api/media/google-id/content'+locator),true,env,sql),/SQL quota/);
  assert.equal(calls.sql,2);
 });
+
+test('D3 combined bridge thumbnail is one RPC; old bridge metadata response retains safe legacy behavior',async()=>{
+ const {deliverDrimeDirectThumbnail}=await load('integrations/drime/delivery.ts');
+ const params=new URLSearchParams('drimeId=9&drimeHash=abc&drimeSize=4');
+ const bytes=new Uint8Array([255,216,255,217]);
+ const image=(marked=false)=>new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':'4',...(marked?{'x-hn-drime-direct-thumbnail':'1'}:{})}});
+ for(const mode of ['new','old','missing','unsupported','rate','invalid']){
+  let models=0,legacy=0;
+  const service={resolveOriginal:async(id,requested)=>{models++;assert.equal(requested,'thumbnail');assert.equal(id.remoteId,'9');
+   return mode==='new'?image(true):mode==='old'?Response.json({name:'photo.jpg',mimeType:'image/jpeg'}):mode==='missing'?new Response(null,{status:404}):mode==='unsupported'?new Response(null,{status:415}):mode==='rate'?new Response(null,{status:429,headers:{'retry-after':'7'}}):new Response(bytes,{headers:{'x-hn-drime-direct-thumbnail':'1','content-type':'text/html','content-length':'4'}});
+  },readThumbnail:async()=>{legacy++;return image();}};
+  const r=await deliverDrimeDirectThumbnail(service,params);
+  assert.equal(r.status,({new:200,old:200,missing:404,unsupported:415,rate:429,invalid:502})[mode]);
+  assert.equal(models,1);assert.equal(legacy,mode==='old'?1:0);
+  assert.equal(r.headers.get('x-hn-drime-direct-thumbnail'),null);
+  if(mode==='rate')assert.equal(r.headers.get('retry-after'),'7');
+  await r.body?.cancel();
+ }
+ const bridge=readFileSync('integrations/drime/worker.mjs','utf8');
+ assert.match(bridge,/readDirectThumbnail\(identity,canonicalInlineMime\)/);
+ assert.match(bridge,/mode==='thumbnail'/);
+});

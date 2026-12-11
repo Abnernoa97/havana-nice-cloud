@@ -36,12 +36,23 @@ export class DrimeTransport {
   }
   // Direct read of an original in the authenticated private provider workspace.
   // The provider, not browser metadata, establishes the exact live identity.
-  async resolveOriginal(identity) {
+  async verifyPrivateOriginal(identity) {
     const e=await this.verifyCatalogEntry(identity);
     requireValue((e.public===false||e.public===0)&&!deletionConflict(deletionEvidence(e)),'private_entry_unverified');
     const name=e.name;
     requireValue(typeof name==='string'&&name.length>0&&name.length<=255&&!/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(name)&&['image','video','audio'].includes(e.type)&&typeof e.mime==='string'&&e.mime.startsWith(e.type+'/'),'private_entry_unverified');
-    return {name,mimeType:e.mime};
+    return e;
+  }
+  async resolveOriginal(identity) {
+    const e=await this.verifyPrivateOriginal(identity);
+    return {name:e.name,mimeType:e.mime};
+  }
+  // One live provider model, no identity cache and no second model lookup.
+  // The internal bridge supplies the same MIME policy as ordinary delivery.
+  async readDirectThumbnail(identity,acceptsMime) {
+    const e=await this.verifyPrivateOriginal(identity);
+    if(!acceptsMime(e.mime))return new Response(null,{status:415});
+    return this.thumbnailFromEntry(e);
   }
   // Prepared for the future durable deletion coordinator. Not exposed via RPC.
   // A failure after mutation is ambiguous: no automatic repeat or catalog removal.
@@ -60,6 +71,9 @@ export class DrimeTransport {
   // as a fallback; never forward the account token to the storage host.
   async readThumbnail(identity) {
     const e=await this.verifyCatalogEntry(identity);
+    return this.thumbnailFromEntry(e);
+  }
+  async thumbnailFromEntry(e) {
     if(!e.thumbnail_url)return new Response(null,{status:404});
     const url=signedUrl(e.thumbnail_url);
     const target=new URL(url);

@@ -516,3 +516,25 @@ test('bounded derivative failures retain actual HTTP status and only safe retry 
   assert.equal(calls,failed);assert.deepEqual(reports,[[stage,404]]);
  }
  });
+
+test('D3 combined direct thumbnail verifies one live private model before a single bounded thumbnail fetch',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {stripTypeScriptTypes}=await import('node:module');
+ const {canonicalInlineMime}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/delivery.ts','utf8'),{mode:'strip'})).toString('base64'));
+ const id={remoteId:'9',remoteHash:'source',size:82};
+ const signed='https://example.r2.cloudflarestorage.com/bucket/thumb.jpg?X-Amz-Signature=synthetic';
+ const e={id:9,hash:'source',file_size:82,workspace_id:0,type:'image',public:false,name:'photo.jpg',mime:'image/jpeg',deleted_at:null,is_deleted:false,thumbnail_url:signed};
+ for(const [patch,expected] of [[{},200],[{mime:'image/jpg'},200],[{mime:'image/svg+xml'},415],[{thumbnail_url:null},404],[{public:true},'reject'],[{deleted_at:'now'},'reject'],[{is_deleted:true},'reject'],[{hash:'other'},'reject'],[{name:'HAVANA-DRIME-THUMB-9.jpg'},'reject'],[{workspace_id:1},'reject']]){
+  const calls=[];
+  const t=new DrimeTransport('secret',async(u,o)=>{
+   calls.push(u);
+   if(calls.length===1)return Response.json({status:'success',fileEntry:{...e,...patch}});
+   assert.equal(u,signed);assert.equal(o.headers,undefined);assert.equal(o.redirect,'manual');
+   return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}});
+  });
+  if(expected==='reject')await assert.rejects(t.readDirectThumbnail(id,canonicalInlineMime));
+  else {const r=await t.readDirectThumbnail(id,canonicalInlineMime);assert.equal(r.status,expected);await r.body?.cancel();}
+  assert.equal(calls.length,expected===200?2:1);
+  assert.match(calls[0],/file-entries\/9\/model\?workspaceId=0$/);
+ }
+});

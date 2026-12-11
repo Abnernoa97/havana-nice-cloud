@@ -3,6 +3,7 @@ import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from './transport.mjs
 import { probeStoredThumbnail } from './thumbnail-probe.mjs';
 import { runDisplayLiveProbe } from './display-probe.mjs';
 import { createDirectProvider } from './direct/provider.mjs';
+import { canonicalInlineMime } from './delivery.ts';
 
 let displayDiagnosticBusy=false;
 
@@ -158,8 +159,15 @@ export default class DrimeStorage extends WorkerEntrypoint {
     return observeDrimeRead('media', () => token ? drimeReadTransport(token).download(remoteHash, range, undefined, true) : new Response(null, { status: 503 }));
   }
 
-  async resolveOriginal(identity) {
+  async resolveOriginal(identity,mode) {
     const token=this.env.DRIME_API_TOKEN?.trim();
+    if(mode==='thumbnail')return observeDrimeRead('direct-thumbnail',async()=>{
+      if(!token)return new Response(null,{status:503});
+      const r=await drimeReadTransport(token).readDirectThumbnail(identity,canonicalInlineMime);
+      if(r.status!==200)return r;
+      const headers=new Headers(r.headers);headers.set('x-hn-drime-direct-thumbnail','1');
+      return new Response(r.body,{status:r.status,headers});
+    });
     return observeDrimeRead('original-identity',async()=>token?Response.json(await drimeReadTransport(token).resolveOriginal(identity)):new Response(null,{status:503}));
   }
 
