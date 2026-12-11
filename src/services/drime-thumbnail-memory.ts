@@ -48,3 +48,25 @@ export class DrimeSessionThumbnailMemory{
 }
 export const drimeSessionThumbnailMemory=new DrimeSessionThumbnailMemory();
 export function clearDrimeSessionThumbnails(){drimeSessionThumbnailMemory.clear();}
+
+/** A continuity key is narrower than ordinary display eligibility. It keeps
+ * a currently painted network image during a transient derivative revision,
+ * never authorizes a new read, never persists a copy, and never crosses
+ * a session, owner, original revision, deletion or catalog trust boundary. */
+export function drimePaintContinuityKey(item:MediaRecord,live:MediaRecord|undefined,mode:LocalThumbnailPermission,sessionConfirmed:boolean,connected:boolean):string{
+ if(mode!=='online'||!sessionConfirmed||!connected||!live)return '';
+ const exact=(r:MediaRecord)=>{
+  if(r.storageProvider!=='drime'||r.accountId!=='drime:primary'||!r.key.startsWith('drime:')||r.trashedAt||r.driveTrashed||
+     !/^[1-9][0-9]{0,15}$/.test(r.remoteId)||!Number.isSafeInteger(Number(r.remoteId))||
+     !r.remoteHash||!Number.isSafeInteger(r.size)||r.size<=0||
+     !/^(image|video)\//.test(r.mimeType))return '';
+  return JSON.stringify([r.key,r.accountId,r.remoteId,r.remoteHash,r.size,r.mimeType,r.driveModifiedAt||r.uploadedAt,r.sha256Checksum||'']);
+ };
+ const key=exact(item);
+ return key&&key===exact(live)?key:'';
+}
+export function retainPaintedNetworkSource(candidate:string|undefined,painted:{key:string;url:string}|null,key:string,decoded:string|null):string|undefined{
+ if(candidate)return candidate;
+ if(!key||!painted||painted.key!==key||painted.url!==decoded||!painted.url.startsWith('/api/media/'))return undefined;
+ return painted.url;
+}

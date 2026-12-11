@@ -2,7 +2,7 @@ import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeDrimeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
@@ -196,6 +196,12 @@ export default function GalleryThumbnail({
   },[useHd,fallbackKey,unavailableHd,drimeRemote.httpStatus]);
   const src = activeDirectFallback || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
 
+  // Keep the same already decoded native image element if a catalog update
+  // temporarily withdraws its next source. No second image, fetch or cache.
+  const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false);
+  const [paintedNetwork,setPaintedNetwork]=useState<{key:string;url:string}|null>(null);
+  const displayedSrc=retainPaintedNetworkSource(src,paintedNetwork,continuityKey,decodedSrc);
+  useEffect(()=>{if(paintedNetwork&&paintedNetwork.key!==continuityKey)setPaintedNetwork(null);},[continuityKey,paintedNetwork]);
   const visualStart=useRef<{src:string;at:number}|null>(null);
   useEffect(()=>{if(src)visualStart.current={src,at:performance.now()};else visualStart.current=null;},[src]);
   const handleError = () => {
@@ -260,8 +266,8 @@ export default function GalleryThumbnail({
   return (
     <img
       ref={imageRef}
-      className={`galleryThumbImage ${isVideo ? 'is-video ' : ''}${src && decodedSrc===src ? 'is-ready' : 'is-pending'}`}
-      src={src}
+      className={`galleryThumbImage ${isVideo ? 'is-video ' : ''}${displayedSrc && decodedSrc===displayedSrc ? 'is-ready' : 'is-pending'}`}
+      src={displayedSrc}
       alt=""
       aria-hidden="true"
       loading={priority ? 'eager' : 'lazy'}
@@ -273,7 +279,9 @@ export default function GalleryThumbnail({
         retryTimerRef.current = null;
         const node=event.currentTarget;
         if(node.complete&&node.naturalWidth>0){
-          setDecodedSrc(node.getAttribute('src'));
+          const decoded=node.getAttribute('src');
+          setDecodedSrc(decoded);
+          if(continuityKey&&decoded===src&&decoded?.startsWith('/api/media/'))setPaintedNetwork({key:continuityKey,url:decoded});
           if(isDrime&&authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed)
             observeDrimeUploadThumbnail(item);
         }
@@ -285,6 +293,7 @@ export default function GalleryThumbnail({
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
       onError={()=>{
+        if(!src&&displayedSrc){setPaintedNetwork(null);setDecodedSrc(null);return;}
         // Native image errors do not expose HTTP status. The original endpoint
         // performs its own session and exact live identity authorization.
         if(activeDirectFallback||activeVendorFallback){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
