@@ -9,7 +9,7 @@ const stageLabels:Record<string,string>={
   aborting:'Cancelación sin confirmar',
 };
 type Summary={
-  pageCount:number;pagesReviewed?:number;reservationChanged?:boolean;cleanupEligible:number;hasMore:boolean;reservedBytes:number;pendingCount:number;
+  scope?:'direct';pageCount:number;pagesReviewed?:number;reservationChanged?:boolean;cleanupEligible:number;hasMore:boolean;reservedBytes:number;pendingCount:number;
   pendingBytes:number;confirmedBytes:number;fullyAcknowledged:number;pendingStages:PendingStage[];
 };
 function validSummary(value:unknown):value is Summary{
@@ -40,15 +40,15 @@ export default function DrimePendingDiagnostics(){
     }catch{setCleanupResult('No se pudo confirmar la limpieza. Revisa las sesiones antes de volver a intentarlo.');setDiagnostic(null);}
     finally{busy.current=false;}
   };
-  const inspectPending=async()=>{
+  const inspectPending=async(direct=false)=>{
     if(busy.current)return;
     busy.current=true;
     setDiagnostic('running');
     try{
-      const response=await fetch('/api/storage/drime/diagnostics',{method:'POST',credentials:'same-origin',cache:'no-store'});
+      const response=await fetch('/api/storage/drime/diagnostics'+(direct?'?scope=direct':''),{method:'POST',credentials:'same-origin',cache:'no-store'});
       if(!response.ok)throw Error('diagnostic');
       const result:unknown=await response.json();
-      if(!validSummary(result))throw Error('diagnostic');
+      if(!validSummary(result)||(result.scope==='direct')!==direct)throw Error('diagnostic');
       setDiagnostic(result);
     }catch{setDiagnostic('failure');}
     finally{busy.current=false;}
@@ -57,11 +57,12 @@ export default function DrimePendingDiagnostics(){
     <button type="button" className="galaxyAccountRenewAccess" disabled={diagnostic==='running'} onClick={()=>void inspectPending()}>
       {diagnostic==='running'?'REVISANDO…':'REVISAR SUBIDAS PENDIENTES'}
     </button>
+    <button type="button" className="galaxyAccountRenewAccess" disabled={diagnostic==='running'} onClick={()=>void inspectPending(true)}>REVISAR DIRECT V2</button>
     {cleanupResult&&<small role="status">{cleanupResult}</small>}
-    {diagnostic&&typeof diagnostic==='object'&&!diagnostic.hasMore&&!diagnostic.reservationChanged&&diagnostic.pageCount<=50&&diagnostic.cleanupEligible>0&&diagnostic.cleanupEligible<=6&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>void cleanup()}>CANCELAR SUBIDAS INCOMPLETAS ANTIGUAS</button>}
+    {diagnostic&&typeof diagnostic==='object'&&diagnostic.scope!=='direct'&&!diagnostic.hasMore&&!diagnostic.reservationChanged&&diagnostic.pageCount<=50&&diagnostic.cleanupEligible>0&&diagnostic.cleanupEligible<=6&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>void cleanup()}>CANCELAR SUBIDAS INCOMPLETAS ANTIGUAS</button>}
     {diagnostic==='failure'&&<small>No se pudo consultar el diagnóstico.</small>}
     {diagnostic&&typeof diagnostic==='object'&&<div role="status"><small>
-      {diagnostic.pendingCount} pendientes de {diagnostic.pageCount} sesiones legacy revisadas{diagnostic.hasMore?' (revisión parcial: quedan más sesiones legacy)':' (revisión legacy completa)'}. Reserva global (incluye Direct V2): {formatStorage(diagnostic.reservedBytes)}. Datos confirmados pendientes: {formatStorage(diagnostic.confirmedBytes)} de {formatStorage(diagnostic.pendingBytes)}. Listas para revisar finalización: {diagnostic.fullyAcknowledged}. Legacy elegibles para revisión: {diagnostic.cleanupEligible}. Protegidas: {diagnostic.pendingCount-diagnostic.cleanupEligible}.
-    </small><small style={{display:'block'}}>Direct V2 no está incluido en este listado. La diferencia con la reserva global no demuestra espacio liberable.</small>{diagnostic.reservationChanged&&<small style={{display:'block'}}>La reserva cambió durante la consulta; los totales no son una instantánea única.</small>}{diagnostic.pendingCount>0&&diagnostic.cleanupEligible===0&&<small style={{display:'block'}}>No hay sesiones legacy elegibles en esta revisión. Las demás reservas requieren evidencia individual.</small>}{diagnostic.pendingStages.map(g=><small key={g.stage} style={{display:'block'}}>{stageLabels[g.stage]??'Estado pendiente'}: {g.count} · {formatStorage(g.confirmedBytes)} / {formatStorage(g.bytes)} · {g.olderThan24h} con más de 24 h.</small>)}</div>}
+      {diagnostic.pendingCount} pendientes de {diagnostic.pageCount} {diagnostic.scope==='direct'?'sesiones Direct V2 revisadas':'sesiones legacy revisadas'}{diagnostic.hasMore?' (revisión parcial)':diagnostic.scope==='direct'?' (revisión Direct V2 completa)':' (revisión legacy completa)'}. Reserva global (incluye Direct V2): {formatStorage(diagnostic.reservedBytes)}. Datos confirmados pendientes: {formatStorage(diagnostic.confirmedBytes)} de {formatStorage(diagnostic.pendingBytes)}. Listas para revisar finalización: {diagnostic.fullyAcknowledged}. Legacy elegibles para revisión: {diagnostic.cleanupEligible}. Protegidas: {diagnostic.pendingCount-diagnostic.cleanupEligible}.
+    </small><small style={{display:'block'}}>{diagnostic.scope==='direct'?'Solo recibos locales Direct V2; no se verificó el proveedor.':'Direct V2 no está incluido en este listado.'} La diferencia con la reserva global no demuestra espacio liberable.</small>{diagnostic.reservationChanged&&<small style={{display:'block'}}>La reserva cambió durante la consulta; los totales no son una instantánea única.</small>}{diagnostic.scope!=='direct'&&diagnostic.pendingCount>0&&diagnostic.cleanupEligible===0&&<small style={{display:'block'}}>No hay sesiones legacy elegibles en esta revisión. Las demás reservas requieren evidencia individual.</small>}{diagnostic.pendingStages.map(g=><small key={g.stage} style={{display:'block'}}>{stageLabels[g.stage]??'Estado pendiente'}: {g.count} · {formatStorage(g.confirmedBytes)} / {formatStorage(g.bytes)} · {g.olderThan24h} con más de 24 h.</small>)}</div>}
   </>;
 }

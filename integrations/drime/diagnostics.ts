@@ -19,7 +19,8 @@ export async function handleDrimeDiagnostics(request:Request,origin:string,readP
   }
   try{
     // Explicit read-only audit: at most ten existing 50-row pages.
-    const page=await readPage(null);
+    const direct=new URL(request.url).searchParams.get('scope')==='direct';
+    const page=await readPage(direct?'direct':null);
     let pagesReviewed=1,reservationChanged=false;
     const seen=new Set<string>();
     while(page.nextCursor!==null&&pagesReviewed<10){
@@ -39,7 +40,7 @@ export async function handleDrimeDiagnostics(request:Request,origin:string,readP
     }
     const pending=page.rows.filter(row=>row.stage!=='catalogued'&&row.stage!=='aborted');
     return Response.json({
-      pageCount:page.pageCount,pagesReviewed,reservationChanged,
+      ...(direct?{scope:'direct'}:{}),pageCount:page.pageCount,pagesReviewed,reservationChanged,
       cleanupEligible:page.cleanupEligible,
       hasMore:page.nextCursor!==null,
       reservedBytes:page.reservedBytes,

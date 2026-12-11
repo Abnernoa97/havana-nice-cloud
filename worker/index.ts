@@ -20,6 +20,7 @@ import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validD
 import { directControl, handleDirectV2Request, type DirectCommand } from '../integrations/drime/direct/control';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
+import { inspectDirectDiagnosticPage } from '../integrations/drime/direct/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, deliverDrimeDirectThumbnail, drimeDirectIdentity, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
 import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot, drimeSnapshotRecord } from '../integrations/drime/edge-thumbnail';
@@ -782,9 +783,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // A stale index always uses the original compatibility path.
     if (!indexedMediaKey && this.legacyMediaAbsence.definitelyAbsent(accountId, remoteId)) return null;
 
-    // A previous complete scan already knows the first historical key,
-    // including trash. Re-read the real row and pointer atomically; never
-    // return cached media, and fall back on any conflict or mutation.
+    // Revalidate known historical keys atomically; never return cached media.
     if(!indexedMediaKey){
       const knownGeneration=this.legacyMediaAbsence.generation;
       const knownKey=this.legacyMediaAbsence.firstKnownKey(accountId,remoteId);
@@ -801,8 +800,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
     }
 
-    // Compatibility path for records created before the remote-id index existed.
-    // The original scan order, first match and index backfill are preserved.
+    // Legacy scan preserves order and index backfill.
     const generation = this.legacyMediaAbsence.generation;
     const entries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
     // A fixed numeric diagnostic; no keys, names, credentials or SQL writes.
@@ -1482,6 +1480,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   /** Internal-only, bounded read-only diagnostic. Cursor is a journal key,
    * not a public token. Page totals must not be mistaken for global counts. */
   async inspectDrimeUploads(cursor:string|null=null){
+    if(cursor==='direct'||cursor?.startsWith(DRIME_DIRECT_V2_PREFIX))return inspectDirectDiagnosticPage(this.ctx.storage,cursor,DRIME_RESERVATION_KEY,rows=>this.auditScan('drime','upload-diagnostics',rows,true));
     if(cursor!==null&&!/^drime-upload:[a-f0-9-]{36}$/i.test(cursor))throw Error('invalid_drime_diagnostic_cursor');
     const [journals,reserved]=await Promise.all([
       this.ctx.storage.list<DrimeUploadJournal>({prefix:DRIME_UPLOAD_PREFIX,limit:51,...(cursor===null?{}:{startAfter:cursor})}),
@@ -1490,7 +1489,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const page=Array.from(journals.entries()).slice(0,50);
     this.auditScan('drime','upload-diagnostics',journals,true);
     const rows=page.map(([,j])=>inspectDrimeJournal(j));
-    // Only local evidence here. Remote reconciliation is a separate explicit step.
     const localChecks=page.map(([,j])=>j).filter(j=>j.stage==='parts'&&j.session&&!j.pending&&j.nextPart===Math.ceil(j.spec.size/(5*1024*1024))+1).map(j=>{
       const local=confirmedDrimeParts(j);
       return {size:j.spec.size,ledger:Boolean(local),parts:local?.length??0,valid:local!==null};
@@ -2806,7 +2804,6 @@ export default {
       return googleStore(env).fetch(request);
     }
 
-    // Explicit authenticated cleanup; never reached by a profile refresh.
     if(url.pathname==='/api/storage/drime/cleanup'&&request.method==='POST'){
       const headers={'cache-control':'private, no-store','x-content-type-options':'nosniff'};
       if(request.headers.get('origin')!==url.origin)return json({error:'invalid_origin'},{status:403,headers});
@@ -2816,7 +2813,7 @@ export default {
       catch{return json({error:'drime_cleanup_unconfirmed'},{status:503,headers});}
     }
 
-    // Authenticated above. Drime owns the diagnostic response and privacy projection.
+    // Authenticated above. Drime owns diagnostics.
     if (url.pathname === '/api/storage/drime/diagnostics' && request.method === 'POST') {
       return handleDrimeDiagnostics(request,url.origin,cursor=>googleStore(env).inspectDrimeUploads(cursor));
     }

@@ -1180,3 +1180,20 @@ test('F4 legacy diagnostic explicitly separates global reservation from reviewed
  assert.match(ui,/no demuestra espacio liberable/);
  assert.doesNotMatch(ui,/Cancelables con seguridad/);
 });
+
+test('F4 Direct V2 diagnostic is bounded, locally evidenced, non-mutating and scoped',async()=>{
+ const {stripTypeScriptTypes}=await import('node:module');
+ const load=async p=>import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read(p),{mode:'strip'})).toString('base64'));
+ const {inspectDirectJournal,inspectDirectDiagnosticPage}=await load('integrations/drime/direct/diagnostics.ts');
+ const {handleDrimeDiagnostics}=await load('integrations/drime/diagnostics.ts');
+ const size=11,base={version:2,stage:'parts',spec:{size,mime:'video/mp4'},geometry:{size,partBytes:5,count:3},updatedAt:1,parts:{1:{phase:'confirmed',size:5,etag:'"private"'},2:{phase:'issued',size:5}}};
+ assert.equal(inspectDirectJournal(base).confirmedBytes,5);
+ assert.equal(inspectDirectJournal({...base,stage:'creating',geometry:undefined,parts:undefined}).confirmedBytes,0);
+ assert.throws(()=>inspectDirectJournal({...base,parts:{1:{phase:'confirmed',size:6,etag:'"private"'}}}));
+ const prefix='drime-direct-v2:',rows=new Map(Array.from({length:52},(_,i)=>[prefix+'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),base]));
+ const calls=[];const store={list:async opts=>{calls.push(opts);assert.equal(opts.prefix,prefix);assert.equal(opts.limit,51);return new Map([...rows].filter(([k])=>!opts.startAfter||k>opts.startAfter).slice(0,opts.limit));},get:async()=>572};
+ const origin='https://example.invalid',request=new Request(origin+'/api/storage/drime/diagnostics?scope=direct',{method:'POST',headers:{origin}});
+ const response=await handleDrimeDiagnostics(request,origin,cursor=>inspectDirectDiagnosticPage(store,cursor,'reserved',()=>{}));
+ const summary=await response.json();assert.equal(response.status,200);assert.equal(summary.scope,'direct');assert.equal(summary.pageCount,52);assert.equal(summary.confirmedBytes,260);assert.equal(summary.cleanupEligible,0);assert.equal(summary.hasMore,false);assert.equal(calls.length,2);assert.doesNotMatch(JSON.stringify(summary),/private|11111111/);
+ assert.match(read('src/features/drime/DrimePendingDiagnostics.tsx'),/diagnostic.scope!=='direct'&&!diagnostic.hasMore/);
+});
