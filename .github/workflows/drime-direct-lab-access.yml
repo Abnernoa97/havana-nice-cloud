@@ -20,6 +20,8 @@ jobs:
           node --input-type=module <<'NODE'
           const token=process.env.DRIME_LAB_API_TOKEN?.trim();
           const name='HAVANA CLOUD LAB';
+          // A valid token alone does not constitute a verified private folder.
+          let folderVerified=false;
           const api='https://app.drime.cloud/api/v1';
           if(!token){console.log('LAB_TOKEN_MISSING');process.exit(1);}
           async function get(path){
@@ -46,12 +48,13 @@ jobs:
                   if(!m.ok)console.log('LAB_FOLDER_MODEL_HTTP '+m.status);
                   else {
                     const {fileEntry:e}=await m.json();
-                    if(e?.id===id&&e.name===name&&e.type==='folder'&&e.workspace_id===0&&(e.public===false||e.public===0)&&e.deleted_at===null&&(e.is_deleted===false||e.is_deleted===0||e.is_deleted===undefined))console.log('LAB_PRIVATE_FOLDER_VERIFIED id='+id);
+                    if(e?.id===id&&e.name===name&&e.type==='folder'&&e.workspace_id===0&&(e.public===false||e.public===0)&&e.deleted_at===null&&(e.is_deleted===false||e.is_deleted===0||e.is_deleted===undefined)){folderVerified=true;console.log('LAB_PRIVATE_FOLDER_VERIFIED id='+id);}
                     else console.log('LAB_FOLDER_PRIVACY_OR_IDENTITY_UNVERIFIED');
                   }
                 }
               }
             }
           }catch{console.log('LAB_ACCESS_NETWORK_OR_RESPONSE_ERROR');process.exitCode=1;}
+          if(!folderVerified)process.exitCode=1;
           function returnSafe(){process.exitCode=1;}
           NODE
