@@ -732,3 +732,48 @@ test('D4 first-render Drime original retains its request when the optional deriv
  const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
  assert.match(gestures,/setLoadOriginal\(false\);\s*originalRequestedRef.current = false;/);
 });
+
+test('D3 executes authenticated direct content and derivative route fragments with catalog SQL unavailable',async()=>{
+ const w=readFileSync('worker/index.ts','utf8');
+ const {deliverDrimeDirectOriginal,deliverDrimeDirectThumbnail,drimeDirectIdentity}=await load('integrations/drime/delivery.ts');
+ const {drimeSnapshotRecord,drimeCachedSnapshotHint,deliverDrimeEdgeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
+ const json=(body,init)=>Response.json(body,init);
+ const auth=w.slice(w.indexOf('if (!authenticated) {'),w.indexOf('    httpSqlAudit.request'));
+ const begin=w.indexOf('const mediaContentMatch'),end=w.indexOf('const store = googleStore(env);',begin);
+ assert.ok(auth.startsWith('if (!authenticated) {')&&begin>0&&end>begin);
+ const route=async(request,authenticated,env,googleStore)=>new Function('request','url','authenticated','env','googleStore','json','admitDrimeDelivery','deliverDrimeDirectOriginal','return (async()=>{'+auth+w.slice(begin,end)+'return googleStore(env); }})();')(request,new URL(request.url),authenticated,env,googleStore,json,async(_env,_kind,run)=>run(),deliverDrimeDirectOriginal);
+ const start=w.indexOf('async function directDrimeDerivative'),stop=w.indexOf('function googleStore(env: Env)',start);
+ assert.ok(start>=0&&stop>start);
+ const helper=new Function('json','drimeDirectIdentity','drimeSnapshotRecord','deliverDrimeEdgeThumbnail','admitDrimeDelivery','deliverDrimeDirectThumbnail','caches',stripTypeScriptTypes(w.slice(start,stop),{mode:'strip'})+';return directDrimeDerivative;');
+ const jpeg=new Uint8Array([255,216,255,217]),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',jpeg)),x=>x.toString(16).padStart(2,'0')).join('');
+ const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'source',size:4,name:'photo.jpg',mimeType:'image/jpeg',uploadedAt:'v1',sha256Checksum:'a'.repeat(64),drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha},drimeDisplayPreview:{remoteId:'3',remoteHash:'hd',size:4,sha256:sha,width:120,height:80}};
+ const calls={sql:0,identity:0,original:0,vendor:0,stored:0,hd:0};
+ const sql=()=>{calls.sql++;throw Error('synthetic SQL quota exhausted');};
+ const image=()=>new Response(jpeg,{headers:{'content-type':'image/jpeg','content-length':'4'}});
+ let status=200;
+ const env={DRIME_STORAGE:{
+  resolveOriginal:async id=>{calls.identity++;assert.deepEqual(id,{remoteId:'1',remoteHash:'source',size:4});return status===200?Response.json({name:'photo.jpg',mimeType:'image/jpeg'}):new Response(null,{status});},
+  readMedia:async(hash,range)=>{calls.original++;assert.equal(hash,'source');return range?new Response(jpeg.slice(1,3),{status:206,headers:{'content-length':'2','content-range':'bytes 1-2/4'}}):image();},
+  readThumbnail:async()=>{calls.vendor++;return image();}
+ },GOOGLE_ACCOUNTS:{getByName:name=>{if(name!=='drime-read-admission')return sql();return {readDrimeThumbnail:async()=>{calls.stored++;return image();},readDrimeDisplay:async()=>{calls.hd++;return image();}};}}};
+ const locator='?drimeId=1&drimeHash=source&drimeSize=4',base='https://example.test/api/media/drime%3A1/';
+ const original=new Request(base+'content'+locator);
+ assert.equal((await route(original,false,env,sql)).status,401);assert.equal(calls.identity,0);
+ const full=await route(original,true,env,sql);assert.equal(full.status,200);assert.deepEqual(new Uint8Array(await full.arrayBuffer()),jpeg);
+ const range=await route(new Request(original,{headers:{range:'bytes=1-2'}}),true,env,sql);assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),'bytes 1-2/4');await range.arrayBuffer();
+ const cache={match:async()=>undefined,put:async()=>{}},waits=[],ctx={waitUntil:p=>waits.push(p)};
+ const derivative=helper(json,drimeDirectIdentity,drimeSnapshotRecord,deliverDrimeEdgeThumbnail,async(_env,_kind,run)=>run(),deliverDrimeDirectThumbnail,{default:cache});
+ const read=async(kind,hint,display=false)=>{const url=new URL(base+kind+locator);if(hint)url.searchParams.set('drimeImage',hint);return derivative(new Request(url),url,item.key,env,ctx,display);};
+ for(const [kind,hint,hd] of [['thumbnail',undefined,false],['thumbnail',drimeCachedSnapshotHint(item),false],['preview',drimeCachedSnapshotHint(item),false],['display',drimeCachedSnapshotHint(item,true),true]]){
+  const r=await read(kind,hint,hd);assert.equal(r.status,200);await r.arrayBuffer();
+ }
+ await Promise.all(waits);
+ assert.deepEqual(calls,{sql:0,identity:3,original:2,vendor:1,stored:2,hd:1});
+ assert.equal((await read('display',undefined,true)).status,400);
+ status=404;assert.equal((await route(original,true,env,sql)).status,404);assert.equal((await read('thumbnail')).status,404);
+ assert.equal(calls.original,2);assert.equal(calls.vendor,1);assert.equal(calls.sql,0);
+ // Missing locators and Google must not enter the Drime shortcut.
+ await assert.rejects(route(new Request(base+'content'),true,env,sql),/SQL quota/);
+ await assert.rejects(route(new Request('https://example.test/api/media/google-id/content'+locator),true,env,sql),/SQL quota/);
+ assert.equal(calls.sql,2);
+});
