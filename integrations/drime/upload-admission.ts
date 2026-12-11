@@ -108,7 +108,7 @@ async function recoverConfirmedConflict(storage:TxPort,service:DirectStartPort,j
   const parts=Object.entries(j.parts??{}).map(([key,p])=>({n:Number(key),key,p})).sort((a,b)=>a.n-b.n);
   if(!parts.length||parts.length>j.geometry.count||parts.some(({n,key,p})=>
     !Number.isSafeInteger(n)||n<1||n>j.geometry.count||String(n)!==key||p.phase!=='confirmed'||
-    p.size!==Math.min(j.partBytes,j.spec.size-(n-1)*j.partBytes)||!/^"[^"\\r\\n]{1,128}"$/.test(p.etag??'')))return false;
+    p.size!==Math.min(j.partBytes,j.spec.size-(n-1)*j.partBytes)||!/^"[^"\r\n]{1,128}"$/.test(p.etag??'')))return false;
   const list=await service.directV2List(session);
   if(!Array.isArray(list)||list.length!==parts.length||!list.every((r,i)=>
     r?.PartNumber===parts[i].n&&r.Size===parts[i].p.size&&r.ETag===parts[i].p.etag))return false;

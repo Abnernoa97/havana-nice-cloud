@@ -139,3 +139,19 @@ test('an older frozen journal can resume only after positive proof of every conf
   assert.equal((await start(h)).status,'conflict');assert.equal(lists,before);
  }
 });
+
+test('frozen recovery accepts ordinary quoted ETags and rejects malformed control characters before provider IO',async()=>{
+ for(const tag of ['"runner"','"one"','"123abcdef"','"a\\nb"','"a\nb"','"a\rb"','""','unquoted','"a"b"']){
+  const valid=!['"a\nb"','"a\rb"','""','unquoted','"a"b"'].includes(tag);
+  const h=harness();h.service.directV2Start=async()=>response;
+  assert.equal((await start(h)).status,'ready');
+  const k=DRIME_DIRECT_V2_PREFIX+id;
+  const frozen={...h.kv.get(k),stage:'conflict',parts:{1:{phase:'confirmed',size:5*MiB,etag:tag}}};
+  h.kv.set(k,frozen);let lists=0;
+  h.service.directV2List=async()=>{lists++;return [{PartNumber:1,Size:5*MiB,ETag:tag}];};
+  assert.equal((await start(h)).status,valid?'ready':'conflict');
+  assert.equal(lists,valid?1:0);
+  assert.deepEqual(h.kv.get(k).parts,frozen.parts);
+  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
+ }
+});
