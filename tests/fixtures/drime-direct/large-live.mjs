@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DrimeTransport,normalizeDrimeQuota} from '../../../integrations/drime/transport.mjs';
 import {createDirectProvider} from '../../../integrations/drime/direct/provider.mjs';
-import {requireValue,etag} from '../../../integrations/drime/transport-validation.mjs';
+import {requireValue,etag,integer,confirmedLive,deletionEvidence} from '../../../integrations/drime/transport-validation.mjs';
 const MiB=1024*1024,size=20_000_000_000,partBytes=64*MiB,count=Math.ceil(size/partBytes),folder=1323417044;
 const scope='a3ff64fa6e2bfdb05afd870f73bbf7f47dc8928247cb30e71969edcd2146f150';
 const log=(stage,data={})=>console.log(JSON.stringify({stage,...data}));
@@ -21,7 +21,7 @@ async function main(){
  log('preflight',{size,parts:count,quotaSufficient:true,partBytes});
  const name='HAVANA-DRIME-20GB-LAB-'+randomUUID()+'.bin',nonce=randomBytes(32);
  const dir=mkdtempSync(join(tmpdir(),'hnc-direct-lab-')),checkpoint=join(dir,'receipt.json');
- let s=null,entry=null,parts=[],complete=false,verified=false,clean=false,resumed=false,stage='create',hash='';
+ let s=null,entry=null,parts=[],complete=false,verified=false,clean=false,resumed=false,providerVerified=false,stage='create',hash='';
  const source=createHash('sha256'),start=performance.now();
  function body(n){
   const bytes=Buffer.alloc(Math.min(partBytes,size-(n-1)*partBytes),7);
@@ -60,9 +60,28 @@ async function main(){
   log('transfer',{bytes:size,parts:count,elapsedMs:Math.round(performance.now()-start),effectiveMbps:Number((size*8/(performance.now()-start)/1000).toFixed(2))});
   stage='complete';requireValue((await p.complete(s,parts)).bytesComplete===true,'complete_unconfirmed');complete=true;log('complete',{confirmed:true});
   stage='register';entry=await t.register(s,hash);log('registered',{confirmed:true});
-  stage='proof';const proof=await t.findRegisteredMultipart(s,hash);
-  requireValue(proof?.privateEntry===true&&proof.remoteId===entry.remoteId&&proof.remoteHash===entry.remoteHash&&proof.size===size,'exact_proof_unverified');
-  log('provider_verified',{sha256:true,privateEntry:true});
+  // Establish exact private identity independently of the slow integrity
+  // endpoint. Same checks as findRegisteredMultipart, plus lab parent.
+  stage='identity';
+  const lookup=await t.request('/file-entries/hash/check',{fileHash:hash,workspaceId:0});
+  const hit=lookup.entry;
+  requireValue(lookup.exists===true&&integer(hit?.id)&&hit.id===Number(entry.remoteId)&&hit.file_hash===hash&&hit.workspace_id===0&&hit.file_size===size&&hit.name===name,'hash_lookup_unverified');
+  const model=(await t.request('/file-entries/'+hit.id+'/model?workspaceId=0')).fileEntry;
+  requireValue(model&&model.id===hit.id&&model.file_name===s.key.split('/').pop()&&model.workspace_id===0&&model.parent_id===folder&&model.name===name&&model.file_size===size&&model.mime===s.file.mime&&(model.public===false||model.public===0)&&confirmedLive(deletionEvidence(hit),deletionEvidence(model))&&model.hash===entry.remoteHash&&/^[A-Za-z0-9_-]{1,512}$/.test(model.hash),'exact_identity_unverified');
+  const proof={remoteHash:model.hash};
+  log('identity_verified',{privateEntry:true,exactObject:true});
+  stage='provider_integrity';
+  const verifyStart=performance.now();
+  try{
+   const result=await t.request('/file-entries/'+model.id+'/verify-integrity',{sha256:hash},600000);
+   providerVerified=result.verified===true&&typeof result.serverHash==='string'&&result.serverHash.toLowerCase()===hash;
+   log('provider_integrity',{verified:providerVerified,elapsedMs:Math.round(performance.now()-verifyStart),reason:providerVerified?'matched':'not_confirmed'});
+  }catch(error){
+   const reason=/^provider_http_[1-5][0-9]{2}$/.test(error?.message||'')?error.message:error?.name==='TimeoutError'||error?.name==='AbortError'?'deadline':'unconfirmed';
+   log('provider_integrity',{verified:false,elapsedMs:Math.round(performance.now()-verifyStart),reason});
+  }
+  // Independent full-content SHA remains mandatory even if the provider
+  // endpoint times out. This lab never grants production acceptance.
   // Bounded reads use the existing provider redirect validation and 12s
   // fetch deadline; each response must be exactly the requested range.
   stage='download';const digest=createHash('sha256');let total=0;
@@ -87,8 +106,8 @@ async function main(){
    clean=(await t.deleteVerifiedEntry(entry)).deleted===true;
   }catch{log('cleanup_unconfirmed');}}
   rmSync(dir,{recursive:true,force:true});
-  log('result',{complete,verified,clean,resumed,confirmedParts:parts.length,elapsedMs:Math.round(performance.now()-start)});
+  log('result',{complete,verified,providerVerified,clean,resumed,confirmedParts:parts.length,elapsedMs:Math.round(performance.now()-start)});
  }
- requireValue(complete&&verified&&clean&&resumed,'large_lab_incomplete');
+ requireValue(complete&&verified&&providerVerified&&clean&&resumed,'large_lab_incomplete');
 }
 main().catch(()=>{log('large_lab_not_approved');process.exitCode=1;});
