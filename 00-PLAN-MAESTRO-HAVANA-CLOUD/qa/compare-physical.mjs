@@ -18,11 +18,13 @@ function comparePhysical(rows,minPairs=5){
   if(typeof r.fixtureSha256!=='string'||! /^[a-f0-9]{64}$/.test(r.fixtureSha256)||!Number.isSafeInteger(r.fixtureBytes)||r.fixtureBytes<=0)fail(i,'invalid fixture identity');
   if(r.outcome==='ok'&&integrityOps.has(r.operation)&&(!Number.isSafeInteger(r.confirmedBytes)||r.confirmedBytes!==r.fixtureBytes||typeof r.digestVerified!=='boolean'||typeof r.duplicate!=='boolean'))fail(i,'missing integrity evidence');
   if(['thumbnail','photo-open','photo-next','video-start','video-seek'].includes(r.operation)&&typeof r.blackScreen!=='boolean')fail(i,'missing black-screen observation');
-  const keys=textFields.filter(k=>k!=='trial').map(k=>r[k]).concat(r.fixtureSha256,r.fixtureBytes);
+  const keys=textFields.filter(k=>k!=='trial').map(k=>r[k]).concat(r.fixtureBytes);
   const key=JSON.stringify(keys);
   let g=groups.get(key);if(!g){g={condition:Object.fromEntries(textFields.filter(k=>k!=='trial').map(k=>[k,r[k]])),bytes:r.fixtureBytes,trials:new Map()};groups.set(key,g);}
   let t=g.trials.get(r.trial);if(!t){t={};g.trials.set(r.trial,t);}
   if(t[r.provider])fail(i,'duplicate provider observation for same trial');
+  const counterpart=t[r.provider==='google'?'drime':'google'];
+  if(counterpart&&counterpart.fixtureSha256!==r.fixtureSha256)fail(i,'paired providers must use identical fixture bytes');
   t[r.provider]=r;
  }
  const pct=(v,p)=>{const a=v.slice().sort((a,b)=>a-b);return a.length?a[Math.ceil(p*a.length)-1]:null};
