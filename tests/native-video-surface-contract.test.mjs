@@ -124,3 +124,14 @@ test('authenticated video transport denies redirects and validates every upstrea
  assert.match(source,/LeastRecentlyUsedCacheEvictor\(512L \* 1024L \* 1024L\)/);
  assert.doesNotMatch(source,/DefaultHttpDataSource|setAllowCrossProtocolRedirects/);
 });
+
+test('D5 Drime network video retains requested play/pause across buffering and Activity stop, without altering Google or private-file playback',()=>{
+ assert.match(video,/private fun drimeNetworkVideo\(\): Boolean = originalGrant == null &&\s*playlistItems.getOrNull\(currentIndex\)\?\.key\?\.startsWith\("drime:"\) == true/);
+ assert.match(video,/private fun playbackIntent\(\): Boolean = if \(drimeNetworkVideo\(\)\)\s*player.playWhenReady && player.playerError == null && player.playbackState != Player.STATE_ENDED\s*else player.isPlaying/);
+ assert.match(video,/if \(playbackIntent\(\)\) \{\s*player.pause\(\)/);
+ assert.match(video,/resumeOnStart = playbackIntent\(\)\s*player.pause\(\)/);
+ assert.match(video,/outState.putBoolean\(STATE_PLAYING, playbackIntent\(\)\)/);
+ assert.match(video,/if \(resumeOnStart && ::player.isInitialized\) \{\s*player.play\(\)/);
+ assert.match(video,/if \(originalGrant != null\) finish\(\)/);
+ assert.match(video,/player.prepare\(\)\s*player.play\(\)/);
+});

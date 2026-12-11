@@ -358,11 +358,20 @@ class NativeVideoActivity : ComponentActivity() {
         handler.postDelayed(clearSeekFeedback, 700)
     }
 
+    // Network Drime uses the user's requested playback state, not the
+    // decoder's instantaneous isPlaying (false during buffering).
+    private fun drimeNetworkVideo(): Boolean = originalGrant == null &&
+        playlistItems.getOrNull(currentIndex)?.key?.startsWith("drime:") == true
+
+    private fun playbackIntent(): Boolean = if (drimeNetworkVideo())
+        player.playWhenReady && player.playerError == null && player.playbackState != Player.STATE_ENDED
+    else player.isPlaying
+
     private fun togglePlayback() {
         runCatching {
             if (!::player.isInitialized) return
 
-            if (player.isPlaying) {
+            if (playbackIntent()) {
                 player.pause()
             } else {
                 if (player.playbackState == Player.STATE_ENDED) {
@@ -505,7 +514,7 @@ class NativeVideoActivity : ComponentActivity() {
     override fun onStop() {
         VideoDiagnostics.mark(this, "video:onStop")
         if (::player.isInitialized) {
-            resumeOnStart = player.isPlaying
+            resumeOnStart = playbackIntent()
             player.pause()
         }
         if (originalGrant != null) finish()
@@ -515,7 +524,7 @@ class NativeVideoActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         if (::player.isInitialized) {
             outState.putLong(STATE_POSITION, player.currentPosition)
-            outState.putBoolean(STATE_PLAYING, player.isPlaying)
+            outState.putBoolean(STATE_PLAYING, playbackIntent())
             outState.putInt(STATE_INDEX, player.currentMediaItemIndex.coerceAtLeast(0))
         }
         super.onSaveInstanceState(outState)
