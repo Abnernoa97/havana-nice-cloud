@@ -280,7 +280,12 @@ test('registration and changed quota revisions are atomic; journal has only one 
  const v2Owner=read('integrations/drime/direct/finish.ts');
  const v2Control=read('integrations/drime/direct/control.ts');
  assert.match(v2,/this\.env\.DRIME_WRITE_ENABLED==='1'&&this\.env\.DRIME_DIRECT_V2_ENABLED==='1'/);
- assert.match(v2,/changed:\(from,to,key\)=>\{this\.driveRunCache\.clear\(\);this\.catalogRevisionJournal\.record\(from,to,\{media:\[key\],accounts:\[\]\}\);this\.notifyCatalogChanged\(\);\}/);
+ assert.match(v2,/changed:\(from,to,key\)=>\{this\.drimeReadCatalog\.begin\(key\)\(\);this\.driveRunCache\.clear\(\);this\.catalogRevisionJournal\.record\(from,to,\{media:\[key\],accounts:\[\]\}\);this\.notifyCatalogChanged\(\);\}/);
+ const thumb=v2Owner.slice(v2Owner.indexOf('export async function attachDirectThumbnail('));
+ assert.match(thumb,/const attached=await storage\.transaction\(async tx=>\{/);
+ assert.match(thumb,/await tx\.put\(recordKey,record\);[\s\S]*?await tx\.put\(catalog\.revisionKey,to\);/);
+ assert.ok(thumb.indexOf('await tx.put(catalog.revisionKey,to)')<thumb.indexOf('catalog.changed(attached.from,attached.to,mediaKey)'));
+ assert.match(v2Control,/command\?\.action==='thumbnail'&&catalog\)return attachDirectThumbnail\(storage,service,enabled,id,owner,command\.bytes,catalog\)/);
  assert.match(v2Control,/command\?\.action==='finish'&&catalog\)return finishDirect\(storage,service,enabled,id,owner,catalog,clock\)/);
  assert.match(v2Owner,/const commit=await storage\.transaction\(async tx=>\{/);
  assert.match(v2Owner,/await tx\.put\(catalog\.mediaPrefix\+record\.key,record\);await tx\.put\(index,record\.key\);\s*await tx\.put\(key,next\);await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\);await tx\.put\(catalog\.revisionKey,to\);/);
