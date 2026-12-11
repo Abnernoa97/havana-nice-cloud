@@ -207,7 +207,10 @@
           "status": "completed",
           "conclusion": "success"
         }
-      ]
+      ],
+      "artifact": 16571141164,
+      "zipSha256": "bea8e5bf08db9c90cb2c4efcdce195e30cc09f3b4b845a4fccc32085fc313bb2",
+      "conclusion": "success"
     },
     "handoff": {
       "workflowCommit": "2d400e127e4244940917a74d54503761dc4b7237",
@@ -220,7 +223,30 @@
         }
       ],
       "approval": false,
-      "deployment": false
+      "deployment": false,
+      "firstAttempt": {
+        "run": 48877620093,
+        "job": 150310389234,
+        "conclusion": "failure",
+        "passed": 130,
+        "failed": 2,
+        "causes": [
+          "Obsolete static expectation for retirePending Unit return (runtime unchanged)",
+          "Browser test fixture bundles missing"
+        ]
+      },
+      "retry": {
+        "workflowCommit": "11fae58f3a7f9db8cd4c6703ef1a26d4499f19ae",
+        "testSource": "31b5252a7ee2b6891985a4e205433edf52843cfc",
+        "runs": [
+          {
+            "id": 48877839899,
+            "name": "HAVANA CLOUD · Plan 92 H integrated candidate (NO DEPLOY)",
+            "status": "in_progress",
+            "conclusion": null
+          }
+        ]
+      }
     },
     "remaining": [
       "C3 historical video without local source and HD policy",
