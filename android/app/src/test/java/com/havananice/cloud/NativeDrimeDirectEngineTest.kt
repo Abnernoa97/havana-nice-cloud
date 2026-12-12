@@ -420,4 +420,98 @@ class NativeDrimeDirectEngineTest {
         threads.forEach { it.join(1000); assertFalse(it.isAlive) }
     }
 
+    @Test fun interruptedSecondWindowKeepsConfirmedPartsAndWaitsForWorkers() {
+        val geo=NativeDrimeDirectGeometry(15L*1024*1024+64,5L*1024*1024)
+        fun local()=NativeDrimeDirectJournal(temp.root,id,geo,hash)
+        val remote=java.util.concurrent.ConcurrentHashMap<Int,DirectRemotePart>()
+        val sends=java.util.concurrent.ConcurrentHashMap<Int,Int>()
+        val secondStarted=java.util.concurrent.CountDownLatch(2)
+        val secondInterrupted=java.util.concurrent.CountDownLatch(2)
+        val allowExit=java.util.concurrent.CountDownLatch(1)
+        val active=java.util.concurrent.atomic.AtomicInteger()
+        val finished=java.util.concurrent.atomic.AtomicInteger()
+        val failed=java.util.concurrent.atomic.AtomicReference<Throwable>()
+        val windows=mutableListOf<List<Int>>()
+        fun grantFor(part:Int):NativeDrimeDirectGrant {
+            val url="https://$host/fixture/$key?partNumber=$part&uploadId=fixture&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature="+"a".repeat(64)+"&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
+            return NativeDrimeDirectGrant.verify(url,key,"fixture",part,geo,scope,now)
+        }
+        val control=object:NativeDrimeDirectControl {
+            override fun reconcile(receipts:List<NativeDrimeDirectProvisional>):DirectRemoteSnapshot {
+                assertEquals(0,active.get())
+                val held=windows.flatten().filter{it !in remote.keys}
+                return DirectRemoteSnapshot(id,hash,geo.size,geo.partBytes,held,remote.values.sortedBy{it.part})
+            }
+            override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
+                assertEquals(0,active.get())
+                windows.add(parts)
+                return parts.map(::grantFor)
+            }
+            override fun finish():DirectFinalReceipt {
+                assertEquals(0,active.get())
+                assertEquals(geo.size,local().confirmedBytes())
+                finished.incrementAndGet()
+                return DirectFinalReceipt(id,geo.size,hash,"123",true,true,true,true)
+            }
+        }
+        fun engine(fresh:Boolean)=NativeDrimeDirectEngine(local(),hash,control,{offset ->
+            ByteArrayInputStream(ByteArray(minOf(geo.partBytes,geo.size-offset).toInt()))
+        },{grant,body ->
+            sends.merge(grant.part,1){x,y->x+y}
+            active.incrementAndGet()
+            try {
+                if(grant.part>=3) {
+                    secondStarted.countDown()
+                    try {
+                        check(allowExit.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        throw IOException("fixture released before interruption")
+                    } catch (_:InterruptedException) {
+                        secondInterrupted.countDown()
+                        check(allowExit.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                        throw IOException("fixture interrupted PUT")
+                    }
+                }
+                body.writeTo(Buffer())
+                val receipt=NativeDrimeDirectProvisional(grant.part,grant.length,"\"part-${grant.part}\"",body.checksum())
+                remote[grant.part]=DirectRemotePart(grant.part,grant.length,receipt.etag,receipt.sha256)
+                receipt
+            } finally { active.decrementAndGet() }
+        },freshEmptySession=fresh)
+        val owner=Thread {
+            try { engine(true).run() }
+            catch (e:Throwable) { failed.set(e) }
+        }.apply { isDaemon=true }
+        owner.start()
+        try {
+            assertTrue(secondStarted.await(15,java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(2*geo.partBytes,local().confirmedBytes())
+            owner.interrupt()
+            assertTrue(secondInterrupted.await(10,java.util.concurrent.TimeUnit.SECONDS))
+            // A second interrupt must not release ownership while PUTs are alive.
+            owner.interrupt()
+            assertThrows(IOException::class.java){local().exclusive { fail("ownership released while PUTs are active") }}
+            assertEquals(2,active.get())
+        } finally {
+            allowExit.countDown()
+            owner.join(15000)
+        }
+        assertFalse(owner.isAlive)
+        assertTrue(failed.get() is InterruptedException)
+        assertEquals(0,active.get())
+        assertEquals(0,finished.get())
+        assertEquals(2*geo.partBytes,local().confirmedBytes())
+        assertEquals(listOf(3,4),local().snapshot().filter{it.phase==DirectPartPhase.INTENT}.map{it.part})
+        // Ambiguous PUTs remain held: restarting alone must not send them again.
+        assertThrows(IOException::class.java){engine(false).run()}
+        assertEquals(mapOf(1 to 1,2 to 1,3 to 1,4 to 1),sends.toMap())
+        assertEquals(0,finished.get())
+        // Fixture supplies independent remote evidence of both late arrivals.
+        for(part in 3..4) remote[part]=DirectRemotePart(part,geo.length(part),"\"late-$part\"",null)
+        assertEquals("123",engine(false).run().remoteId)
+        assertEquals(geo.size,local().confirmedBytes())
+        assertEquals(mapOf(1 to 1,2 to 1,3 to 1,4 to 1),sends.toMap())
+        assertEquals(listOf(listOf(1,2),listOf(3,4)),windows)
+        assertEquals(1,finished.get())
+    }
+
 }
