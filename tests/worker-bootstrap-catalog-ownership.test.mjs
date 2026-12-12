@@ -302,7 +302,19 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.match(v2Control,/crypto\.subtle\.digest\('SHA-256',new TextEncoder\(\)\.encode\('hn-direct-v2:'\+id\+':'\+secret\)\)/);
  assert.match(v2Control,/store\.controlDrimeDirectV2\(id,owner,command\)/);
  assert.equal((w.match(/this\.catalogRevisionJournal\.record\(/g)||[]).length,7);
- assert.doesNotMatch(w,/this\.catalogRevisionJournal\.collect\(/);
+ // The only raw history consumer is the internal, server-owned trash snapshot.
+ // Its base cannot be supplied by the HTTP caller. Delta negotiation still
+ // requires the original certificate and retains the single gated HTTP owner.
+ const trashStart=w.indexOf('  async listTrashedMedia():');
+ const trashEnd=w.indexOf('  // Drime-specific transactional journal.',trashStart);
+ assert.ok(trashStart>=0&&trashEnd>trashStart);
+ const trashOwner=w.slice(trashStart,trashEnd);
+ assert.equal((w.match(/this\.catalogRevisionJournal\.collect\(/g)||[]).length,1);
+ assert.match(trashOwner,/this\.trashSnapshot\.reuse\(generation, revision,\s*from => this\.catalogRevisionJournal\.collect\(from, revision\)\?\.media \?\? null/);
+ assert.match(trashOwner,/if \(!this\.catalogRevisionJournal\.isQuiescent\(generation\)\) return read\(\)/);
+ assert.match(trashOwner,/await this\.getCatalogRevision\(\) !== revision/);
+ assert.ok(trashOwner.indexOf('this.trashSnapshot.remember(')>trashOwner.indexOf('await this.getCatalogRevision() !== revision'));
+ assert.doesNotMatch(w.slice(0,trashStart)+w.slice(trashEnd),/this\.catalogRevisionJournal\.collect\(/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
  assert.doesNotMatch(journalSource,/\.storage\.|fetch\(|localStorage|indexedDB/);
 });
