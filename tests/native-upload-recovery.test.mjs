@@ -292,3 +292,15 @@ test('A6 F5 native legacy registration recovery enters the existing server finis
  assert.match(provider,/api\.post\("finish", finish\)/);
  assert.match(provider,/NativeDrimePolicy\.validReceipt/);
 });
+
+test('V3b bounded pair releases data lane only after durable bytes, gates second finish and Google, joins both',()=>{
+ const runner=read(root+'uploads/UploadWorker.kt'),engine=read(root+'providers/drime/direct/NativeDrimeDirectEngine.kt'),notifications=read(root+'uploads/UploadWorkerNotifications.kt');
+ assert.match(runner,/item\.size <= 128L \* 1024 \* 1024 && NativeDrimeDirectUpload\.eligible\(item\)/);
+ assert.match(runner,/it\.batchId == next\.batchId && it\.folderKey == next\.folderKey/);
+ assert.match(runner,/beforeFinish = awaitFirst, beforeGoogle = awaitFirst/);
+ assert.match(runner,/coroutineScope \{/);
+ assert.match(runner,/DrimePairOutcome\(firstTask\.await\(\), launchSecond, secondError\)/);
+ assert.ok(engine.indexOf('require(journal.confirmedBytes() == g.size && journal.snapshot().size == g.count)')<engine.indexOf('beforeFinish()'));
+ assert.match(engine,/beforeFinish\(\)\s*active\(\)\s*val receipt = finishWithListRetry/);
+ assert.match(notifications,/@Synchronized\s*fun notifyCurrentStatus/);
+});

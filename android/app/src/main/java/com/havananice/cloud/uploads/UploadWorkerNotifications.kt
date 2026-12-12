@@ -28,6 +28,7 @@ internal class UploadWorkerNotifications(private val applicationContext: Context
         }
     }
 
+    @Synchronized
     fun notifyProgress() {
         val now = SystemClock.elapsedRealtime()
         if (now - lastProgressNotification < 500L) return
@@ -35,6 +36,7 @@ internal class UploadWorkerNotifications(private val applicationContext: Context
         notifyCurrentStatus()
     }
 
+    @Synchronized
     fun notifyCurrentStatus(final: Boolean = false) {
         val status = UploadStore.status(applicationContext)
         notificationManager.notify(

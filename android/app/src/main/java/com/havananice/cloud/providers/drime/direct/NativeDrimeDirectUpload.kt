@@ -39,13 +39,13 @@ internal class DirectUploadProof(private val directory: File, private val id: St
  */
 internal class NativeDrimeDirectUpload(private val context: Context) {
     fun upload(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
-               progress: () -> Unit, stopped: () -> Boolean): QueueItem =
+               progress: () -> Unit, stopped: () -> Boolean, beforeFinish: () -> Unit = {}): QueueItem =
         NativeDrimeUploadTiming.measure("original", original.size) {
-            uploadMeasured(original, cookie, persist, progress, stopped)
+            uploadMeasured(original, cookie, persist, progress, stopped, beforeFinish)
         }
 
     private fun uploadMeasured(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
-               progress: () -> Unit, stopped: () -> Boolean): QueueItem {
+               progress: () -> Unit, stopped: () -> Boolean, beforeFinish: () -> Unit): QueueItem {
         val first = !original.drimeDirectV2
         if (first) require(eligible(original))
         else require(original.storageProvider == "drime")
@@ -65,6 +65,8 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
         val receipt = if (!item.remoteId.isNullOrBlank()) {
             // Queue receipt persisted, but markDone may have been interrupted.
             // Read the same final receipt, never start a new transfer.
+            beforeFinish()
+            if (stopped()) throw IOException("Drime: transferencia interrumpida.")
             api.finish().also { r ->
                 require(r.id == item.id && r.size == item.size && r.sha256 == hash &&
                     r.remoteId == item.remoteId && r.privateEntry && r.exactObject && r.verified && r.catalogued)
@@ -82,7 +84,7 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
             }, liveProgress = { bytes ->
                 UploadStore.reportInFlight(original.id, bytes)
                 progress()
-            }, freshEmptySession = freshEmptySession).run()
+            }, freshEmptySession = freshEmptySession, beforeFinish = beforeFinish).run()
         }
         item = item.copy(uploadedBytes = item.size, remoteId = receipt.remoteId, accountId = "drime:primary",
             accountEmail = "Drime Cloud", remoteName = item.name, remoteSize = item.size,

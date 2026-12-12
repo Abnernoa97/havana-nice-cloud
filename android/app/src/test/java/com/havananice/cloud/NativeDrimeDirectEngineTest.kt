@@ -59,7 +59,7 @@ class NativeDrimeDirectEngineTest {
             return DirectFinalReceipt(id,g.size,finalHash,"123",true,true,true,true)
         }
     }
-    private fun engine(c:Control, lost:Int?=null, missing:Int?=null, sent:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger(), waits:MutableList<Long> = mutableListOf(), fresh:Boolean=false) =
+    private fun engine(c:Control, lost:Int?=null, missing:Int?=null, sent:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger(), waits:MutableList<Long> = mutableListOf(), fresh:Boolean=false, beforeFinish:()->Unit={}) =
         NativeDrimeDirectEngine(journal(),hash,c,::source,{ grant,body ->
             sent.incrementAndGet()
             if(grant.part==missing)throw IOException("lost before PUT")
@@ -68,7 +68,58 @@ class NativeDrimeDirectEngineTest {
             c.remote[r.part]=DirectRemotePart(r.part,r.size,r.etag,null)
             if(r.part==lost)throw IOException("lost PUT reply")
             r
-        },retryWait={ waits.add(it) },freshEmptySession=fresh)
+        },retryWait={ waits.add(it) },freshEmptySession=fresh,beforeFinish=beforeFinish)
+    @Test fun pipelineHandoffRequiresAllConfirmedBytesAndNoFurtherPut() {
+        val c=Control();val sent=java.util.concurrent.atomic.AtomicInteger();var handed=0
+        assertEquals("123",engine(c,sent=sent,beforeFinish={
+            handed++
+            assertEquals(g.size,journal().confirmedBytes())
+            assertEquals(2,sent.get())
+            assertEquals(0,c.finished)
+        }).run().remoteId)
+        assertEquals(1,handed);assertEquals(1,c.finished)
+    }
+    @Test fun pairOverlapsOnlyDataAndJoinsBeforeSecondFinish() {
+        val secondData=java.util.concurrent.CountDownLatch(1)
+        val firstFinished=java.util.concurrent.atomic.AtomicBoolean(false)
+        val result=kotlinx.coroutines.runBlocking {
+            runDrimePair({false},
+                first={ready->
+                    ready()
+                    check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                    firstFinished.set(true)
+                },
+                second={awaitFirst->
+                    secondData.countDown()
+                    awaitFirst()
+                    assertTrue(firstFinished.get())
+                })
+        }
+        assertNull(result.first);assertTrue(result.secondStarted);assertNull(result.second)
+    }
+    @Test fun pairNeverStartsSecondWithoutHandoffAndPreservesFirstError() {
+        val failure=IOException("fixture failure")
+        val result=kotlinx.coroutines.runBlocking {
+            runDrimePair({false},first={throw failure},second={fail("unexpected second")})
+        }
+        assertSame(failure,result.first);assertFalse(result.secondStarted)
+    }
+    @Test fun pairFailedFirstPreventsSecondFinish() {
+        val secondData=java.util.concurrent.CountDownLatch(1)
+        val result=kotlinx.coroutines.runBlocking {
+            runDrimePair({false},first={ready->
+                ready()
+                check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                throw IOException("fixture lost finish")
+            },second={awaitFirst->
+                secondData.countDown()
+                awaitFirst()
+                fail("second finish must wait for a successful first")
+            })
+        }
+        assertTrue(result.first is IOException);assertTrue(result.secondStarted)
+        assertTrue(result.second is IOException)
+    }
     @Test fun freshEmptySessionSkipsOnlyInitialListAndPreservesFinalProof() {
         val c=Control()
         val sent=java.util.concurrent.atomic.AtomicInteger()

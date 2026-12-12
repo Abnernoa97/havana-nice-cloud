@@ -14,8 +14,9 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
     private fun pending(): Nothing = throw java.io.IOException("Drime: subida pendiente de confirmación. Se reanudará automáticamente.")
 
     fun upload(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
-               progress: () -> Unit, stopped: () -> Boolean, capacityRecovery: Boolean = false): QueueItem? {
-        if (original.drimeDirectV2) return direct.upload(original, cookie, persist, progress, stopped)
+               progress: () -> Unit, stopped: () -> Boolean, capacityRecovery: Boolean = false,
+               beforeFinish: () -> Unit = {}): QueueItem? {
+        if (original.drimeDirectV2) return direct.upload(original, cookie, persist, progress, stopped, beforeFinish)
         val api = NativeDrimeApi(client, cookie)
         if (original.storageProvider == "auto") {
             // A new job enters only Direct V2. A legacy session is a separate
@@ -26,7 +27,7 @@ internal class NativeDrimeUpload(private val context: Context, private val clien
                 !original.drimeSha256.isNullOrBlank()) pending()
             if (!NativeDrimeDirectUpload.eligible(original)) return null
             if (api.directAdmission(original, capacityRecovery))
-                return direct.upload(original, cookie, persist, progress, stopped)
+                return direct.upload(original, cookie, persist, progress, stopped, beforeFinish)
             return null
         }
         if (original.storageProvider != "drime") return null

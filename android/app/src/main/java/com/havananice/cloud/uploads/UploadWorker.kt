@@ -9,6 +9,11 @@ import androidx.work.ListenableWorker.Result
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CompletableDeferred
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicReference
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import java.io.InterruptedIOException
@@ -81,18 +86,38 @@ internal class NativeUploadRunner(
             val next = UploadStore.pending(applicationContext)
                 .firstOrNull { it.id !in attempted } ?: break
             attempted += next.id
+            val second = if (pipelineEligible(next)) UploadStore.pending(applicationContext)
+                .firstOrNull { it.id !in attempted }
+                ?.takeIf { pipelineEligible(it) && it.batchId == next.batchId && it.folderKey == next.folderKey } else null
+            val outcomes = if (second != null) {
+                val pair = runDrimePair({ isStopped },
+                    first = { ready -> uploadItem(next, beforeFinish = ready) },
+                    second = { awaitFirst -> uploadItem(second, beforeFinish = awaitFirst, beforeGoogle = awaitFirst) })
+                if (pair.secondStarted) {
+                    attempted += second.id
+                    listOf(next to pair.first, second to pair.second)
+                } else listOf(next to pair.first)
+            } else listOf(next to uploadOutcome { uploadItem(next) })
+            // Both lanes have unwound before releasing the scheduler owner.
+            outcomes.forEach { UploadStore.clearInFlight(it.first.id) }
+            if (isStopped) {
+                outcomes.forEach { pauseInterruptedDrime(it.first.id) }
+                return@withContext Result.retry()
+            }
+            var halt = false
+            for ((next, outcome) in outcomes) {
             try {
-                uploadItem(next)
+                if (outcome != null) throw outcome
                 UploadStore.clearInFlight(next.id)
                 consecutiveFailures = 0
             } catch (error: CancellationException) {
                 UploadStore.clearInFlight(next.id)
-                pauseInterruptedDrime(next.id)
+                outcomes.forEach { pauseInterruptedDrime(it.first.id) }
                 throw error
             } catch (error: Exception) {
                 UploadStore.clearInFlight(next.id)
                 if (isStopped) {
-                    pauseInterruptedDrime(next.id)
+                    outcomes.forEach { pauseInterruptedDrime(it.first.id) }
                     return@withContext Result.retry()
                 }
                 // Read the current stored state, not the stale snapshot before upload.
@@ -112,8 +137,10 @@ internal class NativeUploadRunner(
                     consecutiveFailures = if (skip) 0 else consecutiveFailures + 1
                 }
                 notifyCurrentStatus()
-                if (error is UploadLoginRequired || consecutiveFailures >= 3) break
+                if (error is UploadLoginRequired || consecutiveFailures >= 3) halt = true
             }
+            }
+            if (halt) break
         }
         flushGoogleQuotas(force = true)
         val drained = UploadStore.pending(applicationContext).isEmpty()
@@ -132,7 +159,13 @@ internal class NativeUploadRunner(
                 error = "Drime: recuperación pendiente; transferencia interrumpida. Se reanudará automáticamente."))
     }
 
-    private fun uploadItem(original: QueueItem) {
+    // Small fresh originals only; never change a resumed/legacy/Drive job.
+    private fun pipelineEligible(item: QueueItem): Boolean =
+        item.state == "QUEUED" && item.retryCount == 0 && item.error == null &&
+            item.size <= 128L * 1024 * 1024 && NativeDrimeDirectUpload.eligible(item)
+
+    private fun uploadItem(original: QueueItem, beforeFinish: () -> Unit = {},
+                           beforeGoogle: () -> Unit = {}) {
         val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
             ?: throw UploadLoginRequired()
 
@@ -145,7 +178,7 @@ internal class NativeUploadRunner(
         if (item.storageProvider == "drime" || item.storageProvider == "auto") {
             val completed = drime.upload(item, cookie, { updated ->
                 check(UploadStore.update(applicationContext, updated)) { "No se pudo guardar la sesión de Drime." }
-            }, { notifyCurrentStatus() }, { isStopped })
+            }, { notifyCurrentStatus() }, { isStopped }, beforeFinish = beforeFinish)
             if (completed != null) {
                 check(UploadStore.markDone(applicationContext, item.id)) { "Drime: recuperación pendiente; confirmación local no guardada." }
                 notifyCurrentStatus()
@@ -153,6 +186,8 @@ internal class NativeUploadRunner(
             NativeDrimeThumbnailWorker.enqueue(applicationContext, completed.copy(state = "DONE"))
                 return
             }
+            beforeGoogle()
+            if (isStopped) throw CancellationException("Subida interrumpida.")
             item = item.copy(storageProvider = "google", drimeSha256 = null)
             check(UploadStore.update(applicationContext, item))
         }
@@ -176,7 +211,7 @@ internal class NativeUploadRunner(
             val candidate = saved.copy(storageProvider = "auto", error = null)
             val completed = drime.upload(candidate, cookie, { updated ->
                 check(UploadStore.update(applicationContext, updated)) { "No se pudo guardar la sesión de Drime." }
-            }, { notifyCurrentStatus() }, { isStopped }, capacityRecovery = true)
+            }, { notifyCurrentStatus() }, { isStopped }, capacityRecovery = true, beforeFinish = beforeFinish)
             if (completed == null) {
                 // Null is only a preflight failure or explicit decline
                 // without journal/error; do not erase an ambiguous Drime intent.
@@ -204,4 +239,40 @@ internal class NativeUploadRunner(
     private fun notifyProgress() = notifications.notifyProgress()
 
     private fun notifyCurrentStatus(final: Boolean = false) = notifications.notifyCurrentStatus(final)
+}
+
+
+internal data class DrimePairOutcome(val first: Exception?, val secondStarted: Boolean, val second: Exception?)
+internal fun uploadOutcome(action: () -> Unit): Exception? = try { action(); null } catch (error: Exception) { error }
+
+// One pair at a time, scoped to the existing scheduler lease. First signals
+// only after its final data window is joined and its receipts are durable.
+// Second may send data during first's finish, never finish or use Google
+// concurrently. All children are joined even on coroutine cancellation.
+internal suspend fun runDrimePair(stopped: () -> Boolean,
+    first: (() -> Unit) -> Unit, second: (() -> Unit) -> Unit): DrimePairOutcome = coroutineScope {
+    val ready = CompletableDeferred<Boolean>()
+    val finished = CountDownLatch(1)
+    val firstError = AtomicReference<Exception?>(null)
+    val firstTask = async(Dispatchers.IO) {
+        try {
+            uploadOutcome { first { ready.complete(true) } }.also { firstError.set(it) }
+        } finally {
+            ready.complete(false)
+            finished.countDown()
+        }
+    }
+    val launchSecond = ready.await() && !stopped() && firstError.get() == null
+    val secondError = if (launchSecond) uploadOutcome {
+        second {
+            while (!finished.await(250, TimeUnit.MILLISECONDS)) {
+                if (stopped()) throw CancellationException("Subida interrumpida.")
+            }
+            if (stopped()) throw CancellationException("Subida interrumpida.")
+            val prior = firstError.get()
+            if (prior is UploadLoginRequired) throw prior
+            if (prior != null) throw java.io.IOException("Drime: recuperación pendiente; confirmación anterior no completada.")
+        }
+    } else null
+    DrimePairOutcome(firstTask.await(), launchSecond, secondError)
 }

@@ -78,6 +78,7 @@ internal class NativeDrimeDirectEngine(
     private val liveProgress: (Long) -> Unit = {},
     private val retryWait: (Long) -> Unit = { Thread.sleep(it) },
     private val freshEmptySession: Boolean = false,
+    private val beforeFinish: () -> Unit = {},
 ) {
     private val g = journal.geometry
     private fun active() {
@@ -248,6 +249,9 @@ internal class NativeDrimeDirectEngine(
         active()
         require(journal.confirmedBytes() == g.size && journal.snapshot().size == g.count)
         progress(g.size)
+        // All PUT tasks have joined, all bytes are durably confirmed.
+        beforeFinish()
+        active()
         val receipt = finishWithListRetry()
         require(receipt.id == journal.id && receipt.size == g.size && receipt.sha256 == sourceHash &&
             receipt.privateEntry && receipt.exactObject && receipt.verified && receipt.catalogued &&
@@ -261,7 +265,8 @@ internal class NativeDrimeDirectEngine(
 // do not exist yet. The journal lives under private no-backup storage.
 internal fun newNativeDrimeDirectEngine(context: Context, item: QueueItem, geometry: NativeDrimeDirectGeometry,
     sourceHash: String, control: NativeDrimeDirectControl, stopped: () -> Boolean, progress: (Long) -> Unit,
-    liveProgress: (Long) -> Unit = {}, freshEmptySession: Boolean = false): NativeDrimeDirectEngine {
+    liveProgress: (Long) -> Unit = {}, freshEmptySession: Boolean = false,
+    beforeFinish: () -> Unit = {}): NativeDrimeDirectEngine {
     require(item.category == "gallery" && item.size == geometry.size && item.sessionUrl.isNullOrBlank() &&
         item.accountId.isNullOrBlank() && item.remoteId.isNullOrBlank())
     val source = NativeDrimeDirectSource(context, Uri.parse(item.uri))
@@ -269,5 +274,5 @@ internal fun newNativeDrimeDirectEngine(context: Context, item: QueueItem, geome
     val transport = NativeDrimeDirectTransport()
     return NativeDrimeDirectEngine(journal, sourceHash, control, source::open,
         { grant, body -> transport.put(grant, body) }, stopped, progress, liveProgress = liveProgress,
-        freshEmptySession = freshEmptySession)
+        freshEmptySession = freshEmptySession, beforeFinish = beforeFinish)
 }
