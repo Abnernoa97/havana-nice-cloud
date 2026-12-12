@@ -10,9 +10,3 @@ export function drimeDisplayProof(item:MediaRecord,live:MediaRecord|undefined,mo
  };
  const id=key(item);return id&&key(live)===id?{key:id,size:item.drimeDisplayPreview!.size}:null;
 }
-
-/** Native browser readiness for this exact authenticated network layer.
- * A revoked blob or a previous source must never satisfy the HD gate. */
-export function readyNativeDisplaySource(node:HTMLImageElement|null,url:string|null):boolean{
- return !!(url&&url.startsWith('/api/media/')&&node?.complete&&node.naturalWidth>0&&node.getAttribute('src')===url&&node.currentSrc===node.src);
-}

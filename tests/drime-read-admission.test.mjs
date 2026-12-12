@@ -874,7 +874,10 @@ test('P2 uses a newly confirmed catalog sidecar on an older album row without re
 
 
 test('P3 native HD readiness requires the exact network URL; previous and blob layers cannot promote',async()=>{
- const {readyNativeDisplaySource}=await load('src/services/drime-display-proof.ts');
+ const layer=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
+ const start=layer.indexOf('function readyNativeDisplaySource('),end=layer.indexOf('/** Optional screen layer.',start);
+ assert.ok(start>=0&&end>start);
+ const {readyNativeDisplaySource}=await import(moduleUrl('export '+layer.slice(start,end)));
  const url='/api/media/drime%3A1/display?drimeId=1&drimeHash=hash&drimeSize=100',absolute='https://example.test'+url;
  const node={complete:true,naturalWidth:1600,src:absolute,currentSrc:absolute,getAttribute:()=>url};
  assert.equal(readyNativeDisplaySource(node,url),true);

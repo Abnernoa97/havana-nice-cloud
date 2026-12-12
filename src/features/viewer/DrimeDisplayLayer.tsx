@@ -1,9 +1,15 @@
 import {useLayoutEffect,useState,type RefObject} from 'react';
 import {useDrimeRemoteImage,useDrimeSessionImage} from '../../hooks/useDrimeRemoteImage';
 import {mediaSourceUrl} from '../../services/original-media-url';
-import {drimeDisplayProof,readyNativeDisplaySource} from '../../services/drime-display-proof';
+import {drimeDisplayProof} from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import type {MediaRecord,LocalThumbnailPermission} from '../../services/media-types';
+
+/** Native browser readiness for this exact authenticated network layer.
+ * A revoked blob or a previous source must never satisfy the HD gate. */
+function readyNativeDisplaySource(node:HTMLImageElement|null,url:string|null):boolean{
+ return !!(url&&url.startsWith('/api/media/')&&node?.complete&&node.naturalWidth>0&&node.getAttribute('src')===url&&node.currentSrc===node.src);
+}
 
 /** Optional screen layer. Existing preview remains below, original above.
  * Cold HD is fetched only for the active slide. A prepared neighbor may
