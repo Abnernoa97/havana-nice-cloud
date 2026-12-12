@@ -393,5 +393,40 @@
       "previousPreservedSha256": "7eced369cdf3f6f6c7abed24522d52be6bc58b399fdc7c80a06cdb6ac4223ba2",
       "downloadUrl": "https://github.com/Abnernoa97/havana-nice-cloud/releases/download/android-current/HAVANA-NICE-CLOUD-latest.apk"
     }
+  },
+  "velocityCandidate": {
+    "state": "CUMULATIVE_QA_PASSED_VERSIONED_BUILD_PENDING",
+    "productionReleaseApproved": false,
+    "source": "544a8d383a1a36d9d89836a2e6bb1e1cb02b661f",
+    "versionedSource": "a0cc1e53472fd09235b606925a71c998ca722233",
+    "version": "1.1.46",
+    "versionCode": 48,
+    "qa": {
+      "run": 48930307528,
+      "jobs": [
+        150490677180,
+        150490677428
+      ],
+      "conclusion": "success",
+      "transportTests": 278,
+      "regressionTests": 339,
+      "protectedBlobs": 126,
+      "webArtifact": 16597940896,
+      "webArtifactDigest": "sha256:f76b0e5aba7b79044843df38481eba98abe83dda24ea7afc53b8bbfe2b54fe35"
+    },
+    "priorAndroidQA": {
+      "run": 48929878004,
+      "conclusion": "success",
+      "version": "1.1.45"
+    },
+    "risks": [
+      "64MiB PUT retains 180s call timeout; slow uplink needs real comparison",
+      "Pair pipeline restricted to new same-batch/same-folder files <=128MiB; OS interruption and pending recovery not physically tested",
+      "V4 concurrent advisory quota only; no measured call reduction",
+      "Registration substage telemetry not incorporated; native finish includes combined register and proof",
+      "V5 process-only data, no actual wire-byte or Google timing measurement"
+    ],
+    "physicalAcceptance": false,
+    "productionMutation": false
   }
 }
