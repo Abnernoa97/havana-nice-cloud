@@ -1,7 +1,7 @@
 {
   "project": "HAVANA CLOUD",
   "purpose": "H2-H3 evidence inventory only; not a deployment manifest",
-  "state": "BACKEND_ACTIVE_APK_PENDING",
+  "state": "PUBLISHED_PHYSICAL_VALIDATION_PENDING",
   "productionReleaseApproved": true,
   "source": "2a1264b6b7e8c4849c8bcbd06335816542ac7335",
   "quality": {
@@ -296,7 +296,7 @@
     "ownerReportsMassiveLotFinished": true,
     "ownerRequestsInstallation": true,
     "scope": "Owner-authorized coordinated bridge then core/PWA then exact signed APK; no data cleanup or flag changes",
-    "state": "BACKEND_ACTIVE_APK_PENDING",
+    "state": "PUBLISHED_PHYSICAL_VALIDATION_PENDING",
     "liveVersions": {
       "bridge": "3a614a04-1fb6-4523-b35e-37ef16ab8dea",
       "core": "08493c59-5e3a-47b4-8c51-dd849b90653c",
@@ -385,7 +385,13 @@
           "status": "in_progress",
           "conclusion": null
         }
-      ]
+      ],
+      "run": 48923932033,
+      "job": 150469671934,
+      "conclusion": "success",
+      "publishedSha256": "6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953",
+      "previousPreservedSha256": "7eced369cdf3f6f6c7abed24522d52be6bc58b399fdc7c80a06cdb6ac4223ba2",
+      "downloadUrl": "https://github.com/Abnernoa97/havana-nice-cloud/releases/download/android-current/HAVANA-NICE-CLOUD-latest.apk"
     }
   }
 }
