@@ -264,7 +264,26 @@
         "bridgeSha256": "f3d10d657e62c297d0be295bcc47e0bcc765118c703032d9573c9f76a631e3fa",
         "apkSha256": "6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953",
         "deployment": false,
-        "verification": "Runner checksums and core rebuild; independent archive extraction pending; APK and bridge reproducibility not established"
+        "verification": "Runner checksums and core rebuild; independent archive extraction pending; APK and bridge reproducibility not established",
+        "independentReview": {
+          "zipSha256Matches": true,
+          "zipCrcOk": true,
+          "checksummedFiles": 58,
+          "allFilesMatch": true,
+          "apkZipCrcOk": true,
+          "apkEntries": 327,
+          "apkV2CertificateSha256Matches": true,
+          "certificateInspectionOnly": true,
+          "cryptographicVerification": "CI 150308767463 apksigner v2 true",
+          "apkPackage": "com.havananice.cloud",
+          "version": "1.1.45",
+          "versionCode": 47,
+          "nonDebug": true,
+          "coreBridgeSyntaxCheck": true,
+          "coreIndexAssetsVerified": 5,
+          "compiledConfigPreservesServiceAndSqliteExport": true,
+          "physicalTests": false
+        }
       }
     },
     "remaining": [
@@ -275,5 +294,33 @@
       "A6 browser Direct V2 migration not established",
       "Physical provider comparison and production approval"
     ]
+  },
+  "activationPreflight": {
+    "ownerReportAt": "2026-12-12T03:04:18Z",
+    "ownerReportsMassiveLotFinished": true,
+    "ownerRequestsInstallation": true,
+    "scope": "Begin coordinated installation; no production mutation yet",
+    "state": "PREFLIGHT_PENDING_QUEUE_AND_ROLLBACK_CHECKS",
+    "liveVersions": {
+      "bridge": "3a614a04-1fb6-4523-b35e-37ef16ab8dea",
+      "core": "08493c59-5e3a-47b4-8c51-dd849b90653c",
+      "both100Percent": true
+    },
+    "liveFlagsPreserved": [
+      "DRIME_DIRECT_V2_ENABLED",
+      "DRIME_NATIVE_WRITE_ENABLED",
+      "DRIME_WRITE_ENABLED",
+      "DRIME_DISPLAY_PREVIEW_ENABLED",
+      "DRIME_NATIVE_PILOT_MIB",
+      "CATALOG_DELTA_ENABLED"
+    ],
+    "currentPublishedApkSha256": "7eced369cdf3f6f6c7abed24522d52be6bc58b399fdc7c80a06cdb6ac4223ba2",
+    "candidateApkSha256": "6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953",
+    "remaining": [
+      "Confirm both device upload queues idle, not merely main batch",
+      "Read-only pending reservation/journal review; no cleanup",
+      "Confirm compatible rollback and exact asset deployment before activation"
+    ],
+    "productionMutation": false
   }
 }
