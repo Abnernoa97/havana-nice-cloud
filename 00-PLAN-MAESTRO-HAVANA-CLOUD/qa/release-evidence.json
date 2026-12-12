@@ -1,7 +1,7 @@
 {
   "project": "HAVANA CLOUD",
   "purpose": "H2-H3 evidence inventory only; not a deployment manifest",
-  "state": "AUTHORIZED_COORDINATED_ACTIVATION",
+  "state": "BACKEND_ACTIVE_APK_PENDING",
   "productionReleaseApproved": true,
   "source": "2a1264b6b7e8c4849c8bcbd06335816542ac7335",
   "quality": {
@@ -296,7 +296,7 @@
     "ownerReportsMassiveLotFinished": true,
     "ownerRequestsInstallation": true,
     "scope": "Owner-authorized coordinated bridge then core/PWA then exact signed APK; no data cleanup or flag changes",
-    "state": "CANDIDATE_VERSIONS_VERIFIED",
+    "state": "BACKEND_ACTIVE_APK_PENDING",
     "liveVersions": {
       "bridge": "3a614a04-1fb6-4523-b35e-37ef16ab8dea",
       "core": "08493c59-5e3a-47b4-8c51-dd849b90653c",
@@ -317,7 +317,7 @@
       "F4 authenticated live reservation inventory not remotely available; leave all reservations and journals untouched",
       "Cloudflare runtime byte hashes not independently retrieved"
     ],
-    "productionMutation": false,
+    "productionMutation": true,
     "ownerConfirmedBothQueuesIdleAt": "2026-12-12T03:07:52Z",
     "bothQueuesIdle": "Owner-confirmed, not remotely observed",
     "source": "09c7896d93ced585f417e76ceb9afe3a2a35442f",
@@ -348,6 +348,27 @@
       }
     },
     "verificationScope": "Cloudflare builds pinned to approved runtime source; no runtime changes after QA, compiled module byte identity on Cloudflare not independently retrieved; 18 core and 4 bridge bindings and runtime metadata match previous active versions; no schema migration",
-    "rollback": "Previous versions captured. Source review shows no journal schema or geometry change; do not roll back blindly if new sessions started, no Android downgrade/uninstall."
+    "rollback": "Previous versions captured. Source review shows no journal schema or geometry change; do not roll back blindly if new sessions started, no Android downgrade/uninstall.",
+    "activated": {
+      "bridge": {
+        "number": 65,
+        "id": "d3ac6316-fba9-4751-a98f-24df492d7777",
+        "deployment": "35fd0b9c-7ac6-4a96-abfa-388cda9987c4",
+        "percentage": 100
+      },
+      "core": {
+        "number": 1446,
+        "id": "80d66d92-4984-4fec-8f62-a82e894d8f07",
+        "deployment": "77e7951f-d46e-4aa1-b85f-f20861cc8f03",
+        "percentage": 100
+      },
+      "bindingsAndFlagsUnchanged": true
+    },
+    "liveSmoke": {
+      "run": 48923871228,
+      "workflowCommit": "3d2531868683671c8f0968048ee530e5f8772788",
+      "scope": "public static assets only; compare exact bytes, no login or data mutation",
+      "status": "in_progress"
+    }
   }
 }
