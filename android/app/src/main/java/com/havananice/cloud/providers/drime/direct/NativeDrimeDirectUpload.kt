@@ -123,9 +123,8 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
     private val buckets = mutableMapOf<String, Bucket>()
     private val stages = setOf("original", "hash", "begin", "reconcile", "issue", "renew", "finish", "put",
         "queueRead", "queueDecode", "queueSelect", "queueStatus", "queueEncode", "queueCommit", "queueApply",
-        "journalLoad", "journalSave", "pipelineFirstData", "pipelineFirstTail",
-        "pipelineSecondData", "pipelineSecondTail", "pipelinePriorWait", "pipelineDispatchGap",
-        "pipelineFirstNoHandoff", "pipelineSecondNoHandoff", "pipelineRollingData", "pipelineRollingTail", "pipelineRollingNoHandoff",
+        "journalLoad", "journalSave", "pipelinePriorWait", "pipelineDispatchGap",
+        "pipelineRollingData", "pipelineRollingTail", "pipelineRollingNoHandoff",
         "sidecarBusy", "sidecarRecover", "sidecarHash", "sidecarAttach", "sidecarEncode", "sidecarRpc")
     fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T {
         val start = nanoTime()
@@ -163,7 +162,7 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         appendLine("returned: respuesta recibida; PUT bytes reconocidos localmente; original bytes con recibo final.")
         appendLine("queue: cola compartida Drive/Drime/AUDIO, sin IDs ni contenido; tiempos dentro del monitor; apply no mide escritura a disco.")
         appendLine("journal: lectura validada y reemplazo durable del diario Direct V2; tiempos acumulados, sin datos de archivos.")
-        appendLine("pipeline: data hasta primer handoff; tail desde handoff hasta retorno; segundo handoff puede ser Google; priorWait incluido en tail; dispatchGap entre grupos, no incluye finalización; noHandoff no confirma bytes.")
+        appendLine("pipeline: data hasta primer handoff; tail desde handoff hasta retorno; Google no abre el siguiente carril; priorWait se mide por separado (puede solaparse con tail); dispatchGap entre grupos, no incluye finalización; noHandoff no confirma bytes.")
         appendLine("sidecar: hash completo, recuperación, encode y RPC dentro de attach; busy cuenta lock ocupado, no mide tiempo de espera ni tráfico.")
         for ((stage, bucket) in buckets.toSortedMap()) {
             val values = bucket.recent.sorted()

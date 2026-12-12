@@ -58,7 +58,7 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "70c38e41be6d7b9d32d755f00518d76205fc4a2e",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "6dffc34a56d9d6965c09c99ee04269cbf310939d",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "ffa698a41720f753909a15a8883f8f46dedd99a9",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectJournal.kt": "cc3431e2df31ad70ae615982cc76612a2b39cc7e",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectJournalTest.kt": "95387455965d93f436522a46545805447011e82f",
@@ -94,8 +94,8 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadErrors.kt": "e7d9501013fb3bd0c78c40aa356ee864290d651b",
   "android/app/src/main/java/com/havananice/cloud/providers/google/GoogleDriveUploadApi.kt": "fa4b288dae2cbd84f3f0a5697e3e1e536adf6c39",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeUpload.kt": "aee77b2ba16d08e64a1d00e33984b84d2ca7fe7c",
-  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectUploadTest.kt": "bb710d8e981f94fcd4ad56b0de5d9f4eec979844",
-  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectUpload.kt": "f3073b32084c00a0d5d1dbc898240991239d57f3",
+  "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectUploadTest.kt": "0d08b5b2d85508b3c75d5f536ef7ec980e598443",
+  "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectUpload.kt": "a400564ddfa47413be6c2ece8f18fcb98583fffb",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeThumbnail.kt": "7b28d73bba1ca60c264e121b5ef956ef9515490b",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimeSource.kt": "61e4d886e523dfbd801cae1a19a461473a319035",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePolicy.kt": "a8a4e0120e8947c5b76705d4a6f70beaf7bdd0ea",
@@ -149,7 +149,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "83d114e59047948f429844931d462c2dea16dc88",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadScheduler.kt": "6e09e40f55480bf8cdfe77a0a5d0be0855337d36",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadStore.kt": "fd724ca1d547e076fb2acac9017aebd2edb099a9",
-  "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "85e8f7b7ca4f48da6b79a93cc6c5d3c323e838b8",
+  "android/app/src/main/java/com/havananice/cloud/uploads/UploadWorker.kt": "abc2588d6ddac6f3de30a5c489b136bcbb651a8c",
   "android/app/src/main/java/com/havananice/cloud/uploads/NativeUploadJobService.kt": "e663c43cdf0d7cf1777903b6f5d48f7c886d4ecb",
   "android/app/src/main/java/com/havananice/cloud/uploads/UriChunkRequestBody.kt": "8ece1fa9130f396bc2662ed6ce6150dbc9185285",
   "android/app/src/main/java/com/havananice/cloud/diagnostics/VideoDiagnostics.kt": "0010bf63cb5a3be089677ff8cd4d293fdb4e3e4d",

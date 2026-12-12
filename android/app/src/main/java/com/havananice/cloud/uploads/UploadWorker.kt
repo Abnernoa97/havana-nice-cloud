@@ -80,19 +80,19 @@ internal class NativeUploadRunner(
     suspend fun run(): Result = withContext(Dispatchers.IO) {
         val attempted = mutableSetOf<String>()
         var consecutiveFailures = 0
-        var priorPairEndNs: Long? = null
+        var priorGroupEndNs: Long? = null
         while (!isStopped) {
             flushGoogleQuotas()
             if (isStopped) return@withContext Result.retry()
             val next = UploadStore.nextPending(applicationContext, attempted) ?: break
-            priorPairEndNs?.let { NativeDrimeUploadTiming.elapsed("pipelineDispatchGap", it) }
-            priorPairEndNs = null
+            priorGroupEndNs?.let { NativeDrimeUploadTiming.elapsed("pipelineDispatchGap", it) }
+            priorGroupEndNs = null
             attempted += next.id
             val outcomes = if (pipelineEligible(next)) {
                 val started = mutableListOf(next)
                 val completed = mutableListOf<Pair<QueueItem, Exception?>>()
                 try {
-                    runDrimeContinuousCandidate(next, { isStopped },
+                    runDrimeContinuous(next, { isStopped },
                         next = { current ->
                             if (started.size >= 32) null
                             else UploadStore.nextPending(applicationContext, attempted)
@@ -121,7 +121,7 @@ internal class NativeUploadRunner(
                     started.forEach { UploadStore.clearInFlight(it.id); pauseInterruptedDrime(it.id) }
                     throw error
                 }
-                priorPairEndNs = System.nanoTime()
+                priorGroupEndNs = System.nanoTime()
                 completed
             } else listOf(next to uploadOutcome { uploadItem(next) })
             // Both lanes have unwound before releasing the scheduler owner.
@@ -268,7 +268,6 @@ internal class NativeUploadRunner(
 }
 
 
-internal data class DrimePairOutcome(val first: Exception?, val secondStarted: Boolean, val second: Exception?)
 internal fun uploadOutcome(action: () -> Unit): Exception? = try { action(); null } catch (error: Exception) { error }
 
 // Observe callback boundaries without changing the transfer result or signalling order.
@@ -292,48 +291,13 @@ private fun measuredDrimeLane(prefix: String, action: (() -> Unit) -> Unit, hand
     }
 }
 
-// One pair at a time, scoped to the existing scheduler lease. First signals
-// only after its final data window is joined and its receipts are durable.
-// Second may send data during first's finish, never finish or use Google
-// concurrently. All children are joined even on coroutine cancellation.
-internal suspend fun runDrimePair(stopped: () -> Boolean,
-    first: (() -> Unit) -> Unit, second: (() -> Unit) -> Unit): DrimePairOutcome = coroutineScope {
-    val ready = CompletableDeferred<Boolean>()
-    val finished = CountDownLatch(1)
-    val firstError = AtomicReference<Exception?>(null)
-    val firstTask = async(Dispatchers.IO) {
-        try {
-            uploadOutcome { measuredDrimeLane("pipelineFirst", first) { ready.complete(true) } }.also { firstError.set(it) }
-        } finally {
-            ready.complete(false)
-            finished.countDown()
-        }
-    }
-    val launchSecond = ready.await() && !stopped() && firstError.get() == null
-    val secondError = if (launchSecond) uploadOutcome {
-        measuredDrimeLane("pipelineSecond", second) {
-            NativeDrimeUploadTiming.measure("pipelinePriorWait") {
-            while (!finished.await(250, TimeUnit.MILLISECONDS)) {
-                if (stopped()) throw CancellationException("Subida interrumpida.")
-            }
-            if (stopped()) throw CancellationException("Subida interrumpida.")
-            val prior = firstError.get()
-            if (prior is UploadLoginRequired) throw prior
-            if (prior != null) throw java.io.IOException("Drime: recuperación pendiente; confirmación anterior no completada.")
-            }
-        }
-    } else null
-    DrimePairOutcome(firstTask.await(), launchSecond, secondError)
-}
-
-
 // Rolling two-stage coordinator. The runner bounds groups and selects each
 // successor from the current durable queue; no new provider owner or scheduler.
 private class DrimeContinuousLane<T>(val item: T, val ready: CompletableDeferred<Boolean>,
     val finished: CountDownLatch, val error: AtomicReference<Exception?>,
     val task: kotlinx.coroutines.Deferred<Exception?>)
 
-internal suspend fun <T> runDrimeContinuousCandidate(
+internal suspend fun <T> runDrimeContinuous(
     first: T, stopped: () -> Boolean,
     next: (T) -> T?,
     outcome: (T, Exception?) -> Boolean,

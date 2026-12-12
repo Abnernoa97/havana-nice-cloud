@@ -79,46 +79,60 @@ class NativeDrimeDirectEngineTest {
         }).run().remoteId)
         assertEquals(1,handed);assertEquals(1,c.finished)
     }
-    @Test fun pairOverlapsOnlyDataAndJoinsBeforeSecondFinish() {
+    @Test fun continuousOverlapsOnlyDataAndJoinsBeforeSecondFinish() {
         val secondData=java.util.concurrent.CountDownLatch(1)
         val firstFinished=java.util.concurrent.atomic.AtomicBoolean(false)
-        val result=kotlinx.coroutines.runBlocking {
-            runDrimePair({false},
-                first={ready->
-                    ready()
-                    check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))
-                    firstFinished.set(true)
-                },
-                second={awaitFirst->
-                    secondData.countDown()
-                    awaitFirst()
-                    assertTrue(firstFinished.get())
+        val outcomes=mutableListOf<Pair<Int,Exception?>>()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuous(1,{false},{if(it==1)2 else null},
+                {item,error->outcomes.add(item to error);error==null},
+                {item,handoff,_->
+                    if(item==1){
+                        handoff()
+                        check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                        firstFinished.set(true)
+                    }else{
+                        secondData.countDown()
+                        handoff()
+                        assertTrue(firstFinished.get())
+                    }
                 })
         }
-        assertNull(result.first);assertTrue(result.secondStarted);assertNull(result.second)
+        assertEquals(listOf(1 to null,2 to null),outcomes)
     }
-    @Test fun pairNeverStartsSecondWithoutHandoffAndPreservesFirstError() {
+    @Test fun continuousNeverStartsSecondWithoutHandoffAndPreservesFirstError() {
         val failure=IOException("fixture failure")
-        val result=kotlinx.coroutines.runBlocking {
-            runDrimePair({false},first={throw failure},second={fail("unexpected second")})
+        val outcomes=mutableListOf<Pair<Int,Exception?>>()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuous(1,{false},{fail("unexpected successor selection");null},
+                {item,error->outcomes.add(item to error);error==null},
+                {item,_,_->assertEquals(1,item);throw failure})
         }
-        assertSame(failure,result.first);assertFalse(result.secondStarted)
+        assertEquals(1,outcomes.size)
+        assertEquals(1,outcomes[0].first)
+        assertSame(failure,outcomes[0].second)
     }
-    @Test fun pairFailedFirstPreventsSecondFinish() {
+    @Test fun continuousFailedFirstPreventsSecondFinish() {
         val secondData=java.util.concurrent.CountDownLatch(1)
-        val result=kotlinx.coroutines.runBlocking {
-            runDrimePair({false},first={ready->
-                ready()
-                check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))
-                throw IOException("fixture lost finish")
-            },second={awaitFirst->
-                secondData.countDown()
-                awaitFirst()
-                fail("second finish must wait for a successful first")
-            })
+        val outcomes=mutableListOf<Pair<Int,Exception?>>()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuous(1,{false},{if(it==1)2 else null},
+                {item,error->outcomes.add(item to error);error==null},
+                {item,handoff,_->
+                    if(item==1){
+                        handoff()
+                        check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))
+                        throw IOException("fixture lost finish")
+                    }else{
+                        secondData.countDown()
+                        handoff()
+                        fail("second finish must wait for a successful first")
+                    }
+                })
         }
-        assertTrue(result.first is IOException);assertTrue(result.secondStarted)
-        assertTrue(result.second is IOException)
+        assertEquals(listOf(1,2),outcomes.map{it.first})
+        assertTrue(outcomes[0].second is IOException)
+        assertTrue(outcomes[1].second is IOException)
     }
     @Test fun freshEmptySessionSkipsOnlyInitialListAndPreservesFinalProof() {
         val c=Control()
@@ -514,13 +528,13 @@ class NativeDrimeDirectEngineTest {
         assertEquals(1,finished.get())
     }
 
-    @Test fun continuousCandidate400FilesKeepOrderedOutcomesAndAtMostTwoLanes() {
+    @Test fun continuous400FilesKeepOrderedOutcomesAndAtMostTwoLanes() {
         val data=java.util.concurrent.atomic.AtomicInteger()
         val finalizing=java.util.concurrent.atomic.AtomicInteger()
         val active=java.util.concurrent.atomic.AtomicInteger()
         val outcomes=mutableListOf<Int>()
         kotlinx.coroutines.runBlocking {
-            runDrimeContinuousCandidate(1,{false},{if(it<400)it+1 else null},
+            runDrimeContinuous(1,{false},{if(it<400)it+1 else null},
                 {item,error->assertNull(error);outcomes.add(item);true},
                 {_,handoff,_->
                     assertTrue(active.incrementAndGet()<=2)
@@ -537,12 +551,12 @@ class NativeDrimeDirectEngineTest {
         assertEquals(0,active.get())
     }
 
-    @Test fun continuousCandidateOverlapsThirdWithSecondFinishAndStopsOnPriorFailure() {
+    @Test fun continuousOverlapsThirdWithSecondFinishAndStopsOnPriorFailure() {
         val secondData=java.util.concurrent.CountDownLatch(1)
         val thirdData=java.util.concurrent.CountDownLatch(1)
         val outcomes=mutableListOf<Pair<Int,Exception?>>()
         kotlinx.coroutines.runBlocking {
-            runDrimeContinuousCandidate(1,{false},{it+1},
+            runDrimeContinuous(1,{false},{it+1},
                 {item,error->outcomes.add(item to error);error==null},
                 {item,handoff,_->
                     when(item) {
@@ -559,10 +573,10 @@ class NativeDrimeDirectEngineTest {
         assertTrue(outcomes[2].second is IOException)
     }
 
-    @Test fun continuousCandidateGoogleFallbackDoesNotReleaseNextDataLane() {
+    @Test fun continuousGoogleFallbackDoesNotReleaseNextDataLane() {
         val outcomes=mutableListOf<Int>()
         kotlinx.coroutines.runBlocking {
-            runDrimeContinuousCandidate(1,{false},{it+1},
+            runDrimeContinuous(1,{false},{it+1},
                 {item,error->assertNull(error);outcomes.add(item);true},
                 {item,_,beforeGoogle->
                     assertEquals(1,item)
@@ -572,13 +586,13 @@ class NativeDrimeDirectEngineTest {
         assertEquals(listOf(1),outcomes)
     }
 
-    @Test fun continuousCandidateReadsNewItemsAtHandoffAndStopsOnLogin() {
+    @Test fun continuousReadsNewItemsAtHandoffAndStopsOnLogin() {
         val pending=java.util.concurrent.ConcurrentLinkedQueue<Int>()
         val secondData=java.util.concurrent.CountDownLatch(1)
         val outcomes=mutableListOf<Pair<Int,Exception?>>()
         val login=UploadLoginRequired()
         kotlinx.coroutines.runBlocking {
-            runDrimeContinuousCandidate(1,{false},{pending.poll()},
+            runDrimeContinuous(1,{false},{pending.poll()},
                 {item,error->outcomes.add(item to error);error==null},
                 {item,handoff,_->
                     when(item) {
@@ -594,13 +608,13 @@ class NativeDrimeDirectEngineTest {
         assertEquals(3,pending.peek())
     }
 
-    @Test fun continuousCandidateStopJoinsActiveLanesWithoutStartingAnother() {
+    @Test fun continuousStopJoinsActiveLanesWithoutStartingAnother() {
         val stopped=java.util.concurrent.atomic.AtomicBoolean(false)
         val secondData=java.util.concurrent.CountDownLatch(1)
         val outcomes=mutableListOf<Pair<Int,Exception?>>()
         val active=java.util.concurrent.atomic.AtomicInteger()
         kotlinx.coroutines.runBlocking {
-            runDrimeContinuousCandidate(1,stopped::get,{it+1},
+            runDrimeContinuous(1,stopped::get,{it+1},
                 {item,error->outcomes.add(item to error);error==null},
                 {item,handoff,_->
                     active.incrementAndGet()
@@ -619,14 +633,14 @@ class NativeDrimeDirectEngineTest {
         assertEquals(0,active.get())
     }
 
-    @Test fun continuousCandidate400FilesAcrossBoundedGroupsKeepsEveryOutcome() {
+    @Test fun continuous400FilesAcrossBoundedGroupsKeepsEveryOutcome() {
         val pending=java.util.ArrayDeque((1..400).toList())
         val outcomes=mutableListOf<Int>()
         val groupSizes=mutableListOf<Int>()
         kotlinx.coroutines.runBlocking {
             while(pending.isNotEmpty()) {
                 var selected=1
-                runDrimeContinuousCandidate(pending.removeFirst(),{false},
+                runDrimeContinuous(pending.removeFirst(),{false},
                     {if(selected>=32 || pending.isEmpty()) null else pending.removeFirst().also{selected++}},
                     {item,error->assertNull(error);outcomes.add(item);true},
                     {_,handoff,_->handoff()})

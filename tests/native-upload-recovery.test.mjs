@@ -304,14 +304,16 @@ test('A6 F5 native legacy registration recovery enters the existing server finis
  assert.match(provider,/NativeDrimePolicy\.validReceipt/);
 });
 
-test('V3b bounded pair releases data lane only after durable bytes, gates second finish and Google, joins both',()=>{
+test('P1 single rolling owner releases data lane only after durable bytes, gates next finish and Google',()=>{
  const runner=read(root+'uploads/UploadWorker.kt'),engine=read(root+'providers/drime/direct/NativeDrimeDirectEngine.kt'),notifications=read(root+'uploads/UploadWorkerNotifications.kt');
  assert.match(runner,/item\.size <= 128L \* 1024 \* 1024 && NativeDrimeDirectUpload\.eligible\(item\)/);
  assert.match(runner,/it\.batchId == current\.batchId && it\.folderKey == current\.folderKey/);
  assert.match(runner,/beforeFinish = \{ if \(usedGoogle\) awaitFirst\(\) else boundary\(\) \}/);
  assert.match(runner,/beforeGoogle = \{ awaitFirst\(\); usedGoogle = true \}/);
  assert.match(runner,/coroutineScope \{/);
- assert.match(runner,/DrimePairOutcome\(firstTask\.await\(\), launchSecond, secondError\)/);
+ assert.doesNotMatch(runner,/runDrimePair|DrimePairOutcome/);
+ assert.match(runner,/outcome\(prior\.item,prior\.task\.await\(\)\)/);
+ assert.match(runner,/outcome\(current\.item,current\.task\.await\(\)\)/);
  assert.ok(engine.indexOf('require(journal.confirmedBytes() == g.size && journal.snapshot().size == g.count)')<engine.indexOf('beforeFinish()'));
  assert.match(engine,/beforeFinish\(\)\s*active\(\)\s*val receipt = finishWithListRetry/);
  assert.match(notifications,/@Synchronized\s*fun notifyCurrentStatus/);
@@ -455,7 +457,7 @@ test('V7d one bounded executor per owned file joins every window and closes befo
 
 test('V8c rolling groups preserve fresh stable admission and bounded owners',()=>{
  const w=read(root+'uploads/UploadWorker.kt');
- assert.match(w,/runDrimeContinuousCandidate\(next, \{ isStopped \}/);
+ assert.match(w,/runDrimeContinuous\(next, \{ isStopped \}/);
  assert.match(w,/if \(started\.size >= 32\) null/);
  assert.match(w,/fresh != null && fresh == item && pipelineEligible\(fresh\)/);
  assert.match(w,/attempted \+= it\.id; started\.add\(it\)/);
@@ -470,4 +472,12 @@ test('V9b thumbnail encoder and RPC are measured separately without changing sou
  assert.match(a,/createDirectPhoto\(context, item, true\)/);
  assert.match(w,/NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\)/);
  assert.match(w,/ExistingWorkPolicy\.KEEP/);
+});
+
+
+test('P1 obsolete pair coordinator and diagnostic categories cannot return to production',()=>{
+ const w=read(root+'uploads/UploadWorker.kt'),d=read(root+'providers/drime/direct/NativeDrimeDirectUpload.kt');
+ assert.doesNotMatch(w,/runDrimePair|DrimePairOutcome|runDrimeContinuousCandidate|priorPairEndNs/);
+ assert.equal((w.match(/internal suspend fun <T> runDrimeContinuous\(/g)||[]).length,1);
+ assert.doesNotMatch(d,/pipelineFirst(?:Data|Tail|NoHandoff)|pipelineSecond(?:Data|Tail|NoHandoff)/);
 });
