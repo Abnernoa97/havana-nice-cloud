@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.45",
-  "versionCode": 47,
+  "version": "1.1.46",
+  "versionCode": 48,
   "variant": "non-debug",
-  "buildRun": 48877097183,
-  "qualityRun": 48877097149,
-  "artifact": "HAVANA-CLOUD-v1.1.45-non-debug-candidate",
-  "notes": "Owner authorized coordinated installation and confirmed both phone queues idle 2026-12-12T03:07:52Z. Exact signed candidate SHA256 6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953; Bridge 65 and Core/PWA 1446 verified active 100%; live smoke 48923871228 verified 8 exact public assets including service worker. Preserve previous APK, original signature, local data and existing journals; no cleanup. Physical comparison pending."
+  "buildRun": 48930750926,
+  "qualityRun": 48930750882,
+  "artifact": "HAVANA-CLOUD-v1.1.46-non-debug-candidate",
+  "notes": "Owner authorized coordinated publication by repeated Adelante after device-idle preflight request; no independent local queue verification, telemetry returned zero rows. Signed non-debug candidate APK SHA256 22a4d2417e0aac6cb45752d50273afc0c686f3f91137b61501a48c1658d225e1, integrated handoff 48931209771 203/203 tests, 58 hashes; bridge 67 and core 1456 verified active 100%; live smoke 48932255721 verified 8/8 public assets byte exact. Preserve original signature, previous APK, local data, sessions; no cleanup. Physical velocity comparison pending."
 }
