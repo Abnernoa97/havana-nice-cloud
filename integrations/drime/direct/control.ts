@@ -1,11 +1,11 @@
 import {finishDirect,attachDirectThumbnail,confirmedDirectSource,type DirectCatalog,type FinishPort} from './finish';
 import {DISPLAY_LIMIT,DISPLAY_JOURNAL_PREFIX,DRIME_DISPLAY_PILOT,finishDisplay,recoverDisplayReceipt,type DisplayMutationPort,type DisplayRecoveryPort} from '../display-preview';
 import {DRIME_THUMB_MAX,DRIME_DELETE_PREFIX,DRIME_RESERVATION_KEY} from '../coordinator';
-import {DRIME_DIRECT_V2_PREFIX,validDirectPilotGeometry} from '../upload-admission';
-import {issueDirectWindow,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
+import {DRIME_DIRECT_V2_PREFIX,validDirectPilotGeometry,type PreparedDirectWindows} from '../upload-admission';
+import {issueDirectWindow,verifyDirectSignedGrant,type DirectJournal,type DirectTransaction,type DirectRemote} from './authorization.mjs';
 import {reconcileDirect,renewMissingDirectPart,type DirectReceipt} from './reconciliation.mjs';
 
-type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
+type ProviderSession=DirectRemote & {version:2;kind:'multipart';partBytes:number;approvedScope:string;checkedCompletion?:'v1';file:{filename:string;size:number;mime:string;extension:string;workspaceId:0}};
 type Stored=DirectJournal & {providerSession:ProviderSession;updatedAt:number};
 type Port=FinishPort & Partial<DisplayMutationPort & DisplayRecoveryPort> & {getQuota():Promise<unknown>;directV2Sign?(s:ProviderSession,numbers:number[]):Promise<unknown>;directV2List?(s:ProviderSession):Promise<unknown>};
 export type DirectCommand={action:'issue';numbers:number[]}|{action:'reconcile';receipts:DirectReceipt[];intents?:number[]}|{action:'finish'}|{action:'thumbnail';bytes:ArrayBuffer}|{action:'recover-thumbnail'}|{action:'recover-display'}|{action:'display';bytes:ArrayBuffer}|{action:'renew';part:number;expectedHash:string};
@@ -23,7 +23,7 @@ function pinned(j:Stored|undefined,id:string,owner:string):Stored{
 // the future authenticated route. Neither key, uploadId, scope nor grant URL
 // is accepted as an input; all are obtained from the exact stored session.
 export async function directControl(storage:Pick<DurableObjectStorage,'transaction'|'get'>,service:Port|undefined,
- enabled:boolean,id:string,owner:string,command:DirectCommand,clock=()=>Date.now(),catalog?:DirectCatalog){
+ enabled:boolean,id:string,owner:string,command:DirectCommand,clock=()=>Date.now(),catalog?:DirectCatalog,prepared?:PreparedDirectWindows){
  if(command?.action==='finish'&&catalog)return finishDirect(storage,service,enabled,id,owner,catalog,clock);
  if(command?.action==='thumbnail'&&catalog){
   const result=await attachDirectThumbnail(storage,service,enabled,id,owner,command.bytes,catalog);
@@ -83,7 +83,12 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
   if(command?.action==='issue'&&service.directV2Sign){
    const window=await issueDirectWindow({id,owner,numbers:command.numbers,attempt:crypto.randomUUID(),
     approvedScope:initial.approvedScope,transaction,clock,
-    sign:(_remote,numbers)=>service.directV2Sign!(initial.providerSession,numbers)});
+    sign:async(_remote,numbers)=>{
+     // This callback runs only after the durable window reservation.
+     const cached=prepared?.take(id,owner,initial.providerSession,numbers,clock());
+     if(cached)try{return await Promise.all(cached.map(g=>verifyDirectSignedGrant(initial,g,clock())));}catch{}
+     return service.directV2Sign!(initial.providerSession,numbers);
+    }});
    return {status:'issued',window} as const;
   }
   if(command?.action==='renew'&&service.directV2List&&service.directV2Sign){

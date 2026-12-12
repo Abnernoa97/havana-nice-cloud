@@ -16,7 +16,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
-import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry, validQuota } from '../integrations/drime/upload-admission';
+import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry, validQuota, PreparedDirectWindows } from '../integrations/drime/upload-admission';
 import { directControl, handleDirectV2Request, type DirectCommand } from '../integrations/drime/direct/control';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
@@ -1362,6 +1362,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   private readonly drimeDisplayRecoveryAdmission=new DisplayRecoveryAdmission();
+  private readonly drimePreparedWindows=new PreparedDirectWindows();
   // Explicit, authenticated maintenance only. Never called by startup,
   // gallery, viewer, upload status polling, or a scheduled scan.
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
@@ -1506,11 +1507,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX,free);
   }
   async reserveDrimeDirectV2(spec:DrimeUploadSpec,owner:string,partBytes:number){
-    return beginDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX);
+    return beginDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX,Date.now(),this.drimePreparedWindows);
   }
 
   async controlDrimeDirectV2(id:string,owner:string,command:DirectCommand){
-    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{recoveryGate:this.drimeDisplayRecoveryAdmission,displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}});
+    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{recoveryGate:this.drimeDisplayRecoveryAdmission,displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}},this.drimePreparedWindows);
   }
   async getDrimeUpload(id:string){
     if(!/^[a-f0-9-]{36}$/i.test(id))return null;

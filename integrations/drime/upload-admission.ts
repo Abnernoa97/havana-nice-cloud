@@ -73,8 +73,31 @@ export async function reserveDirectV2(storage:TxPort,service:QuotaPort|undefined
 }
 
 type DirectSession={version:2;kind:'multipart';key:string;uploadId:string;approvedScope:string;partBytes:number;checkedCompletion?:'v1';file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
-type DirectStartPort=QuotaPort & {directV2Start?(file:{name:string;size:number;mime:string},partBytes:number):Promise<unknown>;directV2List?(s:DirectSession):Promise<unknown>};
+type DirectStartPort=QuotaPort & {directV2Start?(file:{name:string;size:number;mime:string},partBytes:number,prepareFirstWindow?:boolean):Promise<unknown>;directV2List?(s:DirectSession):Promise<unknown>};
 type DirectStarted=Omit<DirectReservation,'stage'> & {stage:string;id:string;sourceHash:string;geometry:{size:number;partBytes:number;count:number};remote:{key:string;uploadId:string};approvedScope:string;providerSession:DirectSession;parts:Record<string,{phase:string;size?:number;etag?:string}>;completionAttempts?:number;registered?:unknown;item?:unknown};
+// Optional single-use optimization, scoped to the owning Durable Object.
+// No signed URL enters persistent storage or the public begin response.
+// Eviction/restart/expiry always falls back to the normal signing path.
+type PreparedGrant={partNumber:number;url:string;useBefore:number};
+export class PreparedDirectWindows {
+ private readonly entries=new Map<string,{owner:string;session:string;expiresAt:number;grants:PreparedGrant[]}>();
+ remember(id:string,owner:string,s:DirectSession,raw:unknown,now:number){
+  if(!Array.isArray(raw)||raw.length!==Math.min(2,Math.ceil(s.file.size/s.partBytes))||
+    !raw.every((g,i)=>g?.partNumber===i+1&&typeof g.url==='string'&&g.url.length<=8192&&Number.isSafeInteger(g.useBefore)&&g.useBefore>now+5000))return;
+  for(const [k,e] of this.entries)if(e.expiresAt<=now)this.entries.delete(k);
+  this.entries.delete(id);
+  if(this.entries.size>=16){const oldest=this.entries.keys().next().value;if(oldest!==undefined)this.entries.delete(oldest);}
+  this.entries.set(id,{owner,session:JSON.stringify(s),expiresAt:Math.min(now+30000,...raw.map(g=>g.useBefore-5000)),
+    grants:raw.map(g=>({partNumber:g.partNumber,url:g.url,useBefore:g.useBefore}))});
+ }
+ take(id:string,owner:string,s:DirectSession,numbers:number[],now:number):PreparedGrant[]|undefined{
+  const e=this.entries.get(id);
+  if(!e||e.owner!==owner||e.session!==JSON.stringify(s))return;
+  this.entries.delete(id);
+  if(e.expiresAt<=now||numbers.length!==e.grants.length||!numbers.every((n,i)=>n===e.grants[i].partNumber))return;
+  return e.grants;
+ }
+}
 function validatedSession(raw:unknown,spec:DrimeUploadSpec,partBytes:number):DirectSession{
   const s=raw as Partial<DirectSession>|null;
   const uuid='[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}';
@@ -141,7 +164,7 @@ async function claimEmptyCreationRetry(storage:TxPort,existing:DirectReservation
 }
 // Existing journals can be inspected even when admission is switched off.
 export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStartPort|undefined,enabled:boolean,
- spec:DrimeUploadSpec,owner:string,partBytes:number,folderPrefix:string,mediaPrefix:string,now=Date.now()){
+ spec:DrimeUploadSpec,owner:string,partBytes:number,folderPrefix:string,mediaPrefix:string,now=Date.now(),prepared?:PreparedDirectWindows){
  if(!validDrimeSpec(spec)||spec.id!==spec.id.toLowerCase()||! /^[a-f0-9]{64}$/.test(owner))
    return {status:'invalid'} as const;
  const key=DRIME_DIRECT_V2_PREFIX+spec.id;
@@ -164,9 +187,9 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
  }
  if(!service?.directV2Start)return {status:'disabled'} as const;
  try{
-   const raw=await service.directV2Start({name:spec.name,size:spec.size,mime:spec.mime},partBytes);
+   const raw=await service.directV2Start({name:spec.name,size:spec.size,mime:spec.mime},partBytes,!existing&&Boolean(prepared));
    const s=validatedSession(raw,spec,partBytes);
-   return await storage.transaction(async tx=>{
+   const result=await storage.transaction(async tx=>{
      const r=await tx.get<DirectReservation>(key);
      if(!r||r.stage!=='creating'||r.updatedAt!==now||!matchesReservation(r,spec,owner,partBytes))
        return {status:'creation_pending'} as const;
@@ -179,6 +202,11 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
      return !existing&&r.creationAttempts===undefined
        ? {status:'ready',freshEmptySession:true} as const : {status:'ready'} as const;
    });
+   if(result.status==='ready'&&'freshEmptySession' in result&&result.freshEmptySession===true&&prepared){
+    // Cache failure cannot invalidate an already-durable session.
+    try{prepared.remember(spec.id,owner,s,(raw as {preparedFirstWindow?:unknown}).preparedFirstWindow,now);}catch{}
+   }
+   return result;
  }catch{
    // Reservation is retained; only an empty creation claim may be retried once.
    return {status:'creation_pending'} as const;

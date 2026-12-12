@@ -22,7 +22,7 @@ export function createDirectProvider(transport,{enabled,scope,clock=()=>Date.now
   return Promise.all(raw.map(x=>verifyDirectSignedGrant(j,x,clock())));
  }
  return {
-  async start(file,partBytes){
+  async start(file,partBytes,prepareFirstWindow=false){
    const m=metadata(file);
    directGeometry(m.size,partBytes);
    // Creating is not automatically retried on an ambiguous provider response.
@@ -31,8 +31,10 @@ export function createDirectProvider(transport,{enabled,scope,clock=()=>Date.now
    const s={version:2,...remote,kind:'multipart',file:m,partBytes,approvedScope:scope,checkedCompletion:'v1'};
    try{
     requireValue(d.acl===null||d.acl==='private','direct_acl_unverified');
-    await grants(s,[1]); // verify exact private scope even for explicit private ACL; discard URL
-    return s;
+    // Opt-in private RPC: the same signing call also prepares the first
+    // normal window. No grant goes to the client from the begin route.
+    const prepared=await grants(s,prepareFirstWindow===true&&Math.ceil(m.size/partBytes)>1?[1,2]:[1]);
+    return prepareFirstWindow===true?{...s,preparedFirstWindow:prepared}:s;
    }catch{
     try{await transport.abort(remote);}catch{throw Error('direct_abort_unconfirmed');}
     throw Error('direct_private_session_rejected');

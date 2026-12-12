@@ -10,6 +10,7 @@ const admission=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/
 const finish=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/direct/finish.ts','utf8'),{mode:'strip'}).replace("'../coordinator'","'"+coordinator+"'").replace("'../upload-admission'","'"+admission+"'"));
 const display=moduleUrl(stripTypeScriptTypes(readFileSync('integrations/drime/display-preview.ts','utf8'),{mode:'strip'}));
 const src=raw.replace("'../display-preview'","'"+display+"'").replace("'../coordinator'","'"+coordinator+"'").replace("'./finish'","'"+finish+"'").replace("'../upload-admission'","'"+admission+"'").replace("'./authorization.mjs'","'"+new URL('../integrations/drime/direct/authorization.mjs',import.meta.url).href+"'").replace("'./reconciliation.mjs'","'"+new URL('../integrations/drime/direct/reconciliation.mjs',import.meta.url).href+"'");
+const {PreparedDirectWindows}=await import(admission);
 const {directControl,handleDirectV2Request}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
 const MiB=1024*1024,id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash='b'.repeat(64),size=5*MiB+64,partBytes=5*MiB,now=Date.parse('2026-12-11T01:00:00Z');
 const key='uploads/'+id+'/22222222-2222-4222-8222-222222222222',uploadId='fixture';
@@ -19,13 +20,13 @@ test('synthetic grants use the injected clock, never the array index',()=>{
  const grants=[1,2].map(n=>grant(n,now));
  assert.ok(grants.every(g=>new URL(g.url).searchParams.get('X-Amz-Date')==='20261211T010000Z'));
 });
-function harness(){
+function harness(prepared){
  const record={version:2,id,owner,sourceHash,geometry:{size,partBytes,count:2},remote:{key,uploadId},approvedScope,stage:'parts',parts:{},providerSession:{version:2,kind:'multipart',key,uploadId,partBytes,approvedScope,file:{filename:'fixture.mp4',size,mime:'video/mp4',extension:'mp4',workspaceId:0}},updatedAt:now,spec:{id,sha256:sourceHash},sentinel:'keep'};
  let journal=structuredClone(record),chain=Promise.resolve(),signs=0,lists=0,writes=0;
  const remote=[];
  const storage={get:async k=>{assert.equal(k,'drime-direct-v2:'+id);return structuredClone(journal);},transaction:fn=>{const p=chain.then(async()=>{let next;const r=await fn({get:storage.get,put:async(k,v)=>{assert.equal(k,'drime-direct-v2:'+id);next=structuredClone(v);}});if(next){journal=next;writes++;}return r;});chain=p.catch(()=>{});return p;}};
  const service={getQuota:async()=>{throw Error('unexpected quota call');},directV2Sign:async(s,numbers)=>{signs++;assert.deepEqual(s,record.providerSession);assert.ok(numbers.every(n=>journal.parts[n].phase==='reserved'));return numbers.map(n=>grant(n,now));},directV2List:async s=>{lists++;assert.deepEqual(s,record.providerSession);return structuredClone(remote);}};
- const run=(cmd,o=owner,enabled=true,time=now)=>directControl(storage,service,enabled,id,o,cmd,()=>time);
+ const run=(cmd,o=owner,enabled=true,time=now)=>directControl(storage,service,enabled,id,o,cmd,()=>time,undefined,prepared);
  return {run,service,remote,read:()=>journal,change:fn=>{journal=fn(journal);},counts:()=>({signs,lists,writes})};
 }
 test('authenticated pinned session issues window only after durable reservation; concurrent duplicate fails',async()=>{
@@ -309,4 +310,21 @@ test('transient provider list failure is explicitly retryable without changing t
  h.remote.push({PartNumber:1,ETag:'"one"',Size:partBytes});
  const result=await h.run({action:'reconcile',receipts:[]});
  assert.equal(result.status,'reconciled');assert.equal(result.snapshot.confirmed.length,1);
+});
+
+test('prepared grants replace one signing RPC only after reservation; no durable URL or duplicate issuance',async()=>{
+ const cache=new PreparedDirectWindows(),h=harness(cache);
+ cache.remember(id,owner,h.read().providerSession,[1,2].map(n=>({...grant(n),useBefore:now+120000})),now);
+ const both=await Promise.all([h.run({action:'issue',numbers:[1,2]}),h.run({action:'issue',numbers:[1,2]})]);
+ assert.equal(both.filter(x=>x.status==='issued').length,1);assert.equal(h.counts().signs,0);
+ assert.equal(h.read().parts[1].phase,'issued');assert.equal(h.counts().writes,2);
+ assert.doesNotMatch(JSON.stringify(h.read()),/X-Amz|https:\/\//);
+});
+test('expired or invalid prepared grants fall back to ordinary signing without changing reservation',async()=>{
+ for(const stale of [true,false]){
+  const cache=new PreparedDirectWindows(),h=harness(cache);
+  cache.remember(id,owner,h.read().providerSession,[1,2].map(n=>({...grant(n),url:stale?grant(n).url:grant(n).url.replace('synthetic-lab','wrong-host'),useBefore:now+120000})),stale?now-31000:now);
+  assert.equal((await h.run({action:'issue',numbers:[1,2]})).status,'issued');
+  assert.equal(h.counts().signs,1);assert.equal(h.read().parts[1].phase,'issued');
+ }
 });

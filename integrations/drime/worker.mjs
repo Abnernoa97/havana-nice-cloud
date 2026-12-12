@@ -211,8 +211,8 @@ export default class DrimeStorage extends WorkerEntrypoint {
   }
   // Direct-v2 private service binding only; separate feature flag defaults off.
   // Never expose bearer URLs through fetch() or invoke from a legacy journal.
-  async directV2Start(file,partBytes) {
-    return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).start(file,partBytes);
+  async directV2Start(file,partBytes,prepareFirstWindow=false) {
+    return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).start(file,partBytes,prepareFirstWindow);
   }
   async directV2Sign(session,numbers) {
     return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).sign(session,numbers);

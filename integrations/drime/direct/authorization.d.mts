@@ -6,3 +6,5 @@ export type DirectGrant={partNumber:number;url:string;expectedBytes:number;provi
 export type DirectTransaction=<T>(id:string,fn:(tx:{get():Promise<DirectJournal>;put(j:DirectJournal):Promise<void>})=>Promise<T>)=>Promise<T>;
 export type DirectWindow={version:2;id:string;scope:string;key:string;uploadId:string;partBytes:number;attempt:string;grants:DirectGrant[]};
 export function issueDirectWindow(input:{id:string;owner:string;numbers:number[];attempt:string;approvedScope:string;transaction:DirectTransaction;sign(remote:DirectRemote,numbers:number[]):Promise<unknown>;clock?:()=>number}):Promise<DirectWindow>;
+
+export function verifyDirectSignedGrant(j:Pick<DirectJournal,'geometry'|'remote'|'approvedScope'>,grant:{partNumber:number;url:string},now:number):Promise<DirectGrant>;

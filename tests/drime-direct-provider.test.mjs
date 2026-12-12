@@ -58,3 +58,12 @@ test('checked completion measures one exact list and distinguishes no mutation f
  h.transport.request=async(path,body)=>{if(path.endsWith('/complete'))throw Error('lost reply');return original(path,body);};
  await assert.rejects(h.port.complete(s,parts,'checked-v1'),/lost reply/);
 });
+
+test('opt-in first window uses the same private scope signing call and default start remains URL-free',async()=>{
+ const h=harness(),s=await h.port.start(file,16*MiB,true);
+ assert.deepEqual(h.calls,['/s3/multipart/create','/s3/multipart/batch-sign-part-urls']);
+ assert.deepEqual(s.preparedFirstWindow.map(g=>g.partNumber),[1,2]);
+ assert.equal(s.preparedFirstWindow[1].expectedBytes,64);
+ const old=await h.port.start(file,16*MiB);
+ assert.equal(old.preparedFirstWindow,undefined);assert.doesNotMatch(JSON.stringify(old),/X-Amz/);
+});

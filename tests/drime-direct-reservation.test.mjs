@@ -5,7 +5,7 @@ import {stripTypeScriptTypes} from 'node:module';
 const coordinator=stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'});
 const url='data:text/javascript;base64,'+Buffer.from(coordinator).toString('base64');
 const code=stripTypeScriptTypes(readFileSync('integrations/drime/upload-admission.ts','utf8'),{mode:'strip'}).replace("'./coordinator'","'"+url+"'");
-const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX,validDirectNewGeometry,validDirectPilotGeometry}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX,validDirectNewGeometry,validDirectPilotGeometry,PreparedDirectWindows}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX}=await import(url);
 const MiB=1024*1024,owner='a'.repeat(64),id='11111111-1111-4111-8111-111111111111';
 const spec={id,name:'fixture.mp4',size:10*MiB,mime:'video/mp4',sha256:'b'.repeat(64),folderKey:'album',eventName:'Fixture'};
@@ -210,4 +210,21 @@ test('checked completion capability is allowlisted from the private bridge only'
  assert.equal(session.checkedCompletion,'v1');assert.equal(session.untrustedField,undefined);
  const old=harness();old.service.directV2Start=async()=>({...response,checkedCompletion:'unknown'});
  await start(old);assert.equal(old.kv.get(DRIME_DIRECT_V2_PREFIX+id).providerSession.checkedCompletion,undefined);
+});
+
+test('first window is ephemeral, one-time and only cached after the winning session CAS',async()=>{
+ const h=harness(),memory=new PreparedDirectWindows(),grants=[1,2].map(partNumber=>({partNumber,url:'https://synthetic.invalid/fixture-'+partNumber,useBefore:90000}));
+ h.service.directV2Start=async(f,p,prepare)=>{assert.equal(prepare,true);return {...response,preparedFirstWindow:grants};};
+ const result=await beginDirectV2(h.storage,h.service,true,spec,owner,5*MiB,'folder:','media:',100,memory);
+ assert.deepEqual(result,{status:'ready',freshEmptySession:true});
+ const j=h.kv.get(DRIME_DIRECT_V2_PREFIX+id);
+ assert.doesNotMatch(JSON.stringify(j),/synthetic.invalid|preparedFirstWindow/);
+ assert.equal(memory.take(id,'d'.repeat(64),j.providerSession,[1,2],101),undefined);
+ assert.equal(memory.take(id,owner,{...j.providerSession,uploadId:'other'},[1,2],101),undefined);
+ assert.deepEqual(memory.take(id,owner,j.providerSession,[1,2],101),grants);
+ assert.equal(memory.take(id,owner,j.providerSession,[1,2],101),undefined);
+ assert.deepEqual(await beginDirectV2(h.storage,h.service,true,spec,owner,5*MiB,'folder:','media:',101,memory),{status:'ready'});
+ assert.equal(memory.take(id,owner,j.providerSession,[1,2],101),undefined);
+ memory.remember(id,owner,j.providerSession,grants,100);
+ assert.equal(memory.take(id,owner,j.providerSession,[1,2],30100),undefined);
 });
