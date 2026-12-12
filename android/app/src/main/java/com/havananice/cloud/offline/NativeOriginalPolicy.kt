@@ -21,6 +21,26 @@ internal object NativeOriginalPolicy {
     /** Unparseable matching rows are inconclusive, not proof of revocation. */
     fun revoked(id: String, key: String, catalog: Map<String,String?>): Boolean =
         !catalog.containsKey(key) || catalog[key]?.let { it != id } == true
+    /** Cheap positive confirmation for small video inventories. A null or
+     * changed identity is NOT evidence for deleting a receipt: the existing
+     * complete-catalog reconciliation owns all such decisions. Errors escape
+     * without a full scan. Large inventories retain the original single read. */
+    fun maintenanceCatalog(
+        copies: List<Pair<String,String>>,
+        readIdentity: (String) -> String?,
+        readFull: () -> Map<String,String?>
+    ): Map<String,String?> {
+        val expected = copies.groupBy({ it.first }, { it.second })
+        if (expected.size > 32 || expected.values.any { ids -> ids.distinct().size != 1 })
+            return readFull()
+        val confirmed = linkedMapOf<String,String?>()
+        for ((key,ids) in expected) {
+            val current = readIdentity(key)
+            if (current == null || current != ids.first()) return readFull()
+            confirmed[key] = current
+        }
+        return confirmed
+    }
     fun expiresAt(now: Long, hours: Int): Long {
         require(validHours(hours) && now >= 0 && now <= Long.MAX_VALUE - 72L * 3600000)
         return now + hours * 3600000L

@@ -34,6 +34,49 @@ class NativeOriginalPolicyTest {
         assertTrue(NativeOriginalPolicy.revoked(id,"key",mapOf("key" to "b".repeat(64))))
         assertTrue(NativeOriginalPolicy.revoked(id,"key",emptyMap()))
     }
+    @Test fun maintenanceUsesOnlyDistinctMatchingVideoKeysForSmallInventory() {
+        val reads = mutableListOf<String>()
+        val copies = listOf("a" to "id-a","a" to "id-a","b" to "id-b")
+        val result = NativeOriginalPolicy.maintenanceCatalog(copies,
+            { key -> reads.add(key); "id-"+key },
+            { error("unexpected full scan") })
+        assertEquals(listOf("a","b"),reads)
+        assertEquals(mapOf("a" to "id-a","b" to "id-b"),result)
+        assertTrue(copies.none { NativeOriginalPolicy.revoked(it.second,it.first,result) })
+        assertTrue(NativeOriginalPolicy.maintenanceCatalog(emptyList(),
+            { error("unexpected point read") }, { error("unexpected full read") }).isEmpty())
+    }
+    @Test fun maintenanceFallsBackWithoutGuessingAbsenceOrChangedIdentity() {
+        val copies = listOf("a" to "id-a","b" to "id-b")
+        for (point in listOf(null,"changed")) {
+            var full = 0
+            val result = NativeOriginalPolicy.maintenanceCatalog(copies,
+                { point }, { full++; mapOf("a" to null,"b" to "id-b") })
+            assertEquals(1,full)
+            assertFalse(NativeOriginalPolicy.revoked("id-a","a",result))
+        }
+        val missing = NativeOriginalPolicy.maintenanceCatalog(copies,
+            { null }, { mapOf("b" to "id-b") })
+        assertTrue(NativeOriginalPolicy.revoked("id-a","a",missing))
+    }
+    @Test fun maintenanceBoundsPointRequestsAndNeverFallsBackOnTransportFailure() {
+        val many = (1..33).map { "key-"+it to "id-"+it }
+        var full = 0
+        val scan = { full++; emptyMap<String,String?>() }
+        NativeOriginalPolicy.maintenanceCatalog(many,{ error("too many point requests") },scan)
+        NativeOriginalPolicy.maintenanceCatalog(listOf("a" to "x","a" to "y"),
+            { error("conflicting receipts") },scan)
+        assertEquals(2,full)
+        try {
+            NativeOriginalPolicy.maintenanceCatalog(listOf("a" to "x"),
+                { throw java.io.IOException("quota or network") },scan)
+            fail("transport failure must propagate")
+        } catch (_: java.io.IOException) {}
+        assertEquals(2,full)
+        val boundary = (1..32).map { "key-"+it to "id-"+it }
+        assertEquals(32,NativeOriginalPolicy.maintenanceCatalog(boundary,
+            { it.replace("key-","id-") },{ error("unexpected full scan") }).size)
+    }
     @Test fun orphanCleanupNeverRemovesKnownRecentOrForeignFiles() {
         val name = "a".repeat(36)+".video"
         val now = 1700000000000L

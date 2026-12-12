@@ -38,7 +38,11 @@ class NativeOriginalMaintenanceWorker(context: Context, params: WorkerParameters
             for ((kind,copies) in rows.groupBy { it.kind }) {
                 if (!valid()) return@withContext Result.retry()
                 try {
-                    val catalog = auth.catalog(kind,binding)
+                    val catalog = if (kind == NativeOfflineFiles.Kind.VIDEO)
+                        NativeOriginalPolicy.maintenanceCatalog(copies.map { it.key to it.id },
+                            { key -> auth.readCatalogItem(kind,key,binding)?.storageId() },
+                            { auth.catalog(kind,binding) })
+                    else auth.catalog(kind,binding)
                     if (!valid()) return@withContext Result.retry()
                     inventory.revokeSnapshot(copies.filter { NativeOriginalPolicy.revoked(it.id,it.key,catalog) })
                 } catch (_: NativeOriginalUnauthorized) {
