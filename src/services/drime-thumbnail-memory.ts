@@ -68,3 +68,18 @@ export function retainPaintedNetworkSource(candidate:string|undefined,paintedKey
  if(candidate)return candidate;
  return key&&paintedKey===key&&decoded?.startsWith('/api/media/')?decoded:undefined;
 }
+
+
+/** Only the exact authenticated original can adopt a newer catalog derivative.
+ * This is a view projection: no mutation, new catalog query or cache write. */
+export function liveDrimeDerivatives(item:MediaRecord,live:MediaRecord|undefined,mode:LocalThumbnailPermission,session:boolean,connected:boolean):MediaRecord{
+ if(!live||!drimePaintContinuityKey(item,live,mode,session,connected))return item;
+ if(item.drimeThumbnail===live.drimeThumbnail&&item.drimeDisplayPreview===live.drimeDisplayPreview)return item;
+ return {...item,drimeThumbnail:live.drimeThumbnail,drimeDisplayPreview:live.drimeDisplayPreview};
+}
+
+/** The grace deadline opens the network lane, not a reason to discard a
+ * late verified local hit when the visible tile still has no decoded image. */
+export function acceptLateDrimeThumbnail(drime:boolean,mode:LocalThumbnailPermission,session:boolean,connected:boolean,hit:boolean,painted:boolean):boolean{
+ return drime&&mode==='online'&&session&&connected&&hit&&!painted;
+}

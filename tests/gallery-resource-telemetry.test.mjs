@@ -85,3 +85,14 @@ assert.deepEqual(summary,[
  {category:'google / upload-observed-to-thumbnail / unknown',count:2,samples:2,p50:200,p95:300,max:300}
 ]);
 assert(!JSON.stringify(summary).includes('"remoteId"'));
+
+
+// Passive P2 metrics: local wait and HD display must not disappear into other categories.
+timing.recordParity('drime','thumbnail-local-wait','local',12);
+timing.recordParity('drime','thumbnail-local-wait','unknown',250);
+timing.parityResource({name:'https://havana-cloud.test/api/media/drime%3Aprivate-hd/display?drimeId=123',initiatorType:'img',duration:37,transferSize:80,decodedBodySize:64},'https://havana-cloud.test');
+const p2=timing.readParityMetrics();
+assert.equal(p2.find(x=>x.category==='drime / display-resource / network-or-cache').p50,37);
+assert.equal(p2.find(x=>x.category==='drime / thumbnail-local-wait / local').p50,12);
+assert.equal(p2.find(x=>x.category==='drime / thumbnail-local-wait / unknown').p50,250);
+assert(!JSON.stringify(p2).includes('private-hd'));

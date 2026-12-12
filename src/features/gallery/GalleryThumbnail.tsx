@@ -2,7 +2,7 @@ import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
@@ -22,7 +22,7 @@ const VIDEO_THUMBNAIL_RETRY_DELAYS = [2500, 6000, 12000, 25000, 45000, 90000];
  * Missing/unverified images retain the exact original network fallback.
  */
 export default function GalleryThumbnail({
-  item,
+  item: sourceItem,
   localMode,
   authenticatedItem,
   priority = false,
@@ -33,6 +33,8 @@ export default function GalleryThumbnail({
   priority?: boolean;
 }) {
   const fileSessionConfirmed = useContext(GalleryFileSession);
+  // A retained album row can lag behind the authenticated catalog delta.
+  const item=liveDrimeDerivatives(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false);
   const isVideo = item.mimeType.startsWith('video/');
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [attempt, setAttempt] = useState(0);
@@ -93,6 +95,7 @@ export default function GalleryThumbnail({
   const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'thumbnail').includes('?drimeId=');
   useEffect(() => {
     if (!canReadLocal || sessionUrl) return;
+    if(isDrime)setLocalResult(null);
     let cancelled = false;
     let objectUrl: string | null = null;
     let observer: IntersectionObserver | null = null;
@@ -101,21 +104,26 @@ export default function GalleryThumbnail({
     const start = () => {
       observer?.disconnect();
       observer = null;
+      const started=performance.now();
       // Drime online: a stalled local receipt/bridge must not hold a visible
       // tile indefinitely. No timeout fallback while offline or unverified.
       if (isDrime && (localMode === 'online'||canRecoverDirect)) deadline = window.setTimeout(() => {
         expired = true;
-        if (!cancelled) setLocalResult({ identity, url: null });
+        if (!cancelled) {
+          recordParity('drime','thumbnail-local-wait','unknown',performance.now()-started);
+          setLocalResult({ identity, url: null });
+        }
       }, DRIME_LOCAL_READ_GRACE_MS);
       void readLocalPhoto('thumbnail').then(result =>
         result.status !== 'hit' && !cancelled && !expired && localMode === 'offline'
           ? readLocalPhoto('preview') : result
       ).then(result => {
         window.clearTimeout(deadline);
-        if (cancelled || expired) {
+        if (cancelled || expired && !acceptLateDrimeThumbnail(isDrime,localMode,fileSessionConfirmed,navigator.onLine!==false,result.status==='hit',!!imageRef.current?.naturalWidth)) {
           if (result.status === 'hit') URL.revokeObjectURL(result.url);
           return;
         }
+        if(isDrime&&!expired)recordParity('drime','thumbnail-local-wait',result.status==='hit'?'local':'unknown',performance.now()-started);
         if (result.status === 'hit') {
           objectUrl = result.url;
           setLocalResult({ identity, url: result.url });
@@ -147,7 +155,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect]);
+  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect,fileSessionConfirmed]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private

@@ -850,3 +850,24 @@ test('E4 Drime OPFS playback requires exact existing provenance and never overwr
  assert.match(hook,/URL.revokeObjectURL\(objectUrl\)/);
  assert.doesNotMatch(hook,/\.delete\(|removeEntry\(|fetch\(/);
 });
+
+
+test('P2 uses a newly confirmed catalog sidecar on an older album row without requesting catalog or original',async()=>{
+ const source=moduleUrl(readFileSync('src/services/original-media-url.ts','utf8'));
+ const {liveDrimeDerivatives,acceptLateDrimeThumbnail}=await import(moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(source))));
+ const item={key:'drime:one',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'hash',size:100,mimeType:'image/jpeg',uploadedAt:'2026-12-12',sha256Checksum:'a'.repeat(64)};
+ const thumb={remoteId:'2',remoteHash:'thumbnail',size:80,sha256:'b'.repeat(64)};
+ const live={...item,drimeThumbnail:thumb};
+ const projected=liveDrimeDerivatives(item,live,'online',true,true);
+ assert.equal(projected.drimeThumbnail,thumb);assert.equal(item.drimeThumbnail,undefined);
+ assert.equal(liveDrimeDerivatives(projected,item,'online',true,true).drimeThumbnail,undefined);
+ for(const other of [{...live,remoteId:'3'},{...live,remoteHash:'x'},{...live,uploadedAt:'different'},{...live,trashedAt:'now'},{...live,driveTrashed:true},{...live,accountId:'other'}])assert.equal(liveDrimeDerivatives(item,other,'online',true,true),item);
+ for(const [mode,auth,net] of [['pending',true,true],['offline',true,true],['online',false,true],['online',true,false]])assert.equal(liveDrimeDerivatives(item,live,mode,auth,net),item);
+ assert.equal(acceptLateDrimeThumbnail(true,'online',true,true,true,false),true);
+ for(const args of [[false,'online',true,true,true,false],[true,'offline',true,true,true,false],[true,'pending',true,true,true,false],[true,'online',false,true,true,false],[true,'online',true,false,true,false],[true,'online',true,true,false,false],[true,'online',true,true,true,true]])assert.equal(acceptLateDrimeThumbnail(...args),false);
+ const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ assert.match(g,/const item=liveDrimeDerivatives\(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
+ assert.match(g,/if \(cancelled \|\| expired && !acceptLateDrimeThumbnail/);
+ assert.match(g,/if \(result.status === 'hit'\) URL.revokeObjectURL\(result.url\)/);
+ assert.match(g,/sessionUrl,canRecoverDirect,fileSessionConfirmed\]\)/);
+});

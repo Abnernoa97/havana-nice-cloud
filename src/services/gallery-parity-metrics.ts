@@ -2,10 +2,10 @@
  * Time to decoded DOM layer is not a physical display/pixel measurement.
  * Percentiles use the most recent 128 samples per controlled category. */
 export type ParityProvider='google'|'drime'|'shared';
-export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'original-resource'|'thumbnail-visible'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
+export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
 export type ParitySource='network-or-cache'|'browser-cache-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
 // Typed callers supply only fixed categories. Guard untyped runtime input as well.
-const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|original-resource|thumbnail-visible|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
+const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
 type Bucket={count:number;recent:number[]};
 const buckets=new Map<string,Bucket>();
 export function parityProvider(item:{storageProvider?:string;accountId:string}):ParityProvider{
@@ -30,12 +30,12 @@ export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'init
   if(url.pathname==='/api/bootstrap'&&entry.initiatorType==='fetch'){
    recordParity('shared','catalog-resource','network-or-cache',entry.duration);return;
   }
-  const match=/^\/api\/media\/([^/]+)\/(thumbnail|preview|content)$/.exec(url.pathname);if(!match)return;
+  const match=/^\/api\/media\/([^/]+)\/(thumbnail|preview|display|content)$/.exec(url.pathname);if(!match)return;
   const provider=decodeURIComponent(match[1]).startsWith('drime:')?'drime':'google';
   // Fetch timing for Drime UI is recorded explicitly by its queue.
   // Do not count semantic/offline fetches as gallery loads.
   if(entry.initiatorType!=='img'&&entry.initiatorType!=='video')return;
-  const metric=match[2]==='thumbnail'?'thumbnail-resource':match[2]==='preview'?'preview-resource':'original-resource';
+  const metric=match[2]==='thumbnail'?'thumbnail-resource':match[2]==='preview'?'preview-resource':match[2]==='display'?'display-resource':'original-resource';
   recordParity(provider,metric,entry.transferSize===0&&entry.decodedBodySize>0?'browser-cache-indicated':'network-or-cache',entry.duration);
  }catch{/* Optional observation only. */}
 }
