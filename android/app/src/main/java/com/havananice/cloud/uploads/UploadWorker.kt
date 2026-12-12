@@ -88,17 +88,41 @@ internal class NativeUploadRunner(
             priorPairEndNs?.let { NativeDrimeUploadTiming.elapsed("pipelineDispatchGap", it) }
             priorPairEndNs = null
             attempted += next.id
-            val second = if (pipelineEligible(next)) UploadStore.nextPending(applicationContext, attempted)
-                ?.takeIf { pipelineEligible(it) && it.batchId == next.batchId && it.folderKey == next.folderKey } else null
-            val outcomes = if (second != null) {
-                val pair = runDrimePair({ isStopped },
-                    first = { ready -> uploadItem(next, beforeFinish = ready) },
-                    second = { awaitFirst -> uploadItem(second, beforeFinish = awaitFirst, beforeGoogle = awaitFirst) })
+            val outcomes = if (pipelineEligible(next)) {
+                val started = mutableListOf(next)
+                val completed = mutableListOf<Pair<QueueItem, Exception?>>()
+                try {
+                    runDrimeContinuousCandidate(next, { isStopped },
+                        next = { current ->
+                            if (started.size >= 32) null
+                            else UploadStore.nextPending(applicationContext, attempted)
+                                ?.takeIf { pipelineEligible(it) && it.batchId == current.batchId && it.folderKey == current.folderKey }
+                                ?.also { attempted += it.id; started.add(it) }
+                        },
+                        outcome = { item, error ->
+                            completed.add(item to error)
+                            UploadStore.clearInFlight(item.id)
+                            error == null && !isStopped
+                        },
+                        upload = { item, handoff, awaitFirst ->
+                            // A queued item may have been cancelled or changed since selection.
+                            // update() still independently rejects a cancelled item.
+                            val fresh = UploadStore.pendingById(applicationContext, item.id)
+                            if (fresh == item && pipelineEligible(fresh)) {
+                                var usedGoogle = false
+                                measuredDrimeLane("pipelineRolling", { boundary ->
+                                    uploadItem(fresh, beforeFinish = { if (usedGoogle) awaitFirst() else boundary() },
+                                        beforeGoogle = { awaitFirst(); usedGoogle = true })
+                                }, handoff)
+                            }
+                        })
+                } catch (error: CancellationException) {
+                    // coroutineScope has joined all children before propagating cancellation.
+                    started.forEach { UploadStore.clearInFlight(it.id); pauseInterruptedDrime(it.id) }
+                    throw error
+                }
                 priorPairEndNs = System.nanoTime()
-                if (pair.secondStarted) {
-                    attempted += second.id
-                    listOf(next to pair.first, second to pair.second)
-                } else listOf(next to pair.first)
+                completed
             } else listOf(next to uploadOutcome { uploadItem(next) })
             // Both lanes have unwound before releasing the scheduler owner.
             outcomes.forEach { UploadStore.clearInFlight(it.first.id) }
@@ -263,9 +287,8 @@ private fun measuredDrimeLane(prefix: String, action: (() -> Unit) -> Unit, hand
         returned = true
     } finally {
         val boundary = at
-        if (boundary == null) {
-            // No handoff (declined admission, cancellation or failure); do not label as data.
-        } else NativeDrimeUploadTiming.elapsed(prefix + "Tail", boundary, returned)
+        if (boundary == null) NativeDrimeUploadTiming.elapsed(prefix + "NoHandoff", start, returned)
+        else NativeDrimeUploadTiming.elapsed(prefix + "Tail", boundary, returned)
     }
 }
 
@@ -304,8 +327,8 @@ internal suspend fun runDrimePair(stopped: () -> Boolean,
 }
 
 
-// V8c candidate only: rolling two-stage coordinator, not connected to the
-// persisted runner until its admission/cancellation/outcome contract is verified.
+// Rolling two-stage coordinator. The runner bounds groups and selects each
+// successor from the current durable queue; no new provider owner or scheduler.
 private class DrimeContinuousLane<T>(val item: T, val ready: CompletableDeferred<Boolean>,
     val finished: CountDownLatch, val error: AtomicReference<Exception?>,
     val task: kotlinx.coroutines.Deferred<Exception?>)

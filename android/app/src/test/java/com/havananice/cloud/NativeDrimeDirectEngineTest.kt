@@ -572,4 +572,51 @@ class NativeDrimeDirectEngineTest {
         assertEquals(listOf(1),outcomes)
     }
 
+    @Test fun continuousCandidateReadsNewItemsAtHandoffAndStopsOnLogin() {
+        val pending=java.util.concurrent.ConcurrentLinkedQueue<Int>()
+        val secondData=java.util.concurrent.CountDownLatch(1)
+        val outcomes=mutableListOf<Pair<Int,Exception?>>()
+        val login=UploadLoginRequired()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuousCandidate(1,{false},{pending.poll()},
+                {item,error->outcomes.add(item to error);error==null},
+                {item,handoff,_->
+                    when(item) {
+                        1->{pending.add(2);handoff();check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS));throw login}
+                        2->{pending.add(3);secondData.countDown();handoff();fail("finish after login loss")}
+                        else->fail("unexpected next")
+                    }
+                })
+        }
+        assertEquals(listOf(1,2),outcomes.map{it.first})
+        assertSame(login,outcomes[0].second)
+        assertSame(login,outcomes[1].second)
+        assertEquals(3,pending.peek())
+    }
+
+    @Test fun continuousCandidateStopJoinsActiveLanesWithoutStartingAnother() {
+        val stopped=java.util.concurrent.atomic.AtomicBoolean(false)
+        val secondData=java.util.concurrent.CountDownLatch(1)
+        val outcomes=mutableListOf<Pair<Int,Exception?>>()
+        val active=java.util.concurrent.atomic.AtomicInteger()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuousCandidate(1,stopped::get,{it+1},
+                {item,error->outcomes.add(item to error);error==null},
+                {item,handoff,_->
+                    active.incrementAndGet()
+                    try {
+                        when(item) {
+                            1->{handoff();check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))}
+                            2->{stopped.set(true);secondData.countDown();handoff();fail("finish after stop")}
+                            else->fail("unexpected next")
+                        }
+                    } finally {active.decrementAndGet()}
+                })
+        }
+        assertEquals(listOf(1,2),outcomes.map{it.first})
+        assertNull(outcomes[0].second)
+        assertTrue(outcomes[1].second is kotlinx.coroutines.CancellationException)
+        assertEquals(0,active.get())
+    }
+
 }

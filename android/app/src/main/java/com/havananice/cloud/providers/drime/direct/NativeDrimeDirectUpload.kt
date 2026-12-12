@@ -125,7 +125,8 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         "queueRead", "queueDecode", "queueSelect", "queueStatus", "queueEncode", "queueCommit", "queueApply",
         "journalLoad", "journalSave", "pipelineFirstData", "pipelineFirstTail",
         "pipelineSecondData", "pipelineSecondTail", "pipelinePriorWait", "pipelineDispatchGap",
-        "sidecarBusy", "sidecarRecover", "sidecarHash", "sidecarAttach")
+        "pipelineFirstNoHandoff", "pipelineSecondNoHandoff", "pipelineRollingData", "pipelineRollingTail", "pipelineRollingNoHandoff",
+        "sidecarBusy", "sidecarRecover", "sidecarHash", "sidecarAttach", "sidecarEncode", "sidecarRpc")
     fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T {
         val start = nanoTime()
         var returned = false
@@ -162,8 +163,8 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         appendLine("returned: respuesta recibida; PUT bytes reconocidos localmente; original bytes con recibo final.")
         appendLine("queue: cola compartida Drive/Drime/AUDIO, sin IDs ni contenido; tiempos dentro del monitor; apply no mide escritura a disco.")
         appendLine("journal: lectura validada y reemplazo durable del diario Direct V2; tiempos acumulados, sin datos de archivos.")
-        appendLine("pipeline: data hasta primer handoff; tail desde handoff hasta retorno; segundo handoff puede ser Google; priorWait incluido en tail; dispatchGap no incluye finalización del par.")
-        appendLine("sidecar: hash completo, recuperación y creación/adjunto; busy cuenta lock ocupado, no mide tiempo de espera ni tráfico.")
+        appendLine("pipeline: data hasta primer handoff; tail desde handoff hasta retorno; segundo handoff puede ser Google; priorWait incluido en tail; dispatchGap entre grupos, no incluye finalización; noHandoff no confirma bytes.")
+        appendLine("sidecar: hash completo, recuperación, encode y RPC dentro de attach; busy cuenta lock ocupado, no mide tiempo de espera ni tráfico.")
         for ((stage, bucket) in buckets.toSortedMap()) {
             val values = bucket.recent.sorted()
             fun p(q: Double): Long = values[(kotlin.math.ceil(values.size * q).toInt() - 1).coerceAtLeast(0)]

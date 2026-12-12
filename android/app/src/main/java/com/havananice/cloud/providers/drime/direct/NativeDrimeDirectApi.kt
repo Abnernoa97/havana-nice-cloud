@@ -172,8 +172,8 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
             return runCatching {
                 var thumbnailStatus = "pending"
                 val owner = DirectUploadProof(java.io.File(context.noBackupFilesDir, "drime-direct-owners"), item.id).readOrCreate(false)
-                fun send(bytes: ByteArray, kind: String): Boolean {
-                    if (!NativeDrimeDerivativeRecoveryWorker.arm(context, item.id, kind)) return false
+                fun send(bytes: ByteArray, kind: String): Boolean = NativeDrimeUploadTiming.measure("sidecarRpc") {
+                    if (!NativeDrimeDerivativeRecoveryWorker.arm(context, item.id, kind)) return@measure false
                     val request = Request.Builder().url(AppConfig.BASE_URL + "/api/drime/upload/direct-v2")
                         .header("Cookie", cookie).header("Origin", AppConfig.BASE_URL)
                         .header("x-havana-native-drime", "1").header("x-hn-direct-proof", owner)
@@ -183,7 +183,7 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                     // The bounded JPEG is independent of original transfers; a slow
                     // connection must still have time to deliver and verify it.
                     call.timeout().timeout(90, TimeUnit.SECONDS)
-                    return call.execute().use { r ->
+                    call.execute().use { r ->
                         val source = r.body?.source() ?: return@use false
                         if (!r.isSuccessful || source.request(4097)) return@use false
                         val reply = JSONObject(source.readUtf8())
@@ -194,12 +194,14 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                     }
                 }
                 val photo = item.mimeType.startsWith("image/")
-                val thumb = if (photo) NativeDrimeThumbnail.createDirectPhoto(context, item, false)
+                val thumb = NativeDrimeUploadTiming.measure("sidecarEncode") {
+                    if (photo) NativeDrimeThumbnail.createDirectPhoto(context, item, false)
                     else NativeDrimeThumbnail.create(context, item, preferRepresentativeFrame = true)?.let { android.util.Base64.decode(it, android.util.Base64.NO_WRAP) }
+                }
                 if (thumb != null && thumb.size in 4..NativeDrimePolicy.MAX_THUMB_BYTES) {
                     val hdEnabled = send(thumb, "thumbnail")
                     if (allowDisplay && photo && hdEnabled) {
-                        val hd = NativeDrimeThumbnail.createDirectPhoto(context, item, true)
+                        val hd = NativeDrimeUploadTiming.measure("sidecarEncode") { NativeDrimeThumbnail.createDirectPhoto(context, item, true) }
                         if (hd != null && hd.size in 12..1024*1024) send(hd, "display")
                     }
                     thumbnailStatus

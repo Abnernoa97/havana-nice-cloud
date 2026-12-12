@@ -128,7 +128,8 @@ test('Plan 92 direct cancellation retains an atomic local tombstone and never mu
  const worker=read(root+'uploads/UploadWorker.kt');
  const pauses=worker.match(/outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}/g)||[];
  assert.equal(pauses.length,3,'stop, cancellation and stopped exception must pause all started originals');
- assert.match(worker,/if \(pair\.secondStarted\) \{[\s\S]*?listOf\(next to pair\.first, second to pair\.second\)/);
+ assert.match(worker,/completed\.add\(item to error\)/);
+ assert.match(worker,/started\.forEach \{ UploadStore\.clearInFlight\(it\.id\); pauseInterruptedDrime\(it\.id\) \}/);
  assert.match(worker,/if \(isStopped\) \{\s*outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}\s*return@withContext Result\.retry\(\)/);
  assert.match(worker,/catch \(error: CancellationException\) \{[\s\S]*?outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}\s*throw error/);
  const pause=worker.slice(worker.indexOf('private fun pauseInterruptedDrime'),worker.indexOf('private fun pipelineEligible'));
@@ -306,8 +307,9 @@ test('A6 F5 native legacy registration recovery enters the existing server finis
 test('V3b bounded pair releases data lane only after durable bytes, gates second finish and Google, joins both',()=>{
  const runner=read(root+'uploads/UploadWorker.kt'),engine=read(root+'providers/drime/direct/NativeDrimeDirectEngine.kt'),notifications=read(root+'uploads/UploadWorkerNotifications.kt');
  assert.match(runner,/item\.size <= 128L \* 1024 \* 1024 && NativeDrimeDirectUpload\.eligible\(item\)/);
- assert.match(runner,/it\.batchId == next\.batchId && it\.folderKey == next\.folderKey/);
- assert.match(runner,/beforeFinish = awaitFirst, beforeGoogle = awaitFirst/);
+ assert.match(runner,/it\.batchId == current\.batchId && it\.folderKey == current\.folderKey/);
+ assert.match(runner,/beforeFinish = \{ if \(usedGoogle\) awaitFirst\(\) else boundary\(\) \}/);
+ assert.match(runner,/beforeGoogle = \{ awaitFirst\(\); usedGoogle = true \}/);
  assert.match(runner,/coroutineScope \{/);
  assert.match(runner,/DrimePairOutcome\(firstTask\.await\(\), launchSecond, secondError\)/);
  assert.ok(engine.indexOf('require(journal.confirmedBytes() == g.size && journal.snapshot().size == g.count)')<engine.indexOf('beforeFinish()'));
@@ -342,7 +344,7 @@ test('V6c stable next selection and direct pending lookup avoid sorting without 
  assert.match(select,/item\.retryCount < current\.retryCount/);
  assert.doesNotMatch(select,/sortedBy|\.sort\(/);
  assert.equal((worker.match(/UploadStore\.nextPending\(applicationContext, attempted\)/g)||[]).length,2);
- assert.equal((worker.match(/UploadStore\.pendingById\(applicationContext, /g)||[]).length,3);
+ assert.equal((worker.match(/UploadStore\.pendingById\(applicationContext, /g)||[]).length,4);
  assert.match(worker,/!UploadStore\.hasPending\(applicationContext\)/);
  assert.match(store,/it\.id == id && isPending\(it\)/);
  assert.match(store,/readAll\(context\)\.any\(::isPending\)/);
@@ -448,4 +450,24 @@ test('V7d one bounded executor per owned file joins every window and closes befo
  assert.ok(pool>=0 && pool<loop && loop<join && join<reconcile && reconcile<close && close<wait && wait<finish);
  assert.match(e,/TimeUnit\.SECONDS\.toNanos\(180\)/);
  assert.match(e,/if \(interrupted\) Thread\.currentThread\(\)\.interrupt\(\)/);
+});
+
+
+test('V8c rolling groups preserve fresh stable admission and bounded owners',()=>{
+ const w=read(root+'uploads/UploadWorker.kt');
+ assert.match(w,/runDrimeContinuousCandidate\(next, \{ isStopped \}/);
+ assert.match(w,/if \(started\.size >= 32\) null/);
+ assert.match(w,/fresh == item && pipelineEligible\(fresh\)/);
+ assert.match(w,/attempted \+= it\.id; started\.add\(it\)/);
+ assert.match(w,/error == null && !isStopped/);
+ assert.match(w,/if\(handed && allowed && !stopped\(\) && current\.error\.get\(\)==null\)/);
+});
+test('V9b thumbnail encoder and RPC are measured separately without changing source or quality',()=>{
+ const a=read(root+'providers/drime/direct/NativeDrimeDirectApi.kt'),w=read(root+'providers/drime/direct/NativeDrimeThumbnailWorker.kt');
+ assert.match(a,/measure\("sidecarEncode"\)/);
+ assert.match(a,/measure\("sidecarRpc"\)/);
+ assert.match(a,/createDirectPhoto\(context, item, false\)/);
+ assert.match(a,/createDirectPhoto\(context, item, true\)/);
+ assert.match(w,/NativeDrimeSource\(applicationContext, item\) \{ isStopped \}\.checksum\(\)/);
+ assert.match(w,/ExistingWorkPolicy\.KEEP/);
 });
