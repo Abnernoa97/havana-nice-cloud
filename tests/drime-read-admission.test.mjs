@@ -886,9 +886,6 @@ test('P3 native HD readiness requires the exact network URL; previous and blob l
  assert.match(h,/fetchPriority=\{isActive\?'auto':'low'\}/);
  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(v,/const item=liveDrimeDerivatives\(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
- assert.match(v,/sameDrimeDerivative&&fileSessionConfirmed&&navigator.onLine!==false&&node\?\.complete&&node.naturalWidth>0/);
- assert.match(v,/recordParity\('drime','hd-layer-ready','unknown'/);
- const metrics=await load('src/services/gallery-parity-metrics.ts');
- metrics.recordParity('drime','hd-layer-ready','unknown',42);
- assert.equal(metrics.readParityMetrics().find(x=>x.category==='drime / hd-layer-ready / unknown').p50,42);
+ // The original local-receipt contract and existing timing buckets stay intact.
+ assert.match(v,/\}, \[previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect\]\);/);
 });

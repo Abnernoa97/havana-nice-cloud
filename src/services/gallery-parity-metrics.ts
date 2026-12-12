@@ -2,10 +2,10 @@
  * Time to decoded DOM layer is not a physical display/pixel measurement.
  * Percentiles use the most recent 128 samples per controlled category. */
 export type ParityProvider='google'|'drime'|'shared';
-export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'hd-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
+export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
 export type ParitySource='network-or-cache'|'browser-cache-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
 // Typed callers supply only fixed categories. Guard untyped runtime input as well.
-const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|upload-observed-to-thumbnail|photo-layer-ready|hd-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
+const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
 type Bucket={count:number;recent:number[]};
 const buckets=new Map<string,Bucket>();
 export function parityProvider(item:{storageProvider?:string;accountId:string}):ParityProvider{
