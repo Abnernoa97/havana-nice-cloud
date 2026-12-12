@@ -13,20 +13,36 @@ export function validQuota(value:unknown):value is Required<Quota>{
 }
 const validReserved=(v:number)=>Number.isSafeInteger(v)&&v>=0;
 
+// Read-only admission hints may join a still-running quota request.
+// Never retain a settled quota, and never use this for a write reservation.
+export class ReadOnlyQuotaFlight {
+ private active?:Promise<unknown>;
+ get(service:QuotaPort):Promise<unknown>{
+  if(this.active)return this.active;
+  const pending=Promise.resolve().then(()=>service.getQuota());
+  this.active=pending;
+  const clear=()=>{if(this.active===pending)this.active=undefined;};
+  void pending.then(clear,clear);
+  return pending;
+ }
+}
+
 // Extracted read-only legacy check; same quota policy, with explicit protection
 // against handing an already pinned direct-v2 item to the v1 upload path.
-export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPort|undefined,enabled:string|undefined,spec:DrimeUploadSpec,folderPrefix:string,bestGoogleFree=-1){
+export async function checkLegacyDrimeRecovery(storage:ReadPort,service:QuotaPort|undefined,enabled:string|undefined,spec:DrimeUploadSpec,folderPrefix:string,bestGoogleFree=-1,quotaFlight?:ReadOnlyQuotaFlight){
   if(enabled!=='1'||!service)return {ready:false,reason:'disabled'};
   if(!validDrimeSpec(spec))return {ready:false,reason:'invalid_file'};
-  const [existing,direct,folder,reserved,quota]=await Promise.all([
+  const [existing,direct,folder]=await Promise.all([
     storage.get(DRIME_UPLOAD_PREFIX+spec.id),
     storage.get(DRIME_DIRECT_V2_PREFIX+spec.id),
-    spec.folderKey?storage.get(folderPrefix+spec.folderKey):Promise.resolve(true),
-    storage.get<number>(DRIME_RESERVATION_KEY),
-    service.getQuota().catch(()=>null) as Promise<Quota|null>
+    spec.folderKey?storage.get(folderPrefix+spec.folderKey):Promise.resolve(true)
   ]);
   if(existing||direct)return {ready:false,reason:'existing_journal'};
   if(!folder)return {ready:false,reason:'folder_missing'};
+  // Advisory only. New begin must still obtain its own fresh provider
+  // quota and atomically check folder, identity and current reservations.
+  const quota=await (quotaFlight?quotaFlight.get(service):service.getQuota()).catch(()=>null);
+  const reserved=await storage.get<number>(DRIME_RESERVATION_KEY);
   if(!validQuota(quota)||!validReserved(reserved??0))return {ready:false,reason:'quota_unverified'};
   if(quota.availableBytes-(reserved??0)<spec.size)return {ready:false,reason:'insufficient_space'};
   if(quota.availableBytes-(reserved??0)<=bestGoogleFree)return {ready:false,reason:'google_preferred'};

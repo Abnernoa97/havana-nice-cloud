@@ -5,7 +5,7 @@ import {stripTypeScriptTypes} from 'node:module';
 const coordinator=stripTypeScriptTypes(readFileSync('integrations/drime/coordinator.ts','utf8'),{mode:'strip'});
 const url='data:text/javascript;base64,'+Buffer.from(coordinator).toString('base64');
 const code=stripTypeScriptTypes(readFileSync('integrations/drime/upload-admission.ts','utf8'),{mode:'strip'}).replace("'./coordinator'","'"+url+"'");
-const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX,validDirectNewGeometry,validDirectPilotGeometry,PreparedDirectWindows}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+const {reserveDirectV2,beginDirectV2,DRIME_DIRECT_V2_PREFIX,validDirectNewGeometry,validDirectPilotGeometry,PreparedDirectWindows,checkLegacyDrimeRecovery,ReadOnlyQuotaFlight}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX}=await import(url);
 const MiB=1024*1024,owner='a'.repeat(64),id='11111111-1111-4111-8111-111111111111';
 const spec={id,name:'fixture.mp4',size:10*MiB,mime:'video/mp4',sha256:'b'.repeat(64),folderKey:'album',eventName:'Fixture'};
@@ -227,4 +227,39 @@ test('first window is ephemeral, one-time and only cached after the winning sess
  assert.equal(memory.take(id,owner,j.providerSession,[1,2],101),undefined);
  memory.remember(id,owner,j.providerSession,grants,100);
  assert.equal(memory.take(id,owner,j.providerSession,[1,2],30100),undefined);
+});
+
+test('V4 local rejection avoids quota network calls and keeps identity and folder checks',async()=>{
+ const h=harness(),flight=new ReadOnlyQuotaFlight();
+ const check=(s=spec)=>checkLegacyDrimeRecovery(h.storage,h.service,'1',s,'folder:',-1,flight);
+ assert.deepEqual(await check({...spec,folderKey:'missing'}),{ready:false,reason:'folder_missing'});
+ h.kv.set(DRIME_DIRECT_V2_PREFIX+id,{});
+ assert.deepEqual(await check(),{ready:false,reason:'existing_journal'});
+ assert.equal(h.calls(),0);
+});
+test('V4 simultaneous advisory quota checks share only in-flight request, then reserve reads fresh quota',async()=>{
+ const h=harness(),flight=new ReadOnlyQuotaFlight();
+ let count=0,resolve,entered;
+ const waiting=new Promise(r=>{resolve=r;}),started=new Promise(r=>{entered=r;});
+ h.service.getQuota=async()=>{count++;if(count===1){entered();await waiting;}return {connected:true,totalBytes:20*MiB,usedBytes:0,availableBytes:20*MiB};};
+ const check=()=>checkLegacyDrimeRecovery(h.storage,h.service,'1',spec,'folder:',-1,flight);
+ const a=check(),b=check();await started;
+ // Let the second advisory reader join before releasing the fixture.
+ await new Promise(r=>setImmediate(r));
+ resolve();
+ assert.deepEqual(await Promise.all([a,b]),[{ready:true,reason:'ready'},{ready:true,reason:'ready'}]);
+ assert.equal(count,1);
+ assert.equal((await h.run()).status,'reserved');
+ assert.equal(count,2);
+ const other={...spec,id:'22222222-2222-4222-8222-222222222222',size:MiB};
+ assert.equal((await checkLegacyDrimeRecovery(h.storage,h.service,'1',other,'folder:',-1,flight)).ready,true);
+ assert.equal(count,3);
+});
+test('V4 shared quota failures are never retained or treated as capacity',async()=>{
+ const h=harness(),flight=new ReadOnlyQuotaFlight();let calls=0;
+ h.service.getQuota=async()=>{calls++;if(calls===1)throw Error('fixture offline');return {connected:true,totalBytes:20*MiB,usedBytes:20*MiB,availableBytes:0};};
+ const check=()=>checkLegacyDrimeRecovery(h.storage,h.service,'1',spec,'folder:',-1,flight);
+ assert.deepEqual(await check(),{ready:false,reason:'quota_unverified'});
+ assert.deepEqual(await check(),{ready:false,reason:'insufficient_space'});
+ assert.equal(calls,2);
 });

@@ -16,7 +16,7 @@ import { handleBookRequest } from './book-api';
 import type { BookRecord } from '../src/services/book-types';
 import type { MediaRecord } from '../src/services/media-types';
 import { DRIME_CLEANUP_AGE_MS, DRIME_CLEANUP_LIMIT, isStaleIncompleteDrimeUpload } from '../integrations/drime/cleanup';
-import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry, validQuota, PreparedDirectWindows } from '../integrations/drime/upload-admission';
+import { DRIME_DIRECT_V2_PREFIX, checkLegacyDrimeRecovery, beginDirectV2, validDirectPilotGeometry, validQuota, PreparedDirectWindows, ReadOnlyQuotaFlight } from '../integrations/drime/upload-admission';
 import { directControl, handleDirectV2Request, type DirectCommand } from '../integrations/drime/direct/control';
 import { nativeDrimeAllowsNew } from '../integrations/drime/native-admission';
 import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
@@ -1363,6 +1363,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   private readonly drimeDisplayRecoveryAdmission=new DisplayRecoveryAdmission();
   private readonly drimePreparedWindows=new PreparedDirectWindows();
+  private readonly drimeAdmissionQuotaFlight=new ReadOnlyQuotaFlight();
   // Explicit, authenticated maintenance only. Never called by startup,
   // gallery, viewer, upload status polling, or a scheduled scan.
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
@@ -1504,7 +1505,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async checkDrimeRecovery(spec:DrimeUploadSpec,compareGoogle=false){
     const free=compareGoogle?eligibleDriveUploadAccounts(await this.listStoredGoogleAccounts(),spec.size)[0]?.freeBytes??-1:-1;
-    return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX,free);
+    return checkLegacyDrimeRecovery(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED,spec,FOLDER_PREFIX,free,this.drimeAdmissionQuotaFlight);
   }
   async reserveDrimeDirectV2(spec:DrimeUploadSpec,owner:string,partBytes:number){
     return beginDirectV2(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',spec,owner,partBytes,FOLDER_PREFIX,MEDIA_PREFIX,Date.now(),this.drimePreparedWindows);
