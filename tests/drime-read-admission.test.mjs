@@ -885,7 +885,6 @@ test('P3 native HD readiness requires the exact network URL; previous and blob l
  assert.match(h,/if\(source.startsWith\('blob:'\)\)await node.decode\(\)/);
  assert.match(h,/fetchPriority=\{isActive\?'auto':'low'\}/);
  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
- assert.match(v,/const item=liveDrimeDerivatives\(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
  // The original local-receipt contract and existing timing buckets stay intact.
  assert.match(v,/\}, \[previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect\]\);/);
 });

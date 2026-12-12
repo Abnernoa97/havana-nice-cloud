@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, liveDrimeDerivatives } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { usePhotoGestures } from './usePhotoGestures';
@@ -15,7 +15,7 @@ const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
  * All pinch and drag frames paint imperatively: React re-renders only when the
  * zoomed/unzoomed state changes, never for every touchmove. */
 export default function ViewerPhotoSurface({
-  item: sourceItem,
+  item,
   isActive,
   prepareLocal,
   offlineMode,
@@ -37,7 +37,6 @@ export default function ViewerPhotoSurface({
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
-  const item=liveDrimeDerivatives(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false);
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [decodedOriginal,setDecodedOriginal]=useState<string|null>(null);
   const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
