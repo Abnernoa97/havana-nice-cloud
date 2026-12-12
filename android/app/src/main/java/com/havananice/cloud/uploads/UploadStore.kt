@@ -110,6 +110,18 @@ object UploadStore {
     fun pending(context: Context): List<QueueItem> =
         readAll(context).filter(::isPending).sortedBy { it.retryCount }
 
+    // Same stable priority as pending().firstOrNull, without sorting the queue.
+    @Synchronized
+    internal fun nextPending(context: Context, attempted: Set<String>): QueueItem? =
+        selectNextPendingUpload(readAll(context), attempted)
+
+    @Synchronized
+    internal fun pendingById(context: Context, id: String): QueueItem? =
+        readAll(context).asSequence().filter { it.id == id && isPending(it) }.minByOrNull { it.retryCount }
+
+    @Synchronized
+    internal fun hasPending(context: Context): Boolean = readAll(context).any(::isPending)
+
     @Synchronized
     fun update(context: Context, updated: QueueItem): Boolean {
         val all = readAll(context)
@@ -336,4 +348,16 @@ internal class UploadQueueReadCache<T>(private val maxChars: Int = 2_000_000,
         }
         return decoded.toMutableList()
     }
+}
+
+// Keep the first encounter on ties, exactly like Kotlin's stable sortedBy.
+internal fun selectNextPendingUpload(items: List<QueueItem>, attempted: Set<String>): QueueItem? {
+    var best: QueueItem? = null
+    for (item in items) {
+        if ((item.state != "QUEUED" && item.state != "UPLOADING") || item.id in attempted) continue
+        val current = best
+        if (current == null || item.retryCount < current.retryCount) best = item
+        if (item.retryCount == 0) break // QueueItem.fromJson clamps retries to >= 0.
+    }
+    return best
 }

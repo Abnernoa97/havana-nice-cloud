@@ -111,6 +111,30 @@ class NativeDrimeDirectUploadTest {
         assertEquals(7,parses)
     }
 
+    @Test fun nextPendingMatchesStableRetryOrderForLargeMixedQueues() {
+        val random = java.util.Random(62)
+        for (count in listOf(0, 50, 100, 400, 800)) {
+            repeat(20) {
+                val queue = List(count) { i ->
+                    item.copy(id="fixture-$i", order=i, batchTotal=count,
+                        state=listOf("QUEUED","UPLOADING","DONE","CANCELLED","SKIPPED")[random.nextInt(5)],
+                        retryCount=random.nextInt(5),
+                        category=if(i%4==0) "audio" else "gallery",
+                        storageProvider=listOf("auto","google","drime")[i%3])
+                }
+                val attempted = queue.filter { random.nextBoolean() }.map { it.id }.toSet()
+                val expected = queue.filter { it.state=="QUEUED" || it.state=="UPLOADING" }
+                    .sortedBy { it.retryCount }.firstOrNull { it.id !in attempted }
+                assertEquals(expected, selectNextPendingUpload(queue, attempted))
+                val excluded = attempted + listOfNotNull(expected?.id)
+                assertEquals(queue.filter { it.state=="QUEUED" || it.state=="UPLOADING" }
+                    .sortedBy { it.retryCount }.firstOrNull { it.id !in excluded },
+                    selectNextPendingUpload(queue, excluded))
+                assertNull(selectNextPendingUpload(queue, queue.map { it.id }.toSet()))
+            }
+        }
+    }
+
     @Test fun practicalCeilingMatchesVerifiedLab() {
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.MAX_NEW_BYTES)
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)

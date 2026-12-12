@@ -6,7 +6,8 @@ const root='android/app/src/main/java/com/havananice/cloud/';
 const googleUpload=read(root+'providers/google/NativeGoogleUpload.kt');
 test('native retry is per-file, rotates by retry count and does not discard confirmed Drive ids',()=>{
  const worker=read(root+'uploads/UploadWorker.kt'), store=read(root+'uploads/UploadStore.kt');
- assert.match(worker,/firstOrNull \{ it\.id !in attempted \}/);
+ assert.match(worker,/UploadStore\.nextPending\(applicationContext, attempted\)/);
+ assert.match(store,/selectNextPendingUpload\(readAll\(context\), attempted\)/);
  assert.match(worker,/permanent && saved\.remoteId\.isNullOrBlank\(\)/);
  assert.match(worker,/state = if \(skip\) "SKIPPED" else "QUEUED"/);
  assert.match(store,/filter\(::isPending\)\.sortedBy \{ it\.retryCount \}/);
@@ -131,7 +132,7 @@ test('Plan 92 direct cancellation retains an atomic local tombstone and never mu
  assert.match(worker,/if \(isStopped\) \{\s*outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}\s*return@withContext Result\.retry\(\)/);
  assert.match(worker,/catch \(error: CancellationException\) \{[\s\S]*?outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}\s*throw error/);
  const pause=worker.slice(worker.indexOf('private fun pauseInterruptedDrime'),worker.indexOf('private fun pipelineEligible'));
- assert.match(pause,/it\.id == id/);
+ assert.match(pause,/UploadStore\.pendingById\(applicationContext, id\)/);
  assert.match(pause,/saved\.storageProvider == "drime" && saved\.state == "UPLOADING"/);
  assert.match(pause,/saved\.copy\(state = "QUEUED"/);
 });
@@ -331,4 +332,18 @@ test('V6 queue read cache keys exact stored JSON and never replaces durable writ
  const write=store.slice(store.indexOf('private fun writeAll'),store.indexOf('private fun metadata'));
  assert.match(write,/check\(editor\.commit\(\)\)/);
  assert.doesNotMatch(write,/queueReadCache/);
+});
+
+test('V6c stable next selection and direct pending lookup avoid sorting without changing pair admission or recovery',()=>{
+ const store=read(root+'uploads/UploadStore.kt'),worker=read(root+'uploads/UploadWorker.kt');
+ const select=store.slice(store.indexOf('internal fun selectNextPendingUpload'));
+ assert.match(select,/item\.state != "QUEUED" && item\.state != "UPLOADING"/);
+ assert.match(select,/item\.id in attempted/);
+ assert.match(select,/item\.retryCount < current\.retryCount/);
+ assert.doesNotMatch(select,/sortedBy|\.sort\(/);
+ assert.equal((worker.match(/UploadStore\.nextPending\(applicationContext, attempted\)/g)||[]).length,2);
+ assert.equal((worker.match(/UploadStore\.pendingById\(applicationContext, /g)||[]).length,3);
+ assert.match(worker,/!UploadStore\.hasPending\(applicationContext\)/);
+ assert.match(store,/it\.id == id && isPending\(it\)/);
+ assert.match(store,/readAll\(context\)\.any\(::isPending\)/);
 });

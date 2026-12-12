@@ -83,11 +83,9 @@ internal class NativeUploadRunner(
         while (!isStopped) {
             flushGoogleQuotas()
             if (isStopped) return@withContext Result.retry()
-            val next = UploadStore.pending(applicationContext)
-                .firstOrNull { it.id !in attempted } ?: break
+            val next = UploadStore.nextPending(applicationContext, attempted) ?: break
             attempted += next.id
-            val second = if (pipelineEligible(next)) UploadStore.pending(applicationContext)
-                .firstOrNull { it.id !in attempted }
+            val second = if (pipelineEligible(next)) UploadStore.nextPending(applicationContext, attempted)
                 ?.takeIf { pipelineEligible(it) && it.batchId == next.batchId && it.folderKey == next.folderKey } else null
             val outcomes = if (second != null) {
                 val pair = runDrimePair({ isStopped },
@@ -121,7 +119,7 @@ internal class NativeUploadRunner(
                     return@withContext Result.retry()
                 }
                 // Read the current stored state, not the stale snapshot before upload.
-                val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == next.id }
+                val saved = UploadStore.pendingById(applicationContext, next.id)
                 if (saved != null) {
                     val permanent = generateSequence<Throwable>(error) { it.cause }
                         .any { it is UploadSourceUnavailable || it is UploadTargetUnavailable }
@@ -143,7 +141,7 @@ internal class NativeUploadRunner(
             if (halt) break
         }
         flushGoogleQuotas(force = true)
-        val drained = UploadStore.pending(applicationContext).isEmpty()
+        val drained = !UploadStore.hasPending(applicationContext)
         notifyCurrentStatus(final = drained)
         if (drained) UploadNotificationGuard.clearWaiting(applicationContext)
         else UploadNotificationGuard.repostWaiting(applicationContext)
@@ -153,7 +151,7 @@ internal class NativeUploadRunner(
     // Invoked only after the transfer call has unwound; preserve durable
     // receipts and let the same unique WorkManager job resume the session.
     private fun pauseInterruptedDrime(id: String) {
-        val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == id } ?: return
+        val saved = UploadStore.pendingById(applicationContext, id) ?: return
         if (saved.storageProvider == "drime" && saved.state == "UPLOADING")
             UploadStore.update(applicationContext, saved.copy(state = "QUEUED",
                 error = "Drime: recuperación pendiente; transferencia interrumpida. Se reanudará automáticamente."))
@@ -199,7 +197,7 @@ internal class NativeUploadRunner(
         } catch (error: GoogleUploadCapacityUnavailable) {
             // Read the latest durable state. An existing session or an
             // ambiguous final acknowledgement must stay with its provider.
-            val saved = UploadStore.pending(applicationContext).firstOrNull { it.id == item.id } ?: throw error
+            val saved = UploadStore.pendingById(applicationContext, item.id) ?: throw error
             if (isStopped) throw error
             if (!NativeDrimePolicy.canReadmitUnstartedGoogle(saved)) {
                 val reason = if (saved.uploadedBytes > 0L || saved.finalChunkUncertain || !saved.sessionUrl.isNullOrBlank() ||
