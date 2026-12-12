@@ -76,7 +76,12 @@ test('single upload worker delegates Google transfer without changing durable ad
  assert.match(w,/private val googleApi = GoogleDriveUploadApi\(client, statusClient\)/);
  assert.match(w,/NativeGoogleUpload\(applicationContext, googleApi, chunkClient\)/);
  assert.match(w,/googleUpload.upload\(item, cookie, \{ notifyProgress\(\) \}, \{ notifyCurrentStatus\(\) \}, \{ isStopped \}\) \{ accountId, bytes ->/);
- assert.match(w,/firstOrNull \{ it.id !in attempted \}/);
+ assert.match(w,/UploadStore\.nextPending\(applicationContext, attempted\)/);
+ const store=read('uploads/UploadStore.kt');
+ const selector=store.slice(store.indexOf('internal fun selectNextPendingUpload'));
+ assert.match(selector,/item\.id in attempted/);
+ assert.match(selector,/item\.retryCount < current\.retryCount/);
+ assert.match(selector,/item\.state != "QUEUED" && item\.state != "UPLOADING"/);
  assert.match(w,/CookieManager.getInstance\(\).getCookie/);
  assert.doesNotMatch(w,/UriChunkRequestBody|queryResumeStatus\(|persistCompletedFile\(/);
  assert.doesNotMatch(g,/CoroutineWorker|CookieManager|NativeDrimeUpload|setForeground|UploadScheduler/);
