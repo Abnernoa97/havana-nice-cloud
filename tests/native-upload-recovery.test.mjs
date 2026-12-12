@@ -347,3 +347,18 @@ test('V6c stable next selection and direct pending lookup avoid sorting without 
  assert.match(store,/it\.id == id && isPending\(it\)/);
  assert.match(store,/readAll\(context\)\.any\(::isPending\)/);
 });
+
+test('V6d status projection retains all progress fields and uses current live and durable bytes',()=>{
+ const store=read(root+'uploads/UploadStore.kt');
+ const status=store.slice(store.indexOf('private fun statusOf'),store.indexOf('fun clearCompletedBatches'));
+ const projection=store.slice(store.indexOf('internal fun summarizeUploadStatus'));
+ assert.match(status,/summarizeUploadStatus\(queue, inFlightBytes, ::canCancelPending\)/);
+ for(const field of ['active','transferState','queueId','completedRemoteIds','completedDrimeRemoteIds','total','current','percent','sentBytes','confirmedBytes','done','skipped','cancelable','totalBytes','text','completed','error'])assert.ok(status.includes('.put("'+field+'"'),field);
+ assert.match(status,/pending\?\.error \?: totals\.firstPendingError \?: totals\.lastSkippedError/);
+ assert.match(projection,/for \(item in queue\)/);
+ assert.match(projection,/if \(uploading\) liveBytes\[item\.id\] \?: 0L else 0L/);
+ assert.match(projection,/result\.confirmedBytes \+= item\.uploadedBytes\.coerceIn/);
+ assert.match(projection,/result\.lastSkippedError = item\.error/);
+ assert.match(projection,/if \(canCancel\(item\)\) result\.cancelable\+\+/);
+ assert.doesNotMatch(projection,/\.sortedBy|\.filter\(|\.sumOf|\.count\(/);
+});

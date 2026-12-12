@@ -213,23 +213,18 @@ object UploadStore {
                 .put("completed", false)
         }
 
-        val pendingIndex = queue.indexOfFirst { it.state == "UPLOADING" }.takeIf { it >= 0 }
-            ?: queue.indexOfFirst(::isPending)
-        val completed = pendingIndex < 0
-        val pending = if (completed) null else queue[pendingIndex]
-        val totalBytes = queue.sumOf { it.size }.coerceAtLeast(1L)
-        val confirmedBytes = queue.sumOf { it.uploadedBytes.coerceIn(0L, it.size) }
-        val sentBytes = queue.sumOf { item ->
-            val live = if (item.state == "UPLOADING") inFlightBytes[item.id] ?: 0L else 0L
-            maxOf(item.uploadedBytes, live).coerceIn(0L, item.size)
-        }
+        val totals = summarizeUploadStatus(queue, inFlightBytes, ::canCancelPending)
+        val pending = totals.firstUploading ?: totals.firstPending
+        val completed = pending == null
+        val totalBytes = totals.totalBytes.coerceAtLeast(1L)
+        val confirmedBytes = totals.confirmedBytes
+        val sentBytes = totals.sentBytes
         val percent = ((sentBytes * 100L) / totalBytes).toInt().coerceIn(0, 100)
-        val done = queue.count { it.state == "DONE" }
-        val skipped = queue.count { it.state == "SKIPPED" || it.state == "CANCELLED" }
+        val done = totals.done
+        val skipped = totals.skipped
         val current = if (completed) queue.size else (done + skipped + 1).coerceAtMost(queue.size)
         val error = if (pending?.state == "UPLOADING") pending.error else
-            pending?.error ?: queue.firstOrNull { isPending(it) && it.error != null }?.error
-                ?: queue.lastOrNull { it.state == "SKIPPED" }?.error
+            pending?.error ?: totals.firstPendingError ?: totals.lastSkippedError
 
         return JSONObject()
             .put("active", !completed)
@@ -240,8 +235,8 @@ object UploadStore {
                 else -> "queued"
             })
             .put("queueId", queue.first().id)
-            .put("completedRemoteIds", JSONArray(queue.filter { it.state == "DONE" }.mapNotNull { it.remoteId }))
-            .put("completedDrimeRemoteIds", JSONArray(queue.filter { it.state == "DONE" && it.storageProvider == "drime" }.mapNotNull { it.remoteId }))
+            .put("completedRemoteIds", JSONArray(totals.completedRemoteIds))
+            .put("completedDrimeRemoteIds", JSONArray(totals.completedDrimeRemoteIds))
             .put("total", queue.size)
             .put("current", current)
             .put("percent", if (completed && skipped == 0) 100 else percent)
@@ -249,7 +244,7 @@ object UploadStore {
             .put("confirmedBytes", confirmedBytes)
             .put("done", done)
             .put("skipped", skipped)
-            .put("cancelable", queue.count(::canCancelPending))
+            .put("cancelable", totals.cancelable)
             .put("totalBytes", totalBytes)
             .put(
                 "text",
@@ -360,4 +355,50 @@ internal fun selectNextPendingUpload(items: List<QueueItem>, attempted: Set<Stri
         if (item.retryCount == 0) break // QueueItem.fromJson clamps retries to >= 0.
     }
     return best
+}
+
+
+// Display-only projection, with exactly the existing state and error precedence.
+// The caller holds the UploadStore monitor while reading live and durable state.
+internal class UploadStatusTotals {
+    var firstUploading: QueueItem? = null
+    var firstPending: QueueItem? = null
+    var firstPendingError: String? = null
+    var lastSkippedError: String? = null
+    var totalBytes = 0L
+    var confirmedBytes = 0L
+    var sentBytes = 0L
+    var done = 0
+    var skipped = 0
+    var cancelable = 0
+    val completedRemoteIds = mutableListOf<String>()
+    val completedDrimeRemoteIds = mutableListOf<String>()
+}
+
+internal fun summarizeUploadStatus(queue: List<QueueItem>, liveBytes: Map<String, Long>,
+                                   canCancel: (QueueItem) -> Boolean): UploadStatusTotals {
+    val result = UploadStatusTotals()
+    for (item in queue) {
+        val uploading = item.state == "UPLOADING"
+        val pending = uploading || item.state == "QUEUED"
+        if (uploading && result.firstUploading == null) result.firstUploading = item
+        if (pending && result.firstPending == null) result.firstPending = item
+        if (pending && result.firstPendingError == null) result.firstPendingError = item.error
+        // A last skipped item with no error must replace any earlier error.
+        if (item.state == "SKIPPED") result.lastSkippedError = item.error
+        result.totalBytes += item.size
+        result.confirmedBytes += item.uploadedBytes.coerceIn(0L, item.size)
+        val live = if (uploading) liveBytes[item.id] ?: 0L else 0L
+        result.sentBytes += maxOf(item.uploadedBytes, live).coerceIn(0L, item.size)
+        if (item.state == "DONE") {
+            result.done++
+            item.remoteId?.let { id ->
+                result.completedRemoteIds.add(id)
+                if (item.storageProvider == "drime") result.completedDrimeRemoteIds.add(id)
+            }
+        }
+        if (item.state == "SKIPPED" || item.state == "CANCELLED") result.skipped++
+        if (canCancel(item)) result.cancelable++
+    }
+    return result
 }

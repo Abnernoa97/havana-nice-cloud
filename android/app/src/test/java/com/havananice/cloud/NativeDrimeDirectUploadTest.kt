@@ -135,6 +135,39 @@ class NativeDrimeDirectUploadTest {
         }
     }
 
+    @Test fun statusProjectionMatchesPreviousScansForMixedLargeQueues() {
+        val random = java.util.Random(76)
+        for (count in listOf(0, 1, 50, 100, 400, 800)) repeat(20) {
+            val queue = List(count) { i ->
+                item.copy(id="fixture-$i", order=i, batchTotal=count,
+                    state=listOf("QUEUED","UPLOADING","DONE","CANCELLED","SKIPPED")[random.nextInt(5)],
+                    uploadedBytes=random.nextInt(1000).toLong(), size=800,
+                    error=if(random.nextBoolean()) null else "fixture error $i",
+                    remoteId=if(random.nextBoolean()) null else "remote-$i",
+                    category=if(i%4==0) "audio" else "gallery",
+                    storageProvider=listOf("auto","google","drime")[i%3])
+            }
+            val live = queue.associate { it.id to random.nextInt(1200).toLong() }
+            val canCancel: (QueueItem)->Boolean = { it.state=="QUEUED" && it.remoteId==null }
+            for (group in listOf(queue,queue.filter{it.category=="gallery"},queue.filter{it.category=="audio"})) {
+                val actual=summarizeUploadStatus(group,live,canCancel)
+                val pending: (QueueItem)->Boolean={it.state=="QUEUED"||it.state=="UPLOADING"}
+                assertEquals(group.firstOrNull {it.state=="UPLOADING"},actual.firstUploading)
+                assertEquals(group.firstOrNull(pending),actual.firstPending)
+                assertEquals(group.firstOrNull{pending(it)&&it.error!=null}?.error,actual.firstPendingError)
+                assertEquals(group.lastOrNull{it.state=="SKIPPED"}?.error,actual.lastSkippedError)
+                assertEquals(group.sumOf{it.size},actual.totalBytes)
+                assertEquals(group.sumOf{it.uploadedBytes.coerceIn(0L,it.size)},actual.confirmedBytes)
+                assertEquals(group.sumOf{maxOf(it.uploadedBytes,if(it.state=="UPLOADING") live[it.id]?:0L else 0L).coerceIn(0L,it.size)},actual.sentBytes)
+                assertEquals(group.count{it.state=="DONE"},actual.done)
+                assertEquals(group.count{it.state=="SKIPPED"||it.state=="CANCELLED"},actual.skipped)
+                assertEquals(group.count(canCancel),actual.cancelable)
+                assertEquals(group.filter{it.state=="DONE"}.mapNotNull{it.remoteId},actual.completedRemoteIds)
+                assertEquals(group.filter{it.state=="DONE"&&it.storageProvider=="drime"}.mapNotNull{it.remoteId},actual.completedDrimeRemoteIds)
+            }
+        }
+    }
+
     @Test fun practicalCeilingMatchesVerifiedLab() {
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.MAX_NEW_BYTES)
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)
