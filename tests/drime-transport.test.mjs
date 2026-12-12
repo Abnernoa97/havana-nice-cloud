@@ -520,7 +520,7 @@ test('bounded derivative failures retain actual HTTP status and only safe retry 
 test('D3 combined direct thumbnail verifies one live private model before a single bounded thumbnail fetch',async()=>{
  const {readFileSync}=await import('node:fs');
  const {stripTypeScriptTypes}=await import('node:module');
- const {canonicalInlineMime}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('integrations/drime/delivery.ts','utf8'),{mode:'strip'})).toString('base64'));
+ const {canonicalInlineMime}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync(new URL('../integrations/drime/delivery.ts',import.meta.url),'utf8'),{mode:'strip'})).toString('base64'));
  const id={remoteId:'9',remoteHash:'source',size:82};
  const signed='https://example.r2.cloudflarestorage.com/bucket/thumb.jpg?X-Amz-Signature=synthetic';
  const e={id:9,hash:'source',file_size:82,workspace_id:0,type:'image',public:false,name:'photo.jpg',mime:'image/jpeg',deleted_at:null,is_deleted:false,thumbnail_url:signed};
