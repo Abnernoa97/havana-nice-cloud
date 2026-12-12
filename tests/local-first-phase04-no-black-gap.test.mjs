@@ -75,40 +75,59 @@ assert(code.includes('index={viewerIndex}'),'single viewer index stays in App st
 console.log('PASS: verified neighbor preview and thumbnail read from existing phone cache, no network, no originals, decoded image retained across swipe; version/auth checks intact.');
 
 
-// Execute the actual gallery effect, not a separate timeout implementation.
+// Execute the actual gallery effect and late-hit predicate with deterministic
+// time and local receipt results. No browser storage or provider requests.
 {
  const source=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  const start=source.indexOf('    if (!canReadLocal || sessionUrl) return;');
- const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect]);',start);
+ const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect,fileSessionConfirmed]);',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
- const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect',code);
- function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined,canRecoverDirect=false){
-  const timers=new Map(),updates=[],revoked=[];let n=0,resolve,reject,reads=0;
+ const memory=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
+ const boundary=memory.indexOf('export function acceptLateDrimeThumbnail(');
+ assert.ok(boundary>=0);
+ const acceptLateDrimeThumbnail=new Function(stripTypeScriptTypes(memory.slice(boundary).replace('export function','function'),{mode:'strip'})+';return acceptLateDrimeThumbnail;')();
+ const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect','fileSessionConfirmed','navigator','performance','recordParity','acceptLateDrimeThumbnail',code);
+ function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined,canRecoverDirect=false,session=true){
+  const timers=new Map(),updates=[],revoked=[],metrics=[];let n=0,resolve,reject,reads=0,now=0;
   const pending=new Promise((a,b)=>{resolve=a;reject=b;});
-  const kinds=[];
+  const kinds=[],imageRef={current:{naturalWidth:0}},network={onLine:true};
   const win={setTimeout(fn,ms){assert.equal(ms,250);timers.set(++n,fn);return n;},clearTimeout(id){timers.delete(id);}};
-  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{}, {current:null},win,undefined,{revokeObjectURL:v=>revoked.push(v)},250,canRecoverDirect);
-  return {timers,updates,revoked,resolve,reject,cleanup,reads,kinds,tick(){for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
+  const cleanup=run(allowed,sessionUrl,drime,mode,'v1',kind=>{reads++;kinds.push(kind);return kind==='preview'?Promise.resolve({status:'hit',url:'blob:preview'}):pending;},v=>updates.push(v),()=>{},imageRef,win,undefined,{revokeObjectURL:v=>revoked.push(v)},250,canRecoverDirect,session,network,{now:()=>now},(...args)=>metrics.push(args),acceptLateDrimeThumbnail);
+  return {timers,updates,revoked,metrics,resolve,reject,cleanup,reads,kinds,imageRef,network,tick(){now=250;for(const [id,fn] of [...timers]){timers.delete(id);fn();}}};
  }
  const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve();};
  let f=fixture('online',true,true,'blob:verified-session');assert.equal(f.reads,0);assert.equal(f.timers.size,0);assert.equal(f.updates.length,0);
  f=fixture();assert.equal(f.reads,1);assert.equal(f.timers.size,1);
- f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.resolve({status:'hit',url:'blob:late'});await settle();
- assert.deepEqual(f.revoked,['blob:late']);assert.equal(f.updates.length,1);f.cleanup();
- f=fixture();f.resolve({status:'hit',url:'blob:fast'});await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:fast'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:fast']);
- f=fixture();f.cleanup();assert.equal(f.timers.size,0);f.resolve({status:'hit',url:'blob:old'});await settle();assert.deepEqual(f.revoked,['blob:old']);assert.equal(f.updates.length,0);
+ f.tick();assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.resolve({status:'hit',url:'blob:late'});await settle();
+ assert.deepEqual(f.revoked,[]);assert.deepEqual(f.updates,[null,{identity:'v1',url:null},{identity:'v1',url:'blob:late'}]);
+ assert.deepEqual(f.metrics,[['drime','thumbnail-local-wait','unknown',250]]);
+ f.cleanup();assert.deepEqual(f.revoked,['blob:late']);
+ for(const reason of ['painted','disconnected','unconfirmed','offline-recovery','cancelled']){
+  f=reason==='unconfirmed'?fixture('online',true,true,undefined,false,false):reason==='offline-recovery'?fixture('offline',true,true,undefined,true):fixture();
+  f.tick();
+  if(reason==='painted')f.imageRef.current.naturalWidth=200;
+  if(reason==='disconnected')f.network.onLine=false;
+  if(reason==='cancelled')f.cleanup();
+  f.resolve({status:'hit',url:'blob:late'});await settle();
+  assert.deepEqual(f.updates,[null,{identity:'v1',url:null}],reason);
+  assert.deepEqual(f.revoked,['blob:late'],reason);
+  f.cleanup();
+ }
+ f=fixture();f.resolve({status:'hit',url:'blob:fast'});await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[null,{identity:'v1',url:'blob:fast'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:fast']);
+ assert.deepEqual(f.metrics,[['drime','thumbnail-local-wait','local',0]]);
+ f=fixture();f.cleanup();assert.equal(f.timers.size,0);f.resolve({status:'hit',url:'blob:old'});await settle();assert.deepEqual(f.revoked,['blob:old']);assert.deepEqual(f.updates,[null]);
  for(const [mode,drime,allowed] of [['offline',true,true],['online',false,true],['pending',true,false]]){
-  f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.equal(f.updates.length,0);
+  f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.deepEqual(f.updates,drime&&allowed?[null]:[]);
   assert.equal(f.reads,allowed?1:0);f.cleanup?.();
  }
- f=fixture('offline',true,true,undefined,true);assert.equal(f.timers.size,1);f.tick();assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
- f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
- f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[{identity:'v1',url:null}]);f.cleanup();
+ f=fixture('offline',true,true,undefined,true);assert.equal(f.timers.size,1);f.tick();assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.cleanup();
+ f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[null,{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
+ f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.cleanup();
  assert.match(source,/localMode === 'pending' \? \(canReadDirect \? remoteSrc : undefined\)/);
  assert.match(source,/const canReadDirect = isDrime && fileSessionConfirmed && navigator.onLine !== false && thumbnailBase.includes\('\?drimeId='\)/);
  assert.match(source,/!recoveringCatalog \|\| navigator.onLine !== false/);
- console.log('PASS bounded authenticated Drime local thumbnail wait and late URL cleanup');
+ console.log('PASS bounded authenticated Drime local thumbnail wait, late verified hit and cleanup');
 }
 
 
