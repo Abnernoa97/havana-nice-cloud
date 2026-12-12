@@ -227,12 +227,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000);
 
-  // Share only overlapping requests for exactly the same catalog revision.
-  // The HTTP owner still checks the authoritative revision after all reads.
-  /** Candidate snapshot origin: never certify a list obtained during an
-   * untracked mutation, orphan repair or revision change. Share only
-   * overlapping complete reads of the exact revision AND mutation generation.
-   * Each caller still verifies the revision and obtains its own proof. */
+  /** Certify snapshots only for the same stable revision and mutation generation. */
   async readCertifiedCatalogSnapshot() {
     const readStamp = this.drimeReadCatalog.stamp;
     const generation = this.catalogRevisionJournal.generation;
@@ -259,10 +254,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
 
-  /** Internal candidate reader, not exposed via HTTP yet. Read only keys
-   * covered by a continuous committed revision chain. Unknown state falls
-   * back to the existing full bootstrap; never repair rows in this path.
-   */
+  /** Internal candidate reader: read only certified change keys; never repair rows. */
   async readCatalogDelta(baseRevision: string, snapshotProof: string) {
     if (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 128) return null;
     const generation = this.catalogRevisionJournal.generation;
@@ -2904,8 +2896,7 @@ export default {
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
       const store = googleStore(env);
       let etag = '';
-      // Fetch in stages so a Durable Object failure identifies its specific
-      // read without exposing account names, tokens, paths or original files.
+      // Report only safe storage failure stages.
       let stage = 'accounts';
       let recoveredSnapshotProof: string | null = null;
       let accounts: PublicGoogleAccount[];
@@ -2922,8 +2913,7 @@ export default {
           }
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
-        // Old clients and the disabled gate keep the original full response.
-        // The private certificate is a continuity proof, not authorization.
+        // Continuity proof is not authorization.
         if (env.CATALOG_DELTA_ENABLED === '1' &&
             request.headers.get('x-hn-catalog-delta') === '1') {
           stage = 'catalog';
@@ -2942,8 +2932,7 @@ export default {
               });
             }
           }
-          // Unknown/expired proof or missing history: obtain a complete fresh
-          // snapshot. Never stitch old independent lists or retry a quota error.
+          // Unknown continuity requires a complete certified snapshot.
           const snapshot = await store.readCertifiedCatalogSnapshot();
           if (!snapshot) {
             return json({ error: 'bootstrap_catalog_changed_during_read' }, {
@@ -2960,13 +2949,11 @@ export default {
               'x-hn-catalog-snapshot-proof': snapshot.snapshotProof },
           });
         }
-        // Legacy Android full-catalog callers may share the same attested
-        // snapshot as the PWA, without changing their HTTP contract.
+        // Legacy callers share the attested snapshot.
         const legacySnapshot = await store.readCertifiedCatalogSnapshot();
         if (legacySnapshot && legacySnapshot.revision === revision) {
           ({ accounts, folders, items } = legacySnapshot);
-          // A rejected delta deliberately retries without opt-in. Preserve
-          // the already-certified base so its NEXT revision need not scan again.
+          // Preserve the certified base after delta recovery.
           if (env.CATALOG_DELTA_ENABLED === '1') recoveredSnapshotProof = legacySnapshot.snapshotProof;
         } else {
           if (await store.getCatalogRevision() !== revision) {
@@ -2978,8 +2965,7 @@ export default {
           stage = 'media';
           items = await store.listBootstrapMedia(revision);
         }
-        // Catalog reads occur across several awaited storage operations.
-        // Do not label a mixed-revision result as a complete verified snapshot.
+        // Reject mixed-revision results.
         if (await store.getCatalogRevision() !== revision) {
           return json({error: 'bootstrap_catalog_changed_during_read'}, {status: 503});
         }
@@ -2994,8 +2980,7 @@ export default {
         );
       }
 
-      // The Worker alone owns auth and the twice-verified catalog reads.
-      // The pure response builder cannot access Drive, storage or cache.
+      // Auth and revision checks remain in the Worker.
       return json(buildBootstrapCatalogResponse({
         configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
         callback: `${url.origin}/api/oauth/google/callback`,
