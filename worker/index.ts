@@ -1364,8 +1364,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly drimeDisplayRecoveryAdmission=new DisplayRecoveryAdmission();
   private readonly drimePreparedWindows=new PreparedDirectWindows();
   private readonly drimeAdmissionQuotaFlight=new ReadOnlyQuotaFlight();
-  // Explicit, authenticated maintenance only. Never called by startup,
-  // gallery, viewer, upload status polling, or a scheduled scan.
+  // Authenticated maintenance only; never startup, gallery, viewer, upload polling or scheduled scans.
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin('drime:'+id);
     try {
