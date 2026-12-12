@@ -27,6 +27,8 @@ internal class NativeDrimeDirectJournal(
     }
     private val target = File(directory, "direct-v2-$id.bin")
     private val records = sortedMapOf<Int, DirectPartRecord>()
+    // Only the validated, durable ledger may advance this in-memory total.
+    private var confirmedTotal = 0L
     init { if (target.exists()) load() }
 
     private fun valid(r: DirectPartRecord) {
@@ -38,6 +40,7 @@ internal class NativeDrimeDirectJournal(
             Regex("[a-f0-9]{64}").matches(p.sha256) && Regex("\"[^\"\\r\\n]{1,128}\"").matches(p.etag))
     }
     private fun load() {
+        var loadedConfirmed = 0L
         DataInputStream(target.inputStream().buffered()).use { input ->
             val format = input.readUTF()
             require(format == "HNC-DRIME-DIRECT-2" || format == "HNC-DRIME-DIRECT-3")
@@ -54,9 +57,11 @@ internal class NativeDrimeDirectJournal(
                 val record = DirectPartRecord(n, phase, receipt)
                 valid(record)
                 require(records.put(n, record) == null)
+                if (phase == DirectPartPhase.CONFIRMED) loadedConfirmed += geometry.length(n)
             }
             require(input.read() == -1)
         }
+        confirmedTotal = loadedConfirmed
     }
     // Single-owner journal; atomic replacement and sync file content before rename.
     // No credential, signed URL, or media bytes are serialized. The caller must
@@ -64,6 +69,7 @@ internal class NativeDrimeDirectJournal(
     private fun save(next: Map<Int, DirectPartRecord>) {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Drime: no se pudo guardar el progreso.")
         val temp = File.createTempFile("direct-v2-", ".pending", directory)
+        var nextConfirmed = 0L
         try {
             FileOutputStream(temp).use { file ->
                 val out = DataOutputStream(file.buffered())
@@ -72,6 +78,7 @@ internal class NativeDrimeDirectJournal(
                 out.writeInt(next.size)
                 next.toSortedMap().values.forEach { r ->
                     valid(r); out.writeInt(r.part); out.writeUTF(r.phase.name)
+                    if (r.phase == DirectPartPhase.CONFIRMED) nextConfirmed += geometry.length(r.part)
                     r.receipt?.let { p -> out.writeLong(p.size); out.writeUTF(p.etag); out.writeUTF(p.sha256); out.writeUTF(p.attempt ?: "") }
                 }
                 out.flush(); file.fd.sync()
@@ -79,6 +86,7 @@ internal class NativeDrimeDirectJournal(
             Files.move(temp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
         } finally { temp.delete() }
         records.clear(); records.putAll(next)
+        confirmedTotal = nextConfirmed
     }
     // Cross-instance/process lock; never delete a lock path while another
     // owner may hold it. Reload after acquiring to avoid stale snapshots.
@@ -90,7 +98,7 @@ internal class NativeDrimeDirectJournal(
             catch (_: java.nio.channels.OverlappingFileLockException) { null }
             if (lock == null) throw IOException("Drime: otra transferencia usa esta sesión.")
             lock.use {
-                synchronized(this) { records.clear(); if (target.exists()) load() }
+                synchronized(this) { records.clear(); confirmedTotal = 0L; if (target.exists()) load() }
                 return block()
             }
         }
@@ -101,7 +109,7 @@ internal class NativeDrimeDirectJournal(
     }
     @Synchronized fun snapshot(): List<DirectPartRecord> = records.values.toList()
     @Synchronized fun unstarted(): List<Int> = (1..geometry.count).filter { !records.containsKey(it) }
-    @Synchronized fun confirmedBytes(): Long = records.values.filter { it.phase == DirectPartPhase.CONFIRMED }.sumOf { geometry.length(it.part) }
+    @Synchronized fun confirmedBytes(): Long = confirmedTotal
     @Synchronized fun begin(part: Int) = beginWindow(listOf(part))
     // All intents are durable before issuing any grant. A two-part window
     // needs one atomic replacement/fsync, not two.

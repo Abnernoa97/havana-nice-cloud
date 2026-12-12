@@ -375,3 +375,15 @@ test('V6e local queue timings preserve durable commit and existing status fields
  assert.match(write,/else NativeDrimeUploadTiming\.measure\("queueApply"\) \{ editor\.apply\(\) \}/);
  assert.match(timing,/recentUs\.size > 128/);
 });
+
+test('V7a journal confirmed total advances only after durable replacement and validates reload',()=>{
+ const j=read(root+'providers/drime/direct/NativeDrimeDirectJournal.kt');
+ assert.match(j,/private var confirmedTotal = 0L/);
+ assert.match(j,/fun confirmedBytes\(\): Long = confirmedTotal/);
+ assert.match(j,/if \(phase == DirectPartPhase\.CONFIRMED\) loadedConfirmed \+= geometry\.length\(n\)/);
+ assert.match(j,/require\(input\.read\(\) == -1\)[\s\S]*?confirmedTotal = loadedConfirmed/);
+ assert.match(j,/if \(r\.phase == DirectPartPhase\.CONFIRMED\) nextConfirmed \+= geometry\.length\(r\.part\)/);
+ assert.ok(j.indexOf('file.fd.sync()')<j.indexOf('Files.move(temp.toPath()'));
+ assert.ok(j.indexOf('Files.move(temp.toPath()')<j.indexOf('confirmedTotal = nextConfirmed'));
+ assert.match(j,/records\.clear\(\); confirmedTotal = 0L; if \(target\.exists\(\)\) load\(\)/);
+});

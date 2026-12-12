@@ -88,6 +88,27 @@ class NativeDrimeDirectJournalTest {
         assertEquals(listOf(1,2),j.unstarted())
     }
 
+    @Test fun tenGbLedgerCountsExactConfirmedBytesWithoutAnyMediaTransfer() {
+        val large=NativeDrimeDirectGeometry(10_000_000_000L,64L*1024*1024)
+        assertEquals(150,large.count)
+        fun open()=NativeDrimeDirectJournal(temp.root,id,large,hash)
+        val j=open()
+        var expected=0L
+        for (parts in (1..large.count).toList().chunked(2)) {
+            j.beginWindow(parts)
+            val receipts=parts.map { n -> NativeDrimeDirectProvisional(n,large.length(n),"\"part-$n\"","b".repeat(64)) }
+            for (receipt in receipts) j.provisional(receipt)
+            assertEquals(expected,j.confirmedBytes())
+            assertEquals(expected,open().confirmedBytes())
+            j.confirmWindow(receipts)
+            expected+=receipts.sumOf { it.size }
+            assertEquals(expected,j.confirmedBytes())
+            assertEquals(expected,open().confirmedBytes())
+        }
+        assertEquals(large.size,j.confirmedBytes())
+        assertEquals(large.size,j.snapshot().filter{it.phase==DirectPartPhase.CONFIRMED}.sumOf{large.length(it.part)})
+    }
+
     @Test fun attemptPersistsAcrossReopenWithoutStoringBearer() {
         val j=journal();j.begin(1)
         val attempt=UUID.randomUUID().toString()
