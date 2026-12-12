@@ -366,4 +366,58 @@ class NativeDrimeDirectEngineTest {
         }).run()
         assertEquals("123",result.remoteId);assertEquals(1,sent);assertEquals(geo.size,local.confirmedBytes())
     }
+    @Test fun multipleWindowsReuseAtMostTwoThreadsAndReconcileBeforeNextIssue() {
+        val geo=NativeDrimeDirectGeometry(20L*1024*1024+64,5L*1024*1024)
+        val local=NativeDrimeDirectJournal(temp.root,id,geo,hash)
+        val remote=java.util.concurrent.ConcurrentHashMap<Int,DirectRemotePart>()
+        val threads=java.util.concurrent.ConcurrentHashMap.newKeySet<Thread>()
+        val active=java.util.concurrent.atomic.AtomicInteger()
+        val windows=mutableListOf<List<Int>>()
+        var reconciled=0
+        var finished=0
+        val control=object:NativeDrimeDirectControl {
+            override fun reconcile(receipts:List<NativeDrimeDirectProvisional>):DirectRemoteSnapshot {
+                assertEquals(0,active.get())
+                reconciled++
+                return DirectRemoteSnapshot(id,hash,geo.size,geo.partBytes,emptyList(),remote.values.sortedBy{it.part})
+            }
+            override fun issue(parts:List<Int>):List<NativeDrimeDirectGrant> {
+                assertEquals(0,active.get())
+                assertEquals(windows.size,reconciled)
+                windows.add(parts)
+                return parts.map { part ->
+                    val url="https://$host/fixture/$key?partNumber=$part&uploadId=fixture&X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Signature="+"a".repeat(64)+"&X-Amz-Date=20261211T010000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host"
+                    NativeDrimeDirectGrant.verify(url,key,"fixture",part,geo,scope,now)
+                }
+            }
+            override fun finish():DirectFinalReceipt {
+                assertEquals(0,active.get())
+                assertEquals(3,reconciled)
+                assertEquals(geo.size,local.confirmedBytes())
+                finished++
+                return DirectFinalReceipt(id,geo.size,hash,"123",true,true,true,true)
+            }
+        }
+        val result=NativeDrimeDirectEngine(local,hash,control,{offset ->
+            ByteArrayInputStream(ByteArray(minOf(geo.partBytes,geo.size-offset).toInt()))
+        },{grant,body ->
+            threads.add(Thread.currentThread())
+            assertTrue(active.incrementAndGet()<=2)
+            try {
+                body.writeTo(Buffer())
+                val receipt=NativeDrimeDirectProvisional(grant.part,grant.length,"\"multi-${grant.part}\"",body.checksum())
+                remote[grant.part]=DirectRemotePart(grant.part,grant.length,receipt.etag,receipt.sha256)
+                receipt
+            } finally { active.decrementAndGet() }
+        },freshEmptySession=true,beforeFinish={
+            assertEquals(0,active.get())
+            assertEquals(geo.size,local.confirmedBytes())
+        }).run()
+        assertEquals("123",result.remoteId)
+        assertEquals(listOf(listOf(1,2),listOf(3,4),listOf(5)),windows)
+        assertEquals(2,threads.size)
+        assertEquals(1,finished)
+        threads.forEach { it.join(1000); assertFalse(it.isAlive) }
+    }
+
 }

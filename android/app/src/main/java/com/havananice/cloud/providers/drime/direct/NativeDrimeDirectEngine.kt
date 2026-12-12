@@ -168,40 +168,42 @@ internal class NativeDrimeDirectEngine(
         // execution, while holding the journal lock and with no local intent.
         // Lost replies, restored journals and older servers always reconcile.
         var held = if (freshEmptySession && journal.snapshot().isEmpty()) emptySet<Int>() else reconcile()
-        while (journal.confirmedBytes() < g.size) {
-            active()
-            val local = journal.snapshot().associateBy { it.part }
-            val retry = renewable.firstOrNull { it.notBefore <= clock() && local[it.part]?.phase == DirectPartPhase.INTENT }
-            var expectedHash: String? = null
-            val parts: List<Int>
-            val grants: List<NativeDrimeDirectGrant>
-            if (held.isNotEmpty()) {
-                if (retry == null) {
-                    val later = renewable.filter { local[it.part]?.phase == DirectPartPhase.INTENT }
-                        .minOfOrNull { it.notBefore }
-                    if (later != null && later > clock())
-                        throw IOException("Drime: recuperación pendiente; esperando confirmar el bloque interrumpido. Se reanudará automáticamente.")
-                    throw IOException("Drime: recuperación pendiente; verificando los bloques remotos. Se reanudará automáticamente.")
+        // One bounded executor per owned run. Threads are created lazily;
+        // each window still joins all PUTs before remote reconciliation.
+        val pool = Executors.newFixedThreadPool(2)
+        try {
+            while (journal.confirmedBytes() < g.size) {
+                active()
+                val local = journal.snapshot().associateBy { it.part }
+                val retry = renewable.firstOrNull { it.notBefore <= clock() && local[it.part]?.phase == DirectPartPhase.INTENT }
+                var expectedHash: String? = null
+                val parts: List<Int>
+                val grants: List<NativeDrimeDirectGrant>
+                if (held.isNotEmpty()) {
+                    if (retry == null) {
+                        val later = renewable.filter { local[it.part]?.phase == DirectPartPhase.INTENT }
+                            .minOfOrNull { it.notBefore }
+                        if (later != null && later > clock())
+                            throw IOException("Drime: recuperación pendiente; esperando confirmar el bloque interrumpido. Se reanudará automáticamente.")
+                        throw IOException("Drime: recuperación pendiente; verificando los bloques remotos. Se reanudará automáticamente.")
+                    }
+                    parts = listOf(retry.part)
+                    expectedHash = directSliceHash({ openAt(g.offset(retry.part)) }, g.length(retry.part), stopped)
+                    grants = listOf(control.renew(retry.part, expectedHash))
+                    require(grants.single().attempt != null && grants.single().attempt != retry.attempt)
+                } else {
+                    if (local.values.any { it.phase != DirectPartPhase.CONFIRMED }) pending()
+                    parts = journal.nextUnstartedWindow()
+                    if (parts.isEmpty()) pending()
+                    journal.beginWindow(parts)
+                    grants = control.issue(parts)
                 }
-                parts = listOf(retry.part)
-                expectedHash = directSliceHash({ openAt(g.offset(retry.part)) }, g.length(retry.part), stopped)
-                grants = listOf(control.renew(retry.part, expectedHash))
-                require(grants.single().attempt != null && grants.single().attempt != retry.attempt)
-            } else {
-                if (local.values.any { it.phase != DirectPartPhase.CONFIRMED }) pending()
-                parts = journal.nextUnstartedWindow()
-                if (parts.isEmpty()) pending()
-                journal.beginWindow(parts)
-                grants = control.issue(parts)
-            }
-            require(grants.size == parts.size && grants.map { it.part }.toSet() == parts.toSet() &&
-                grants.all { it.offset == g.offset(it.part) && it.length == g.length(it.part) })
-            val confirmedBefore = journal.confirmedBytes()
-            val live = mutableMapOf<Int, Long>()
-            val liveLock = Any()
-            var lastLiveAt = 0L
-            val pool = Executors.newFixedThreadPool(grants.size)
-            try {
+                require(grants.size == parts.size && grants.map { it.part }.toSet() == parts.toSet() &&
+                    grants.all { it.offset == g.offset(it.part) && it.length == g.length(it.part) })
+                val confirmedBefore = journal.confirmedBytes()
+                val live = mutableMapOf<Int, Long>()
+                val liveLock = Any()
+                var lastLiveAt = 0L
                 val work = grants.map { grant -> pool.submit(Callable {
                     try {
                         active()
@@ -222,11 +224,27 @@ internal class NativeDrimeDirectEngine(
                     } catch (_: Exception) { /* Durable INTENT remains; no retry. */ }
                 }) }
                 work.forEach { it.get() }
-            } finally {
-                pool.shutdownNow()
-                if (!pool.awaitTermination(180, TimeUnit.SECONDS)) pending()
+                held = reconcile()
             }
-            held = reconcile()
+        } finally {
+            pool.shutdownNow()
+            // Even if the owner is interrupted during cleanup, keep the
+            // existing bounded wait before releasing the journal owner.
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180)
+            var interrupted = false
+            try {
+                while (!pool.isTerminated) {
+                    val remaining = deadline - System.nanoTime()
+                    if (remaining <= 0L) pending()
+                    try {
+                        if (!pool.awaitTermination(remaining, TimeUnit.NANOSECONDS)) pending()
+                    } catch (_: InterruptedException) {
+                        interrupted = true
+                    }
+                }
+            } finally {
+                if (interrupted) Thread.currentThread().interrupt()
+            }
         }
         require(held.isEmpty())
         return finishVerified()

@@ -434,3 +434,18 @@ test('V7c large-file geometry arithmetic does not imply new admission or real th
  assert.ok(64*MiB*8/(2.5*1e6)>180,'5 Mbps shared equally cannot guarantee 64 MiB in 180s');
  assert.ok(32*MiB*8/(2.5*1e6)<180,'hypothetical 32 MiB fits only the ideal payload model');
 });
+
+test('V7d one bounded executor per owned file joins every window and closes before finish',()=>{
+ const e=read(root+'providers/drime/direct/NativeDrimeDirectEngine.kt');
+ assert.equal((e.match(/Executors\.newFixedThreadPool\(/g)||[]).length,1);
+ const pool=e.indexOf('val pool = Executors.newFixedThreadPool(2)');
+ const loop=e.indexOf('while (journal.confirmedBytes() < g.size)',pool);
+ const join=e.indexOf('work.forEach { it.get() }',loop);
+ const reconcile=e.indexOf('held = reconcile()',join);
+ const close=e.indexOf('pool.shutdownNow()',reconcile);
+ const wait=e.indexOf('pool.awaitTermination(remaining, TimeUnit.NANOSECONDS)',close);
+ const finish=e.indexOf('return finishVerified()',wait);
+ assert.ok(pool>=0 && pool<loop && loop<join && join<reconcile && reconcile<close && close<wait && wait<finish);
+ assert.match(e,/TimeUnit\.SECONDS\.toNanos\(180\)/);
+ assert.match(e,/if \(interrupted\) Thread\.currentThread\(\)\.interrupt\(\)/);
+});
