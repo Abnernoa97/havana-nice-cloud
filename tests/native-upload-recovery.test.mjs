@@ -279,6 +279,10 @@ test('B6 late completion cannot resurrect a cancelled direct upload or invent it
  const done=store.slice(store.indexOf('fun markDone'),store.indexOf('fun status('));
  assert.match(done,/if \(item\.drimeDirectV2 && \(!isPending\(item\) \|\| item\.remoteId\.isNullOrBlank\(\) \|\|\s*item\.uploadedBytes != item\.size\)\) return/);
  assert.ok(done.indexOf('if (item.drimeDirectV2')<done.indexOf('state = "DONE"'));
+ assert.match(done,/item\.uploadedBytes != item\.size\)\) return false/);
+ assert.match(done,/writeAll\(context, all, durable = true\)\s*return true/);
+ const runner=read(root+'uploads/UploadWorker.kt');
+ assert.equal((runner.match(/check\(UploadStore\.markDone\(applicationContext, item.id\)\)/g)||[]).length,2);
 });
 
 test('A6 F5 native legacy registration recovery enters the existing server finish guard without migrating provider',()=>{

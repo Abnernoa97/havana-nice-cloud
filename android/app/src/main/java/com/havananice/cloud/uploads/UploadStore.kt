@@ -157,7 +157,7 @@ object UploadStore {
     }
 
     @Synchronized
-    fun markDone(context: Context, id: String) {
+    fun markDone(context: Context, id: String): Boolean {
         val all = readAll(context)
         val index = all.indexOfFirst { it.id == id }
         if (index >= 0) {
@@ -165,14 +165,16 @@ object UploadStore {
             // A late callback must not resurrect a cancelled direct job.
             // Its exact receipt and cancellation tombstone stay available.
             if (item.drimeDirectV2 && (!isPending(item) || item.remoteId.isNullOrBlank() ||
-                    item.uploadedBytes != item.size)) return
+                    item.uploadedBytes != item.size)) return false
             all[index] = item.copy(
                 state = "DONE",
                 uploadedBytes = item.size,
                 error = null,
             )
             writeAll(context, all, durable = true)
+            return true
         }
+        return false
     }
 
     @Synchronized

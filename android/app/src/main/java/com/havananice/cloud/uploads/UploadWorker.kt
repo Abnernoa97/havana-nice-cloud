@@ -147,7 +147,7 @@ internal class NativeUploadRunner(
                 check(UploadStore.update(applicationContext, updated)) { "No se pudo guardar la sesión de Drime." }
             }, { notifyCurrentStatus() }, { isStopped })
             if (completed != null) {
-                UploadStore.markDone(applicationContext, item.id)
+                check(UploadStore.markDone(applicationContext, item.id)) { "Drime: recuperación pendiente; confirmación local no guardada." }
                 notifyCurrentStatus()
                 // Existing thumbnail protocol runs independently after the original is confirmed.
             NativeDrimeThumbnailWorker.enqueue(applicationContext, completed.copy(state = "DONE"))
@@ -183,7 +183,7 @@ internal class NativeUploadRunner(
                 check(UploadStore.update(applicationContext, saved)) { "No se pudo conservar la subida pendiente." }
                 throw java.io.IOException("Drime: recuperación pendiente; el servidor no admitió el archivo (capacidad, carpeta o límite).")
             }
-            UploadStore.markDone(applicationContext, item.id)
+            check(UploadStore.markDone(applicationContext, item.id)) { "Drime: recuperación pendiente; confirmación local no guardada." }
             notifyCurrentStatus()
             // Existing thumbnail protocol runs independently after the original is confirmed.
                 NativeDrimeThumbnailWorker.enqueue(applicationContext, completed.copy(state = "DONE"))
