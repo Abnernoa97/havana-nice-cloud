@@ -2,10 +2,10 @@ import {DRIME_DIRECT_V2_PREFIX} from '../upload-admission';
 import {DRIME_RESERVATION_KEY,DRIME_UPLOAD_PREFIX,DRIME_DELETE_PREFIX,validDrimeThumbnailBytes,safeDrimeThumbnail,catalogDrimeIdentity,projectDrimeMedia,safeDrimeRemote,sameIdentity,validDrimeSpec,type DrimeUploadSpec,type DrimeRemoteEntry,type DrimeMultipart,type DrimeUploadJournal,type DrimeThumbnailJournal,type DrimeThumbnail} from '../coordinator';
 import type {DirectJournal} from './authorization.mjs';
 
-type Session=DrimeMultipart & {version:2;approvedScope:string};
-type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true;createdAt?:number;recoveryAttempts?:number;recoveryAt?:number}};
+type Session=DrimeMultipart & {version:2;approvedScope:string;checkedCompletion?:'v1'};
+type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;completionClaim?:string;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true;createdAt?:number;recoveryAttempts?:number;recoveryAt?:number}};
 type Part={PartNumber:number;ETag:string;Size:number};
-export type FinishPort={findThumbnailReceipt?(original:DrimeRemoteEntry,intent:{size:number;sha256:string}):Promise<DrimeRemoteEntry|null>;getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[]):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string,known?:DrimeRemoteEntry):Promise<DrimeRemoteEntry|null>};
+export type FinishPort={findThumbnailReceipt?(original:DrimeRemoteEntry,intent:{size:number;sha256:string}):Promise<DrimeRemoteEntry|null>;getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[],mode?:'checked-v1'):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string,known?:DrimeRemoteEntry):Promise<DrimeRemoteEntry|null>};
 export type DirectCatalog={recoveryGate?:import('../display-preview').DisplayRecoveryAdmission;displayEnabled?:boolean;folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
@@ -58,15 +58,42 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
   if(!owned(j,id,owner))return {status:'pending'} as const;
   if(j.stage==='catalogued')return receipt(j);
   if(!enabled||!service?.directV2List||!service.directV2Complete||!service.registerMultipart||!service.findRegisteredMultipart)return {status:'disabled'} as const;
-  const advance=async(before:Stored,stage:string,registered?:DrimeRemoteEntry,completionAttempts?:number)=>storage.transaction(async tx=>{
+  const advance=async(before:Stored,stage:string,registered?:DrimeRemoteEntry,completionAttempts?:number,completionClaim?:string)=>storage.transaction(async tx=>{
    const current=await tx.get<Stored>(key);
-   if(!owned(current,id,owner)||current.stage!==before.stage||current.updatedAt!==before.updatedAt||current.completionAttempts!==before.completionAttempts||current.proofRetryAt!==before.proofRetryAt||!same(current,before))return null;
-   const next:Stored={...current,stage,updatedAt:clock(),...(registered?{registered}:{}),...(completionAttempts!==undefined?{completionAttempts}:{})};
+   if(!owned(current,id,owner)||current.stage!==before.stage||current.updatedAt!==before.updatedAt||current.completionAttempts!==before.completionAttempts||current.completionClaim!==before.completionClaim||current.proofRetryAt!==before.proofRetryAt||!same(current,before))return null;
+   const next:Stored={...current,stage,updatedAt:clock(),...(registered?{registered}:{}),...(completionAttempts!==undefined?{completionAttempts}:{}),...(completionClaim!==undefined?{completionClaim}:{})};
    await tx.put(key,next);return next;
   });
   if(j.stage==='parts'){
    const parts=expected(j);
    if(!parts)return {status:'incomplete'} as const;
+   if(j.providerSession.checkedCompletion==='v1'){
+    // Claim before the bridge's single fresh listing. Only explicit proof
+    // that its POST never started may release this exact claim.
+    const claimed=await advance(j,'completing',undefined,1,crypto.randomUUID());
+    if(!claimed)return {status:'pending'} as const;
+    const completed=await service.directV2Complete(claimed.providerSession,parts,'checked-v1') as {bytesComplete?:boolean;notStarted?:string};
+    if(completed?.bytesComplete!==true){
+     const reason=completed?.notStarted;
+     if(completed?.bytesComplete===false&&(reason==='list_incomplete'||reason==='list_unavailable'||reason==='conflict')){
+      const restored=await storage.transaction(async tx=>{
+       const current=await tx.get<Stored>(key);
+       if(!owned(current,id,owner)||current.stage!=='completing'||current.completionClaim!==claimed.completionClaim||
+         current.completionAttempts!==1||current.updatedAt!==claimed.updatedAt||!same(current,claimed))return false;
+       const {completionClaim:_claim,completionAttempts:_attempt,...rest}=current;
+       await tx.put(key,{...rest,stage:reason==='conflict'?'conflict':'parts',updatedAt:clock()});
+       return true;
+      });
+      if(!restored)return {status:'pending'} as const;
+      if(reason==='conflict')return {status:'conflict'} as const;
+      return {status:'pending',phase:reason} as const;
+     }
+     return {status:'pending'} as const;
+    }
+    const next=await advance(claimed,'bytes_complete');
+    if(!next)return {status:'pending'} as const;
+    j=next;
+   }else{
    const raw=await service.directV2List(j.providerSession);
    if(!matchParts(raw,parts)){
     // A strict subset (or unknown list shape) cannot prove overwrite.
@@ -82,6 +109,7 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
    const next=await advance(claimed,'bytes_complete');
    if(!next)return {status:'pending'} as const;
    j=next;
+   }
   }
   if(j.stage==='completing'){
    // The previous call's reply was lost. Never infer success from an empty

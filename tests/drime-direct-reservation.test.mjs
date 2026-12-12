@@ -202,3 +202,12 @@ test('production bridge source explicitly configures the private direct gate',()
  assert.equal(cfg.vars.DRIME_DIRECT_V2_ENABLED,'1');
  assert.equal(cfg.keep_vars,true);
 });
+
+test('checked completion capability is allowlisted from the private bridge only',async()=>{
+ const h=harness();h.service.directV2Start=async()=>({...response,checkedCompletion:'v1',untrustedField:'discard'});
+ assert.equal((await start(h)).status,'ready');
+ const session=h.kv.get(DRIME_DIRECT_V2_PREFIX+id).providerSession;
+ assert.equal(session.checkedCompletion,'v1');assert.equal(session.untrustedField,undefined);
+ const old=harness();old.service.directV2Start=async()=>({...response,checkedCompletion:'unknown'});
+ await start(old);assert.equal(old.kv.get(DRIME_DIRECT_V2_PREFIX+id).providerSession.checkedCompletion,undefined);
+});

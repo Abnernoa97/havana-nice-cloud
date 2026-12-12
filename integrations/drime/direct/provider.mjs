@@ -28,7 +28,7 @@ export function createDirectProvider(transport,{enabled,scope,clock=()=>Date.now
    // Creating is not automatically retried on an ambiguous provider response.
    const d=await transport.request('/s3/multipart/create',{...m,parentId:m.parentId??0,relativePath:m.filename});
    const remote=session(d,true);
-   const s={version:2,...remote,kind:'multipart',file:m,partBytes,approvedScope:scope};
+   const s={version:2,...remote,kind:'multipart',file:m,partBytes,approvedScope:scope,checkedCompletion:'v1'};
    try{
     requireValue(d.acl===null||d.acl==='private','direct_acl_unverified');
     await grants(s,[1]); // verify exact private scope even for explicit private ACL; discard URL
@@ -40,9 +40,23 @@ export function createDirectProvider(transport,{enabled,scope,clock=()=>Date.now
   },
   sign:grants,
   async list(s){const j=validate(s);return measuredParts(j.geometry,await list(j.remote));},
-  async complete(s,parts){
+  async complete(s,parts,mode){
    const j=validate(s);
    requireValue(Array.isArray(parts)&&parts.length===j.geometry.count&&parts.every((p,i)=>p.PartNumber===i+1&&etag(p.ETag)),'direct_incomplete');
+   if(mode==='checked-v1'&&s.checkedCompletion==='v1'){
+    requireValue(parts.every(p=>p.Size===Math.min(j.geometry.partBytes,j.geometry.size-(p.PartNumber-1)*j.geometry.partBytes)),'direct_completion_size');
+    // Only this pre-mutation section can return notStarted. Never catch
+    // the complete POST below or classify a lost response as not started.
+    let raw;
+    try{raw=await list(j.remote);}catch{return {bytesComplete:false,notStarted:'list_unavailable'};}
+    if(!Array.isArray(raw))return {bytesComplete:false,notStarted:'list_incomplete'};
+    let actual;
+    try{actual=measuredParts(j.geometry,raw);}catch{return {bytesComplete:false,notStarted:'list_unavailable'};}
+    const exact=actual.length===parts.length&&actual.every((p,i)=>p.PartNumber===parts[i].PartNumber&&p.ETag===parts[i].ETag&&p.Size===parts[i].Size);
+    if(!exact)return {bytesComplete:false,notStarted:actual.length<parts.length&&actual.every(p=>parts.some(q=>q.PartNumber===p.PartNumber&&q.ETag===p.ETag&&q.Size===p.Size))?'list_incomplete':'conflict'};
+    await transport.request('/s3/multipart/complete',{...j.remote,parts:parts.map(({PartNumber,ETag})=>({PartNumber,ETag}))});
+    return {bytesComplete:true,contentVerified:false};
+   }
    const actual=measuredParts(j.geometry,await list(j.remote));
    requireValue(actual.length===parts.length&&actual.every((p,i)=>p.PartNumber===parts[i].PartNumber&&p.ETag===parts[i].ETag),'direct_completion_conflict');
    await transport.request('/s3/multipart/complete',{...j.remote,parts:parts.map(({PartNumber,ETag})=>({PartNumber,ETag}))});

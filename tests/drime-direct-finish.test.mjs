@@ -195,3 +195,40 @@ test('B3 durable registration identity is passed to proof; lost registration sti
  lost.service.findRegisteredMultipart=async(s,hash,known)=>{assert.equal(known,undefined);return proof;};
  assert.equal((await lost.run()).status,'pending');assert.equal((await lost.run()).status,'catalogued');
 });
+
+test('checked completion uses only bridge fresh list, one claim and final proof; legacy path unchanged',async()=>{
+ const h=harness();h.kv.get(journalKey).providerSession.checkedCompletion='v1';
+ let outerLists=0,closes=0;h.service.directV2List=async()=>{outerLists++;return parts;};
+ const original=h.service.directV2Complete;
+ h.service.directV2Complete=async(s,p,mode)=>{closes++;assert.equal(mode,'checked-v1');assert.match(h.kv.get(journalKey).completionClaim,/^[a-f0-9-]{36}$/);return original(s,p);};
+ await Promise.all([h.run(),h.run()]);
+ assert.equal((await h.run()).status,'catalogued');assert.equal(outerLists,0);assert.equal(closes,1);
+ assert.deepEqual(h.counts(),{completed:1,registered:1,verified:1,changed:1});
+});
+test('checked completion explicit no-POST response restores only its claim; unknown response retains recovery',async()=>{
+ for(const reason of ['list_incomplete','list_unavailable','conflict']){
+  const h=harness();h.kv.get(journalKey).providerSession.checkedCompletion='v1';
+  const original=h.service.directV2Complete;
+  h.service.directV2Complete=async()=>({bytesComplete:false,notStarted:reason});
+  const result=await h.run();
+  assert.equal(result.status,reason==='conflict'?'conflict':'pending');
+  assert.equal(h.kv.get(journalKey).stage,reason==='conflict'?'conflict':'parts');
+  assert.equal(h.kv.get(journalKey).completionAttempts,undefined);
+  assert.equal(h.kv.get(journalKey).completionClaim,undefined);
+  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),size+42);
+  if(reason!=='conflict'){h.service.directV2Complete=original;assert.equal((await h.run()).status,'catalogued');}
+ }
+ const h=harness();h.kv.get(journalKey).providerSession.checkedCompletion='v1';
+ h.service.directV2Complete=async()=>{throw Error('lost response');};
+ assert.equal((await h.run()).status,'pending');assert.equal(h.kv.get(journalKey).stage,'completing');
+ assert.equal(h.kv.get(journalKey).completionAttempts,1);assert.equal(h.counts().registered,0);
+});
+test('late pre-mutation reply cannot reset a newer completion claim',async()=>{
+ const h=harness();h.kv.get(journalKey).providerSession.checkedCompletion='v1';
+ let enter,release;const started=new Promise(r=>{enter=r;}),held=new Promise(r=>{release=r;});let calls=0;
+ h.service.directV2Complete=async()=>{if(++calls===1){enter();await held;return {bytesComplete:false,notStarted:'list_incomplete'};}throw Error('lost second reply');};
+ const first=h.run();await started;const second=await h.run(owner,true,180100);
+ assert.equal(second.status,'pending');release();await first;
+ assert.equal(h.kv.get(journalKey).stage,'completing');assert.equal(h.kv.get(journalKey).completionAttempts,2);
+ assert.equal(h.counts().registered,0);
+});

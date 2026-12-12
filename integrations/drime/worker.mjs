@@ -220,8 +220,8 @@ export default class DrimeStorage extends WorkerEntrypoint {
   async directV2List(session) {
     return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).list(session);
   }
-  async directV2Complete(session,parts) {
-    return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).complete(session,parts);
+  async directV2Complete(session,parts,mode) {
+    return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).complete(session,parts,mode);
   }
   async directV2Abort(session) {
     return createDirectProvider(new DrimeTransport(this.env.DRIME_API_TOKEN?.trim()),{enabled:this.env.DRIME_DIRECT_V2_ENABLED,scope:this.env.DRIME_R2_PRIVATE_SCOPE}).abort(session);

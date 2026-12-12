@@ -72,7 +72,7 @@ export async function reserveDirectV2(storage:TxPort,service:QuotaPort|undefined
   });
 }
 
-type DirectSession={version:2;kind:'multipart';key:string;uploadId:string;approvedScope:string;partBytes:number;file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
+type DirectSession={version:2;kind:'multipart';key:string;uploadId:string;approvedScope:string;partBytes:number;checkedCompletion?:'v1';file:{filename:string;size:number;mime:string;extension:string;workspaceId:0;parentId?:number}};
 type DirectStartPort=QuotaPort & {directV2Start?(file:{name:string;size:number;mime:string},partBytes:number):Promise<unknown>;directV2List?(s:DirectSession):Promise<unknown>};
 type DirectStarted=Omit<DirectReservation,'stage'> & {stage:string;id:string;sourceHash:string;geometry:{size:number;partBytes:number;count:number};remote:{key:string;uploadId:string};approvedScope:string;providerSession:DirectSession;parts:Record<string,{phase:string;size?:number;etag?:string}>;completionAttempts?:number;registered?:unknown;item?:unknown};
 function validatedSession(raw:unknown,spec:DrimeUploadSpec,partBytes:number):DirectSession{
@@ -87,6 +87,7 @@ function validatedSession(raw:unknown,spec:DrimeUploadSpec,partBytes:number):Dir
     throw Error('direct_session_identity_unverified');
   // Copy allowlisted fields; a provider response never becomes arbitrary journal data.
   return {version:2,kind:'multipart',key:s.key,uploadId:s.uploadId,approvedScope:s.approvedScope,partBytes,
+    ...(s.checkedCompletion==='v1'?{checkedCompletion:'v1' as const}:{}),
     file:{filename:spec.name,size:spec.size,mime:spec.mime,extension:s.file.extension,workspaceId:0}};
 }
 function matchesReservation(r:DirectReservation|DirectStarted|undefined,spec:DrimeUploadSpec,owner:string,partBytes:number){

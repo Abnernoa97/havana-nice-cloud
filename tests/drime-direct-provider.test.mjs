@@ -41,3 +41,20 @@ test('mismatched size, ETag or scope prevents completion',async()=>{
  await assert.rejects(k.port.complete(t,[{PartNumber:1,ETag:'"bad"'},{PartNumber:2,ETag:'"two"'}]),/completion_conflict/);
  assert.ok(!k.calls.includes('/s3/multipart/complete'));
 });
+
+test('checked completion measures one exact list and distinguishes no mutation from lost reply',async()=>{
+ const h=harness(),s=await h.port.start(file,16*MiB);
+ assert.equal(s.checkedCompletion,'v1');
+ const parts=[{PartNumber:1,ETag:'"one"',Size:16*MiB},{PartNumber:2,ETag:'"two"',Size:64}];
+ h.calls.length=0;
+ assert.deepEqual(await h.port.complete(s,parts,'checked-v1'),{bytesComplete:true,contentVerified:false});
+ assert.deepEqual(h.calls,['/s3/multipart/get-uploaded-parts','/s3/multipart/complete']);
+ h.calls.length=0;
+ assert.deepEqual(await h.port.complete(s,[{...parts[0],ETag:'"wrong"'},parts[1]],'checked-v1'),{bytesComplete:false,notStarted:'conflict'});
+ assert.deepEqual(h.calls,['/s3/multipart/get-uploaded-parts']);
+ const original=h.transport.request;
+ h.transport.request=async(path,body)=>{if(path.endsWith('/get-uploaded-parts'))return {parts:[parts[0]]};return original(path,body);};
+ assert.deepEqual(await h.port.complete(s,parts,'checked-v1'),{bytesComplete:false,notStarted:'list_incomplete'});
+ h.transport.request=async(path,body)=>{if(path.endsWith('/complete'))throw Error('lost reply');return original(path,body);};
+ await assert.rejects(h.port.complete(s,parts,'checked-v1'),/lost reply/);
+});
