@@ -37,9 +37,10 @@ class NativeDrimeDirectUploadTest {
     @Test fun geometryChosenOnceAndOldSessionsKeepFiveMiB() {
         val mib=1024L*1024
         assertEquals(5*mib,NativeDrimeDirectUpload.preferredPartBytes(64*mib-1))
-        assertEquals(5*mib,NativeDrimeDirectUpload.preferredPartBytes(64*mib))
-        assertEquals(5*mib,NativeDrimeDirectUpload.preferredPartBytes(128*mib))
-        assertEquals(5*mib,NativeDrimeDirectUpload.preferredPartBytes(1024*mib))
+        assertEquals(64*mib,NativeDrimeDirectUpload.preferredPartBytes(64*mib))
+        assertEquals(64*mib,NativeDrimeDirectUpload.preferredPartBytes(128*mib))
+        assertEquals(64*mib,NativeDrimeDirectUpload.preferredPartBytes(1024*mib))
+        assertEquals(2,NativeDrimeDirectGeometry(100*mib,NativeDrimeDirectUpload.preferredPartBytes(100*mib)).count)
         assertEquals(64*mib,NativeDrimeDirectUpload.preferredPartBytes(1024*mib+1))
         val legacy=item.copy(size=128*mib,storageProvider="drime",drimeDirectV2=true)
         assertEquals(5*mib,legacy.drimeDirectPartBytes)
@@ -58,6 +59,21 @@ class NativeDrimeDirectUploadTest {
             assertFalse(NativeDrimeDirectUpload.eligible(photo.copy(storageProvider="drime")))
             assertFalse(NativeDrimeDirectUpload.eligible(photo.copy(uploadedBytes=1)))
         }
+    }
+
+    @Test fun timingDistinguishesReturnedBytesAndFailuresAndBoundsSamples() {
+        var now = 0L
+        val timing = DrimeUploadTiming { now }
+        repeat(130) { timing.measure("put", 10) { now += 2_000_000; "ok" } }
+        assertThrows(IOException::class.java) {
+            timing.measure("put", 99) { now += 3_000_000; throw IOException("private fixture") }
+        }
+        timing.measure("unknown-private-stage", 10) { now += 1_000_000 }
+        val report = timing.report()
+        assertTrue(report.contains("put/returned: n=130; bytes=1300; totalMs=260; recientes=128"))
+        assertTrue(report.contains("put/failed: n=1; bytes=0; totalMs=3"))
+        assertFalse(report.contains("private fixture"))
+        assertFalse(report.contains("unknown-private-stage"))
     }
 
     @Test fun practicalCeilingMatchesVerifiedLab() {

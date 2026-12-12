@@ -88,8 +88,10 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
     }
     private fun post(action: String, fields: JSONObject = JSONObject()): JSONObject {
         fields.put("id", id).put("action", action)
-        return execute(request("direct-v2").header("x-hn-direct-proof", proof)
-            .post(fields.toString().toRequestBody("application/json".toMediaType())).build(), action)
+        return NativeDrimeUploadTiming.measure(action) {
+            execute(request("direct-v2").header("x-hn-direct-proof", proof)
+                .post(fields.toString().toRequestBody("application/json".toMediaType())).build(), action)
+        }
     }
     fun begin(item: QueueItem) {
         require(item.id == id && item.size == geometry.size)

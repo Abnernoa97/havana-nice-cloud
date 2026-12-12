@@ -39,6 +39,12 @@ internal class DirectUploadProof(private val directory: File, private val id: St
  */
 internal class NativeDrimeDirectUpload(private val context: Context) {
     fun upload(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
+               progress: () -> Unit, stopped: () -> Boolean): QueueItem =
+        NativeDrimeUploadTiming.measure("original", original.size) {
+            uploadMeasured(original, cookie, persist, progress, stopped)
+        }
+
+    private fun uploadMeasured(original: QueueItem, cookie: String, persist: (QueueItem) -> Unit,
                progress: () -> Unit, stopped: () -> Boolean): QueueItem {
         val first = !original.drimeDirectV2
         if (first) require(eligible(original))
@@ -47,7 +53,9 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
         val g = NativeDrimeDirectGeometry(original.size, partBytes)
         val proof = DirectUploadProof(File(context.noBackupFilesDir, "drime-direct-owners"), original.id)
             .readOrCreate(first)
-        val hash = if (first) NativeDrimeSource(context, original, stopped).checksum()
+        val hash = if (first) NativeDrimeUploadTiming.measure("hash", original.size) {
+            NativeDrimeSource(context, original, stopped).checksum()
+        }
             else original.drimeSha256 ?: throw IOException("Drime: recuperación pendiente; firma del archivo no disponible.")
         var item = original.copy(storageProvider = "drime", drimeDirectV2 = true, drimeSha256 = hash, drimeDirectPartBytes = partBytes)
         // Durable queue ownership BEFORE the very first request that could
@@ -84,10 +92,10 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
     }
     companion object {
         // Choose once at admission; never recompute geometry on resume.
-        // Prefer the already supported 5 MiB geometry for everyday files.
-        // Above 1 GiB retain 64 MiB to bound list size and control traffic.
-        // A previously pinned upload never changes its geometry.
-        fun preferredPartBytes(size: Long): Long = if (size > 1024L*1024*1024) 64L*1024*1024 else NativeDrimePolicy.PART_BYTES.toLong()
+        // Existing provider contract accepts 64 MiB at and above 64 MiB.
+        // Keep small files on 5 MiB; never resize a previously pinned session.
+        // Candidate threshold based on measured control-plane amplification.
+        fun preferredPartBytes(size: Long): Long = if (size >= 64L*1024*1024) 64L*1024*1024 else NativeDrimePolicy.PART_BYTES.toLong()
         const val MAX_NEW_BYTES = 10_000_000_000L
         const val VERIFIED_PILOT_BYTES = MAX_NEW_BYTES
         // The 10 GB ceiling passed the live provider and independent digest.
@@ -99,4 +107,51 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
             item.size in 1L..minOf(MAX_NEW_BYTES, VERIFIED_PILOT_BYTES) &&
             NativeDrimePolicy.eligible(item.category, item.name, item.size, item.mimeType, item.folderKey, item.folderName)
     }
+}
+
+
+/** Process-only diagnostics. Fixed stages, bounded samples, no IDs, names,
+ * signed URLs, credentials, disk writes or extra network requests.
+ * A returned PUT means ETag and body digest accepted locally, not catalogued.
+ * Control returned means a parsed response, not semantic success. */
+internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nanoTime) {
+    private data class Bucket(var count: Long = 0, var elapsedMs: Long = 0,
+        var returnedBytes: Long = 0, val recent: ArrayDeque<Long> = ArrayDeque())
+    private val buckets = mutableMapOf<String, Bucket>()
+    private val stages = setOf("original", "hash", "begin", "reconcile", "issue", "renew", "finish", "put")
+    fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T {
+        val start = nanoTime()
+        var returned = false
+        try {
+            return block().also { returned = true }
+        } finally {
+            // Diagnostics cannot change the upload result.
+            runCatching { record(stage, returned, if (returned) bytes else 0, (nanoTime() - start) / 1_000_000) }
+        }
+    }
+    @Synchronized
+    private fun record(stage: String, returned: Boolean, bytes: Long, ms: Long) {
+        if (stage !in stages || bytes < 0 || ms < 0) return
+        val bucket = buckets.getOrPut(stage + if (returned) "/returned" else "/failed") { Bucket() }
+        bucket.count++
+        bucket.elapsedMs += ms
+        bucket.returnedBytes += bytes
+        bucket.recent.addLast(ms)
+        if (bucket.recent.size > 128) bucket.recent.removeFirst()
+    }
+    @Synchronized
+    fun report(): String = buildString {
+        appendLine("Drime Direct V2 — proceso actual; tiempos acumulados pueden solaparse.")
+        appendLine("returned: respuesta recibida; PUT bytes reconocidos localmente; original bytes con recibo final.")
+        for ((stage, bucket) in buckets.toSortedMap()) {
+            val values = bucket.recent.sorted()
+            fun p(q: Double): Long = values[(kotlin.math.ceil(values.size * q).toInt() - 1).coerceAtLeast(0)]
+            appendLine("$stage: n=${bucket.count}; bytes=${bucket.returnedBytes}; totalMs=${bucket.elapsedMs}; recientes=${values.size}; p50Ms=${p(0.5)}; p95Ms=${p(0.95)}")
+        }
+    }.trimEnd()
+}
+internal object NativeDrimeUploadTiming {
+    private val timing = DrimeUploadTiming()
+    fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T = timing.measure(stage, bytes, block)
+    fun report(): String = timing.report()
 }

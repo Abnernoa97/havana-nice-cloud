@@ -51,6 +51,13 @@ class NativeUploadBridge(
     fun getStatus(): String = if (activity.isTrustedNativePage()) UploadStore.status(activity).toString() else "{}"
 
     @JavascriptInterface
+    fun getDrimeTimingReport(): String {
+        val generation = activity.trustedNativePageGeneration() ?: return ""
+        val report = NativeDrimeUploadTiming.report()
+        return report.takeIf { activity.isCurrentNativePage(generation) }.orEmpty()
+    }
+
+    @JavascriptInterface
     fun supportsQueueRecovery(): Boolean = true
 
     // A retry is an admission request, not cancellation or a queue reset.

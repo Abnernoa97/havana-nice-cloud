@@ -141,7 +141,10 @@ internal class NativeDrimeDirectTransport {
             .readTimeout(60, TimeUnit.SECONDS).callTimeout(180, TimeUnit.SECONDS).build()
     }
 
-    fun put(grant: NativeDrimeDirectGrant, body: NativeDrimeDirectBody, now: Long = System.currentTimeMillis()): NativeDrimeDirectProvisional {
+    fun put(grant: NativeDrimeDirectGrant, body: NativeDrimeDirectBody, now: Long = System.currentTimeMillis()): NativeDrimeDirectProvisional =
+        NativeDrimeUploadTiming.measure("put", grant.length) { putMeasured(grant, body, now) }
+
+    private fun putMeasured(grant: NativeDrimeDirectGrant, body: NativeDrimeDirectBody, now: Long): NativeDrimeDirectProvisional {
         try {
             return client.newCall(grant.request(body, now)).execute().use { response ->
                 val tag = response.header("ETag")

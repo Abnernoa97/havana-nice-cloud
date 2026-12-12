@@ -213,7 +213,7 @@ test('original-only checkpoint does not wait for optional image derivatives or c
  assert.doesNotMatch(worker,/NativeDrimeDirectApi\.tryThumbnail\(/);
  assert.match(worker,/UploadStore\.markDone\(applicationContext, item.id\)/);
  assert.match(upload,/if \(first\) preferredPartBytes\(original.size\) else original.drimeDirectPartBytes/);
- assert.match(upload,/if \(size > 1024L\*1024\*1024\) 64L\*1024\*1024 else NativeDrimePolicy.PART_BYTES.toLong\(\)/);
+ assert.match(upload,/if \(size >= 64L\*1024\*1024\) 64L\*1024\*1024 else NativeDrimePolicy.PART_BYTES.toLong\(\)/);
 });
 
  test('completed direct originals enqueue independent thumbnail recovery without waiting or changing the transfer',()=>{

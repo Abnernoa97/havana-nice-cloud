@@ -25,6 +25,8 @@ export default function DrimePendingDiagnostics(){
   const busy=useRef(false);
   const [diagnostic,setDiagnostic]=useState<Summary|'running'|'failure'|null>(null);
   const [cleanupResult,setCleanupResult]=useState<string|null>(null);
+  const [timingReport,setTimingReport]=useState<string|null>(null);
+  const nativeTiming=window.HavanaNativeUploads as (typeof window.HavanaNativeUploads & {getDrimeTimingReport?:()=>string})|undefined;
   const cleanup=async()=>{
     if(busy.current)return;
     busy.current=true;
@@ -58,6 +60,8 @@ export default function DrimePendingDiagnostics(){
       {diagnostic==='running'?'REVISANDO…':'REVISAR SUBIDAS PENDIENTES'}
     </button>
     <button type="button" className="galaxyAccountRenewAccess" disabled={diagnostic==='running'} onClick={()=>void inspectPending(true)}>REVISAR DIRECT V2</button>
+    {typeof nativeTiming?.getDrimeTimingReport==='function'&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>{try{setTimingReport(nativeTiming.getDrimeTimingReport?.()||'Sin mediciones en este proceso.');}catch{setTimingReport('No se pudo leer el informe local.');}}}>MEDIR SUBIDAS DRIME</button>}
+    {timingReport&&<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',fontSize:'0.75rem'}}>{timingReport}</pre>}
     {cleanupResult&&<small role="status">{cleanupResult}</small>}
     {diagnostic&&typeof diagnostic==='object'&&diagnostic.scope!=='direct'&&!diagnostic.hasMore&&!diagnostic.reservationChanged&&diagnostic.pageCount<=50&&diagnostic.cleanupEligible>0&&diagnostic.cleanupEligible<=6&&<button type="button" className="galaxyAccountRenewAccess" onClick={()=>void cleanup()}>CANCELAR SUBIDAS INCOMPLETAS ANTIGUAS</button>}
     {diagnostic==='failure'&&<small>No se pudo consultar el diagnóstico.</small>}
