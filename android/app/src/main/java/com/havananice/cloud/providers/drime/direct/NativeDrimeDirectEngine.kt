@@ -77,6 +77,7 @@ internal class NativeDrimeDirectEngine(
     private val clock: () -> Long = System::currentTimeMillis,
     private val liveProgress: (Long) -> Unit = {},
     private val retryWait: (Long) -> Unit = { Thread.sleep(it) },
+    private val freshEmptySession: Boolean = false,
 ) {
     private val g = journal.geometry
     private fun active() {
@@ -160,7 +161,11 @@ internal class NativeDrimeDirectEngine(
         // All local bytes confirmed: the server may already have consumed
         // the session. Replay only idempotent finish, never re-upload.
         if (journal.confirmedBytes() == g.size) return finishVerified()
-        var held = reconcile()
+        active()
+        // A fresh begin acknowledgement is useful only within this first
+        // execution, while holding the journal lock and with no local intent.
+        // Lost replies, restored journals and older servers always reconcile.
+        var held = if (freshEmptySession && journal.snapshot().isEmpty()) emptySet<Int>() else reconcile()
         while (journal.confirmedBytes() < g.size) {
             active()
             val local = journal.snapshot().associateBy { it.part }
@@ -256,12 +261,13 @@ internal class NativeDrimeDirectEngine(
 // do not exist yet. The journal lives under private no-backup storage.
 internal fun newNativeDrimeDirectEngine(context: Context, item: QueueItem, geometry: NativeDrimeDirectGeometry,
     sourceHash: String, control: NativeDrimeDirectControl, stopped: () -> Boolean, progress: (Long) -> Unit,
-    liveProgress: (Long) -> Unit = {}): NativeDrimeDirectEngine {
+    liveProgress: (Long) -> Unit = {}, freshEmptySession: Boolean = false): NativeDrimeDirectEngine {
     require(item.category == "gallery" && item.size == geometry.size && item.sessionUrl.isNullOrBlank() &&
         item.accountId.isNullOrBlank() && item.remoteId.isNullOrBlank())
     val source = NativeDrimeDirectSource(context, Uri.parse(item.uri))
     val journal = NativeDrimeDirectJournal(File(context.noBackupFilesDir, "drime-direct-v2"), item.id, geometry, sourceHash)
     val transport = NativeDrimeDirectTransport()
     return NativeDrimeDirectEngine(journal, sourceHash, control, source::open,
-        { grant, body -> transport.put(grant, body) }, stopped, progress, liveProgress = liveProgress)
+        { grant, body -> transport.put(grant, body) }, stopped, progress, liveProgress = liveProgress,
+        freshEmptySession = freshEmptySession)
 }

@@ -59,7 +59,7 @@ class NativeDrimeDirectEngineTest {
             return DirectFinalReceipt(id,g.size,finalHash,"123",true,true,true,true)
         }
     }
-    private fun engine(c:Control, lost:Int?=null, missing:Int?=null, sent:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger(), waits:MutableList<Long> = mutableListOf()) =
+    private fun engine(c:Control, lost:Int?=null, missing:Int?=null, sent:java.util.concurrent.atomic.AtomicInteger=java.util.concurrent.atomic.AtomicInteger(), waits:MutableList<Long> = mutableListOf(), fresh:Boolean=false) =
         NativeDrimeDirectEngine(journal(),hash,c,::source,{ grant,body ->
             sent.incrementAndGet()
             if(grant.part==missing)throw IOException("lost before PUT")
@@ -68,7 +68,20 @@ class NativeDrimeDirectEngineTest {
             c.remote[r.part]=DirectRemotePart(r.part,r.size,r.etag,null)
             if(r.part==lost)throw IOException("lost PUT reply")
             r
-        },retryWait={ waits.add(it) })
+        },retryWait={ waits.add(it) },freshEmptySession=fresh)
+    @Test fun freshEmptySessionSkipsOnlyInitialListAndPreservesFinalProof() {
+        val c=Control()
+        val sent=java.util.concurrent.atomic.AtomicInteger()
+        assertEquals("123",engine(c,sent=sent,fresh=true).run().remoteId)
+        assertEquals(1,c.reconciliations);assertEquals(2,sent.get())
+        assertEquals(g.size,journal().confirmedBytes());assertEquals(1,c.finished)
+    }
+    @Test fun freshHintNeverSkipsReconciliationOfExistingIntent() {
+        val c=Control();c.releaseAbsentIntents=true
+        journal().begin(1)
+        assertEquals("123",engine(c,fresh=true).run().remoteId)
+        assertEquals(2,c.reconciliations);assertEquals(2,c.issued);assertEquals(1,c.finished)
+    }
     @Test fun transientReadFailureRecoversInsideSameExecutionWithoutSecondPut() {
         val c=Control(); c.transientAfterIssue=2
         val sent=java.util.concurrent.atomic.AtomicInteger();val waits=mutableListOf<Long>()

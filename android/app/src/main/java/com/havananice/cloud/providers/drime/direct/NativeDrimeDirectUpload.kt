@@ -71,7 +71,7 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
             }
         } else {
             if (stopped()) throw IOException("Drime: transferencia interrumpida.")
-            api.begin(item)
+            val freshEmptySession = api.begin(item) && first
             newNativeDrimeDirectEngine(context, item, g, hash, api, stopped, progress = { bytes ->
                 if (bytes < item.uploadedBytes || bytes > item.size)
                     throw IOException("Drime: recuperación pendiente; progreso remoto no confirmado.")
@@ -82,7 +82,7 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
             }, liveProgress = { bytes ->
                 UploadStore.reportInFlight(original.id, bytes)
                 progress()
-            }).run()
+            }, freshEmptySession = freshEmptySession).run()
         }
         item = item.copy(uploadedBytes = item.size, remoteId = receipt.remoteId, accountId = "drime:primary",
             accountEmail = "Drime Cloud", remoteName = item.name, remoteSize = item.size,

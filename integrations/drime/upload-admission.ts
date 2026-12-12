@@ -173,7 +173,10 @@ export async function beginDirectV2(storage:TxPort & ReadPort,service:DirectStar
        geometry:{size:spec.size,partBytes,count:Math.ceil(spec.size/partBytes)},
        remote:{key:s.key,uploadId:s.uploadId},approvedScope:s.approvedScope,providerSession:s,parts:{}};
      await tx.put(key,started);
-     return {status:'ready'} as const;
+     // Only the initial successful creator receives this ephemeral hint.
+     // No grant has been exposed; it is not stored or replayed on begin.
+     return !existing&&r.creationAttempts===undefined
+       ? {status:'ready',freshEmptySession:true} as const : {status:'ready'} as const;
    });
  }catch{
    // Reservation is retained; only an empty creation claim may be retried once.

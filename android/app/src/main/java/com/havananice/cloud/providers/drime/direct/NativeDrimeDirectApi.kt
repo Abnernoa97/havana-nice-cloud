@@ -93,12 +93,13 @@ internal class NativeDrimeDirectApi(private val cookie: String, private val proo
                 .post(fields.toString().toRequestBody("application/json".toMediaType())).build(), action)
         }
     }
-    fun begin(item: QueueItem) {
+    fun begin(item: QueueItem): Boolean {
         require(item.id == id && item.size == geometry.size)
         val result = post("begin", JSONObject().put("name", item.name).put("size", item.size)
             .put("mime", item.mimeType).put("sha256", sourceHash).put("partBytes", geometry.partBytes)
             .put("folderKey", item.folderKey ?: JSONObject.NULL).put("eventName", item.folderName))
         requireStatus(result, "ready")
+        return result.opt("freshEmptySession") == true
     }
     private fun objects(a: JSONArray): List<JSONObject> = (0 until a.length()).map { a.getJSONObject(it) }
     private fun ints(a: JSONArray?): List<Int> = if (a == null) emptyList() else (0 until a.length()).map { a.getInt(it) }

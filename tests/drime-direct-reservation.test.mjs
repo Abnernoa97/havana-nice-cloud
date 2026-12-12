@@ -52,6 +52,8 @@ test('only the reservation winner creates a provider session and stores exact pr
  };
  const results=await Promise.all([start(h),start(h)]);
  assert.equal(creates,1);assert.ok(results.some(r=>r.status==='ready'));
+ assert.equal(results.filter(r=>r.freshEmptySession===true).length,1);
+ assert.deepEqual(await start(h),{status:'ready'});
  const j=h.kv.get(DRIME_DIRECT_V2_PREFIX+id);
  assert.equal(j.stage,'parts');assert.deepEqual(j.remote,{key:remoteKey,uploadId:'fixture'});
  assert.equal(j.geometry.count,2);assert.equal(j.sourceHash,spec.sha256);assert.doesNotMatch(JSON.stringify(j),/must-not-persist|X-Amz/);
@@ -170,6 +172,7 @@ test('stale empty creation retries once without another reservation and fences c
  const results=await Promise.all([at(300100),at(300100)]);
  assert.ok(results.some(r=>r.status==='ready'));
  assert.equal(creates,2);assert.equal(h.kv.get(k).stage,'parts');
+ assert.ok(results.every(r=>r.freshEmptySession===undefined));
  assert.equal(h.kv.get(k).creationAttempts,2);
  assert.equal(h.kv.get(DRIME_RESERVATION_KEY),15*MiB);
  assert.equal((await at(900100)).status,'ready');assert.equal(creates,2);
