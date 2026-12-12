@@ -1,8 +1,8 @@
 {
   "project": "HAVANA CLOUD",
   "purpose": "H2-H3 evidence inventory only; not a deployment manifest",
-  "state": "BLOCKED_ACTIVE_UPLOAD",
-  "productionReleaseApproved": false,
+  "state": "AUTHORIZED_COORDINATED_ACTIVATION",
+  "productionReleaseApproved": true,
   "source": "2a1264b6b7e8c4849c8bcbd06335816542ac7335",
   "quality": {
     "source": "de5b16e404a974c41890c03bcd6613b220bec0f5",
@@ -75,15 +75,11 @@
     "limitations": "Source-level comparison, not proof of deployed bridge byte identity or complete runtime compatibility. Shared transport and delivery changed."
   },
   "blockers": [
-    "Owner reports active personal upload; both queues must be verified idle before any activation",
     "Physical provider comparison and offline update acceptance pending",
     "Explicit safe provider selection in isolated test not confirmed",
-    "Live F4 inventory and legacy compatibility restrictions remain",
-    "Separate owner authorization for coordinated production release required"
+    "Live F4 inventory and legacy compatibility restrictions remain"
   ],
   "forbidden": [
-    "deploy",
-    "publish APK",
     "restart",
     "cancel sessions",
     "release reservations",
@@ -299,8 +295,8 @@
     "ownerReportAt": "2026-12-12T03:04:18Z",
     "ownerReportsMassiveLotFinished": true,
     "ownerRequestsInstallation": true,
-    "scope": "Begin coordinated installation; no production mutation yet",
-    "state": "PREFLIGHT_PENDING_QUEUE_AND_ROLLBACK_CHECKS",
+    "scope": "Owner-authorized coordinated bridge then core/PWA then exact signed APK; no data cleanup or flag changes",
+    "state": "CANDIDATE_VERSIONS_VERIFIED",
     "liveVersions": {
       "bridge": "3a614a04-1fb6-4523-b35e-37ef16ab8dea",
       "core": "08493c59-5e3a-47b4-8c51-dd849b90653c",
@@ -317,10 +313,41 @@
     "currentPublishedApkSha256": "7eced369cdf3f6f6c7abed24522d52be6bc58b399fdc7c80a06cdb6ac4223ba2",
     "candidateApkSha256": "6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953",
     "remaining": [
-      "Confirm both device upload queues idle, not merely main batch",
-      "Read-only pending reservation/journal review; no cleanup",
-      "Confirm compatible rollback and exact asset deployment before activation"
+      "Physical G validation after install",
+      "F4 authenticated live reservation inventory not remotely available; leave all reservations and journals untouched",
+      "Cloudflare runtime byte hashes not independently retrieved"
     ],
-    "productionMutation": false
+    "productionMutation": false,
+    "ownerConfirmedBothQueuesIdleAt": "2026-12-12T03:07:52Z",
+    "bothQueuesIdle": "Owner-confirmed, not remotely observed",
+    "source": "09c7896d93ced585f417e76ceb9afe3a2a35442f",
+    "testOnlyCorrection": "2f6e10c2326d88600423c17b317e24237f948222",
+    "candidates": {
+      "core": {
+        "version": "80d66d92-4984-4fec-8f62-a82e894d8f07",
+        "number": 1446,
+        "build": "c9fa6642-89d7-4351-a8ad-91886abd11b7",
+        "source": "09c7896d93ced585f417e76ceb9afe3a2a35442f",
+        "bindingsIdentical": true,
+        "scriptRuntimeIdentical": true,
+        "namespaceIdentical": true,
+        "assetsUploaded": 49,
+        "entryAssetNameMatches": true
+      },
+      "bridge": {
+        "version": "d3ac6316-fba9-4751-a98f-24df492d7777",
+        "number": 65,
+        "build": "e17b8abf-4523-47d1-8ef3-ada44340efd6",
+        "source": "2f6e10c2326d88600423c17b317e24237f948222",
+        "bindingsIdentical": true,
+        "scriptRuntimeIdentical": true,
+        "tests": {
+          "passed": 38,
+          "failed": 0
+        }
+      }
+    },
+    "verificationScope": "Cloudflare builds pinned to approved runtime source; no runtime changes after QA, compiled module byte identity on Cloudflare not independently retrieved; 18 core and 4 bridge bindings and runtime metadata match previous active versions; no schema migration",
+    "rollback": "Previous versions captured. Source review shows no journal schema or geometry change; do not roll back blindly if new sessions started, no Android downgrade/uninstall."
   }
 }
