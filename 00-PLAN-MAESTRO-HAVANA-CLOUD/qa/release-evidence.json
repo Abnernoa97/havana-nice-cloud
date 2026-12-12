@@ -544,6 +544,68 @@
         "previousSha256": "6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953",
         "url": "https://github.com/Abnernoa97/havana-nice-cloud/releases/download/android-current/HAVANA-NICE-CLOUD-latest.apk"
       }
+    },
+    "firstPhysicalObservation": {
+      "state": "IMPROVEMENT_OBSERVED_COMPARABLE_BYTES_UNVERIFIED",
+      "oldWindow": [
+        "2026-12-12T03:17:00Z",
+        "2026-12-12T03:32:40Z"
+      ],
+      "newWindow": [
+        "2026-12-12T04:43:00Z",
+        "2026-12-12T04:51:20Z"
+      ],
+      "oldBridge": 65,
+      "newBridge": 67,
+      "firstStart": "2026-12-12T04:46:37.845Z",
+      "lastProof": "2026-12-12T04:49:41.372Z",
+      "lastThumbnail": "2026-12-12T04:49:42.987Z",
+      "old": {
+        "originals": 14,
+        "elapsedMs": 478464,
+        "throughLastThumbnailMs": 522863,
+        "controlCalls": 287,
+        "controlMs": 291512,
+        "starts": 14,
+        "sign": 71,
+        "list": 99,
+        "complete": 14,
+        "register": 14,
+        "proof": 14,
+        "thumb": 14,
+        "quota": 47,
+        "registerMs": 83673,
+        "registerMedianMs": 5568,
+        "proofMs": 24449,
+        "thumbMs": 32080,
+        "overlapStartProof": 0,
+        "nonOkUploadRpc": 0
+      },
+      "now": {
+        "originals": 16,
+        "elapsedMs": 183527,
+        "throughLastThumbnailMs": 185142,
+        "controlCalls": 151,
+        "controlMs": 80369,
+        "starts": 16,
+        "sign": 3,
+        "list": 19,
+        "complete": 16,
+        "register": 16,
+        "proof": 16,
+        "thumb": 16,
+        "quota": 49,
+        "registerMs": 13524,
+        "registerMedianMs": 740,
+        "proofMs": 18460,
+        "thumbMs": 9935,
+        "overlapStartProof": 2,
+        "nonOkUploadRpc": 0
+      },
+      "elapsedReductionPercent": 61.6424642188336,
+      "observedFilesPerSecondRatio": 2.9794853073389747,
+      "limitations": "Counts are RPCs, not authenticated distinct file IDs or confirmed catalogue receipts. Exact byte totals and same network/phone unverified; direct PUT time/bytes invisible. RPC sums overlap, not wall time. Quota count includes full selected windows and may include unrelated requests. Provider registration speed varies; not all improvement attributable to V1–V5. Five readMedia cancellations in each window, no failed upload RPCs. Google physical comparison pending. No physical acceptance asserted.",
+      "userReport": "Siento que sí mejoró considerablemente y mucho"
     }
   }
 }
