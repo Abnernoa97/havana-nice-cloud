@@ -395,7 +395,7 @@
     }
   },
   "velocityCandidate": {
-    "state": "CUMULATIVE_QA_PASSED_VERSIONED_BUILD_PENDING",
+    "state": "INTEGRATED_HANDOFF_STARTED",
     "productionReleaseApproved": false,
     "source": "544a8d383a1a36d9d89836a2e6bb1e1cb02b661f",
     "versionedSource": "a0cc1e53472fd09235b606925a71c998ca722233",
@@ -427,6 +427,37 @@
       "V5 process-only data, no actual wire-byte or Google timing measurement"
     ],
     "physicalAcceptance": false,
-    "productionMutation": false
+    "productionMutation": false,
+    "versionedQA": {
+      "run": 48930750882,
+      "jobs": [
+        150492151919,
+        150492152629
+      ],
+      "conclusion": "success",
+      "artifact": 16597773500,
+      "digest": "sha256:0206dfac009ac42669b4736b5aa086d81a2ee967d485b90a5ca1b09bf15d5abf"
+    },
+    "androidBuild": {
+      "run": 48930750926,
+      "job": 150492151708,
+      "status": "in_progress"
+    },
+    "handoff": {
+      "workflowCommit": "c5d68aab3e187af98f50eaa5c0833080c93f70c3",
+      "run": 48930979998,
+      "job": 150492928975,
+      "status": "in_progress",
+      "checks": [
+        "exact source and successful input runs",
+        "artifact provenance",
+        "targeted transport and recovery tests",
+        "bytewise rebuild of archived web files",
+        "bridge dry run",
+        "JS syntax and APK ZIP integrity",
+        "per-file SHA256SUMS"
+      ],
+      "productionReleaseApproved": false
+    }
   }
 }
