@@ -118,9 +118,11 @@ internal class NativeDrimeDirectUpload(private val context: Context) {
  * Control returned means a parsed response, not semantic success. */
 internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nanoTime) {
     private data class Bucket(var count: Long = 0, var elapsedMs: Long = 0,
-        var returnedBytes: Long = 0, val recent: ArrayDeque<Long> = ArrayDeque())
+        var returnedBytes: Long = 0, val recent: ArrayDeque<Long> = ArrayDeque(),
+        var elapsedUs: Long = 0, val recentUs: ArrayDeque<Long> = ArrayDeque())
     private val buckets = mutableMapOf<String, Bucket>()
-    private val stages = setOf("original", "hash", "begin", "reconcile", "issue", "renew", "finish", "put")
+    private val stages = setOf("original", "hash", "begin", "reconcile", "issue", "renew", "finish", "put",
+        "queueRead", "queueDecode", "queueSelect", "queueStatus", "queueEncode", "queueCommit", "queueApply")
     fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T {
         val start = nanoTime()
         var returned = false
@@ -128,27 +130,40 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
             return block().also { returned = true }
         } finally {
             // Diagnostics cannot change the upload result.
-            runCatching { record(stage, returned, if (returned) bytes else 0, (nanoTime() - start) / 1_000_000) }
+            runCatching { record(stage, returned, if (returned) bytes else 0, (nanoTime() - start) / 1_000) }
         }
     }
     @Synchronized
-    private fun record(stage: String, returned: Boolean, bytes: Long, ms: Long) {
-        if (stage !in stages || bytes < 0 || ms < 0) return
+    private fun record(stage: String, returned: Boolean, bytes: Long, us: Long) {
+        if (stage !in stages || bytes < 0 || us < 0) return
+        val ms = us / 1_000
         val bucket = buckets.getOrPut(stage + if (returned) "/returned" else "/failed") { Bucket() }
         bucket.count++
         bucket.elapsedMs += ms
         bucket.returnedBytes += bytes
         bucket.recent.addLast(ms)
         if (bucket.recent.size > 128) bucket.recent.removeFirst()
+        if (stage.startsWith("queue")) {
+            bucket.elapsedUs += us
+            bucket.recentUs.addLast(us)
+            if (bucket.recentUs.size > 128) bucket.recentUs.removeFirst()
+        }
     }
     @Synchronized
     fun report(): String = buildString {
         appendLine("Drime Direct V2 — proceso actual; tiempos acumulados pueden solaparse.")
         appendLine("returned: respuesta recibida; PUT bytes reconocidos localmente; original bytes con recibo final.")
+        appendLine("queue: cola compartida Drive/Drime/AUDIO, sin IDs ni contenido; tiempos dentro del monitor; apply no mide escritura a disco.")
         for ((stage, bucket) in buckets.toSortedMap()) {
             val values = bucket.recent.sorted()
             fun p(q: Double): Long = values[(kotlin.math.ceil(values.size * q).toInt() - 1).coerceAtLeast(0)]
+            val micros = bucket.recentUs.sorted()
+            fun pu(q: Double): Long = micros[(kotlin.math.ceil(micros.size * q).toInt() - 1).coerceAtLeast(0)]
+            if (micros.isNotEmpty()) {
+                appendLine("$stage: n=${bucket.count}; totalUs=${bucket.elapsedUs}; recientes=${micros.size}; p50Us=${pu(0.5)}; p95Us=${pu(0.95)}")
+            } else {
             appendLine("$stage: n=${bucket.count}; bytes=${bucket.returnedBytes}; totalMs=${bucket.elapsedMs}; recientes=${values.size}; p50Ms=${p(0.5)}; p95Ms=${p(0.95)}")
+            }
         }
     }.trimEnd()
 }

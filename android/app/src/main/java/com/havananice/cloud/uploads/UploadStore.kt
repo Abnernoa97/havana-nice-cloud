@@ -95,13 +95,15 @@ object UploadStore {
     }
 
     @Synchronized
-    fun readAll(context: Context): MutableList<QueueItem> {
+    fun readAll(context: Context): MutableList<QueueItem> = NativeDrimeUploadTiming.measure("queueRead") {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val raw = prefs.getString(QUEUE, null)
-        return queueReadCache.read(raw) { encoded ->
-            val array = JSONArray(encoded)
-            List(array.length()) { index ->
-                QueueItem.fromJson(array.getJSONObject(index))
+        queueReadCache.read(raw) { encoded ->
+            NativeDrimeUploadTiming.measure("queueDecode") {
+                val array = JSONArray(encoded)
+                List(array.length()) { index ->
+                    QueueItem.fromJson(array.getJSONObject(index))
+                }
             }
         }
     }
@@ -113,7 +115,7 @@ object UploadStore {
     // Same stable priority as pending().firstOrNull, without sorting the queue.
     @Synchronized
     internal fun nextPending(context: Context, attempted: Set<String>): QueueItem? =
-        selectNextPendingUpload(readAll(context), attempted)
+        NativeDrimeUploadTiming.measure("queueSelect") { selectNextPendingUpload(readAll(context), attempted) }
 
     @Synchronized
     internal fun pendingById(context: Context, id: String): QueueItem? =
@@ -190,11 +192,11 @@ object UploadStore {
     }
 
     @Synchronized
-    fun status(context: Context): JSONObject {
+    fun status(context: Context): JSONObject = NativeDrimeUploadTiming.measure("queueStatus") {
         val queue = readAll(context)
         val activeCategory = queue.firstOrNull { it.state == "UPLOADING" }?.category
             ?: queue.firstOrNull(::isPending)?.category
-        return statusOf(queue)
+        statusOf(queue)
             .put("activeCategory", activeCategory)
             .put("gallery", statusOf(queue.filter { it.category == "gallery" }))
             .put("audio", statusOf(queue.filter { it.category == "audio" }))
@@ -272,10 +274,13 @@ object UploadStore {
     // identity for later read-only reconciliation, not media or credentials.
     private fun writeAll(context: Context, items: List<QueueItem>, durable: Boolean = false,
                          cancelledDrime: List<QueueItem> = emptyList()) {
-        val array = JSONArray()
-        items.forEach { array.put(it.toJson()) }
+        val encoded = NativeDrimeUploadTiming.measure("queueEncode") {
+            val array = JSONArray()
+            items.forEach { array.put(it.toJson()) }
+            array.toString()
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val editor = prefs.edit().putString(QUEUE, array.toString())
+        val editor = prefs.edit().putString(QUEUE, encoded)
         if (cancelledDrime.isNotEmpty()) {
             val tombstones = JSONObject(prefs.getString(DRIME_CANCELLED, "{}") ?: "{}")
             cancelledDrime.forEach { item ->
@@ -287,8 +292,10 @@ object UploadStore {
             editor.putString(DRIME_CANCELLED, tombstones.toString())
         }
         if (durable) {
-            check(editor.commit()) { "No se pudo guardar el estado de la subida." }
-        } else editor.apply()
+            NativeDrimeUploadTiming.measure("queueCommit") {
+                check(editor.commit()) { "No se pudo guardar el estado de la subida." }
+            }
+        } else NativeDrimeUploadTiming.measure("queueApply") { editor.apply() }
     }
 
     private fun metadata(context: Context, uri: Uri): Pair<String, Long> {

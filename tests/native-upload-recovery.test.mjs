@@ -362,3 +362,16 @@ test('V6d status projection retains all progress fields and uses current live an
  assert.match(projection,/if \(canCancel\(item\)\) result\.cancelable\+\+/);
  assert.doesNotMatch(projection,/\.sortedBy|\.filter\(|\.sumOf|\.count\(/);
 });
+
+test('V6e local queue timings preserve durable commit and existing status fields without sending data',()=>{
+ const store=read(root+'uploads/UploadStore.kt');
+ const timing=read(root+'providers/drime/direct/NativeDrimeDirectUpload.kt');
+ for(const stage of ['queueRead','queueDecode','queueSelect','queueStatus','queueEncode','queueCommit','queueApply']){
+  assert.ok(store.includes('NativeDrimeUploadTiming.measure("'+stage+'")'),stage);
+  assert.ok(timing.includes('"'+stage+'"'),stage);
+ }
+ const write=store.slice(store.indexOf('private fun writeAll'),store.indexOf('private fun metadata'));
+ assert.match(write,/if \(durable\) \{\s*NativeDrimeUploadTiming\.measure\("queueCommit"\) \{\s*check\(editor\.commit\(\)\)/);
+ assert.match(write,/else NativeDrimeUploadTiming\.measure\("queueApply"\) \{ editor\.apply\(\) \}/);
+ assert.match(timing,/recentUs\.size > 128/);
+});

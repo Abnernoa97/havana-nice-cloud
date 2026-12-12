@@ -168,6 +168,23 @@ class NativeDrimeDirectUploadTest {
         }
     }
 
+    @Test fun queueTimingKeepsMicrosecondsAndDoesNotChangeReturnedValuesOrFailures() {
+        var now=0L
+        val timing=DrimeUploadTiming { now }
+        repeat(130) {
+            assertEquals(7,timing.measure("queueRead") { now+=250_000; 7 })
+        }
+        timing.measure("queueDecode") { now+=700_000 }
+        assertThrows(IOException::class.java) {
+            timing.measure("queueCommit") { now+=1_200_000; throw IOException("private fixture") }
+        }
+        val report=timing.report()
+        assertTrue(report.contains("queueRead/returned: n=130; totalUs=32500; recientes=128; p50Us=250; p95Us=250"))
+        assertTrue(report.contains("queueDecode/returned: n=1; totalUs=700"))
+        assertTrue(report.contains("queueCommit/failed: n=1; totalUs=1200"))
+        assertFalse(report.contains("private fixture"))
+    }
+
     @Test fun practicalCeilingMatchesVerifiedLab() {
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.MAX_NEW_BYTES)
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)
