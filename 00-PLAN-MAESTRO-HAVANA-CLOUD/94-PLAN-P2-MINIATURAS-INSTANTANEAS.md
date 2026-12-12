@@ -10,3 +10,6 @@ F. Gate CI existente, tests y Chromium; medir mosaicos reales 30/100/400, conexi
 
 ## Corrección de validación conjunta · 12 diciembre 00:55 MX
 CI 48943954365: principal 150535252801 SUCCESS (tipos, compilación, regresión y navegador); extendida 150535252484 407/408, fallo de fixture histórico local-first-phase04-no-black-gap que extraía el efecto con lista de dependencias antigua. Se actualiza el fixture para ejecutar el efecto real y el nuevo predicado real: plazo 250ms, hit tardío permitido sin píxeles, descarte cuando imagen pintada, desconexión, sesión no confirmada, recuperación offline o cancelación; conserva casos hit rápido, fallo, preview offline, Google, permiso y revocación. No se relajan condiciones de autorización ni se modifica el código runtime en esta corrección. Reejecutar gate completo antes de cerrar P2. No deploy.
+
+## Cierre técnico P2 · 12 diciembre 00:58 MX
+CI final 48944222144 SUCCESS, ambos jobs aprobados; extendida 408/408, sin fallos. Principal 150536110140 y extendida 150536110537. Candidato 512e691fd4c618bc83d5deec109a270b89c4b4e1 difiere del primer candidato solo fixture y documentación. P2 cerrado en alcance automatizado, pendiente pruebas físicas y 404 de originales históricos sin derivado. Sin publicación. Propietario autoriza P3 como lote único. No certificar paridad física ni velocidad.

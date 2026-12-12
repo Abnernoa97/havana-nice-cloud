@@ -871,3 +871,24 @@ test('P2 uses a newly confirmed catalog sidecar on an older album row without re
  assert.match(g,/if \(result.status === 'hit'\) URL.revokeObjectURL\(result.url\)/);
  assert.match(g,/sessionUrl,canRecoverDirect,fileSessionConfirmed\]\)/);
 });
+
+
+test('P3 native HD readiness requires the exact network URL; previous and blob layers cannot promote',async()=>{
+ const {readyNativeDisplaySource}=await load('src/services/drime-display-proof.ts');
+ const url='/api/media/drime%3A1/display?drimeId=1&drimeHash=hash&drimeSize=100',absolute='https://example.test'+url;
+ const node={complete:true,naturalWidth:1600,src:absolute,currentSrc:absolute,getAttribute:()=>url};
+ assert.equal(readyNativeDisplaySource(node,url),true);
+ for(const other of [{...node,complete:false},{...node,naturalWidth:0},{...node,currentSrc:'https://example.test/old'},{...node,getAttribute:()=>'/api/media/other/display'},null])assert.equal(readyNativeDisplaySource(other,url),false);
+ assert.equal(readyNativeDisplaySource(node,null),false);assert.equal(readyNativeDisplaySource({...node,getAttribute:()=> 'blob:old'},'blob:old'),false);
+ const h=readFileSync('src/features/viewer/DrimeDisplayLayer.tsx','utf8');
+ assert.match(h,/canRead&&readyNativeDisplaySource\(imageRef.current,imageUrl\)/);
+ assert.match(h,/if\(source.startsWith\('blob:'\)\)await node.decode\(\)/);
+ assert.match(h,/fetchPriority=\{isActive\?'auto':'low'\}/);
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ assert.match(v,/const item=liveDrimeDerivatives\(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
+ assert.match(v,/sameDrimeDerivative&&fileSessionConfirmed&&navigator.onLine!==false&&node\?\.complete&&node.naturalWidth>0/);
+ assert.match(v,/recordParity\('drime','hd-layer-ready','unknown'/);
+ const metrics=await load('src/services/gallery-parity-metrics.ts');
+ metrics.recordParity('drime','hd-layer-ready','unknown',42);
+ assert.equal(metrics.readParityMetrics().find(x=>x.category==='drime / hd-layer-ready / unknown').p50,42);
+});

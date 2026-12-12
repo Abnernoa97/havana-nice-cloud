@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, liveDrimeDerivatives } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { usePhotoGestures } from './usePhotoGestures';
@@ -15,7 +15,7 @@ const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
  * All pinch and drag frames paint imperatively: React re-renders only when the
  * zoomed/unzoomed state changes, never for every touchmove. */
 export default function ViewerPhotoSurface({
-  item,
+  item: sourceItem,
   isActive,
   prepareLocal,
   offlineMode,
@@ -37,6 +37,7 @@ export default function ViewerPhotoSurface({
   onZoomChange: (value: number) => void;
   setControlsVisible: (value: boolean | ((previous: boolean) => boolean)) => void;
 }) {
+  const item=liveDrimeDerivatives(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false);
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [decodedOriginal,setDecodedOriginal]=useState<string|null>(null);
   const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
@@ -106,6 +107,12 @@ export default function ViewerPhotoSurface({
         return;
       }
       if (result.status === 'hit') {
+        const node=displayRef.current;
+        if(sameDrimeDerivative&&fileSessionConfirmed&&navigator.onLine!==false&&node?.complete&&node.naturalWidth>0&&node.currentSrc===node.src&&node.getAttribute('src')?.startsWith('/api/media/')){
+          URL.revokeObjectURL(result.url);
+          setLocalPreview({identity:previewIdentity,url:null});
+          return;
+        }
         previewObjectUrl = result.url;
         setLocalPreview({ identity: previewIdentity, url: result.url });
       } else {
@@ -140,7 +147,7 @@ export default function ViewerPhotoSurface({
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
     };
-  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect]);
+  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect,fileSessionConfirmed]);
 
   // A catalog version, account or authorization change invalidates decoded
   // viewer state as well as the object URL, preventing a previous photo from
@@ -300,6 +307,9 @@ export default function ViewerPhotoSurface({
   // happens silently. Count at most once per active visit.
   const layerStart=useRef<number|null>(null);
   const originalStart=useRef<number|null>(null);
+  const hdStart=useRef<number|null>(null);
+  useEffect(()=>{hdStart.current=isDrime&&isActive?performance.now():null;},[isDrime,isActive,originalIdentity]);
+  useEffect(()=>{if(isActive&&visibleHd&&hdStart.current!==null){recordParity('drime','hd-layer-ready','unknown',performance.now()-hdStart.current);hdStart.current=null;}},[isActive,visibleHd,originalIdentity]);
   useEffect(()=>{layerStart.current=isActive?performance.now():null;},[isActive,originalIdentity]);
   useEffect(()=>{originalStart.current=isActive&&requestOriginalNow?performance.now():null;},[isActive,requestOriginalNow,originalIdentity]);
   useEffect(()=>{

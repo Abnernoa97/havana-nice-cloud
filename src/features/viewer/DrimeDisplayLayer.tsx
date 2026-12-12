@@ -1,7 +1,7 @@
 import {useLayoutEffect,useState,type RefObject} from 'react';
 import {useDrimeRemoteImage,useDrimeSessionImage} from '../../hooks/useDrimeRemoteImage';
 import {mediaSourceUrl} from '../../services/original-media-url';
-import {drimeDisplayProof} from '../../services/drime-display-proof';
+import {drimeDisplayProof,readyNativeDisplaySource} from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import type {MediaRecord,LocalThumbnailPermission} from '../../services/media-types';
 
@@ -26,6 +26,13 @@ export default function DrimeDisplayLayer({item,live,mode,isActive,imageRef,onRe
  const image=useDrimeRemoteImage(src,canRead&&!sessionUrl&&(isActive||!!proof&&retainedKey===proofKey),isActive?2:1,proofKey,1024*1024,proof,!!recoveryHint,undefined,canRead?item:undefined);
  const imageUrl=sessionUrl||image.url;
  const visible=Boolean(canRead&&imageUrl&&decoded===imageUrl);
+ // Cached native images may already be complete before load is delivered.
+ // Blob layers keep their existing explicit decode gate.
+ useLayoutEffect(()=>{
+  if(canRead&&readyNativeDisplaySource(imageRef.current,imageUrl)){
+   setDecoded(imageUrl);setRetainedKey(proofKey);onReady();
+  }
+ },[canRead,imageUrl,proofKey]);
  // This lazy layer owns its proof and decoded URL. Reset before paint on
  // proof loss, URL replacement or unmount; parent never imports the proof.
  useLayoutEffect(()=>{
@@ -33,7 +40,7 @@ export default function DrimeDisplayLayer({item,live,mode,isActive,imageRef,onRe
   return()=>onVisibilityChange(false);
  },[visible,proofKey,imageUrl,onVisibilityChange]);
  if(!imageUrl||!canRead)return null;
- return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===imageUrl?' is-ready':'')} data-drime-display="true" src={imageUrl} alt="" aria-hidden="true" decoding="async" draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');if(sessionUrl)discardSession();else image.discardDecoded?.();}} onLoad={event=>{
+ return <img ref={imageRef} className={'viewerImage viewerImageDisplay'+(decoded===imageUrl?' is-ready':'')} data-drime-display="true" src={imageUrl} alt="" aria-hidden="true" decoding="async" fetchPriority={isActive?'auto':'low'} draggable={false} onError={()=>{setDecoded(null);setRetainedKey('');if(sessionUrl)discardSession();else image.discardDecoded?.();}} onLoad={event=>{
   const node=event.currentTarget,source=node.currentSrc;
   void (async()=>{try{if(source.startsWith('blob:'))await node.decode();}catch{return;}if(node.isConnected&&node.currentSrc===source&&node.complete&&node.naturalWidth){setDecoded(node.getAttribute('src'));setRetainedKey(proofKey);onReady();}})();
  }}/>;
