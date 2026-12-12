@@ -395,7 +395,7 @@
     }
   },
   "velocityCandidate": {
-    "state": "INTEGRATED_CANDIDATE_VERIFIED_AWAITING_DEVICE_IDLE",
+    "state": "BACKEND_ACTIVE_PUBLIC_SMOKE_PENDING_APK_NOT_RELEASED",
     "productionReleaseApproved": false,
     "source": "544a8d383a1a36d9d89836a2e6bb1e1cb02b661f",
     "versionedSource": "a0cc1e53472fd09235b606925a71c998ca722233",
@@ -427,7 +427,7 @@
       "V5 process-only data, no actual wire-byte or Google timing measurement"
     ],
     "physicalAcceptance": false,
-    "productionMutation": false,
+    "productionMutation": true,
     "versionedQA": {
       "run": 48930750882,
       "jobs": [
@@ -507,6 +507,28 @@
         "runtimeMatch": true
       },
       "notes": "Both candidates inactive. Bridge source diff against approved cumulative source only upload-admission.ts in integrations (core-only); no byte identity of Cloudflare uploaded bundles independently verified. Telemetry 04:20–04:35 returned zero rows, not proof of both phones idle. No activation authorized."
+    },
+    "activation": {
+      "authorization": "Owner replied Adelante twice after explicit request to confirm both phone queues idle; interpreted as go-ahead, not independent device verification",
+      "at": "2026-12-12T04:41:47Z",
+      "telemetry": {
+        "rows": 0,
+        "from": "2026-12-12T04:26:00Z",
+        "to": "2026-12-12T04:41:47Z",
+        "deviceIdleIndependentlyVerified": false
+      },
+      "bridge": {
+        "version": 67,
+        "deployment": "6514e1f7-7330-43fc-8a9a-2e0eba49d719",
+        "verified100": true
+      },
+      "core": {
+        "version": 1456,
+        "deployment": "e3affec4-5b36-41ab-a44e-019aabf225c7",
+        "verified100": true
+      },
+      "smokeCommit": "b8a825cafb60f98631a0bfeb5a7864206d069541",
+      "apkPublished": false
     }
   }
 }
