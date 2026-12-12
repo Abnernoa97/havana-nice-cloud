@@ -35,7 +35,7 @@ import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblin
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
-import { CatalogReadCoalescer } from './catalog-read-coalescer';
+import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
 
 interface StoredGoogleAccount {
@@ -225,6 +225,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
+  private readonly trashSnapshot = new TrashSnapshotCache<MediaRecord>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000);
 
   /** Certify snapshots only for the same stable revision and mutation generation. */
@@ -1213,16 +1214,20 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const records = Array.from(entries.values()).map((value) => value as MediaRecord);
       return projectTrashedCatalogMedia(records);
     };
-    // Never retain trash data between requests. Only overlapping readers
-    // of the same revision/generation may share a scan.
+    // Reuse only a certified unchanged trash projection.
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return read();
     const revision = await this.getCatalogRevision();
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return read();
-    const items = await this.trashReads.run(JSON.stringify([generation, revision]), read);
+    const items = await this.trashReads.run(JSON.stringify([generation, revision]), async () =>
+      await this.trashSnapshot.reuse(generation, revision,
+        from => this.catalogRevisionJournal.collect(from, revision)?.media ?? null,
+        keys => this.ctx.storage.get<MediaRecord>(keys.map(key => MEDIA_PREFIX + key)).then(rows =>
+          keys.map(key => rows.get(MEDIA_PREFIX + key)))) ?? await read());
     if (!this.catalogRevisionJournal.isQuiescent(generation) ||
         await this.getCatalogRevision() !== revision ||
         !this.catalogRevisionJournal.isQuiescent(generation)) return read();
+    this.trashSnapshot.remember(generation, revision, items);
     return items;
   }
 

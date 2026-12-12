@@ -630,10 +630,13 @@ test('E: folder creation scans once and Google restoration reads only referenced
  assert.ok(restore.includes('await store.restoreDrimeMedia(key)'));
 });
 
-test('E: trash coalescing is revision scoped, rechecked, and not retained',()=>{
+test('E: trash coalescing retains only a bounded certified unchanged projection',()=>{
  const w=read('worker/index.ts');
  const trash=w.slice(w.indexOf('  async listTrashedMedia('),w.indexOf('  async restoreDrimeMedia('));
- assert.ok(trash.includes('this.trashReads.run(JSON.stringify([generation, revision]), read)'));
+ assert.ok(trash.includes('this.trashReads.run(JSON.stringify([generation, revision]), async () =>'));
+ assert.match(trash,/this\.catalogRevisionJournal\.collect\(from, revision\)/);
+ assert.match(trash,/keys\.map\(key => MEDIA_PREFIX \+ key\)/);
+ assert.ok(trash.indexOf('this.trashSnapshot.remember(')>trash.indexOf('await this.getCatalogRevision() !== revision'));
  assert.ok(trash.includes('await this.getCatalogRevision() !== revision'));
  assert.doesNotMatch(trash,/rememberVerified|getVerified/);
  assert.ok(trash.includes('projectTrashedCatalogMedia(records)'));
@@ -641,4 +644,79 @@ test('E: trash coalescing is revision scoped, rechecked, and not retained',()=>{
  assert.ok(audio.includes('folderChecks.has(folderKey)'));
  assert.ok(audio.includes('tx.get<AudioFolderRecord>(AUDIO_FOLDER_PREFIX + folderKey)'));
  assert.ok(audio.includes('await tx.put(storageKey, restored)'));
+});
+
+test('SQL-03 actual trash read shares verified projection during ordinary uploads, refreshes on real trash changes',async()=>{
+ const cacheJs=stripTypeScriptTypes(read('worker/catalog-read-coalescer.ts'),{mode:'strip'});
+ const {CatalogReadCoalescer,TrashSnapshotCache}=await import('data:text/javascript;base64,'+Buffer.from(cacheJs).toString('base64'));
+ const journalJs=stripTypeScriptTypes(read('worker/catalog-revision-journal.ts'),{mode:'strip'});
+ const {CatalogRevisionJournal}=await import('data:text/javascript;base64,'+Buffer.from(journalJs).toString('base64'));
+ const w=read('worker/index.ts');
+ const start=w.indexOf('  async listTrashedMedia('),end=w.indexOf('  // Drime-specific transactional journal.',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes('class Store {\n'+w.slice(start,end)+'\n}',{mode:'strip'});
+ const Store=new Function('MEDIA_PREFIX','projectTrashedCatalogMedia',js+';return Store;')('media:',projectTrashedCatalogMedia);
+ const store=new Store(),rows=new Map();
+ for(let i=0;i<9100;i++)rows.set('media:live'+i,{key:'live'+i,trashedAt:null});
+ rows.set('media:old',{key:'old',trashedAt:'2026-12-10T00:00:00Z'});
+ store.catalogRevisionJournal=new CatalogRevisionJournal();
+ store.trashReads=new CatalogReadCoalescer();
+ store.trashSnapshot=new TrashSnapshotCache();
+ store.auditScan=()=>{};
+ let revision='r0',scans=0,points=0,fail=false,changeDuringRead=false;
+ store.getCatalogRevision=async()=>revision;
+ store.ctx={storage:{
+  list:async()=>{scans++;return new Map(rows);},
+  get:async keys=>{points+=keys.length;if(fail)throw Error('quota');
+    const result=new Map(keys.filter(k=>rows.has(k)).map(k=>[k,rows.get(k)]));
+    if(changeDuringRead){changeDuringRead=false;revision='r-race';rows.set('media:live4',{key:'live4',trashedAt:'2026-12-12T00:00:00Z'});}
+    return result;}
+ }};
+ const record=(to,media=[],accounts=[])=>{store.catalogRevisionJournal.record(revision,to,{media,accounts});revision=to;};
+ assert.deepEqual((await store.listTrashedMedia()).map(x=>x.key),['old']);
+ assert.equal(scans,1);
+ for(let i=0;i<20;i++){
+  record('upload'+i,['live'+i]);
+  assert.deepEqual((await store.listTrashedMedia()).map(x=>x.key),['old']);
+ }
+ assert.equal(scans,1);assert.equal(points,20);
+ record('quota',[],['account']);
+ await store.listTrashedMedia();assert.equal(scans,1);assert.equal(points,20);
+ rows.set('media:live1',{key:'live1',trashedAt:'2026-12-11T00:00:00Z'});
+ record('trashed',['live1']);
+ assert.deepEqual((await store.listTrashedMedia()).map(x=>x.key),['live1','old']);
+ assert.equal(scans,2);
+ rows.set('media:old',{key:'old',trashedAt:null});
+ record('restored',['old']);
+ assert.deepEqual((await store.listTrashedMedia()).map(x=>x.key),['live1']);
+ assert.equal(scans,3);
+ const finish=store.catalogRevisionJournal.beginUntrackedMutation();finish();
+ revision='untracked';
+ rows.delete('media:live1');
+ assert.deepEqual(await store.listTrashedMedia(),[]);assert.equal(scans,4);
+ record('failure',['live2']);fail=true;
+ await assert.rejects(store.listTrashedMedia(),/quota/);assert.equal(scans,4);
+ fail=false;changeDuringRead=true;record('race',['live3']);
+ assert.deepEqual((await store.listTrashedMedia()).map(x=>x.key),['live4']);
+ assert.equal(scans,5);
+});
+
+test('SQL-03 trash cache rejects gaps, stale time, oversized or ambiguous rows and generations',async()=>{
+ const js=stripTypeScriptTypes(read('worker/catalog-read-coalescer.ts'),{mode:'strip'});
+ const {TrashSnapshotCache}=await import('data:text/javascript;base64,'+Buffer.from(js).toString('base64'));
+ const cache=new TrashSnapshotCache();
+ const rows=[{key:'trash',trashedAt:'2026-12-11T00:00:00Z'}];
+ const none=()=>{throw Error('unexpected point read');};
+ cache.remember(1,'r0',rows,1000);
+ assert.strictEqual(await cache.reuse(1,'r0',none,none,1001),rows);
+ assert.equal(await cache.reuse(2,'r0',none,none,1001),null);
+ assert.equal(await cache.reuse(1,'r0',none,none,31000),null);
+ assert.equal(await cache.reuse(1,'r0',none,none,999),null);
+ assert.equal(await cache.reuse(1,'r1',()=>null,none,1001),null);
+ assert.equal(await cache.reuse(1,'r1',()=>['trash'],none,1001),null);
+ for(const invalid of [[],[undefined],[{key:'wrong'}],[{key:'live',trashedAt:'now'}]]){
+  assert.equal(await cache.reuse(1,'r1',()=>['live'],async()=>invalid,1001),null);
+ }
+ cache.remember(1,'r0',[{key:'large',name:'x'.repeat(2_000_001)}],1000);
+ assert.equal(await cache.reuse(1,'r0',none,none,1001),null);
 });

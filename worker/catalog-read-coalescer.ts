@@ -39,3 +39,41 @@ export class CatalogReadCoalescer<T> {
     return promise;
   }
 }
+
+/** One bounded, volatile trash projection. Its revision/generation must be
+ * verified by the caller after every read. Reuse across revisions ONLY for
+ * a continuous committed change chain whose keys are all known live rows.
+ * Any touched trash row, missing/ambiguous identity or history gap requires
+ * the original authoritative scan. No persistence, writes or stale fallback. */
+export class TrashSnapshotCache<T extends { key: string; trashedAt?: string | null }> {
+  private entry: { generation: number; revision: string; items: T[]; at: number } | null = null;
+
+  async reuse(generation: number, revision: string,
+    changes: (from: string) => string[] | null,
+    readChanged: (keys: string[]) => Promise<(T | undefined)[]>,
+    now = Date.now()): Promise<T[] | null> {
+    const entry = this.entry;
+    if (!entry || entry.generation !== generation || now < entry.at || now - entry.at >= 30_000)
+      return null;
+    if (entry.revision === revision) return entry.items;
+    const keys = changes(entry.revision);
+    if (!keys || keys.length > 128) return null;
+    const trashedKeys = new Set(entry.items.map(item => item.key));
+    if (keys.some(key => trashedKeys.has(key))) return null;
+    if (!keys.length) return entry.items;
+    const rows = await readChanged(keys);
+    if (rows.length !== keys.length ||
+        rows.some((row, i) => !row || row.key !== keys[i] || row.trashedAt)) return null;
+    return entry.items;
+  }
+
+  remember(generation: number, revision: string, items: T[], now = Date.now()): void {
+    try {
+      if (this.entry?.items !== items && JSON.stringify(items).length > 2_000_000) {
+        this.entry = null;
+        return;
+      }
+      this.entry = { generation, revision, items, at: now };
+    } catch { this.entry = null; }
+  }
+}
