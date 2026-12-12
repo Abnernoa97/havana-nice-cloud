@@ -695,3 +695,57 @@ test('G8 delivery-only account cache reuses token only within the same untracked
  assert.deepEqual(await store.getGoogleDeliveryAccount('a'),{refreshToken:'new'});
  assert.equal(reads,3);
 });
+
+
+test('SQL recovery full response retains an already-certified base; never certifies legacy mixed reads',async()=>{
+ const w=read('worker/index.ts');
+ const start=w.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
+ const end=w.indexOf('    // OPFS secondary Google Drive',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes('async function route(request,url,env){'+w.slice(start,end)+'}',{mode:'strip'});
+ const {negotiateCatalogBootstrap,clientHasCurrentCatalogVersion}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts'),{mode:'strip'})).toString('base64'));
+ const proof='22222222-2222-4222-8222-222222222222';
+ const nextProof='33333333-3333-4333-8333-333333333333';
+ const previousProof='11111111-1111-4111-8111-111111111111';
+ let rev='r1',scans=0,deltas=0,splitReads=0,certified=true,forceRace=false;
+ const media={key:'drime:fixture',accountId:'drime:primary',folderKey:null,uploadedAt:'2026-12-12T08:00:00.000Z',name:'fixture'};
+ const store={
+  getCatalogRevision:async()=>rev,
+  readCertifiedCatalogSnapshot:async()=>{scans++;if(!certified)return null;return {revision:forceRace?'other':rev,snapshotProof:proof,accounts:[],folders:[],items:[media]};},
+  listBootstrapAccounts:async()=>{splitReads++;return [];},
+  listBootstrapFolders:async()=>{splitReads++;return [];},
+  listBootstrapMedia:async()=>{splitReads++;return [media];},
+  readCatalogDelta:async(from,p)=>{deltas++;if(rev==='r1')return {baseRevision:'wrong',revision:rev,snapshotProof:proof,mediaUpserts:[],removedMediaKeys:[],accountUpserts:[]};assert.equal(from,'r1');assert.equal(p,proof);return {baseRevision:from,revision:rev,snapshotProof:nextProof,mediaUpserts:[{...media,name:'updated'}],removedMediaKeys:[],accountUpserts:[]};}
+ };
+ const route=new Function('googleStore','clientHasCurrentCatalogVersion','buildBootstrapCatalogResponse','classifyBootstrapStorageFailure','json','DRIVE_SCOPE',js+';return route;')(()=>store,clientHasCurrentCatalogVersion,buildBootstrapCatalogResponse,classifyBootstrapStorageFailure,(x,init)=>Response.json(x,init),'fixture');
+ const url=new URL('https://fixture.invalid/api/bootstrap'),env={CATALOG_DELTA_ENABLED:'1'};
+ const tag=r=>'"hn-catalog-'+r+'"';
+ const base={data:buildBootstrapCatalogResponse({},[],[],[media],tag('r0')),etag:tag('r0')};
+ const requests=[];
+ const call=(b,p,e=env)=>async opt=>{
+  requests.push(opt);
+  const headers=opt?{'x-hn-catalog-delta':'1','x-hn-catalog-version':b.etag,'if-none-match':b.etag,'x-hn-catalog-snapshot-proof':p}:{};
+  return route(new Request(url,{headers}),url,e);
+ };
+ const recovered=await negotiateCatalogBootstrap(base,previousProof,call(base,previousProof),()=>true,()=>{});
+ assert.deepEqual(requests,[true,false]);
+ assert.equal(recovered.snapshotProof,proof);
+ assert.equal(recovered.usedDelta,false);
+ assert.equal(scans,1);
+ assert.equal(splitReads,0);
+ rev='r2';
+ const current={data:recovered.payload,etag:tag('r1')};
+ const next=await negotiateCatalogBootstrap(current,recovered.snapshotProof,call(current,recovered.snapshotProof),()=>true,()=>{});
+ assert.equal(next.usedDelta,true);
+ assert.equal(next.payload.items[0].name,'updated');
+ assert.equal(scans,1,'next registration must not require a second complete catalog read');
+ assert.equal(deltas,2);
+ const legacy=()=>route(new Request(url),url,env);
+ certified=false;
+ assert.equal((await legacy()).headers.get('x-hn-catalog-snapshot-proof'),null);
+ assert.equal(splitReads,3);
+ certified=true;forceRace=true;
+ assert.equal((await legacy()).headers.get('x-hn-catalog-snapshot-proof'),null);
+ forceRace=false;
+ assert.equal((await route(new Request(url),url,{})).headers.get('x-hn-catalog-snapshot-proof'),null);
+});

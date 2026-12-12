@@ -271,7 +271,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
       const change = this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
-      if (!change) return null;
+      if (!change) {
+        console.info('hn-catalog-delta-fallback', { reason: 'continuity-unavailable' });
+        return null;
+      }
       const media = change.media.length
         ? await tx.get<MediaRecord>(change.media.map(key => MEDIA_PREFIX + key))
         : new Map<string, MediaRecord>();
@@ -2904,6 +2907,7 @@ export default {
       // Fetch in stages so a Durable Object failure identifies its specific
       // read without exposing account names, tokens, paths or original files.
       let stage = 'accounts';
+      let recoveredSnapshotProof: string | null = null;
       let accounts: PublicGoogleAccount[];
       let folders: FolderRecord[];
       let items: MediaRecord[];
@@ -2961,6 +2965,9 @@ export default {
         const legacySnapshot = await store.readCertifiedCatalogSnapshot();
         if (legacySnapshot && legacySnapshot.revision === revision) {
           ({ accounts, folders, items } = legacySnapshot);
+          // A rejected delta deliberately retries without opt-in. Preserve
+          // the already-certified base so its NEXT revision need not scan again.
+          if (env.CATALOG_DELTA_ENABLED === '1') recoveredSnapshotProof = legacySnapshot.snapshotProof;
         } else {
           if (await store.getCatalogRevision() !== revision) {
             return json({error: 'bootstrap_catalog_changed_during_read'}, {status: 503});
@@ -2997,6 +3004,7 @@ export default {
         headers: {
           'cache-control': 'private, no-cache',
           etag,
+          ...(recoveredSnapshotProof ? { 'x-hn-catalog-snapshot-proof': recoveredSnapshotProof } : {}),
         },
       });
     }
