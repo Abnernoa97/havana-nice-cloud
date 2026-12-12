@@ -145,3 +145,56 @@ test('upload preflight shares the certified catalog and coalesces cold reads wit
  assert.equal(scans,4);
  assert.doesNotMatch(code,/\.storage\.|\.put\(|\.delete\(|fetch\(/);
 });
+
+
+test('SQL-04A: analysis, recheck and upload preflight share only the same verified revision',async()=>{
+ const worker=read('worker/index.ts');
+ const routeStart=worker.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'GET')");
+ const routeEnd=worker.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'POST')",routeStart);
+ assert.ok(routeStart>=0&&routeEnd>routeStart);
+ const route=worker.slice(routeStart,routeEnd);
+ assert.match(route,/await store\.listDuplicateUploadCandidates\('duplicates-analysis'\)/);
+ assert.match(route,/await store\.listDuplicateUploadCandidates\('duplicates-analysis-recheck'\)/);
+ assert.doesNotMatch(route,/await store\.listMedia\(/);
+ assert.match(worker,/duplicateUploadReads = new CatalogReadCoalescer<MediaRecord\[\]>\(8_000_000\)/);
+ const sourceStart=worker.indexOf('  async listDuplicateUploadCandidates(');
+ const sourceEnd=worker.indexOf('  async listBootstrapAccounts(',sourceStart);
+ assert.ok(sourceStart>=0&&sourceEnd>sourceStart);
+ const Store=new Function(stripTypeScriptTypes('class Store {\n'+worker.slice(sourceStart,sourceEnd)+'\n}',{mode:'strip'})+';return Store;')();
+ const {CatalogReadCoalescer}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-read-coalescer.ts'),{mode:'strip'})).toString('base64'));
+ const {CatalogRevisionJournal}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-revision-journal.ts'),{mode:'strip'})).toString('base64'));
+ const store=new Store();
+ store.catalogRevisionJournal=new CatalogRevisionJournal();
+ store.certifiedSnapshotReads=new CatalogReadCoalescer(8_000_000);
+ store.duplicateUploadReads=new CatalogReadCoalescer(8_000_000);
+ let revision='initial',scans=[];
+ let rows=Array.from({length:9100},(_,i)=>({...cloudItem('item'+i),name:'photo-'+i+'-'+('x'.repeat(220))}));
+ assert.ok(JSON.stringify(rows).length>2_000_000&&JSON.stringify(rows).length<8_000_000);
+ store.getCatalogRevision=async()=>revision;
+ store.listMedia=async(operation)=>{scans.push(operation);return rows;};
+ for(let pass=0;pass<20;pass++){
+   assert.strictEqual(await store.listDuplicateUploadCandidates('duplicates-analysis'),rows);
+   // Real enrichment changes the revision and may change the catalog rows.
+   const end=store.catalogRevisionJournal.beginUntrackedMutation();
+   rows=rows.map((row,i)=>i===pass?{...row,sha256Checksum:'a'.repeat(64)}:row);
+   revision='enriched-'+pass;
+   end();
+   assert.strictEqual(await store.listDuplicateUploadCandidates('duplicates-analysis-recheck'),rows);
+ }
+ assert.equal(scans.length,21,'20 changed passes need one initial + 20 fresh rechecks, never 40 scans');
+ assert.equal(scans.filter(x=>x==='duplicates-analysis').length,1);
+ assert.equal(scans.filter(x=>x==='duplicates-analysis-recheck').length,20);
+ assert.strictEqual(await store.listDuplicateUploadCandidates(),rows);
+ for(let pass=0;pass<20;pass++)
+   assert.strictEqual(await store.listDuplicateUploadCandidates('duplicates-analysis'),rows);
+ assert.equal(scans.length,21,'unchanged checks do not scan again');
+ // Revision changes without a journal edge also invalidate the exact snapshot.
+ revision='external';
+ rows=rows.slice(1);
+ assert.strictEqual(await store.listDuplicateUploadCandidates('duplicates-analysis'),rows);
+ assert.equal(scans.length,22);
+ // An untracked barrier cannot serve a previously cached catalog.
+ const finish=store.catalogRevisionJournal.beginUntrackedMutation();
+ assert.strictEqual(await store.listDuplicateUploadCandidates('duplicates-analysis'),rows);
+ assert.equal(scans.length,23);finish();
+});

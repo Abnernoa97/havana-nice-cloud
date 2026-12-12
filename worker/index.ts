@@ -223,7 +223,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapAccountReads = new CatalogReadCoalescer<PublicGoogleAccount[]>();
   private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
-  private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>();
+  private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>(8_000_000);
   private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly trashSnapshot = new TrashSnapshotCache<MediaRecord>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000);
@@ -318,21 +318,19 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return this.catalogRevisionJournal.renewSnapshot(revision,proof);
   }
 
-  /** Upload preflight uses the same visible, sorted catalog as before.
-   * Never accept a client-provided list or retain data across revisions.
-   * Cold path still owns orphan repair and full legacy compatibility. */
-  async listDuplicateUploadCandidates(): Promise<MediaRecord[]> {
+  /** Shared duplicate reads: exact revision only; cold path retains orphan repair. */
+  async listDuplicateUploadCandidates(operation:'duplicates-upload'|'duplicates-analysis'|'duplicates-analysis-recheck'='duplicates-upload'): Promise<MediaRecord[]> {
     const generation=this.catalogRevisionJournal.generation;
-    if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia('duplicates-upload');
+    if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia(operation);
     const revision=await this.getCatalogRevision();
-    if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia('duplicates-upload');
+    if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia(operation);
     const key=JSON.stringify([generation,revision]);
     const snapshot=this.certifiedSnapshotReads.getVerified(key);
     if(snapshot)return snapshot.items;
     const cached=this.duplicateUploadReads.getVerified(key);
     if(cached)return cached;
     const items=await this.duplicateUploadReads.run(key,async()=>{
-      const rows=await this.listMedia('duplicates-upload');
+      const rows=await this.listMedia(operation);
       if(this.catalogRevisionJournal.isQuiescent(generation)&&await this.getCatalogRevision()===revision&&
          this.catalogRevisionJournal.isQuiescent(generation)){
         this.duplicateUploadReads.rememberVerified(key,rows);
@@ -342,7 +340,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     // A simultaneous catalog change must never reuse a previous caller's
     // list. Recover with the original read; no retry loop or new write.
     if(!this.catalogRevisionJournal.isQuiescent(generation)||await this.getCatalogRevision()!==revision||
-       !this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia('duplicates-upload');
+       !this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia(operation);
     return items;
   }
 
@@ -3619,7 +3617,7 @@ export default {
 
     if (url.pathname === '/api/media/duplicates' && request.method === 'GET') {
       const store = googleStore(env);
-      let items = (await store.listMedia('duplicates-analysis')).filter((item) => !item.trashedAt);
+      let items = (await store.listDuplicateUploadCandidates('duplicates-analysis')).filter((item) => !item.trashedAt);
 
       // Older records predate checksum capture. Enrich a small batch per request so
       // analysis stays responsive and never blocks normal gallery work.
@@ -3679,7 +3677,7 @@ export default {
       }
 
       if (enriched > 0) {
-        items = (await store.listMedia('duplicates-analysis-recheck')).filter((item) => !item.trashedAt);
+        items = (await store.listDuplicateUploadCandidates('duplicates-analysis-recheck')).filter((item) => !item.trashedAt);
       }
 
       // The catalog/Drive enrichment above stays in this authorized route.
