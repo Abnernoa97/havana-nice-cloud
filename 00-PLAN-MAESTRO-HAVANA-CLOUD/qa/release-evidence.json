@@ -368,7 +368,24 @@
       "run": 48923871228,
       "workflowCommit": "3d2531868683671c8f0968048ee530e5f8772788",
       "scope": "public static assets only; compare exact bytes, no login or data mutation",
-      "status": "in_progress"
+      "status": "success",
+      "job": 150469459872,
+      "matched": 8,
+      "failed": 0
+    },
+    "androidPublish": {
+      "manifestCommit": "b539e5dffaa51fb54095c26aa2dd6c2be2a8597f",
+      "version": "1.1.45",
+      "versionCode": 47,
+      "expectedSha256": "6c145874b5d9889b131cc86b6e9122d3a5c6c8d1dda5ba81636c6860701ba953",
+      "runs": [
+        {
+          "id": 48923932033,
+          "name": "Android direct APK release",
+          "status": "in_progress",
+          "conclusion": null
+        }
+      ]
     }
   }
 }
