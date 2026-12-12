@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.46",
-  "versionCode": 48,
+  "version": "1.1.47",
+  "versionCode": 49,
   "variant": "non-debug",
-  "buildRun": 48930750926,
-  "qualityRun": 48930750882,
-  "artifact": "HAVANA-CLOUD-v1.1.46-non-debug-candidate",
-  "notes": "Owner authorized coordinated publication by repeated Adelante after device-idle preflight request; no independent local queue verification, telemetry returned zero rows. Signed non-debug candidate APK SHA256 22a4d2417e0aac6cb45752d50273afc0c686f3f91137b61501a48c1658d225e1, integrated handoff 48931209771 203/203 tests, 58 hashes; bridge 67 and core 1456 verified active 100%; live smoke 48932255721 verified 8/8 public assets byte exact. Preserve original signature, previous APK, local data, sessions; no cleanup. Physical velocity comparison pending."
+  "buildRun": 48938995932,
+  "qualityRun": 48938995937,
+  "artifact": "HAVANA-CLOUD-v1.1.47-non-debug-candidate",
+  "notes": "Owner explicitly requests direct installable update through existing android-current release. V1-V10a cumulative candidate; release and quality gates successful. Preserve previous APK and original signature. No backend, storage, user files or offline changes in this publication. Physical performance validation remains pending."
 }
