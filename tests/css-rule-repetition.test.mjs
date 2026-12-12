@@ -137,3 +137,19 @@ test('CSS: complete triage report covers shared, within-file and exact-rule conf
     isolated.files.includes('src/styles/base/global.css'),
     'The duplicated reset is intentional across public HTML vs private PWA entry points');
 });
+
+
+test('P1: retired book and offline class names have no runtime consumer; external PageFlip wrapper is preserved', async () => {
+  const {execFileSync}=await import('node:child_process');
+  const {readFileSync}=await import('node:fs');
+  const retired=['hnBooksPageControls','hnOfflineIntro','hnOfflineVideoPicker','hnOfflineVideoPlayer'];
+  const files=execFileSync('git',['ls-files','--','src','worker','integrations','public','android/app/src/main','index.html'],{encoding:'utf8'})
+    .trim().split(/\r?\n/).filter(path=>/\.(?:tsx?|jsx?|mjs|css|html|kt|java|xml)$/i.test(path));
+  for(const path of files){
+    const source=readFileSync(path,'utf8');
+    for(const name of retired) assert.ok(!source.includes(name),path+': retired selector '+name);
+  }
+  assert.match(readFileSync('src/features/books/BooksPageFlip.tsx','utf8'),/new PageFlip\(/);
+  assert.match(readFileSync('src/styles/books/v2-reader.css','utf8'),/\.hn-book-flip-host \.stf__wrapper/);
+  assert.ok(auditCssSources().potentialOrphans.every(row=>!retired.includes(row.name)));
+});

@@ -159,13 +159,14 @@ function historicOfflineDisclaimer(css) {
   assert.ok(index > 0, 'One appended Smart Offline status style block');
   assert.equal(css.indexOf(marker, index + 1), -1);
   css = css.slice(0, index);
-  const current = ".hnOfflineHeading small, .hnOfflineMeta,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
+  const current = ".hnOfflineHeading small, .hnOfflineMeta { font-size: 12px; line-height: 1.5; color: #788798; }";
   const former = ".hnOfflineHeading small, .hnOfflineMeta, .hnOfflineDisclaimer,\n.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }";
   const beforeNote = ".hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }\n";
   assert.equal(css.split(current).length, 2, 'One Offline meta/help shared selector');
   assert.equal(css.split(beforeNote).length, 2, 'One Offline status note selector');
   assert.doesNotMatch(css, /\.hnOfflineDisclaimer/);
-  return css.replace(current, former).replace(beforeNote, beforeNote + ".hnOfflineDisclaimer { display: block; }\n");
+  assert.doesNotMatch(css, /\.hnOfflineIntro/);
+  return css.replace(current, former).replace(beforeNote, ".hnOfflineIntro { margin: 0; }\n" + beforeNote + ".hnOfflineDisclaimer { display: block; }\n");
 }
 
 function historicalTrashFilePlaceholderCss(source) {

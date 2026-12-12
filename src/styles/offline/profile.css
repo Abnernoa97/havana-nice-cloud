@@ -16,8 +16,7 @@
 }
 .hnOfflineHeading > div { min-width: 0; display: grid; gap: 5px; }
 .hnOfflineHeading strong { font-size: 16px; font-weight: 650; color: #263747; }
-.hnOfflineHeading small, .hnOfflineMeta,
-.hnOfflineIntro { font-size: 12px; line-height: 1.5; color: #788798; }
+.hnOfflineHeading small, .hnOfflineMeta { font-size: 12px; line-height: 1.5; color: #788798; }
 .hnOfflinePill {
   font-size: 9px; letter-spacing: .06em; white-space: nowrap;
   font-weight: 650; border-radius: 12px; padding: 5px 8px;
@@ -48,7 +47,6 @@
 .hnOfflineActions button.secondary { background: #eef3f7; color: #35556f; }
 .hnOfflineActions button:disabled { opacity: .5; cursor: default; }
 .hnOfflineRunning { font-size: 12px; font-variant-numeric: tabular-nums; color: #28608a; }
-.hnOfflineIntro { margin: 0; }
 .hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }
 @media (max-width: 430px) {
   .hnOfflineCard { padding: 14px; }
@@ -75,12 +73,6 @@
 .hnOfflineVideoPilot > strong { color: #263747; font-size: 15px; }
 .hnOfflineVideoPilot > small { font-size: 12px; line-height: 1.45; color: #738494; }
 .hnOfflineVideoPilot input[type=file] { max-width: 100%; font-size: 12px; }
-.hnOfflineVideoPlayer { width: 100%; max-height: 280px; border-radius: 12px; background: #1c3448; }
-
-/* Native Android file picker: transparent input receives the actual touch, not a scripted click. */
-.hnOfflineVideoPicker { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; width: fit-content; max-width: 100%; min-height: 44px; padding: 10px 16px; border-radius: 10px; background: #edf3f7; color: #245675; font-size: 12px; font-weight: 700; overflow: hidden; cursor: pointer; }
-.hnOfflineVideoPicker input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; max-width: none; opacity: 0; cursor: pointer; z-index: 2; }
-.hnOfflineVideoPicker:focus-within { outline: 2px solid #215f8c; outline-offset: 2px; }
 
 /* OPFS secondary Google Drive quota: isolated visual component. */
 .hnOpfsStorage {
