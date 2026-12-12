@@ -85,7 +85,10 @@ export async function matchNativeAwarePhoto(url: string, item?: LocalPhotoRecord
   if (web && authenticated && item && kind && bytes) offerNativePhoto(item,kind,web,bytes);
   if (!web && authenticated && autoWifi && supportsRepair() && !blocked && !repairsPaused && !active && item && kind && bytes && bytes <= limit) {
     active = true;
-    try { await send({op:'repair', ...identity(item,kind,bytes)}, 300); } finally { active = false; }
+    // The repair acknowledgement is not a photo body. Keep the bridge's
+    // single-flight reservation but let the normal online path start now.
+    void send({op:'repair', ...identity(item,kind,bytes)}, 300)
+      .catch(() => {}).finally(() => { active = false; });
   }
   return web;
 }

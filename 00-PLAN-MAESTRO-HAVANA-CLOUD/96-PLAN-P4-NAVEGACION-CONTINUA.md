@@ -8,3 +8,6 @@ E. Validación conjunta CI, navegador sintético, presupuesto sin ampliar. No de
 
 ## Corrección de presupuesto · 12 diciembre 01:11 MX
 CI 48945405819: extendida 408/408, proveedores 280/280, PWA/Worker 341/341 (incluidas ambas pruebas P4), compilación aprobada. Único fallo: presupuesto gzip inicial; Vite redondeado 142.74 kB no equivale al cálculo Node del gate. P3 tenía 5 bytes de margen. Mover función readyNativeDisplaySource del servicio compartido a su único consumidor, DrimeDisplayLayer diferido, sin modificar predicado ni llamadas. Prueba sigue ejecutando la misma implementación real, ahora extraída del módulo de capa. Conservar cambios P4 y todos los límites. No cambiar arranque, nuevas cargas ni despliegues. Repetir gate completo; confirmar resultado y tamaño antes del cierre.
+
+## Cierre técnico P4 · 12 diciembre 01:14 MX
+CI 48945702704 SUCCESS ambos jobs 150540896842/150540897132. Node gzip inicial 141399/141435 bytes; raw 461112; CSS gzip 24928. Navegación P4 y funciones HD preservadas, sin cambios de límites. Pendiente prueba física; sin publicación. Propietario autoriza siguiente paquete P5.

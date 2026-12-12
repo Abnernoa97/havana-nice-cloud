@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {stripTypeScriptTypes} from 'node:module';
 const root='android/app/src/main/java/com/havananice/cloud/';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const photoSchema=read(root+'photos/NativePhotoSchema.kt');
@@ -543,4 +544,37 @@ test('offline maintenance keeps original monitor and active writer barrier',()=>
  assert.match(cleanup,/file\.canonicalFile\.parentFile != dir\.canonicalFile/);
  assert.ok(cleanup.indexOf('db.delete("original_copies"')<cleanup.indexOf('originalPaths.resolve(type,name)?.delete()'));
  assert.doesNotMatch(cleanup,/SQLiteOpenHelper|WorkManager|CookieManager|deleteRecursively/);
+});
+
+
+test('P5 a missing local photo returns without waiting for optional repair acknowledgement',async()=>{
+ const source=read('src/features/offline/native-photo-port.ts');
+ const start=source.indexOf('export async function matchNativeAwarePhoto('),end=source.indexOf('export async function setNativePhotoRepairEnabled',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end).replace('export async function','async function'),{mode:'strip'});
+ function fixture({native,web,repair=true,blocked=false,paused=false,active=false}={}){
+  let resolve,reject;
+  const ack=new Promise((a,b)=>{resolve=a;reject=b});
+  const calls=[];
+  const run=new Function('readNativePhoto','browserLocalCachePorts','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial;'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
+   async()=>native,{matchPhoto:async()=>web},()=>calls.push('import'),()=>repair,()=>({key:'fixture'}),(request,timeout)=>{calls.push([request.op,timeout]);return ack},active,blocked,paused);
+  return {...run,calls,resolve,reject};
+ }
+ const item={key:'fixture',accountId:'a',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const args=['/thumbnail',item,'thumbnail',10,true,true];
+ const settle=async()=>{for(let i=0;i<8;i++)await Promise.resolve()};
+ let f=fixture(),finished=false;
+ const miss=f.matchNativeAwarePhoto(...args).then(value=>{assert.equal(value,undefined);finished=true});
+ await settle();assert.equal(finished,true,'foreground read cannot await repair');assert.equal(f.busy(),true);
+ assert.deepEqual(f.calls,[['repair',300]]);
+ await f.matchNativeAwarePhoto(...args);assert.equal(f.calls.length,1,'no second repair while pending');
+ f.resolve({ok:true});await miss;await settle();assert.equal(f.busy(),false);
+ f=fixture();await f.matchNativeAwarePhoto(...args);f.reject(Error('bridge failure'));await settle();assert.equal(f.busy(),false);
+ for(const options of [{repair:false},{blocked:true},{paused:true},{active:true}]){
+  f=fixture(options);assert.equal(await f.matchNativeAwarePhoto(...args),undefined);assert.deepEqual(f.calls,[]);
+ }
+ for(const flags of [[false,true],[true,false]]){f=fixture();await f.matchNativeAwarePhoto(...args.slice(0,4),...flags);assert.deepEqual(f.calls,[]);}
+ const native=new Response('native'),web=new Response('web');
+ f=fixture({native,web});assert.equal(await f.matchNativeAwarePhoto(...args),native);assert.deepEqual(f.calls,[]);
+ f=fixture({web});assert.equal(await f.matchNativeAwarePhoto(...args),web);assert.deepEqual(f.calls,['import']);
 });
