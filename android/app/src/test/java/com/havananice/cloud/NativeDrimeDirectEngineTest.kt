@@ -514,4 +514,62 @@ class NativeDrimeDirectEngineTest {
         assertEquals(1,finished.get())
     }
 
+    @Test fun continuousCandidate400FilesKeepOrderedOutcomesAndAtMostTwoLanes() {
+        val data=java.util.concurrent.atomic.AtomicInteger()
+        val finalizing=java.util.concurrent.atomic.AtomicInteger()
+        val active=java.util.concurrent.atomic.AtomicInteger()
+        val outcomes=mutableListOf<Int>()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuousCandidate(1,{false},{if(it<400)it+1 else null},
+                {item,error->assertNull(error);outcomes.add(item);true},
+                {_,handoff,_->
+                    assertTrue(active.incrementAndGet()<=2)
+                    try {
+                        assertEquals(1,data.incrementAndGet())
+                        data.decrementAndGet()
+                        handoff()
+                        assertEquals(1,finalizing.incrementAndGet())
+                        finalizing.decrementAndGet()
+                    } finally {active.decrementAndGet()}
+                })
+        }
+        assertEquals((1..400).toList(),outcomes)
+        assertEquals(0,active.get())
+    }
+
+    @Test fun continuousCandidateOverlapsThirdWithSecondFinishAndStopsOnPriorFailure() {
+        val secondData=java.util.concurrent.CountDownLatch(1)
+        val thirdData=java.util.concurrent.CountDownLatch(1)
+        val outcomes=mutableListOf<Pair<Int,Exception?>>()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuousCandidate(1,{false},{it+1},
+                {item,error->outcomes.add(item to error);error==null},
+                {item,handoff,_->
+                    when(item) {
+                        1->{handoff();check(secondData.await(5,java.util.concurrent.TimeUnit.SECONDS))}
+                        2->{secondData.countDown();handoff();check(thirdData.await(5,java.util.concurrent.TimeUnit.SECONDS));throw IOException("fixture second finish")}
+                        3->{thirdData.countDown();handoff();fail("third finish must not follow failed second")}
+                        else->fail("unexpected fourth")
+                    }
+                })
+        }
+        assertEquals(listOf(1,2,3),outcomes.map{it.first})
+        assertNull(outcomes[0].second)
+        assertTrue(outcomes[1].second is IOException)
+        assertTrue(outcomes[2].second is IOException)
+    }
+
+    @Test fun continuousCandidateGoogleFallbackDoesNotReleaseNextDataLane() {
+        val outcomes=mutableListOf<Int>()
+        kotlinx.coroutines.runBlocking {
+            runDrimeContinuousCandidate(1,{false},{it+1},
+                {item,error->assertNull(error);outcomes.add(item);true},
+                {item,_,beforeGoogle->
+                    assertEquals(1,item)
+                    beforeGoogle()
+                })
+        }
+        assertEquals(listOf(1),outcomes)
+    }
+
 }

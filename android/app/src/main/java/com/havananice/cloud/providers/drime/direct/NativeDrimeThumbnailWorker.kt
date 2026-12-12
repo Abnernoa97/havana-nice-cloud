@@ -37,7 +37,10 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
         if (done(applicationContext, id)) return@withContext Result.success()
         // Independent of the original queue: a completed item must become visible
         // while subsequent originals are transferring. Only one thumbnail lane.
-        if (!lane.tryLock()) return@withContext Result.retry()
+        if (!lane.tryLock()) {
+            NativeDrimeUploadTiming.measure("sidecarBusy") { Unit }
+            return@withContext Result.retry()
+        }
         try {
             if (done(applicationContext, id)) return@withContext Result.success()
             val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
@@ -46,7 +49,9 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             // A retained DONE item may have lost only its local receipt (process death,
             // previous WorkManager history pruned). Recover the remote proof first.
             val recovered = if (runAttemptCount > 0 || inputData.getBoolean("recoverReceiptFirst", false))
-                NativeDrimeDirectApi.recoverDerivative(applicationContext, id, "thumbnail", cookie)
+                NativeDrimeUploadTiming.measure("sidecarRecover") {
+                    NativeDrimeDirectApi.recoverDerivative(applicationContext, id, "thumbnail", cookie)
+                }
             else "new"
             if (recovered in setOf("attached", "already")) {
                 recordDone(applicationContext, id)
@@ -61,10 +66,14 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
                 return@withContext if (runAttemptCount >= 8) Result.failure() else Result.retry()
             }
             // A changed source cannot be used for a thumbnail of the confirmed master.
-            if (NativeDrimeSource(applicationContext, item) { isStopped }.checksum() != hash)
+            if (NativeDrimeUploadTiming.measure("sidecarHash") {
+                    NativeDrimeSource(applicationContext, item) { isStopped }.checksum()
+                } != hash)
                 return@withContext Result.failure()
             if (isStopped) return@withContext Result.retry()
-            when (NativeDrimeDirectApi.tryThumbnail(applicationContext, item, cookie)) {
+            when (NativeDrimeUploadTiming.measure("sidecarAttach") {
+                NativeDrimeDirectApi.tryThumbnail(applicationContext, item, cookie)
+            }) {
                 "attached", "already" -> { recordDone(applicationContext, id); Result.success() }
                 "unavailable", "rejected" -> Result.failure()
                 else -> if (runAttemptCount >= 8) Result.failure() else Result.retry()

@@ -191,4 +191,25 @@ class NativeDrimeDirectUploadTest {
         assertFalse(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_001L)))
         assertTrue(NativeDrimeDirectUpload.eligible(item.copy(size=10_000_000_000L)))
     }
+    @Test fun pipelineAndSidecarTimingKeepsBoundedSamplesAndFailureSeparate() {
+        var now=0L
+        val timing=DrimeUploadTiming { now }
+        repeat(400) {
+            val start=now
+            now+=250_000
+            timing.elapsed("pipelineFirstData",start,true)
+            timing.measure("sidecarBusy"){now+=1_000}
+        }
+        val start=now
+        now+=1_500_000
+        timing.elapsed("pipelineSecondTail",start,false)
+        assertThrows(IOException::class.java){timing.measure("sidecarHash"){now+=2_000_000;throw IOException("private fixture")}}
+        val report=timing.report()
+        assertTrue(report.contains("pipelineFirstData/returned: n=400; totalUs=100000; recientes=128"))
+        assertTrue(report.contains("sidecarBusy/returned: n=400; totalUs=400; recientes=128"))
+        assertTrue(report.contains("pipelineSecondTail/failed: n=1; totalUs=1500"))
+        assertTrue(report.contains("sidecarHash/failed: n=1; totalUs=2000"))
+        assertFalse(report.contains("private fixture"))
+    }
+
 }

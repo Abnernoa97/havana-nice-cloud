@@ -80,10 +80,13 @@ internal class NativeUploadRunner(
     suspend fun run(): Result = withContext(Dispatchers.IO) {
         val attempted = mutableSetOf<String>()
         var consecutiveFailures = 0
+        var priorPairEndNs: Long? = null
         while (!isStopped) {
             flushGoogleQuotas()
             if (isStopped) return@withContext Result.retry()
             val next = UploadStore.nextPending(applicationContext, attempted) ?: break
+            priorPairEndNs?.let { NativeDrimeUploadTiming.elapsed("pipelineDispatchGap", it) }
+            priorPairEndNs = null
             attempted += next.id
             val second = if (pipelineEligible(next)) UploadStore.nextPending(applicationContext, attempted)
                 ?.takeIf { pipelineEligible(it) && it.batchId == next.batchId && it.folderKey == next.folderKey } else null
@@ -91,6 +94,7 @@ internal class NativeUploadRunner(
                 val pair = runDrimePair({ isStopped },
                     first = { ready -> uploadItem(next, beforeFinish = ready) },
                     second = { awaitFirst -> uploadItem(second, beforeFinish = awaitFirst, beforeGoogle = awaitFirst) })
+                priorPairEndNs = System.nanoTime()
                 if (pair.secondStarted) {
                     attempted += second.id
                     listOf(next to pair.first, second to pair.second)
@@ -243,6 +247,28 @@ internal class NativeUploadRunner(
 internal data class DrimePairOutcome(val first: Exception?, val secondStarted: Boolean, val second: Exception?)
 internal fun uploadOutcome(action: () -> Unit): Exception? = try { action(); null } catch (error: Exception) { error }
 
+// Observe callback boundaries without changing the transfer result or signalling order.
+private fun measuredDrimeLane(prefix: String, action: (() -> Unit) -> Unit, handoff: () -> Unit) {
+    val start = System.nanoTime()
+    var at: Long? = null
+    var returned = false
+    try {
+        action {
+            if (at == null) {
+                at = System.nanoTime()
+                NativeDrimeUploadTiming.elapsed(prefix + "Data", start)
+            }
+            handoff()
+        }
+        returned = true
+    } finally {
+        val boundary = at
+        if (boundary == null) {
+            // No handoff (declined admission, cancellation or failure); do not label as data.
+        } else NativeDrimeUploadTiming.elapsed(prefix + "Tail", boundary, returned)
+    }
+}
+
 // One pair at a time, scoped to the existing scheduler lease. First signals
 // only after its final data window is joined and its receipts are durable.
 // Second may send data during first's finish, never finish or use Google
@@ -254,7 +280,7 @@ internal suspend fun runDrimePair(stopped: () -> Boolean,
     val firstError = AtomicReference<Exception?>(null)
     val firstTask = async(Dispatchers.IO) {
         try {
-            uploadOutcome { first { ready.complete(true) } }.also { firstError.set(it) }
+            uploadOutcome { measuredDrimeLane("pipelineFirst", first) { ready.complete(true) } }.also { firstError.set(it) }
         } finally {
             ready.complete(false)
             finished.countDown()
@@ -262,7 +288,8 @@ internal suspend fun runDrimePair(stopped: () -> Boolean,
     }
     val launchSecond = ready.await() && !stopped() && firstError.get() == null
     val secondError = if (launchSecond) uploadOutcome {
-        second {
+        measuredDrimeLane("pipelineSecond", second) {
+            NativeDrimeUploadTiming.measure("pipelinePriorWait") {
             while (!finished.await(250, TimeUnit.MILLISECONDS)) {
                 if (stopped()) throw CancellationException("Subida interrumpida.")
             }
@@ -270,7 +297,68 @@ internal suspend fun runDrimePair(stopped: () -> Boolean,
             val prior = firstError.get()
             if (prior is UploadLoginRequired) throw prior
             if (prior != null) throw java.io.IOException("Drime: recuperación pendiente; confirmación anterior no completada.")
+            }
         }
     } else null
     DrimePairOutcome(firstTask.await(), launchSecond, secondError)
+}
+
+
+// V8c candidate only: rolling two-stage coordinator, not connected to the
+// persisted runner until its admission/cancellation/outcome contract is verified.
+private class DrimeContinuousLane<T>(val item: T, val ready: CompletableDeferred<Boolean>,
+    val finished: CountDownLatch, val error: AtomicReference<Exception?>,
+    val task: kotlinx.coroutines.Deferred<Exception?>)
+
+internal suspend fun <T> runDrimeContinuousCandidate(
+    first: T, stopped: () -> Boolean,
+    next: (T) -> T?,
+    outcome: (T, Exception?) -> Boolean,
+    upload: (T, () -> Unit, () -> Unit) -> Unit
+) = coroutineScope {
+    fun start(item: T, previous: DrimeContinuousLane<T>?): DrimeContinuousLane<T> {
+        val ready=CompletableDeferred<Boolean>()
+        val finished=CountDownLatch(1)
+        val error=AtomicReference<Exception?>(null)
+        fun awaitPrior() {
+            if (previous != null) {
+                while (!previous.finished.await(250,TimeUnit.MILLISECONDS)) {
+                    if (stopped()) throw CancellationException("Subida interrumpida.")
+                }
+                val prior=previous.error.get()
+                if (prior is UploadLoginRequired) throw prior
+                if (prior != null) throw java.io.IOException("Drime: recuperación pendiente; confirmación anterior no completada.")
+            }
+            if (stopped()) throw CancellationException("Subida interrumpida.")
+        }
+        val task=async(Dispatchers.IO) {
+            try {
+                uploadOutcome {
+                    if (stopped()) throw CancellationException("Subida interrumpida.")
+                    upload(item, { awaitPrior(); ready.complete(true) }, { awaitPrior() })
+                }.also { error.set(it) }
+            } finally {
+                ready.complete(false)
+                finished.countDown()
+            }
+        }
+        return DrimeContinuousLane(item,ready,finished,error,task)
+    }
+    var previous: DrimeContinuousLane<T>?=null
+    var current=start(first,null)
+    while (true) {
+        val handed=current.ready.await()
+        // A successful handoff implies the previous finish has completed.
+        // On no handoff the previous still must be joined before processing outcomes.
+        val prior=previous
+        val allowed=if (prior!=null) outcome(prior.item,prior.task.await()) else true
+        previous=null
+        val successor=if(handed && allowed && !stopped() && current.error.get()==null) next(current.item) else null
+        if(successor==null) {
+            outcome(current.item,current.task.await())
+            break
+        }
+        previous=current
+        current=start(successor,previous)
+    }
 }

@@ -123,7 +123,9 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
     private val buckets = mutableMapOf<String, Bucket>()
     private val stages = setOf("original", "hash", "begin", "reconcile", "issue", "renew", "finish", "put",
         "queueRead", "queueDecode", "queueSelect", "queueStatus", "queueEncode", "queueCommit", "queueApply",
-        "journalLoad", "journalSave")
+        "journalLoad", "journalSave", "pipelineFirstData", "pipelineFirstTail",
+        "pipelineSecondData", "pipelineSecondTail", "pipelinePriorWait", "pipelineDispatchGap",
+        "sidecarBusy", "sidecarRecover", "sidecarHash", "sidecarAttach")
     fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T {
         val start = nanoTime()
         var returned = false
@@ -133,6 +135,10 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
             // Diagnostics cannot change the upload result.
             runCatching { record(stage, returned, if (returned) bytes else 0, (nanoTime() - start) / 1_000) }
         }
+    }
+    // For callback boundaries that cannot be expressed as a synchronous block.
+    fun elapsed(stage: String, startNs: Long, returned: Boolean) {
+        runCatching { record(stage, returned, 0, (nanoTime() - startNs) / 1_000) }
     }
     @Synchronized
     private fun record(stage: String, returned: Boolean, bytes: Long, us: Long) {
@@ -144,7 +150,7 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         bucket.returnedBytes += bytes
         bucket.recent.addLast(ms)
         if (bucket.recent.size > 128) bucket.recent.removeFirst()
-        if (stage.startsWith("queue") || stage.startsWith("journal")) {
+        if (stage.startsWith("queue") || stage.startsWith("journal") || stage.startsWith("pipeline") || stage.startsWith("sidecar")) {
             bucket.elapsedUs += us
             bucket.recentUs.addLast(us)
             if (bucket.recentUs.size > 128) bucket.recentUs.removeFirst()
@@ -156,6 +162,8 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         appendLine("returned: respuesta recibida; PUT bytes reconocidos localmente; original bytes con recibo final.")
         appendLine("queue: cola compartida Drive/Drime/AUDIO, sin IDs ni contenido; tiempos dentro del monitor; apply no mide escritura a disco.")
         appendLine("journal: lectura validada y reemplazo durable del diario Direct V2; tiempos acumulados, sin datos de archivos.")
+        appendLine("pipeline: data hasta primer handoff; tail desde handoff hasta retorno; segundo handoff puede ser Google; priorWait incluido en tail; dispatchGap no incluye finalización del par.")
+        appendLine("sidecar: hash completo, recuperación y creación/adjunto; busy cuenta lock ocupado, no mide tiempo de espera ni tráfico.")
         for ((stage, bucket) in buckets.toSortedMap()) {
             val values = bucket.recent.sorted()
             fun p(q: Double): Long = values[(kotlin.math.ceil(values.size * q).toInt() - 1).coerceAtLeast(0)]
@@ -172,5 +180,6 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
 internal object NativeDrimeUploadTiming {
     private val timing = DrimeUploadTiming()
     fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T = timing.measure(stage, bytes, block)
+    fun elapsed(stage: String, startNs: Long, returned: Boolean = true) = timing.elapsed(stage, startNs, returned)
     fun report(): String = timing.report()
 }
