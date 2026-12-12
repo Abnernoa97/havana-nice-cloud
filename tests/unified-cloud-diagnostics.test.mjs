@@ -61,3 +61,24 @@ assert(!raw.includes('havana-nice-cloud.test'));
 stop();
 assert.equal(listeners.size,0);
 console.log('Unified telemetry passed 304/200/401/503/network, action events, privacy and teardown.');
+
+
+// External upload and static resources must not construct diagnostic Headers.
+{
+ const RealHeaders=globalThis.Headers;let headers=0;
+ globalThis.Headers=class extends RealHeaders{constructor(...args){super(...args);headers++;}};
+ try{
+  const cleanup=installCloudDiagnostics();
+  const before=readCloudDiagnostics();
+  await window.fetch('https://www.googleapis.com/upload/drive/v3/files',{method:'PUT',headers:{'X-Test':'fixture'}});
+  await window.fetch('/assets/logo.png');
+  await window.fetch('https://outside.test/other');
+  assert.equal(headers,0);
+  await window.fetch('/api/media/testkey/preview',{headers:{'X-HN-OFFLINE-SYNC':'1'}});
+  assert.equal(headers,1);
+  const after=readCloudDiagnostics();
+  assert.equal(after.requests.directGoogleUpload.requests,(before.requests.directGoogleUpload?.requests??0)+1);
+  assert.equal(after.requests.offlineImage.requests,before.requests.offlineImage.requests+1);
+  cleanup();
+ }finally{globalThis.Headers=RealHeaders;}
+}

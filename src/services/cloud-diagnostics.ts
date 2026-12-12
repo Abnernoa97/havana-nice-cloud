@@ -141,8 +141,8 @@ function safeRequest(input: RequestInfo | URL, init?: RequestInit): DiagnosticRe
     const raw = typeof input === 'string' || input instanceof URL ? String(input) : input.url;
     const url = new URL(raw, window.location.href);
     const method = (init?.method ?? (typeof input !== 'string' && !(input instanceof URL) ? input.method : 'GET')).toUpperCase();
-    const headers = new Headers(init?.headers ?? (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
     if (url.origin === window.location.origin && url.pathname.startsWith('/api/')) {
+      const headers = new Headers(init?.headers ?? (typeof input !== 'string' && !(input instanceof URL) ? input.headers : undefined));
       return classify(url.pathname, method, headers.get('x-hn-offline-sync') === '1');
     }
     if (url.protocol === 'https:' && (
@@ -167,7 +167,7 @@ function recordRequest(kind: DiagnosticRequest, status: number | null, ms: numbe
   snap.requests[kind] = entry;
   if (status === null || status >= 400)
     recordDiagnosticIssue(kind, status === null ? 'Sin conexión' : 'HTTP ' + status);
-  scheduleSave();
+  else scheduleSave();
 }
 export function installCloudDiagnostics(): () => void {
   if (!launched) { launched = true; recordDiagnosticAction('appLaunch'); }

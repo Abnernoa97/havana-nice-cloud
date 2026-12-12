@@ -96,3 +96,32 @@ assert.equal(p2.find(x=>x.category==='drime / display-resource / network-or-cach
 assert.equal(p2.find(x=>x.category==='drime / thumbnail-local-wait / local').p50,12);
 assert.equal(p2.find(x=>x.category==='drime / thumbnail-local-wait / unknown').p50,250);
 assert(!JSON.stringify(p2).includes('private-hd'));
+
+
+// P6: count constructor calls, not synthetic device latency. Preserve both
+// diagnostic streams, malformed-key counting and origin isolation.
+{
+ const RealURL=globalThis.URL;let parses=0;
+ globalThis.URL=class extends RealURL{constructor(...args){super(...args);parses++;}};
+ try{
+  const stop3=observeGalleryMediaResources();
+  const img={initiatorType:'img',duration:5,transferSize:0,decodedBodySize:12};
+  const origin='https://havana-cloud.test';
+  const before=JSON.parse(storage.get('hn-cloud-activity-diagnostics-v1')).counts;
+  const entries=[
+   ...Array.from({length:400},(_,i)=>({...img,name:origin+'/api/media/drime%3A'+i+'/thumbnail'})),
+   {...img,name:origin+'/api/media/%ZZ/thumbnail'},
+   {...img,name:origin+'/api/media/drime%3A1/display'},
+   {...img,name:origin+'/api/bootstrap',initiatorType:'fetch'},
+   {...img,name:origin+'/api/media/drime%3A2/preview',initiatorType:'fetch'},
+   {...img,name:'https://outside.test/api/media/drime%3A2/thumbnail'}
+  ];
+  observed({getEntries:()=>entries});assert.equal(parses,entries.length);
+  stop3();
+  const after=JSON.parse(storage.get('hn-cloud-activity-diagnostics-v1')).counts;
+  assert.equal(after.galleryThumbnailResources-before.galleryThumbnailResources,401);
+  assert.equal(after.galleryOriginalResources,before.galleryOriginalResources);
+  assert.equal(after.galleryPreviewResources,before.galleryPreviewResources);
+  assert(!JSON.stringify(after).includes('%ZZ'));
+ }finally{globalThis.URL=RealURL;}
+}

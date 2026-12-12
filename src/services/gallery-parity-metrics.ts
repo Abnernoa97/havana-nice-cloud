@@ -24,19 +24,22 @@ export function readParityMetrics(){
  return {category,count:b.count,samples:samples.length,p50:pct(.5),p95:pct(.95),max:samples.at(-1)??0};
  });
 }
-export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'initiatorType'|'duration'|'transferSize'|'decodedBodySize'>,origin:string):void{
+/** One URL parse supplies both passive resource counters. A malformed encoded
+ * media key can still count as a resource, but never as a provider timing. */
+export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'initiatorType'|'duration'|'transferSize'|'decodedBodySize'>,origin:string):string|undefined{
  try{
   const url=new URL(entry.name);if(url.origin!==origin)return;
   if(url.pathname==='/api/bootstrap'&&entry.initiatorType==='fetch'){
    recordParity('shared','catalog-resource','network-or-cache',entry.duration);return;
   }
-  const match=/^\/api\/media\/([^/]+)\/(thumbnail|preview|display|content)$/.exec(url.pathname);if(!match)return;
-  const provider=decodeURIComponent(match[1]).startsWith('drime:')?'drime':'google';
-  // Fetch timing for Drime UI is recorded explicitly by its queue.
-  // Do not count semantic/offline fetches as gallery loads.
   if(entry.initiatorType!=='img'&&entry.initiatorType!=='video')return;
-  const metric=match[2]==='thumbnail'?'thumbnail-resource':match[2]==='preview'?'preview-resource':match[2]==='display'?'display-resource':'original-resource';
-  recordParity(provider,metric,entry.transferSize===0&&entry.decodedBodySize>0?'browser-cache-indicated':'network-or-cache',entry.duration);
+  const match=/^\/api\/media\/([^/]+)\/(thumbnail|preview|display|content)$/.exec(url.pathname);if(!match)return;
+  try{
+   const provider=decodeURIComponent(match[1]).startsWith('drime:')?'drime':'google';
+   const metric=match[2]==='thumbnail'?'thumbnail-resource':match[2]==='preview'?'preview-resource':match[2]==='display'?'display-resource':'original-resource';
+   recordParity(provider,metric,entry.transferSize===0&&entry.decodedBodySize>0?'browser-cache-indicated':'network-or-cache',entry.duration);
+  }catch{/* malformed key: preserve only the anonymous resource count */}
+  return match[2];
  }catch{/* Optional observation only. */}
 }
 

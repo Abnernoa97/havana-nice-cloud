@@ -25,21 +25,9 @@ export function observeGalleryMediaResources(): () => void {
   const capture = (entry: PerformanceEntry) => {
     if (disposed) return;
     const resource = entry as PerformanceResourceTiming;
-    parityResource(resource,window.location.origin);
-    if (resource.initiatorType !== 'img' && resource.initiatorType !== 'video') return;
-    let pathname = '';
-    try {
-      const url = new URL(resource.name);
-      if (url.origin !== window.location.origin) return;
-      pathname = url.pathname;
-    } catch { return; }
-    const match = /^\/api\/media\/[^/]+\/(thumbnail|preview|content)$/.exec(pathname);
-    if (!match) return;
-    const type: CloudOperation = match[1] === 'thumbnail'
-      ? 'galleryThumbnailResources'
-      : match[1] === 'preview'
-        ? 'galleryPreviewResources'
-        : 'galleryOriginalResources';
+    const kind=parityResource(resource,window.location.origin);
+    if(!kind||kind==='display')return;
+    const type: CloudOperation=kind==='thumbnail'?'galleryThumbnailResources':kind==='preview'?'galleryPreviewResources':'galleryOriginalResources';
     pending[type] = (pending[type] ?? 0) + 1;
     // Batch updates to keep scrolling smooth on mobile.
     if (timer === null) timer = window.setTimeout(flush, 3_000);
