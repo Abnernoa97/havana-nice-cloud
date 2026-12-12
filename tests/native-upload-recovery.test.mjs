@@ -313,3 +313,22 @@ test('V3b bounded pair releases data lane only after durable bytes, gates second
  assert.match(engine,/beforeFinish\(\)\s*active\(\)\s*val receipt = finishWithListRetry/);
  assert.match(notifications,/@Synchronized\s*fun notifyCurrentStatus/);
 });
+
+test('V6 queue read cache keys exact stored JSON and never replaces durable writes or recovery guards',()=>{
+ const store=read(root+'uploads/UploadStore.kt');
+ const item=read(root+'uploads/QueueItem.kt');
+ const readAll=store.slice(store.indexOf('fun readAll('),store.indexOf('fun pending('));
+ assert.match(readAll,/prefs\.getString\(QUEUE, null\)/);
+ assert.match(readAll,/queueReadCache\.read\(raw\)/);
+ assert.match(readAll,/QueueItem\.fromJson\(array\.getJSONObject\(index\)\)/);
+ const cache=store.slice(store.indexOf('internal class UploadQueueReadCache'));
+ assert.match(cache,/raw != null && raw == encoded/);
+ assert.match(cache,/snapshot\?\.let \{ return it\.toMutableList\(\) \}/);
+ assert.match(cache,/encoded = null\s*snapshot = null/);
+ assert.match(cache,/raw\.length <= maxChars && decoded\.size <= maxItems/);
+ assert.match(cache,/return decoded\.toMutableList\(\)/);
+ assert.doesNotMatch(item.slice(item.indexOf('data class QueueItem'),item.indexOf('fun toJson')),/\bvar\s/);
+ const write=store.slice(store.indexOf('private fun writeAll'),store.indexOf('private fun metadata'));
+ assert.match(write,/check\(editor\.commit\(\)\)/);
+ assert.doesNotMatch(write,/queueReadCache/);
+});

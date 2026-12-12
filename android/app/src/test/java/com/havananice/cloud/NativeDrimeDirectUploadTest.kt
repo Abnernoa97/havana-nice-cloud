@@ -76,6 +76,41 @@ class NativeDrimeDirectUploadTest {
         assertFalse(report.contains("unknown-private-stage"))
     }
 
+    @Test fun queueReadCacheKeepsExactRawAuthorityAndIndependentListsFor400Items() {
+        val cache = UploadQueueReadCache<QueueItem>()
+        val source = List(400) { i -> item.copy(id="fixture-$i", order=i, batchTotal=400) }
+        var parses = 0
+        val decode: (String) -> List<QueueItem> = { raw ->
+            parses++
+            if (raw == "v1") source else source.map { it.copy(state="UPLOADING") }
+        }
+        val first = cache.read("v1",decode)
+        first[0] = first[0].copy(state="DONE")
+        first.removeAt(1)
+        repeat(400) { assertEquals(source,cache.read("v1",decode)) }
+        assertEquals(1,parses)
+        assertEquals("UPLOADING",cache.read("v2",decode).first().state)
+        assertEquals(2,parses)
+        assertTrue(cache.read(null,decode).isEmpty())
+        assertEquals(source,cache.read("v1",decode))
+        assertEquals(3,parses)
+    }
+
+    @Test fun queueReadCacheDoesNotKeepCorruptOrOversizeSnapshots() {
+        val cache = UploadQueueReadCache<String>(maxChars=4,maxItems=2)
+        var parses=0
+        val decode: (String) -> List<String> = { raw ->
+            parses++
+            when(raw) { "bad" -> throw IllegalArgumentException("fixture"); "many" -> listOf("a","b","c"); else -> listOf(raw) }
+        }
+        repeat(2) { assertTrue(cache.read("bad",decode).isEmpty()) }
+        repeat(2) { assertEquals(listOf("large"),cache.read("large",decode)) }
+        repeat(2) { assertEquals(3,cache.read("many",decode).size) }
+        assertEquals(6,parses)
+        repeat(2) { assertEquals(listOf("good"),cache.read("good",decode)) }
+        assertEquals(7,parses)
+    }
+
     @Test fun practicalCeilingMatchesVerifiedLab() {
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.MAX_NEW_BYTES)
         assertEquals(10_000_000_000L,NativeDrimeDirectUpload.VERIFIED_PILOT_BYTES)

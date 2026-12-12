@@ -14,6 +14,7 @@ object UploadStore {
     private const val DRIME_CANCELLED = "drime_cancelled_v1"
     // Live bytes are display-only; durable progress is acknowledged by Drive.
     private val inFlightBytes = mutableMapOf<String, Long>()
+    private val queueReadCache = UploadQueueReadCache<QueueItem>()
 
     @Synchronized
     fun reportInFlight(id: String, bytes: Long) { inFlightBytes[id] = bytes }
@@ -96,14 +97,13 @@ object UploadStore {
     @Synchronized
     fun readAll(context: Context): MutableList<QueueItem> {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val raw = prefs.getString(QUEUE, null) ?: return mutableListOf()
-
-        return runCatching {
-            val array = JSONArray(raw)
-            MutableList(array.length()) { index ->
+        val raw = prefs.getString(QUEUE, null)
+        return queueReadCache.read(raw) { encoded ->
+            val array = JSONArray(encoded)
+            List(array.length()) { index ->
                 QueueItem.fromJson(array.getJSONObject(index))
             }
-        }.getOrDefault(mutableListOf())
+        }
     }
 
     @Synchronized
@@ -310,5 +310,30 @@ object UploadStore {
         }
 
         return name to size
+    }
+}
+
+
+// Process-only read optimization. The exact persisted JSON remains authoritative.
+// QueueItem contains only immutable values; callers always get their own list.
+// Never seed from a proposed write, including a failed commit or a noncanonical
+// item: decode the actual stored string using the existing parser on every miss.
+internal class UploadQueueReadCache<T>(private val maxChars: Int = 2_000_000,
+                                       private val maxItems: Int = 2_000) {
+    private var encoded: String? = null
+    private var snapshot: List<T>? = null
+
+    @Synchronized
+    fun read(raw: String?, decode: (String) -> List<T>): MutableList<T> {
+        if (raw != null && raw == encoded) snapshot?.let { return it.toMutableList() }
+        encoded = null
+        snapshot = null
+        if (raw == null) return mutableListOf()
+        val decoded = runCatching { decode(raw) }.getOrElse { return mutableListOf() }
+        if (raw.length <= maxChars && decoded.size <= maxItems) {
+            encoded = raw
+            snapshot = decoded.toList()
+        }
+        return decoded.toMutableList()
     }
 }
