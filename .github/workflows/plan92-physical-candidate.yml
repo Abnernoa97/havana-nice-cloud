@@ -303,7 +303,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: a0cc1e53472fd09235b606925a71c998ca722233
+          ref: 38e6550bc49f04acd91eb9c4cb0edc9b256cb53b
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -314,7 +314,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = a0cc1e53472fd09235b606925a71c998ca722233
+          test "$(git rev-parse HEAD)" = 38e6550bc49f04acd91eb9c4cb0edc9b256cb53b
+          git diff --exit-code a0cc1e53472fd09235b606925a71c998ca722233 HEAD -- android integrations src worker public scripts releases package.json package-lock.json vite.config.ts wrangler.jsonc 'tsconfig*.json'
+          test "$(git diff --name-only a0cc1e53472fd09235b606925a71c998ca722233 HEAD -- tests)" = tests/native-upload-recovery.test.mjs
           test "$(node -v)" = v22.23.5
           test "$(npm -v)" = 10.9.9
           node -e "const x=require('./releases/android-hardening-candidate.json'); if(x.productionReleaseApproved!==false||x.version!=='1.1.46'||x.versionCode!==48)process.exit(1)"
@@ -376,7 +378,7 @@ jobs:
           node --check core/havana_nice_cloud/index.js
           node --check bridge/worker.js
           unzip -tq android/HAVANA-CLOUD-non-debug-candidate.apk
-          printf '%s\n' 'All runtime source: a0cc1e53472fd09235b606925a71c998ca722233' 'Core/PWA QA: 48930750882 / 16597773500' 'Android verified non-debug build: 48930750926' 'Bridge: same source; dry-run only' 'Production release approved: false' > PROVENANCE.txt
+          printf '%s\n' 'All runtime source: a0cc1e53472fd09235b606925a71c998ca722233' 'Test-only correction source: 38e6550bc49f04acd91eb9c4cb0edc9b256cb53b' 'Core/PWA QA: 48930750882 / 16597773500' 'Android verified non-debug build: 48930750926' 'Bridge: same source; dry-run only' 'Production release approved: false' > PROVENANCE.txt
           cat "$RUNNER_TEMP/android-artifact.txt" >> PROVENANCE.txt
           find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt > /dev/null
