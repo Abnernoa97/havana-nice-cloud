@@ -391,3 +391,52 @@ jobs:
           path: ${{ runner.temp }}/handoff/
           if-no-files-found: error
           retention-days: 30
+
+  smoke_velocity_live:
+    if: ${{ github.event.head_commit.message == 'Verify activated V1-V5 velocity web assets without changing storage' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: havana-cloud-plan92-V1-V5-velocity-candidate
+          run-id: 48931209771
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/handoff
+      - name: Compare served public web assets against approved package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/handoff"
+          sha256sum -c SHA256SUMS.txt >/dev/null
+          python3 - <<'PY'
+          import hashlib, pathlib, urllib.request, urllib.error, time
+          base='https://havana-nice-cloud.soloaplicaciones97.workers.dev'
+          root=pathlib.Path('core/client')
+          assets=root/'assets'
+          paths=['/','/sw.js']
+          for prefix in ['index-','rolldown-runtime-','engine-','offline-origin-capacity-','upload-']:
+              files=sorted(p for p in assets.glob(prefix+'*') if p.suffix in {'.js','.css'})
+              assert files, 'Missing approved asset: '+prefix
+              paths.extend('/assets/'+p.name for p in files)
+          paths=list(dict.fromkeys(paths))
+          for path in paths:
+              expected=(pathlib.Path('core/client')/('index.html' if path=='/' else path.lstrip('/'))).read_bytes()
+              for attempt in range(3):
+                  req=urllib.request.Request(base+path,headers={'Cache-Control':'no-cache','Accept-Encoding':'identity','User-Agent':'HAVANA-CLOUD-release-readonly-smoke'})
+                  try:
+                      with urllib.request.urlopen(req,timeout=15) as response:
+                          actual=response.read(len(expected)+1)
+                          status=response.status
+                      if status==200 and actual==expected:
+                          print('LIVE_ASSET_MATCH',path,len(actual),hashlib.sha256(actual).hexdigest())
+                          break
+                      print('LIVE_ASSET_MISMATCH',path,status,len(actual))
+                  except urllib.error.HTTPError as error:
+                      print('LIVE_HTTP_ERROR',path,error.code)
+                  except Exception as error:
+                      print('LIVE_NETWORK_ERROR',path,type(error).__name__)
+                  if attempt==2: raise SystemExit('Public asset verification failed: '+path)
+                  time.sleep(2)
+          print('LIVE_ASSET_VERIFICATION',len(paths),'matched')
+          PY
