@@ -457,7 +457,7 @@ test('V8c rolling groups preserve fresh stable admission and bounded owners',()=
  const w=read(root+'uploads/UploadWorker.kt');
  assert.match(w,/runDrimeContinuousCandidate\(next, \{ isStopped \}/);
  assert.match(w,/if \(started\.size >= 32\) null/);
- assert.match(w,/fresh == item && pipelineEligible\(fresh\)/);
+ assert.match(w,/fresh != null && fresh == item && pipelineEligible\(fresh\)/);
  assert.match(w,/attempted \+= it\.id; started\.add\(it\)/);
  assert.match(w,/error == null && !isStopped/);
  assert.match(w,/if\(handed && allowed && !stopped\(\) && current\.error\.get\(\)==null\)/);

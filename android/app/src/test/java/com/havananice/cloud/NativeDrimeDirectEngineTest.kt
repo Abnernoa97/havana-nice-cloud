@@ -619,4 +619,22 @@ class NativeDrimeDirectEngineTest {
         assertEquals(0,active.get())
     }
 
+    @Test fun continuousCandidate400FilesAcrossBoundedGroupsKeepsEveryOutcome() {
+        val pending=java.util.ArrayDeque((1..400).toList())
+        val outcomes=mutableListOf<Int>()
+        val groupSizes=mutableListOf<Int>()
+        kotlinx.coroutines.runBlocking {
+            while(pending.isNotEmpty()) {
+                var selected=1
+                runDrimeContinuousCandidate(pending.removeFirst(),{false},
+                    {if(selected>=32 || pending.isEmpty()) null else pending.removeFirst().also{selected++}},
+                    {item,error->assertNull(error);outcomes.add(item);true},
+                    {_,handoff,_->handoff()})
+                groupSizes.add(selected)
+            }
+        }
+        assertEquals((1..400).toList(),outcomes)
+        assertEquals(List(12){32}+16,groupSizes)
+    }
+
 }

@@ -108,7 +108,7 @@ internal class NativeUploadRunner(
                             // A queued item may have been cancelled or changed since selection.
                             // update() still independently rejects a cancelled item.
                             val fresh = UploadStore.pendingById(applicationContext, item.id)
-                            if (fresh == item && pipelineEligible(fresh)) {
+                            if (fresh != null && fresh == item && pipelineEligible(fresh)) {
                                 var usedGoogle = false
                                 measuredDrimeLane("pipelineRolling", { boundary ->
                                     uploadItem(fresh, beforeFinish = { if (usedGoogle) awaitFirst() else boundary() },
@@ -344,7 +344,7 @@ internal suspend fun <T> runDrimeContinuousCandidate(
         val finished=CountDownLatch(1)
         val error=AtomicReference<Exception?>(null)
         fun awaitPrior() {
-            if (previous != null) {
+            if (previous != null) NativeDrimeUploadTiming.measure("pipelinePriorWait") {
                 while (!previous.finished.await(250,TimeUnit.MILLISECONDS)) {
                     if (stopped()) throw CancellationException("Subida interrumpida.")
                 }
