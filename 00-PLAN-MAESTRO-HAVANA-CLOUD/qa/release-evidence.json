@@ -395,7 +395,7 @@
     }
   },
   "velocityCandidate": {
-    "state": "INTEGRATED_HANDOFF_STARTED",
+    "state": "HANDOFF_RETRY_TEST_CONTRACT_CORRECTED",
     "productionReleaseApproved": false,
     "source": "544a8d383a1a36d9d89836a2e6bb1e1cb02b661f",
     "versionedSource": "a0cc1e53472fd09235b606925a71c998ca722233",
@@ -441,12 +441,14 @@
     "androidBuild": {
       "run": 48930750926,
       "job": 150492151708,
-      "status": "in_progress"
+      "status": "completed",
+      "conclusion": "success",
+      "artifact": 16597263883,
+      "digest": "sha256:219c2d85796e99095ec068dc04c20c590a56e88f1007bd2083a8878fbbd1f243"
     },
     "handoff": {
-      "workflowCommit": "c5d68aab3e187af98f50eaa5c0833080c93f70c3",
-      "run": 48930979998,
-      "job": 150492928975,
+      "workflowCommit": "9d9176cc5cc13e954ab8b43188567ea26fd114a2",
+      "run": 48931209771,
       "status": "in_progress",
       "checks": [
         "exact source and successful input runs",
@@ -457,7 +459,15 @@
         "JS syntax and APK ZIP integrity",
         "per-file SHA256SUMS"
       ],
-      "productionReleaseApproved": false
+      "productionReleaseApproved": false,
+      "previousFailure": {
+        "run": 48930979998,
+        "job": 150492928975,
+        "stage": "targeted regressions",
+        "test": "Plan 92 direct cancellation retains an atomic local tombstone and never mutates remote storage",
+        "reason": "stale single-item pause assertion; replaced with checks of all started outcomes in three stop paths, durable queued state and pair membership",
+        "testOnlyCorrection": "38e6550bc49f04acd91eb9c4cb0edc9b256cb53b"
+      }
     }
   }
 }
