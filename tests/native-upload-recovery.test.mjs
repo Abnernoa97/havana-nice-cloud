@@ -124,7 +124,16 @@ test('Plan 92 direct cancellation retains an atomic local tombstone and never mu
  assert.match(store,/\.put\("confirmedBytes", item\.uploadedBytes\)/);
  assert.match(store,/check\(editor\.commit\(\)\)/);
  const banner=read('src/features/media/NativeUploadBanner.tsx');assert.match(banner,/En espera de recuperación/);assert.match(banner,/Cerrar aviso/);
- const worker=read(root+'uploads/UploadWorker.kt');assert.match(worker,/pauseInterruptedDrime\(next\.id\)/);
+ const worker=read(root+'uploads/UploadWorker.kt');
+ const pauses=worker.match(/outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}/g)||[];
+ assert.equal(pauses.length,3,'stop, cancellation and stopped exception must pause all started originals');
+ assert.match(worker,/if \(pair\.secondStarted\) \{[\s\S]*?listOf\(next to pair\.first, second to pair\.second\)/);
+ assert.match(worker,/if \(isStopped\) \{\s*outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}\s*return@withContext Result\.retry\(\)/);
+ assert.match(worker,/catch \(error: CancellationException\) \{[\s\S]*?outcomes\.forEach \{ pauseInterruptedDrime\(it\.first\.id\) \}\s*throw error/);
+ const pause=worker.slice(worker.indexOf('private fun pauseInterruptedDrime'),worker.indexOf('private fun pipelineEligible'));
+ assert.match(pause,/it\.id == id/);
+ assert.match(pause,/saved\.storageProvider == "drime" && saved\.state == "UPLOADING"/);
+ assert.match(pause,/saved\.copy\(state = "QUEUED"/);
 });
 
 test('optional derivatives arm durable receipt recovery before remote mutation, independent of master upload',()=>{
