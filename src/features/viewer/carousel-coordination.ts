@@ -58,7 +58,8 @@ export function createViewerCarouselScrollHandler({
 }: ViewerCarouselCoordination) {
   return (event: UIEvent<HTMLDivElement>) => {
     const carousel = event.currentTarget;
-    if (!carousel.clientWidth || viewerNeedsPositionRef.current) return;
+    const canScroll=()=>carousel.clientWidth&&!viewerNeedsPositionRef.current&&visibleMedia.length;
+    if (!canScroll()) return;
 
     // Recenter the render window before the 90ms settled swipe to avoid gaps.
     const scrollIndex = viewerIndexAtScroll(
@@ -72,6 +73,8 @@ export function createViewerCarouselScrollHandler({
       window.clearTimeout(viewerScrollTimerRef.current);
     }
     viewerScrollTimerRef.current = window.setTimeout(() => {
+      viewerScrollTimerRef.current=null;
+      if(!canScroll())return;
       // Scroll position must be sampled again after the debounce, not captured.
       const nextIndex = viewerIndexAtScroll(
         carousel.scrollLeft, carousel.clientWidth, visibleMedia.length,
@@ -81,12 +84,9 @@ export function createViewerCarouselScrollHandler({
       const nextItem = visibleMedia[nextIndex];
       viewerSettledIndexRef.current = nextIndex;
 
-      Object.entries(viewerVideoRefs.current).forEach(([key, video]) => {
-        if (key !== nextItem?.key) {
-          video?.pause();
-          if (video) video.currentTime = 0;
-        }
-      });
+      for(const [key,video] of Object.entries(viewerVideoRefs.current)){
+        if(video&&key!==nextItem?.key){video.pause();video.currentTime=0;}
+      }
 
       onSwipe();
       setViewerIndex(nextIndex);

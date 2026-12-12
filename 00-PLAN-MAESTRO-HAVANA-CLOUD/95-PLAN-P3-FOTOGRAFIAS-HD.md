@@ -13,3 +13,6 @@ CI 48944590411 falló en dos puntos: extendida 407/408 por ancla histórica del 
 
 ## Corrección de presupuesto · 12 diciembre 01:05 MX
 CI 48944911590: extendida SUCCESS 408/408, proveedor 280/280 y PWA/Worker 339/339, tipos aprobados; sigue fallando presupuesto gzip de entrada inicial (Vite redondeado 142.76 kB, no equivalente al Node gzip del gate). Retirar proyección adicional del visor principal, restaurando ViewerPhotoSurface exactamente al blob aprobado P2 db1ef5b8a933c5b3d965b45f9ff015b111b0b212. P2 conserva su propia proyección en galería. P3 conserva mejora de reconocimiento de fuente HD nativa exacta y prioridad de capa en módulo lazy DrimeDisplayLayer; no se cambia el gate, no se elimina prueba de comportamiento previo. Se retira únicamente aserción de nueva proyección ya no presente. No se afirma aparición de sidecar nuevo en visor abierto antes de actualizar su fila. Validación física pendiente. No deploy, sin cambios a motor de subida ni archivos.
+
+## Cierre técnico P3 · 12 diciembre 01:07 MX
+CI final 48945100596 SUCCESS ambos jobs 150538924436/150538924458. Entrada Node gzip 141430/141435 bytes, JS raw 461257, CSS 24928 gzip. Se mantiene solo mejora HD diferida descrita en última corrección; no se certifica físicamente ni se publica. Propietario autoriza P4.

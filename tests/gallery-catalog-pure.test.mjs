@@ -221,3 +221,18 @@ test('optimistic folder updates share one owner and preserve server rollback inp
   const repeated=mergeGroupedFolderRecords(folders,response[0],[response[1],{...response[1],name:'Last'}]);
   assert.equal(repeated[0].name,'Last');
 });
+
+
+test('P4 folder order preserves exact legacy comparator including absent and non-finite positions',()=>{
+ const legacy=(a,b)=>{
+  const x=Number.isFinite(a.sortOrder)?a.sortOrder:null,y=Number.isFinite(b.sortOrder)?b.sortOrder:null;
+  if(x!==null&&y!==null&&x!==y)return x-y;
+  if(x!==null&&y===null)return -1;
+  if(x===null&&y!==null)return 1;
+  return a.name.localeCompare(b.name);
+ };
+ const values=[undefined,null,NaN,Infinity,-Infinity,-Number.MAX_VALUE,-1,0,1,Number.MAX_VALUE];
+ const rows=values.flatMap(sortOrder=>['Álbum','Zebra','A'].map(name=>({name,sortOrder})));
+ for(const a of rows)for(const b of rows)assert.equal(compareFolderDisplayOrder(a,b),legacy(a,b));
+ assert.deepEqual([...rows].sort(compareFolderDisplayOrder),[...rows].sort(legacy));
+});

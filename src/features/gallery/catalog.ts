@@ -33,14 +33,10 @@ export function retainUnchangedCatalogRecords<T extends { key: string }>(
 type FolderOrderEntry = { name: string; sortOrder?: number };
 
 export function compareFolderDisplayOrder(a: FolderOrderEntry, b: FolderOrderEntry) {
-  const aOrder = Number.isFinite(a.sortOrder) ? (a.sortOrder as number) : null;
-  const bOrder = Number.isFinite(b.sortOrder) ? (b.sortOrder as number) : null;
-
-  if (aOrder !== null && bOrder !== null && aOrder !== bOrder) return aOrder - bOrder;
-  if (aOrder !== null && bOrder === null) return -1;
-  if (aOrder === null && bOrder !== null) return 1;
-
-  return a.name.localeCompare(b.name);
+  const aOrder = Number.isFinite(a.sortOrder) ? a.sortOrder! : Infinity;
+  const bOrder = Number.isFinite(b.sortOrder) ? b.sortOrder! : Infinity;
+  // Only the sign is relevant to sorting; preserve the old ±1 for missing positions.
+  return aOrder===bOrder?a.name.localeCompare(b.name):aOrder===Infinity?1:bOrder===Infinity?-1:aOrder-bOrder;
 }
 
 

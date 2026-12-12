@@ -130,3 +130,19 @@ test('App delegates scroll but retains the single viewer and native/OPFS policie
   assert.match(app,/findPlayableOpfsVideo\(item\.key,item\.key\.startsWith\('drime:'\)\?videoSourceProof\(item\):undefined\)/);
   assert.match(app,/useOpfsGalleryPlayback\(\s*viewerMedia\?\.mimeType\.startsWith\('video\/'\) \? viewerMedia : null,/);
 });
+
+
+test('P4 settled timer cannot move a repositioning, hidden or empty carousel',()=>{
+ const prior=globalThis.window,ref=current=>({current}),noop=()=>{};
+ try{
+  let fn;globalThis.window={setTimeout(cb){fn=cb;return 7},clearTimeout:noop};
+  const media=Array.from({length:400},(_,i)=>item(String(i))),needs=ref(false),timer=ref(null),settled=ref(0),indexes=[];
+  const handler=createViewerCarouselScrollHandler({visibleMedia:media,videoDurations:{},viewerWindowCenter:0,viewerNeedsPositionRef:needs,viewerScrollTimerRef:timer,viewerSettledIndexRef:settled,viewerVideoRefs:ref({}),setViewerWindowAnchor:noop,setViewerIndex:x=>indexes.push(x),setViewerPlaying:noop,setViewerTime:noop,setViewerDuration:noop,setViewerControlsVisible:noop,setViewerPhotoZoom:noop,onSwipe:noop});
+  const carousel={clientWidth:300,scrollLeft:300};
+  handler({currentTarget:carousel});needs.current=true;fn();assert.equal(timer.current,null);assert.deepEqual(indexes,[]);
+  needs.current=false;handler({currentTarget:carousel});carousel.clientWidth=0;fn();assert.deepEqual(indexes,[]);assert.equal(timer.current,null);
+  carousel.clientWidth=300;handler({currentTarget:carousel});carousel.scrollLeft=399*300;fn();assert.deepEqual(indexes,[399]);assert.equal(timer.current,null);
+  assert.deepEqual(projectViewerWindow(399,399,400),{center:399,start:395,end:400});
+  media.length=0;fn=undefined;handler({currentTarget:carousel});assert.equal(fn,undefined);
+ }finally{globalThis.window=prior;}
+});
