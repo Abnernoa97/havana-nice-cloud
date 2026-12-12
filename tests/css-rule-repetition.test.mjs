@@ -153,3 +153,25 @@ test('P1: retired book and offline class names have no runtime consumer; externa
   assert.match(readFileSync('src/styles/books/v2-reader.css','utf8'),/\.hn-book-flip-host \.stf__wrapper/);
   assert.ok(auditCssSources().potentialOrphans.every(row=>!retired.includes(row.name)));
 });
+
+
+test('P1-C removes superseded same-scope declarations, not the live owners',()=>{
+ const a=auditCssSources();
+ const retired=[
+  ['ai/review-detail.css','.aiReviewData code',['color','font-size']],
+  ['ai/semantic-search.css','.hnSemanticResult button',['min-height','padding','font-size']],
+  ['base/global.css','article small',['letter-spacing']],
+  ['gallery/core.css','.gallerySearchBar button',['color']],
+  ['gallery/unified-library.css','.minimalCloud .fabMenu',['right','bottom']],
+  ['gallery/unified-library.css','.minimalCloud .floatingStatus',['bottom']],
+  ['offline/profile.css','.hnOfflineRunning',['color']],
+  ['public/pages.css','.privateLink',['color']],
+  ['public/pages.css','.publicFooter a',['color']]
+ ];
+ for(const [file,selector,properties] of retired){
+  const row=a.withinFileSelectorRepetitions.find(r=>r.file==='src/styles/'+file&&r.selector===selector&&!r.scope);
+  for(const p of properties)assert.ok(!row?.repeatedProperties.includes(p),file+' '+selector+' '+p);
+ }
+ assert.equal(a.withinFileSelectorRepetitions.filter(r=>r.repeatedProperties.length>0).length,8);
+ assert.ok(a.exactRuleRepetitions.some(r=>r.selector==='*'&&r.files.includes('public/cloud-info.css')));
+});

@@ -20,10 +20,13 @@
 .brandLink,
 .privateLink,
 .publicFooter a {
-  color: #f5f2e9;
   text-decoration: none;
   font-size: 10px;
   letter-spacing: 0.14em;
+}
+
+.brandLink {
+  color: #f5f2e9;
 }
 
 .privateLink {

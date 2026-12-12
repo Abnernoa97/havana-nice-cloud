@@ -14,7 +14,8 @@
 .hnSemanticIndex progress{width:100%;height:8px;accent-color:#1681c4;margin:12px 0}
 .hnSemanticIndex>small,.hnSemanticQuery>small,.hnSemanticFooter>small{display:block;color:#85919b;font-size:11px;line-height:1.5;margin-top:10px}
 .hnSemanticActions{display:flex;gap:9px;margin-top:13px;flex-wrap:wrap}
-.hnSemanticActions button,.hnSemanticFind,.hnSemanticResult button{min-height:45px;padding:9px 13px;border:0;border-radius:13px;background:#176da7;color:white;font-size:12px;font-weight:650}
+.hnSemanticActions button,.hnSemanticFind,.hnSemanticResult button{border:0;border-radius:13px;background:#176da7;color:white;font-weight:650}
+.hnSemanticActions button,.hnSemanticFind{min-height:45px;padding:9px 13px;font-size:12px}
 .hnSemanticActions .secondary{background:#ebf0f4;color:#416176}
 .hnSemanticActions button:disabled,.hnSemanticFind:disabled{opacity:.45}
 .hnSemanticMode{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin-bottom:14px;padding:4px;border-radius:16px;background:#f0f3f6}

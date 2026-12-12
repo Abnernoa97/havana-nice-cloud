@@ -220,16 +220,6 @@ button.contentTile {
   display: none;
 }
 
-/* Keep the add action as the only permanent control on the home screen. */
-.minimalCloud .fabMenu {
-  right: max(18px, calc((100vw - 920px) / 2 + 18px));
-  bottom: calc(92px + env(safe-area-inset-bottom));
-}
-
-.minimalCloud .floatingStatus {
-  bottom: calc(100px + env(safe-area-inset-bottom));
-}
-
 .minimalCloud .nativeUploadBar {
   margin: 0 0 8px;
 }

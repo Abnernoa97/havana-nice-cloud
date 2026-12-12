@@ -46,7 +46,7 @@
 }
 .hnOfflineActions button.secondary { background: #eef3f7; color: #35556f; }
 .hnOfflineActions button:disabled { opacity: .5; cursor: default; }
-.hnOfflineRunning { font-size: 12px; font-variant-numeric: tabular-nums; color: #28608a; }
+.hnOfflineRunning { font-size: 12px; font-variant-numeric: tabular-nums; }
 .hnOfflineNote { margin: 0; color: #2e668e; font-size: 12px; line-height: 1.45; }
 @media (max-width: 430px) {
   .hnOfflineCard { padding: 14px; }

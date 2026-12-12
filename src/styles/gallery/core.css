@@ -46,6 +46,9 @@
   appearance: none;
   border: 0;
   background: transparent;
+}
+
+.galleryHeaderActions button {
   color: #17588f;
 }
 

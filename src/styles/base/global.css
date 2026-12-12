@@ -48,6 +48,11 @@ article small,
   display: block;
   color: #aaa;
   font-size: 10px;
+}
+
+.title small,
+.modal small,
+.gate label {
   letter-spacing: 0.18em;
 }
 

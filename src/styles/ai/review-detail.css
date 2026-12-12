@@ -277,10 +277,13 @@
 .aiReviewData code {
   margin-top: 4px;
   overflow-wrap: anywhere;
-  color: #525b62;
-  font-size: 9px;
   font-weight: 500;
   line-height: 1.4;
+}
+
+.aiReviewData b {
+  color: #525b62;
+  font-size: 9px;
 }
 
 .aiReviewData code {

@@ -6,6 +6,48 @@ import { spawnSync } from 'node:child_process';
 import { auditCssSources } from '../scripts/css-audit.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
+// Frozen source history only: restore exact P1 declarations for historical digests.
+const p1HistoricalCssEdits = [
+  [
+    "src/styles/ai/review-detail.css",
+    ".aiReviewData b,\n.aiReviewData code {\n  margin-top: 4px;\n  overflow-wrap: anywhere;\n  color: #525b62;\n  font-size: 9px;\n  font-weight: 500;\n  line-height: 1.4;\n}",
+    ".aiReviewData b,\n.aiReviewData code {\n  margin-top: 4px;\n  overflow-wrap: anywhere;\n  font-weight: 500;\n  line-height: 1.4;\n}\n\n.aiReviewData b {\n  color: #525b62;\n  font-size: 9px;\n}"
+  ],
+  [
+    "src/styles/base/global.css",
+    ".title small,\narticle small,\n.modal small,\n.gate label {\n  display: block;\n  color: #aaa;\n  font-size: 10px;\n  letter-spacing: 0.18em;\n}",
+    ".title small,\narticle small,\n.modal small,\n.gate label {\n  display: block;\n  color: #aaa;\n  font-size: 10px;\n}\n\n.title small,\n.modal small,\n.gate label {\n  letter-spacing: 0.18em;\n}"
+  ],
+  [
+    "src/styles/gallery/core.css",
+    ".galleryHeaderActions button,\n.gallerySearchBar button {\n  appearance: none;\n  border: 0;\n  background: transparent;\n  color: #17588f;\n}",
+    ".galleryHeaderActions button,\n.gallerySearchBar button {\n  appearance: none;\n  border: 0;\n  background: transparent;\n}\n\n.galleryHeaderActions button {\n  color: #17588f;\n}"
+  ],
+  [
+    "src/styles/gallery/unified-library.css",
+    "/* Keep the add action as the only permanent control on the home screen. */\n.minimalCloud .fabMenu {\n  right: max(18px, calc((100vw - 920px) / 2 + 18px));\n  bottom: calc(92px + env(safe-area-inset-bottom));\n}\n\n.minimalCloud .floatingStatus {\n  bottom: calc(100px + env(safe-area-inset-bottom));\n}\n\n.minimalCloud .nativeUploadBar {",
+    ".minimalCloud .nativeUploadBar {"
+  ],
+  [
+    "src/styles/offline/profile.css",
+    ".hnOfflineRunning { font-size: 12px; font-variant-numeric: tabular-nums; color: #28608a; }",
+    ".hnOfflineRunning { font-size: 12px; font-variant-numeric: tabular-nums; }"
+  ],
+  [
+    "src/styles/public/pages.css",
+    ".brandLink,\n.privateLink,\n.publicFooter a {\n  color: #f5f2e9;\n  text-decoration: none;\n  font-size: 10px;\n  letter-spacing: 0.14em;\n}",
+    ".brandLink,\n.privateLink,\n.publicFooter a {\n  text-decoration: none;\n  font-size: 10px;\n  letter-spacing: 0.14em;\n}\n\n.brandLink {\n  color: #f5f2e9;\n}"
+  ]
+];
+function readHistoricalP1(path) {
+  let body=read(path);
+  for(const [file,before,after] of p1HistoricalCssEdits) if(file===path){
+    assert.equal(body.split(after).length,2,'P1 historical anchor '+path);
+    body=body.replace(after,before);
+  }
+  return body;
+}
+
 const cssPaths = [
   'src/styles/base/global.css',
   'src/styles/public/pages.css',
@@ -584,7 +626,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     if (path === 'src/styles/profile/account-access.css') return '';
     if (path === 'src/styles/gallery/interactions.css') return historicProfileAccountAccess() + historicMenuButtons(historicDuplicateDockRule(historicPlusMenuMobileFont(read(path))));
     if (aiFeatureSegments.includes(path) && path !== aiFeatureSegments[0]) return '';
-    let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(read).join('') : read(path);
+    let segment = path === aiFeatureSegments[0] ? aiFeatureSegments.map(readHistoricalP1).join('') : readHistoricalP1(path);
     // Audit-only reversal of the intentional compact upload banner redesign.
     // Preserve the frozen historical stylesheet digest; all unrelated edits still fail.
     const approvedUploadEdits = [
@@ -1172,14 +1214,14 @@ test('Master CSS domains preserve approved version 432 source content byte-for-b
   ];
   for (const pkg of packages) {
     const actual = pkg.files.map(p => restorePreTokenStyles(p,
-      p === 'src/styles/media/details.css' ? historicalMediaDetailsFallbacks(read(p)) :
-      p === 'src/styles/ai/quality-and-controls.css' ? historicalAiModuleGrid(read(p)) :
-      p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(read(p))) :
-      p === 'src/styles/gallery/core.css' ? historicalGalleryFirstPaintCss(historicMediaPreviewOverflow(restoreSameSelectorFallbacks(p,read(p)))) :
-      p === 'src/styles/ai/review-large-media.css' ? restoreSameSelectorFallbacks(p,read(p)) :
+      p === 'src/styles/media/details.css' ? historicalMediaDetailsFallbacks(readHistoricalP1(p)) :
+      p === 'src/styles/ai/quality-and-controls.css' ? historicalAiModuleGrid(readHistoricalP1(p)) :
+      p === 'src/styles/media/swipe-viewer.css' ? historicMobileViewerFallbacks(historicViewerScrollAndFit(readHistoricalP1(p))) :
+      p === 'src/styles/gallery/core.css' ? historicalGalleryFirstPaintCss(historicMediaPreviewOverflow(restoreSameSelectorFallbacks(p,readHistoricalP1(p)))) :
+      p === 'src/styles/ai/review-large-media.css' ? restoreSameSelectorFallbacks(p,readHistoricalP1(p)) :
       p === 'src/styles/gallery/proportions.css' ? reconstructApprovedGalaxyProportions() :
       (p === 'src/styles/trash/core.css' ? historicProfileTrashSource(p) :
-      p === 'src/styles/trash/gallery-engine.css' ? historicalTrashFilePlaceholderCss(read(p)) : read(p)))).join('');
+      p === 'src/styles/trash/gallery-engine.css' ? historicalTrashFilePlaceholderCss(readHistoricalP1(p)) : readHistoricalP1(p)))).join('');
     assert.equal(fnv64(actual), pkg.hash, pkg.name + ': no declarations, order or media scopes may drift during file separation');
   }
   assert.match(read('src/styles/media/media-thumbnails.css'), /\.mediaOpenButton/);
