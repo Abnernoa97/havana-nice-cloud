@@ -395,7 +395,7 @@
     }
   },
   "velocityCandidate": {
-    "state": "HANDOFF_RETRY_TEST_CONTRACT_CORRECTED",
+    "state": "INTEGRATED_CANDIDATE_VERIFIED_AWAITING_DEVICE_IDLE",
     "productionReleaseApproved": false,
     "source": "544a8d383a1a36d9d89836a2e6bb1e1cb02b661f",
     "versionedSource": "a0cc1e53472fd09235b606925a71c998ca722233",
@@ -449,7 +449,7 @@
     "handoff": {
       "workflowCommit": "9d9176cc5cc13e954ab8b43188567ea26fd114a2",
       "run": 48931209771,
-      "status": "in_progress",
+      "status": "completed",
       "checks": [
         "exact source and successful input runs",
         "artifact provenance",
@@ -467,7 +467,46 @@
         "test": "Plan 92 direct cancellation retains an atomic local tombstone and never mutates remote storage",
         "reason": "stale single-item pause assertion; replaced with checks of all started outcomes in three stop paths, durable queued state and pair membership",
         "testOnlyCorrection": "38e6550bc49f04acd91eb9c4cb0edc9b256cb53b"
+      },
+      "job": 150493654370,
+      "conclusion": "success",
+      "artifact": 16597289033,
+      "digest": "sha256:5860dc7bd6181c5de56ca6fef40d8e1c7adc1395fdba2142f1c7ea09bcda5a5a",
+      "size": 16288188,
+      "targetedTests": 203,
+      "reproducedCoreFiles": 53,
+      "verifiedFileHashes": 58,
+      "sha256": {
+        "core": "0dc5ad9460057b3e353129f1fa1aa2ea1e151887f7651b9925ef41c369507a79",
+        "bridge": "30c9a197a1cd060c0c32a6a41db1f2553cf1d25385242f77186ab426d3bf8784",
+        "apk": "22a4d2417e0aac6cb45752d50273afc0c686f3f91137b61501a48c1658d225e1"
       }
+    },
+    "cloudflare": {
+      "checkedAt": "2026-12-12T04:35:09Z",
+      "bridge": {
+        "active": 65,
+        "activeId": "d3ac6316-fba9-4751-a98f-24df492d7777",
+        "candidate": 67,
+        "candidateId": "6f9aa9be-dabc-46cb-848c-8086f600086c",
+        "build": "201581d4-4658-496a-a94d-a99e2a8363c1",
+        "source": "f89b8aecfdcc724779b93c5d164f0181cfeeb2a1",
+        "bindings": 4,
+        "bindingsMatch": true,
+        "runtimeMatch": true
+      },
+      "core": {
+        "active": 1446,
+        "activeId": "80d66d92-4984-4fec-8f62-a82e894d8f07",
+        "candidate": 1456,
+        "candidateId": "42ed5882-108f-40c7-91ff-299db977f1f6",
+        "build": "fd50f560-c34c-4797-9824-d3ac04e68ac3",
+        "source": "a0cc1e53472fd09235b606925a71c998ca722233",
+        "bindings": 18,
+        "bindingsMatch": true,
+        "runtimeMatch": true
+      },
+      "notes": "Both candidates inactive. Bridge source diff against approved cumulative source only upload-admission.ts in integrations (core-only); no byte identity of Cloudflare uploaded bundles independently verified. Telemetry 04:20–04:35 returned zero rows, not proof of both phones idle. No activation authorized."
     }
   }
 }
