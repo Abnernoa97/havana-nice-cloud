@@ -402,3 +402,35 @@ test('V7b bounded window selection retains full ordering and journal durability'
  assert.match(j,/out\.flush\(\); file\.fd\.sync\(\)/);
  assert.match(j,/StandardCopyOption\.ATOMIC_MOVE, StandardCopyOption\.REPLACE_EXISTING/);
 });
+
+test('V7c native PUT timeout and server renewal share a conservative timing contract',()=>{
+ const transport=read(root+'providers/drime/direct/NativeDrimeDirectTransport.kt');
+ const auth=read('integrations/drime/direct/authorization.mjs');
+ const recovery=read('integrations/drime/direct/reconciliation.mjs');
+ const call=Number(transport.match(/\.callTimeout\((\d+), TimeUnit\.SECONDS\)/)?.[1])*1000;
+ const advertise=Number(recovery.match(/notBefore:p\.useBefore\+(\d+)/)?.[1]);
+ const enforce=Number(recovery.match(/t>=p\.useBefore\+(\d+)/)?.[1]);
+ assert.ok(Number.isFinite(call)&&call>0);
+ assert.ok(advertise>=call,'renewal must not be advertised within the native PUT budget');
+ assert.equal(advertise,enforce,'advertised and enforced renewal time must agree');
+ assert.match(transport,/require\(now < useBefore && body\.contentLength\(\) == length && body\.isOneShot\(\)\)/);
+ assert.match(transport,/\.retryOnConnectionFailure\(false\)/);
+ assert.match(auth,/Math\.min\(issued\+120000,providerExpiresAt-30000\)/);
+ assert.match(transport,/minOf\(issued \+ 120_000L, issued \+ expiry \* 1000L - 30_000L\)/);
+ assert.match(recovery,/\(p\.renewals\?\?0\)<2/);
+});
+test('V7c large-file geometry arithmetic does not imply new admission or real throughput',()=>{
+ const MiB=1024*1024,size=10_000_000_000;
+ for(const [m,count] of [[5,1908],[16,597],[32,299],[64,150]]){
+  const p=m*MiB,parts=Math.ceil(size/p),tail=size-(parts-1)*p;
+  assert.equal(parts,count);
+  assert.ok(tail>0&&tail<=p);
+  assert.equal((parts-1)*p+tail,size);
+ }
+ const admission=read('integrations/drime/upload-admission.ts');
+ assert.match(admission,/\[DRIME_PART_BYTES,64\*1024\*1024\]\.includes\(partBytes\)/);
+ const upload=read(root+'providers/drime/direct/NativeDrimeDirectUpload.kt');
+ assert.match(upload,/if \(first\) preferredPartBytes\(original\.size\) else original\.drimeDirectPartBytes/);
+ assert.ok(64*MiB*8/(2.5*1e6)>180,'5 Mbps shared equally cannot guarantee 64 MiB in 180s');
+ assert.ok(32*MiB*8/(2.5*1e6)<180,'hypothetical 32 MiB fits only the ideal payload model');
+});
