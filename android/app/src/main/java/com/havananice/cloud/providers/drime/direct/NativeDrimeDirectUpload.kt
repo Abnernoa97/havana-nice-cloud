@@ -122,7 +122,8 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         var elapsedUs: Long = 0, val recentUs: ArrayDeque<Long> = ArrayDeque())
     private val buckets = mutableMapOf<String, Bucket>()
     private val stages = setOf("original", "hash", "begin", "reconcile", "issue", "renew", "finish", "put",
-        "queueRead", "queueDecode", "queueSelect", "queueStatus", "queueEncode", "queueCommit", "queueApply")
+        "queueRead", "queueDecode", "queueSelect", "queueStatus", "queueEncode", "queueCommit", "queueApply",
+        "journalLoad", "journalSave")
     fun <T> measure(stage: String, bytes: Long = 0, block: () -> T): T {
         val start = nanoTime()
         var returned = false
@@ -143,7 +144,7 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         bucket.returnedBytes += bytes
         bucket.recent.addLast(ms)
         if (bucket.recent.size > 128) bucket.recent.removeFirst()
-        if (stage.startsWith("queue")) {
+        if (stage.startsWith("queue") || stage.startsWith("journal")) {
             bucket.elapsedUs += us
             bucket.recentUs.addLast(us)
             if (bucket.recentUs.size > 128) bucket.recentUs.removeFirst()
@@ -154,6 +155,7 @@ internal class DrimeUploadTiming(private val nanoTime: () -> Long = System::nano
         appendLine("Drime Direct V2 — proceso actual; tiempos acumulados pueden solaparse.")
         appendLine("returned: respuesta recibida; PUT bytes reconocidos localmente; original bytes con recibo final.")
         appendLine("queue: cola compartida Drive/Drime/AUDIO, sin IDs ni contenido; tiempos dentro del monitor; apply no mide escritura a disco.")
+        appendLine("journal: lectura validada y reemplazo durable del diario Direct V2; tiempos acumulados, sin datos de archivos.")
         for ((stage, bucket) in buckets.toSortedMap()) {
             val values = bucket.recent.sorted()
             fun p(q: Double): Long = values[(kotlin.math.ceil(values.size * q).toInt() - 1).coerceAtLeast(0)]

@@ -387,3 +387,18 @@ test('V7a journal confirmed total advances only after durable replacement and va
  assert.ok(j.indexOf('Files.move(temp.toPath()')<j.indexOf('confirmedTotal = nextConfirmed'));
  assert.match(j,/records\.clear\(\); confirmedTotal = 0L; if \(target\.exists\(\)\) load\(\)/);
 });
+
+test('V7b bounded window selection retains full ordering and journal durability',()=>{
+ const j=read(root+'providers/drime/direct/NativeDrimeDirectJournal.kt'),e=read(root+'providers/drime/direct/NativeDrimeDirectEngine.kt');
+ assert.match(j,/fun nextUnstartedWindow\(\): List<Int>/);
+ assert.match(j,/for \(part in 1\.\.geometry\.count\)/);
+ assert.match(j,/if \(!records\.containsKey\(part\)\) result\.add\(part\)/);
+ assert.match(j,/if \(result\.size == 2\) break/);
+ assert.match(e,/parts = journal\.nextUnstartedWindow\(\)/);
+ assert.match(e,/val localSnapshot = journal\.snapshot\(\)/);
+ assert.match(e,/val intents = localSnapshot\.filter/);
+ assert.match(j,/NativeDrimeUploadTiming\.measure\("journalSave"\)/);
+ assert.match(j,/NativeDrimeUploadTiming\.measure\("journalLoad"\)/);
+ assert.match(j,/out\.flush\(\); file\.fd\.sync\(\)/);
+ assert.match(j,/StandardCopyOption\.ATOMIC_MOVE, StandardCopyOption\.REPLACE_EXISTING/);
+});

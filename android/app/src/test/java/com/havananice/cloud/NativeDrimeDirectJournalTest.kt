@@ -109,6 +109,22 @@ class NativeDrimeDirectJournalTest {
         assertEquals(large.size,j.snapshot().filter{it.phase==DirectPartPhase.CONFIRMED}.sumOf{large.length(it.part)})
     }
 
+    @Test fun boundedSelectionMatchesFullListAcrossSparseLargeJournal() {
+        val large=NativeDrimeDirectGeometry(10_000_000_000L,64L*1024*1024)
+        fun open()=NativeDrimeDirectJournal(temp.root,id,large,hash)
+        val j=open()
+        assertEquals(listOf(1,2),j.nextUnstartedWindow())
+        j.beginWindow(listOf(1,3))
+        assertEquals(listOf(2,4),j.nextUnstartedWindow())
+        j.releaseUnissued(setOf(1))
+        assertEquals(listOf(1,2),open().nextUnstartedWindow())
+        for (part in 1..large.count) {
+            if (part in j.unstarted()) j.begin(part)
+            assertEquals(j.unstarted().take(2),j.nextUnstartedWindow())
+        }
+        assertTrue(open().nextUnstartedWindow().isEmpty())
+    }
+
     @Test fun attemptPersistsAcrossReopenWithoutStoringBearer() {
         val j=journal();j.begin(1)
         val attempt=UUID.randomUUID().toString()

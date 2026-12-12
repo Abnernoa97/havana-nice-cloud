@@ -138,9 +138,10 @@ internal class NativeDrimeDirectEngine(
     }
     private fun reconcile(): Set<Int> {
         active()
-        val provisional = journal.snapshot().filter { it.phase == DirectPartPhase.PROVISIONAL }.mapNotNull { it.receipt }
+        val localSnapshot = journal.snapshot()
+        val provisional = localSnapshot.filter { it.phase == DirectPartPhase.PROVISIONAL }.mapNotNull { it.receipt }
         require(provisional.size <= 2)
-        val intents = journal.snapshot().filter { it.phase == DirectPartPhase.INTENT }.map { it.part }
+        val intents = localSnapshot.filter { it.phase == DirectPartPhase.INTENT }.map { it.part }
         require(intents.size + provisional.size <= 2)
         // Like Drive's offset probe, retry only a transient reconciliation
         // query; never replay issue, renew, PUT or completion.
@@ -188,7 +189,7 @@ internal class NativeDrimeDirectEngine(
                 require(grants.single().attempt != null && grants.single().attempt != retry.attempt)
             } else {
                 if (local.values.any { it.phase != DirectPartPhase.CONFIRMED }) pending()
-                parts = journal.unstarted().take(2)
+                parts = journal.nextUnstartedWindow()
                 if (parts.isEmpty()) pending()
                 journal.beginWindow(parts)
                 grants = control.issue(parts)

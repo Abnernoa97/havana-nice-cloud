@@ -39,7 +39,7 @@ internal class NativeDrimeDirectJournal(
         else require(p != null && p.part == r.part && p.size == geometry.length(r.part) &&
             Regex("[a-f0-9]{64}").matches(p.sha256) && Regex("\"[^\"\\r\\n]{1,128}\"").matches(p.etag))
     }
-    private fun load() {
+    private fun load() = NativeDrimeUploadTiming.measure("journalLoad") {
         var loadedConfirmed = 0L
         DataInputStream(target.inputStream().buffered()).use { input ->
             val format = input.readUTF()
@@ -66,7 +66,7 @@ internal class NativeDrimeDirectJournal(
     // Single-owner journal; atomic replacement and sync file content before rename.
     // No credential, signed URL, or media bytes are serialized. The caller must
     // provide the app-private directory and ensure one owner per upload ID.
-    private fun save(next: Map<Int, DirectPartRecord>) {
+    private fun save(next: Map<Int, DirectPartRecord>) = NativeDrimeUploadTiming.measure("journalSave") {
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Drime: no se pudo guardar el progreso.")
         val temp = File.createTempFile("direct-v2-", ".pending", directory)
         var nextConfirmed = 0L
@@ -109,6 +109,15 @@ internal class NativeDrimeDirectJournal(
     }
     @Synchronized fun snapshot(): List<DirectPartRecord> = records.values.toList()
     @Synchronized fun unstarted(): List<Int> = (1..geometry.count).filter { !records.containsKey(it) }
+    // Same ascending order as unstarted().take(2), without materializing the remainder.
+    @Synchronized fun nextUnstartedWindow(): List<Int> {
+        val result = ArrayList<Int>(2)
+        for (part in 1..geometry.count) {
+            if (!records.containsKey(part)) result.add(part)
+            if (result.size == 2) break
+        }
+        return result
+    }
     @Synchronized fun confirmedBytes(): Long = confirmedTotal
     @Synchronized fun begin(part: Int) = beginWindow(listOf(part))
     // All intents are durable before issuing any grant. A two-part window
