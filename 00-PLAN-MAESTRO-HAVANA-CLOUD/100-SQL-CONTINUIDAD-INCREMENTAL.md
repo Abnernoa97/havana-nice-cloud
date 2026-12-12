@@ -10,3 +10,6 @@ CI 48953415628: extendida aprobada; principal detenida en guard de no crecimient
 
 ## Revalidación 02:49 MX
 CI 48953625005: principal SUCCESS (incluye compilación, presupuesto y regresión); extendida 408/409. Único fallo: test histórico de HTTP 304 delimitaba la rama por comentario eliminado durante compactación, indexOf devolvía -1 y el corte abarcaba el resto del Worker. Corregida delimitación por la siguiente condición ejecutable de negociación y agregadas verificaciones explícitas de límites y status 304. Se conservan los asserts de renovación y ausencia de lecturas. No cambia ningún archivo de producción respecto a cf1e0f33, ni presupuesto ni contrato. Repetir CI completa. No desplegar.
+
+## Revalidación 11:07 MX
+CI 48954355035: principal SUCCESS, extendida falló al analizar el archivo de pruebas por declaración duplicada const end en el mismo bloque (la función de cierre del journal ya usaba ese nombre). Renombrados límites de extracción a branchStart/branchEnd. Verificados contra el Worker real: intervalo existente, status 304, renovación y ausencia de storage/listMedia/listFolders. Sin modificar producción, límites o pruebas de seguridad. Repetir ambos gates; no desplegar hasta éxito.
