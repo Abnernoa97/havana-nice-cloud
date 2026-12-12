@@ -593,7 +593,11 @@ test('unchanged revision renews only a valid incremental proof without another S
  const end=j.beginUntrackedMutation();end();
  assert.equal(j.renewSnapshot('r0',proof,400002),false);
  const w=read('worker/index.ts');
- const route=w.slice(w.indexOf('if (clientHasCurrentCatalogVersion(request.headers, etag))'),w.indexOf('// Old clients and the disabled gate'));
+ const start=w.indexOf('if (clientHasCurrentCatalogVersion(request.headers, etag))');
+ const end=w.indexOf("if (env.CATALOG_DELTA_ENABLED === '1'",start);
+ assert.ok(start>=0&&end>start,'304 branch boundaries must exist');
+ const route=w.slice(start,end);
+ assert.match(route,/status: 304/);
  assert.match(route,/await store\.renewCatalogProof\(revision,proof\)/);
  assert.doesNotMatch(route,/\.storage\.|listMedia\(|listFolders\(/);
 });

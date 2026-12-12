@@ -7,3 +7,6 @@ Defecto reproducible en código actual: negotiateCatalogBootstrap rechaza delta 
 
 ## Revalidación 02:41 MX
 CI 48953415628: extendida aprobada; principal detenida en guard de no crecimiento de worker/index.ts, antes de regresiones. Se compactaron exclusivamente nueve comentarios de la misma sección de catálogo, incluidos textos desactualizados. Sin cambios ejecutables respecto a fe4a64c0. Tamaño UTF-8 257141 → 255946, límite 256643 intacto. Actualizar hash exacto protegido. Repetir gate completo, no desplegar.
+
+## Revalidación 02:49 MX
+CI 48953625005: principal SUCCESS (incluye compilación, presupuesto y regresión); extendida 408/409. Único fallo: test histórico de HTTP 304 delimitaba la rama por comentario eliminado durante compactación, indexOf devolvía -1 y el corte abarcaba el resto del Worker. Corregida delimitación por la siguiente condición ejecutable de negociación y agregadas verificaciones explícitas de límites y status 304. Se conservan los asserts de renovación y ausencia de lecturas. No cambia ningún archivo de producción respecto a cf1e0f33, ni presupuesto ni contrato. Repetir CI completa. No desplegar.
