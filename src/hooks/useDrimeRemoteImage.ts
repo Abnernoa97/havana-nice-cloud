@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
-import { offerVerifiedDrimeThumbnail, offerVerifiedGoogleThumbnail, googleThumbnailProof } from '../features/offline/engine';
+import { offerVerifiedDrimeThumbnail, googleRetentionProof, subscribeThumbnailRetention } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 import { drimeCachedSnapshotHint } from '../../integrations/drime/edge-thumbnail';
 
@@ -278,24 +278,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   // The existing native image loader remains the request owner. Its SW may
   // offer the same verified bytes, only to this page, with no second download.
   useLayoutEffect(()=>{
-    if(!directUrl||!canRetainDirect||!retainItem||!memoryKey||!navigator.serviceWorker)return;
-    const expected=retainItem.drimeThumbnail!,generation=memory.generation;
-    const url=new URL(directUrl,location.href).href;
-    let current=true;
-    const receive=(event:MessageEvent)=>{
-      const data=event.data;
-      if(!current||generation!==memory.generation||data?.type!=='hn-drime-image'||data.url!==url||
-        !(data.blob instanceof Blob)||data.blob.type!=='image/jpeg'||data.blob.size!==expected.size)return;
-      const blob=data.blob as Blob;
-      void (async()=>{
-        const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())),v=>v.toString(16).padStart(2,'0')).join('');
-        if(!current||generation!==memory.generation||digest!==expected.sha256)return;
-        memory.put({key:memoryKey,size:memorySize},blob,generation);
-        offerVerifiedDrimeThumbnail(retainItem,blob,()=>generation===memory.generation);
-      })().catch(()=>{});
-    };
-    navigator.serviceWorker.addEventListener('message',receive);
-    return()=>{current=false;navigator.serviceWorker.removeEventListener('message',receive);};
+    if(directUrl&&canRetainDirect&&retainItem&&memoryKey)return subscribeThumbnailRetention(directUrl,retainItem,memory,{key:memoryKey,size:memorySize});
   },[directUrl,canRetainDirect,memoryKey,memorySize]);
   const identity=enabled&&src&&!direct?JSON.stringify([src,proof,memoryKey,networkOnly,snapshotHint]):'';
   useEffect(()=>{
@@ -321,20 +304,9 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
 }
 
-/** Shared retention surface: the gallery never imports the offline writer. */
-export { googleThumbnailProof };
-export function useGoogleThumbnailRetention(proof:string|null,src:string|undefined,item:MediaRecord|undefined):void{
-  useLayoutEffect(()=>{
-    if(!proof||!src||!item||!navigator.serviceWorker)return;
-    const generation=memory.generation,url=new URL(src,location.href).href;
-    let active=true;
-    const receive=(event:MessageEvent)=>{
-      const data=event.data;
-      if(!active||generation!==memory.generation||data?.type!=='hn-google-thumbnail'||
-         data.url!==url||data.proof!==proof||!(data.blob instanceof Blob))return;
-      offerVerifiedGoogleThumbnail(item,data.blob,proof,()=>generation===memory.generation);
-    };
-    navigator.serviceWorker.addEventListener('message',receive);
-    return()=>{active=false;navigator.serviceWorker.removeEventListener('message',receive);};
-  },[proof,src]);
+/** Same existing photo writer and handoff owner for both providers. */
+export function useGoogleThumbnailRetention(item:MediaRecord,live:MediaRecord|undefined,src:string|undefined,eligible:boolean):string|undefined{
+  const proof=googleRetentionProof(item,live,eligible),url=proof&&src?src+'&hnRetain=1':src;
+  useLayoutEffect(()=>{if(proof&&url&&live)return subscribeThumbnailRetention(url,live,memory,proof);},[proof,url]);
+  return url;
 }

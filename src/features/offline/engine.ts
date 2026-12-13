@@ -816,3 +816,39 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
   writeTail = task.catch(()=>{});
   try { return await task; } finally { writes--; }
 }
+
+/** Shared provider handoff stays in the existing offline engine chunk, not
+ * the initial React bundle. No dependency on React or another feature. */
+export function googleRetentionProof(item:RetainedDrimePhoto,live:RetainedDrimePhoto|undefined,eligible:boolean):string|null{
+  if(!eligible||!live||navigator.onLine===false)return null;
+  const proof=googleThumbnailProof(item);
+  return proof&&googleThumbnailProof(live)===proof?proof:null;
+}
+type RetentionMemoryProof={key:string;size:number};
+type RetentionMemory={generation:number;put:(proof:RetentionMemoryProof,blob:Blob,generation:number)=>void};
+export function subscribeThumbnailRetention(src:string,item:RetainedDrimePhoto,memory:RetentionMemory,proof:RetentionMemoryProof|string):(()=>void)|undefined{
+  if(!navigator.serviceWorker)return;
+  const google=typeof proof==='string',expected=item.drimeThumbnail,generation=memory.generation;
+  if(!google&&!expected)return;
+  const url=new URL(src,location.href).href;
+  let active=true;
+  const current=()=>generation===memory.generation;
+  const receive=(event:MessageEvent)=>{
+    const data=event.data;
+    if(!active||!current()||data?.type!==(google?'hn-google-thumbnail':'hn-drime-image')||
+       data.url!==url||!(data.blob instanceof Blob))return;
+    const blob=data.blob as Blob;
+    if(typeof proof==='string'){
+      if(data.proof===proof)offerVerifiedGoogleThumbnail(item,blob,proof,current);
+      return;
+    }
+    if(!expected||blob.type!=='image/jpeg'||blob.size!==expected.size)return;
+    void (async()=>{
+      if(!await verifyPhotoSource(blob,expected)||!active||!current())return;
+      memory.put(proof,blob,generation);
+      offerVerifiedDrimeThumbnail(item,blob,current);
+    })().catch(()=>{});
+  };
+  navigator.serviceWorker.addEventListener('message',receive);
+  return()=>{active=false;navigator.serviceWorker.removeEventListener('message',receive);};
+}

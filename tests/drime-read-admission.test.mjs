@@ -406,10 +406,13 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
   assert.equal(x.canRetainDirect,false);assert.equal(new URL(x.directUrl,'https://example.test').searchParams.has('hnRetain'),false);
  }
  const subscription=h.slice(end,identityStart);
- assert.match(subscription,/navigator\.serviceWorker\.addEventListener\('message',receive\)/);
- assert.match(subscription,/digest!==expected\.sha256/);
- assert.match(subscription,/offerVerifiedDrimeThumbnail\(retainItem,blob/);
- assert.doesNotMatch(subscription,/\bfetch\(/);
+ assert.match(subscription,/subscribeThumbnailRetention\(directUrl,retainItem,memory/);
+ const engine=readFileSync('src/features/offline/engine.ts','utf8');
+ const handoff=engine.slice(engine.indexOf('export function subscribeThumbnailRetention('));
+ assert.match(handoff,/navigator\.serviceWorker\.addEventListener\('message',receive\)/);
+ assert.match(handoff,/verifyPhotoSource\(blob,expected\)/);
+ assert.match(handoff,/offerVerifiedDrimeThumbnail\(item,blob,current\)/);
+ assert.doesNotMatch(subscription+handoff,/\bfetch\(/);
  assert.match(h,/if\(!identity\|\|!src\)return;/);
  assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
  const w=readFileSync('worker/index.ts','utf8');
@@ -689,8 +692,9 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
  assert.deepEqual(choose(normal,session,local,'/vendor','/content'),{candidateSrc:normal,activeVendorFallback:undefined,activeDirectFallback:undefined});}
  for(const normal of [undefined,'/thumb','blob:unrelated'])assert.deepEqual(choose(normal,'blob:other','blob:device','/vendor','/content'),{candidateSrc:'/vendor',activeVendorFallback:'/vendor',activeDirectFallback:'/content'});
  assert.match(g,/const srcBase = activeDirectFallback \|\|/);
- assert.match(g,/const googleProof=!isDrime&&/);
- assert.match(g,/const src=googleProof&&srcBase\?srcBase\+'&hnRetain=1':srcBase;/);
+ assert.match(g,/const src=useGoogleThumbnailRetention\(item,authenticatedItem,srcBase,localMode==='online'&&fileSessionConfirmed&&!useOriginal&&srcBase===remoteSrc\)/);
+ assert.match(readFileSync('src/features/offline/engine.ts','utf8'),/item\.storageProvider!=='google-drive'/);
+ assert.match(readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8'),/url=proof&&src\?src\+'&hnRetain=1':src/);
  });
 
 test('C5 retains a decoded native image during a derivative-only catalog gap without crossing identity or authorization',async()=>{

@@ -1,7 +1,7 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, googleThumbnailProof, useGoogleThumbnailRetention } from '../../hooks/useDrimeRemoteImage';
+import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, useGoogleThumbnailRetention } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
@@ -203,13 +203,8 @@ export default function GalleryThumbnail({
     else if(unavailableHd!==fallbackKey)setHdFallback(fallbackKey);
   },[useHd,fallbackKey,unavailableHd,drimeRemote.httpStatus]);
   const srcBase = activeDirectFallback || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
-  const googleProof=!isDrime&&localMode==='online'&&fileSessionConfirmed&&navigator.onLine!==false&&authenticatedItem&&
-    !isVideo&&!useOriginal&&srcBase===remoteSrc&&googleThumbnailProof(item)===googleThumbnailProof(authenticatedItem)
-    ? googleThumbnailProof(item) : null;
-  const src=googleProof&&srcBase?srcBase+'&hnRetain=1':srcBase;
-  // Keep the native <img> as the sole request owner. Only the originating
-  // page may adopt its verified response; no second fetch or new cache.
-  useGoogleThumbnailRetention(googleProof,src,authenticatedItem);
+  const src=useGoogleThumbnailRetention(item,authenticatedItem,srcBase,localMode==='online'&&fileSessionConfirmed&&!useOriginal&&srcBase===remoteSrc);
+
 
   // Keep the same already decoded native image element if a catalog update
   // temporarily withdraws its next source. No second image, fetch or cache.
