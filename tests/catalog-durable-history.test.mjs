@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -263,4 +263,22 @@ test('CAT02C4C bounded repair batches survive partial failure with revision, no 
  await assert.rejects(repair(rows),/repair revision failed/);
  assert.equal(disk['media:r99'].folderKey,null);assert.equal(disk['media:r100'].folderKey,'missing');assert.equal(disk['media:r200'].folderKey,'missing');assert.notEqual(disk.revision,'r0');assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),null);
  const rev=disk.revision;fail=false;await repair(rows.slice(100));assert.notEqual(disk.revision,rev);assert.equal(disk['media:r200'].folderKey,null);assert.equal(disk['media:r200'].remoteId,'remote200');assert.deepEqual(disk['media:keep'],{key:'keep',folderKey:'valid'});assert.equal(attempts,4);
+});
+
+
+test('CAT02D1 recovery requires explicit initialization or empty valid barrier, exact revision and live admission',async()=>{
+ let disk={revision:'r0'},exclusive=true,loseOnPut=false,writes=0;
+ const transact=async fn=>{const copy=restart(disk);const out=await fn({get:async k=>copy[k],put:async entries=>{writes++;Object.assign(copy,restart(entries));if(loseOnPut)exclusive=false;}});disk=copy;return out;};
+ const recover=(expected,next,mode)=>transact(tx=>recoverDurableCatalogHead(tx,'revision',expected,next,mode,()=>exclusive));
+ assert.equal(await recover('r0','r1','recover'),false);
+ assert.equal(await recover('wrong','r1','initialize'),false);assert.equal(writes,0);
+ exclusive=false;assert.equal(await recover('r0','r1','initialize'),false);exclusive=true;
+ assert.equal(await recover('r0','r1','initialize'),true);assert.equal(disk.revision,'r1');assert.deepEqual(disk[CATALOG_BARRIER_KEY],{version:1,active:[]});assert.deepEqual(disk[CATALOG_HISTORY_KEY],emptyHistory('r1'));
+ assert.equal(await recover('r1','r2','initialize'),false);assert.equal(await recover('r1','r2','recover'),false);
+ disk[CATALOG_HISTORY_KEY]=blockHistory('r1');disk[CATALOG_BARRIER_KEY]={version:1,active:['pending']};
+ assert.equal(await recover('r1','r2','recover'),false);assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ delete disk[CATALOG_BARRIER_KEY];assert.equal(await recover('r1','r2','recover'),false);assert.equal(await recover('r1','r2','initialize'),false);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:[]};const before=restart(disk);loseOnPut=true;
+ await assert.rejects(recover('r1','r2','recover'),/catalog_recovery_admission_lost/);assert.deepEqual(disk,before);
+ exclusive=true;loseOnPut=false;assert.equal(await recover('r1','r2','recover'),true);assert.equal(disk.revision,'r2');assert.deepEqual(disk[CATALOG_HISTORY_KEY],emptyHistory('r2'));assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r1','r2'),null);
 });

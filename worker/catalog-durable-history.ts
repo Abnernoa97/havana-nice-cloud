@@ -221,3 +221,29 @@ export function projectSyncHistoryKeys(writes:Record<string,unknown>,mediaPrefix
  }
  return keys;
 }
+
+/** CAT02D1: atomic recovery primitive, not a snapshot certificate.
+ * Caller MUST have completed a fresh authoritative snapshot at expected
+ * revision and hold an admission covering every catalog writer. Never
+ * invoke merely because a request supplied a revision or an empty barrier.
+ * Initialization is explicit and only for a truly uninitialized store.
+ * A corrupt/missing barrier on a previously initialized store fails closed.
+ */
+export async function recoverDurableCatalogHead(tx:CatalogHistoryTransaction,revisionKey:string,expected:string,next:string,mode:'initialize'|'recover',stillExclusive:()=>boolean):Promise<boolean>{
+ if(!validBarrierRevisionKey(revisionKey)||!revision(expected)||!revision(next)||expected===next||!stillExclusive())return false;
+ const current=await tx.get<string>(revisionKey)??'legacy';
+ const barrier=await tx.get<unknown>(CATALOG_BARRIER_KEY);
+ const history=await tx.get<unknown>(CATALOG_HISTORY_KEY);
+ if(current!==expected||!stillExclusive())return false;
+ if(mode==='initialize'){
+  if(barrier!==undefined||history!==undefined)return false;
+ }else if(mode==='recover'){
+  if(!canRecoverCatalogHistory(barrier))return false;
+  const prior=parseHistory(history,current);
+  if(prior&&!prior.blocked)return false;
+ }else return false;
+ await tx.put({[revisionKey]:next,[CATALOG_HISTORY_KEY]:resetHistoryAfterRecovery(expected,next),[CATALOG_BARRIER_KEY]:{version:1,active:[]}});
+ // A lost admission after a staged write MUST abort the enclosing transaction.
+ if(!stillExclusive())throw Error('catalog_recovery_admission_lost');
+ return true;
+}
