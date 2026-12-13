@@ -372,6 +372,13 @@ test('every non-atomic catalog writer and orphan repair has a complete increment
     assert.match(s,/beginUntrackedMutation\(account\.id\.startsWith\('drime:'\)\?'all':'google-only'\)/);
     assert.match(s,/finally \{ endDrimeMutation\?\.\(\); endCatalogMutation\(\); \}/);
     assert.ok(s.indexOf("key.startsWith(MEDIA_PREFIX+'drime:')")<s.indexOf('await this.ctx.storage.put(pendingWrites)'));
+   }else if(name==='finishDriveSync'){
+    assert.match(s,/beginUntrackedMutation\(accountId\.startsWith\('drime:'\)\?'all':'google-only'\)/);
+    assert.match(s,/finally \{ endDrimeMutation\?\.\(\); endCatalogMutation\(\); \}/);
+    assert.ok(s.indexOf("storageKey.startsWith(MEDIA_PREFIX+'drime:')")<s.indexOf('await this.ctx.storage.delete(storageKey)'));
+   }else if(name==='upsertGoogleAccount'||name==='deleteMedia'){
+    assert.match(s,/beginUntrackedMutation\((?:account\.id|key)\.startsWith\('drime:'\)\?'all':'google-only'\)/);
+    assert.match(s,/finally \{ endCatalogMutation\(\); \}/);
    }else{
     assert.match(s,/const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation\(\);\s+try \{/);
     assert.match(s,/finally \{ endCatalogMutation\(\); \}/);
@@ -810,4 +817,27 @@ test('GEN02 Google page barriers preserve warm and in-flight Drime descriptors w
  assert.equal((await readKey(item.key,async()=>null)).missing,true);assert.equal(loads,2);
  const worker=read('worker/index.ts');const getter=worker.slice(worker.indexOf('  async getDrimeReadableMedia('),worker.indexOf('  async getMedia('));
  assert.match(getter,/catalogRevisionJournal\.drimeGeneration/);assert.match(getter,/isDrimeQuiescent\(generation\)/);
+});
+
+
+test('GEN02B actual finish, nested deletion and account writers preserve Drime only for Google keys',async()=>{
+ const w=read('worker/index.ts');
+ const extract=name=>{const start=w.indexOf('  async '+name+'(');return w.slice(start,w.indexOf('\n  }',start)+4);};
+ const body=['finishDriveSync','deleteMedia','upsertGoogleAccount'].map(extract).join('\n');
+ const js=stripTypeScriptTypes('class Store {\n'+body+'\n}',{mode:'strip'});
+ const deps={MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',ACCOUNT_PREFIX:'account:',DRIVE_FOLDER_PARENT_PREFIX:'parent:',HIDDEN_DRIVE_FOLDER_PREFIX:'hidden:',expandHiddenDriveDescendants:()=>new Set(),projectHiddenDriveSyncFlags:()=>({}),shouldRemoveHiddenDriveMedia:r=>r.hidden===true,shouldRemoveStaleDriveMedia:r=>r.stale===true,shouldRemoveHiddenDriveFolder:()=>false,shouldRemoveStaleDriveFolder:()=>false,projectFinishedDriveSyncAccount:a=>a,projectMediaIndexedDeleteKeys:k=>[k],remoteMediaIndexKey:()=> 'index:x'};
+ const Store=new Function(...Object.keys(deps),js+'\nreturn Store;')(...Object.values(deps));
+ const simulate=async(rows,accountId='google-1',fail=false)=>{
+  const store=new Store();const j=store.catalogRevisionJournal=new CatalogRevisionJournal(),original=j.drimeGeneration;
+  const seen=[];const observe=(key)=>{assert.equal(j.isQuiescent(j.generation),false);seen.push([key,j.isDrimeQuiescent(j.drimeGeneration)]);};
+  store.driveRunCache={clear(){}};store.auditPoint=()=>{};store.auditScan=()=>{};store.catalogChanged=async()=>observe('revision');store.getHiddenDriveFolderIds=async()=>new Set();store.getStoredGoogleAccount=async()=>({id:accountId});
+  store.ctx={storage:{list:async({prefix})=>prefix==='media:'?rows:new Map(),get:async key=>rows.get(key),put:async key=>observe(key),delete:async key=>{observe(Array.isArray(key)?key[0]:key);if(fail)throw Error('storage failure');}}};
+  if(fail)await assert.rejects(store.finishDriveSync(accountId,'root','run'),/storage failure/);else await store.finishDriveSync(accountId,'root','run');
+  assert.equal(j.isQuiescent(j.generation),true);assert.equal(j.isDrimeQuiescent(j.drimeGeneration),true);return {seen,changed:j.drimeGeneration!==original};
+ };
+ const normal=await simulate(new Map([['media:g1',{key:'g1',hidden:true}],['media:g2',{key:'g2',stale:true}]]));assert.equal(normal.changed,false);assert.ok(normal.seen.every(([,stable])=>stable));
+ const malformed=await simulate(new Map([['media:drime:x',{key:'other',stale:true}]]));assert.equal(malformed.changed,true);assert.ok(malformed.seen.some(([key,stable])=>key==='media:drime:x'&&!stable));
+ const nested=await simulate(new Map([['media:drime:x',{key:'drime:x',hidden:true}]]));assert.equal(nested.changed,true);assert.ok(nested.seen.some(([key,stable])=>key==='media:drime:x'&&!stable));
+ assert.equal((await simulate(new Map(), 'drime:primary')).changed,true);
+ assert.equal((await simulate(new Map([['media:drime:x',{key:'other',stale:true}]]),'google-1',true)).changed,true);
 });

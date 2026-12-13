@@ -411,7 +411,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async upsertGoogleAccount(account: StoredGoogleAccount): Promise<void> {
-    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation(account.id.startsWith('drime:')?'all':'google-only');
     try {
       await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
       this.auditPoint('drive','account-upsert','writeKeys');
@@ -1757,7 +1757,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async deleteMedia(key: string): Promise<void> {
-    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation(key.startsWith('drime:')?'all':'google-only');
     try {
       this.driveRunCache.clear();
       const storageKey = `${MEDIA_PREFIX}${key}`;
@@ -2091,19 +2091,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
     rootRemoteId: string,
     runId: string,
   ): Promise<{ removedMedia: number; removedFolders: number }> {
-    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation(accountId.startsWith('drime:')?'all':'google-only');
+    let endDrimeMutation:(()=>void)|undefined;
     try {
       // The final reconciliation MUST use current SQL state, never a page cache.
       this.driveRunCache.clear();
       let removedMedia = 0;
       let removedFolders = 0;
 
-      // Resolve hidden subtree descendants even if Drive returned a child
-      // BEFORE its parent on earlier pages. Never expose those remote files.
+      // Resolve hidden descendants regardless of page order.
       const originalHidden = await this.getHiddenDriveFolderIds(accountId);
       const parentPrefix = `${DRIVE_FOLDER_PARENT_PREFIX}${accountId}:`;
-      // Without a hidden seed, the descendant closure is necessarily empty.
-      // Avoid reading every stored parent relationship in the normal case.
       const remoteParentEntries = originalHidden.size
         ? await this.ctx.storage.list({ prefix: parentPrefix })
         : new Map<string, unknown>();
@@ -2125,6 +2123,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           continue;
         }
         if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
+          if(storageKey.startsWith(MEDIA_PREFIX+'drime:'))endDrimeMutation??=this.catalogRevisionJournal.beginUntrackedMutation();
           await this.ctx.storage.delete(storageKey);
           removedMedia += 1;
         }
@@ -2152,7 +2151,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
       if (removedMedia || removedFolders) await this.catalogChanged();
       return { removedMedia, removedFolders };
-    } finally { endCatalogMutation(); }
+    } finally { endDrimeMutation?.(); endCatalogMutation(); }
   }
 
   async registerUploadSession(record: UploadSessionRecord): Promise<void> {
