@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.48",
-  "versionCode": 50,
+  "version": "1.1.49",
+  "versionCode": 51,
   "variant": "non-debug",
-  "buildRun": 48946956447,
-  "qualityRun": 48946956423,
-  "artifact": "HAVANA-CLOUD-v1.1.48-non-debug-candidate",
-  "notes": "Owner confirms uploads finished and authorizes publication following P1–P7 integrated checks. Preserve previous APK and same signer; no data or offline migration. Web publication is separate; physical QA remains pending."
+  "buildRun": 49002817041,
+  "qualityRun": 49005063030,
+  "artifact": "HAVANA-CLOUD-v1.1.49-non-debug-candidate",
+  "notes": "Owner authorizes direct installable SQL-01–03 update. Android source identical from SQL-02 candidate through current main; no SQL-04A native changes. Exact SQL-03 Worker 1485 deployed separately (QA 49003695797); current main QA 49005063030 satisfies release script. Preserve previous APK, original signer, offline data and storage; no migration. Physical SQL savings pending."
 }
