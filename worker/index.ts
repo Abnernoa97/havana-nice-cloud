@@ -32,7 +32,7 @@ import { clientHasCurrentCatalogVersion, hasReadableCatalogShape, validSnapshotC
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck, duplicateProvider, sameExactDuplicate } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
-import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog, mediaMoveTargetExists } from './media-selection';
+import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog } from './media-selection';
 import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
@@ -3713,11 +3713,9 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
 
       const store = googleStore(env);
 
-      if (folderKey) {
-        const folders = await store.listFolders();
-        if (!mediaMoveTargetExists(folderKey, folders)) {
-          return json({ error: 'folder_not_found' }, { status: 400 });
-        }
+      // SQL07C: canonical destination lookup, never enumerate unrelated folders.
+      if (folderKey && !await store.getFolder(folderKey)) {
+        return json({ error: 'folder_not_found' }, { status: 400 });
       }
 
       const items = await store.moveMedia(keys, folderKey);

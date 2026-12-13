@@ -126,9 +126,33 @@ test('catalog validation still belongs to authorized route, before any media-gro
   const move=worker.slice(b,worker.indexOf("if (url.pathname === '/api/media')",b));
   assert.match(group,/validateMediaGroupCatalog\(keys, sourceItems, target\)/);
   assert.match(group,/return json\(\{ error: catalogValidation\.error \}, \{ status: catalogValidation\.status \}\)/);
-  assert.match(move,/mediaMoveTargetExists\(folderKey, folders\)/);
+  assert.match(move,/folderKey && !await store\.getFolder\(folderKey\)/);
+  assert.doesNotMatch(move,/store\.listFolders\(/);
   assert.match(move,/return json\(\{ error: 'folder_not_found' \}, \{ status: 400 \}\)/);
   assert.match(group,/await store\.registerFolder\(folder\)/);
   assert.match(group,/await store\.moveMedia\(moveKeys, folder\.key\)/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
+});
+
+test('SQL07C destination validation executes actual route using one exact folder read, root uses none',async()=>{
+ const worker=read('worker/index.ts');
+ const a=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
+ const b=worker.indexOf('    // AUDIO folder metadata',a);
+ assert.ok(a>=0&&b>a);
+ const code=stripTypeScriptTypes(worker.slice(a,b),{mode:'strip'});
+ const run=new Function('normalizeMediaMoveRequest','googleStore','json','request','url','env','return (async()=>{'+code+'})()');
+ const folders=new Map(Array.from({length:162},(_,i)=>['f'+i,{key:'f'+i}]));
+ let reads=0,moves=0;
+ const store={getFolder:async key=>{reads++;return folders.get(key)??null;},listFolders:async()=>{throw Error('unexpected folder scan');},moveMedia:async(keys,folderKey)=>{moves++;return keys.map(key=>({key,folderKey}));}};
+ const json=(data,options)=>({data,status:options?.status??200});
+ const call=body=>run(normalizeMediaMoveRequest,()=>store,json,new Request('https://test.invalid/api/media/move',{method:'POST',body:JSON.stringify(body)}),new URL('https://test.invalid/api/media/move'),{});
+ const keys=Array.from({length:400},(_,i)=>'media-'+i);
+ assert.equal((await call({keys,folderKey:'f161'})).data.items.length,400);
+ assert.equal(reads,1);assert.equal(moves,1);
+ assert.equal((await call({keys:['a'],folderKey:'missing'})).status,400);
+ assert.equal(reads,2);assert.equal(moves,1);
+ assert.equal((await call({keys:['a'],folderKey:null})).status,200);
+ assert.equal(reads,2);assert.equal(moves,2);
+ assert.equal((await call({keys:[],folderKey:'f0'})).status,400);
+ assert.equal(reads,2);assert.equal(moves,2);
 });
