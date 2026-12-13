@@ -147,3 +147,51 @@ test('server retains authentication, Google range proxy and edge-thumbnail cache
   assert.ok(backend.indexOf('if (!authenticated)') < start);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });
+
+
+// Execute the real authenticated route body with instrumented ports; no
+// provider, private files or database is accessed by these synthetic cases.
+function deliveryRoute(deps){
+ const backend=read('worker/index.ts');
+ const start=backend.indexOf('const mediaContentMatch = url.pathname.match(');
+ const end=backend.indexOf("if (url.pathname === '/api/media/register'",start);
+ assert.ok(start>backend.indexOf('if (!authenticated)')&&end>start);
+ const code=stripTypeScriptTypes('async function route(request,url,env,ctx){'+backend.slice(start,end)+'return new Response(null,{status:404});}',{mode:'strip'});
+ return new Function(...Object.keys(deps),code+';return route;')(...Object.values(deps));
+}
+
+test('SQL07F1 direct Drime original/derivative and Drive edge hit bypass SQL lookup',async()=>{
+ let direct=0,derivatives=0,cacheHits=0;
+ const route=deliveryRoute({
+  googleStore:()=>{throw Error('unexpected SQL access');},
+  admitDrimeDelivery:async(_env,_kind,fn)=>fn(),
+  deliverDrimeDirectOriginal:async(_service,params,range)=>{direct++;assert.equal(params.get('drimeId'),'123');assert.equal(range,'bytes=0-3');return new Response('test',{status:206});},
+  directDrimeDerivative:async()=>{derivatives++;return new Response('jpeg',{headers:{'content-type':'image/jpeg'}});},
+  caches:{default:{match:async()=>{cacheHits++;return new Response('cached');}}},
+ });
+ const run=(path,headers={})=>{const url=new URL(path,'https://fixture.invalid');return route(new Request(url,{headers}),url,{},{});};
+ assert.equal((await run('/api/media/drime%3Afixture/content?drimeId=123&drimeHash=abc&drimeSize=4',{range:'bytes=0-3'})).status,206);
+ for(const kind of ['thumbnail','preview','display'])assert.equal((await run('/api/media/drime%3Afixture/'+kind+'?drimeId=123')).status,200);
+ const hit=await run('/api/media/drive-fixture/thumbnail?v=version1');assert.equal(hit.headers.get('x-hn-thumbnail-cache'),'HIT');
+ assert.equal(direct,1);assert.equal(derivatives,3);assert.equal(cacheHits,1);
+});
+
+test('SQL07F1 Google original range uses exact media and account lookups, no catalog enumeration',async()=>{
+ let mediaReads=0,accountCalls=0,providerCalls=0;
+ const route=deliveryRoute({
+  googleStore:()=>({
+   getMedia:async key=>{mediaReads++;assert.equal(key,'video-fixture');return {key,accountId:'account-fixture',remoteId:'remote-fixture',mimeType:'video/mp4',name:'video.mp4'};},
+   getGoogleDeliveryAccount:async id=>{accountCalls++;assert.equal(id,'account-fixture');return {refreshToken:'synthetic'};},
+   listMedia:()=>{throw Error('unexpected scan');},listFolders:()=>{throw Error('unexpected scan');},
+  }),
+  isDrimeCatalogAccount:()=>false,
+  refreshGoogleAccessToken:async()=> 'synthetic-token',
+  fetch:async(url,init)=>{providerCalls++;assert.ok(url.includes('remote-fixture'));assert.equal(init.headers.get('range'),'bytes=0-3');return new Response('test',{status:206,headers:{'content-range':'bytes 0-3/10','content-type':'video/mp4','accept-ranges':'bytes'}});},
+  preferredMediaContentType,preferredMediaAcceptRanges,mediaAttachmentDisposition,projectedDriveMediaResponseHeaders,
+  json:(body,init)=>Response.json(body,init),
+ });
+ const url=new URL('https://fixture.invalid/api/media/video-fixture/content');
+ const res=await route(new Request(url,{headers:{range:'bytes=0-3'}}),url,{},{});
+ assert.equal(res.status,206);assert.equal(res.headers.get('content-range'),'bytes 0-3/10');assert.equal(await res.text(),'test');
+ assert.equal(mediaReads,1);assert.equal(accountCalls,1);assert.equal(providerCalls,1);
+});
