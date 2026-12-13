@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -602,7 +602,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
     );
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
-    // Commit metadata, index and revision atomically.
     const transition = await this.ctx.storage.transaction(async tx => {
       const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       const to = crypto.randomUUID();
@@ -611,7 +610,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       else await tx.put(CATALOG_REVISION_KEY, to);
       return { from, to };
     });
-    // Revoke overlapping negative proofs after commit.
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     this.auditPoint(mediaAuditScope(record.key),'media-registration','readKeys');
     this.auditPoint(mediaAuditScope(record.key),'media-registration','writeKeys',Object.keys(writes).length+1);
@@ -1335,7 +1333,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   private atomicMediaRevision(tx:DurableObjectTransaction,keys:string[]|null){return writeAtomicMediaRevision(tx,CATALOG_REVISION_KEY,this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1',keys);}
-  private durableMediaRevisionWriter(){return this.env.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'?(tx:import('./catalog-durable-history').CatalogHistoryTransaction,from:string,to:string,key:string)=>writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[key],accounts:[]}):undefined;}
+  private historyEnabled(){return this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1';}
+  private durableMediaRevisionWriter(){return this.historyEnabled()?(tx:import('./catalog-durable-history').CatalogHistoryTransaction,from:string,to:string,key:string)=>writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[key],accounts:[]}):undefined;}
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
@@ -1742,10 +1741,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try {
       this.driveRunCache.clear();
       await this.withLegacyMediaMutation(async () => {
-        await this.ctx.storage.put(`${MEDIA_PREFIX}${record.key}`, record);
+        const key=MEDIA_PREFIX+record.key;
+        if(this.historyEnabled())await commitTrackedMediaChange(this.ctx.storage,CATALOG_REVISION_KEY,[record.key],tx=>tx.put(key,record));
+        else await this.ctx.storage.put(key,record);
         this.auditPoint(mediaAuditScope(record.key),'media-update','writeKeys');
       });
-      await this.catalogChanged();
+      if(this.historyEnabled())this.notifyCatalogChanged();else await this.catalogChanged();
     } finally { endCatalogMutation(); }
   }
 
@@ -1754,6 +1755,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     try {
       this.driveRunCache.clear();
       const storageKey = `${MEDIA_PREFIX}${key}`;
+      if(this.historyEnabled()){
+        await commitTrackedMediaChange(this.ctx.storage,CATALOG_REVISION_KEY,null,async tx=>{const r=await tx.get<MediaRecord>(storageKey);await tx.delete(r?projectMediaIndexedDeleteKeys(storageKey,remoteMediaIndexKey(r.accountId,r.remoteId)):[storageKey]);});
+        this.notifyCatalogChanged();return;
+      }
       const record = await this.ctx.storage.get<MediaRecord>(storageKey);
 
       if (record) {

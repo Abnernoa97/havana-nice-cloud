@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -207,4 +207,18 @@ test('CAT02C3B2B tracked move/trash skips absent and protected rows, commits onl
  assert.deepEqual(out,[{key:'a',folderKey:'new'}]);assert.equal(notices,1);assert.equal(disk['media:b'].folderKey,'old');assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),change('a'));
  const before=disk.revision;fail=true;await assert.rejects(applyTrackedMediaProjection(storage,'revision','media:',['c','d'],move,allow,notify),/history failed/);
  assert.equal(disk['media:c'].folderKey,'new');assert.equal(disk['media:d'].folderKey,'old');assert.equal(notices,2);assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],before,disk.revision),change('c'));assert.ok(reads>0);
+});
+
+
+test('CAT02C3B3 point metadata and indexed removal commit atomically with their revision',async()=>{
+ const disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),'media:a':{key:'a',remoteId:'x',label:'old'},'index:x':'a','media:b':{key:'b'}};
+ let fail=false;
+ const storage={transaction:async fn=>{const copy=restart(disk);await fn({get:async k=>copy[k],put:async(k,v)=>{if(typeof k==='string')copy[k]=v;else{if(fail)throw Error('revision write failed');Object.assign(copy,restart(k));}},delete:async keys=>{for(const k of keys)delete copy[k];}});for(const k of Object.keys(disk))delete disk[k];Object.assign(disk,copy);}};
+ await commitTrackedMediaChange(storage,'revision',['a'],tx=>tx.put('media:a',{...disk['media:a'],label:'new'}));
+ assert.equal(disk['media:a'].label,'new');assert.equal(disk['index:x'],'a');assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),change('a'));
+ const before=restart(disk);fail=true;await assert.rejects(commitTrackedMediaChange(storage,'revision',['a'],tx=>tx.put('media:a',{key:'a',label:'bad'})),/revision write failed/);assert.deepEqual(disk,before);
+ const remove=async tx=>{const r=await tx.get('media:a');await tx.delete(r?['media:a','index:'+r.remoteId]:['media:a']);};
+ await assert.rejects(commitTrackedMediaChange(storage,'revision',null,remove),/revision write failed/);assert.deepEqual(disk,before);
+ fail=false;await commitTrackedMediaChange(storage,'revision',null,remove);
+ assert.equal(disk['media:a'],undefined);assert.equal(disk['index:x'],undefined);assert.deepEqual(disk['media:b'],{key:'b'});assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],before.revision,disk.revision),null);assert.equal(disk[CATALOG_HISTORY_KEY].head,disk.revision);
 });

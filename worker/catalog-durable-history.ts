@@ -201,3 +201,8 @@ export async function applyTrackedMediaProjection<T extends {key:string}>(storag
  }
  return result;
 }
+
+/** CAT02C3B3: metadata and index removal commit with revision. No provider I/O. */
+export async function commitTrackedMediaChange(storage:DurableObjectStorage,revisionKey:string,keys:string[]|null,mutate:(tx:DurableObjectTransaction)=>Promise<unknown>):Promise<void>{
+ await storage.transaction(async tx=>{await mutate(tx);await writeAtomicMediaRevision(tx,revisionKey,true,keys);});
+}

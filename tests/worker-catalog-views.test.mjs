@@ -358,7 +358,12 @@ test('Durable Object still owns media registration and deletion I/O, indexes and
   assert.match(register,/await tx\.put\(writes\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,\{media:\[record.key\],accounts:\[\]\}\);\s+else await tx\.put\(CATALOG_REVISION_KEY, to\)/);
   assert.match(register,/this\.catalogRevisionJournal\.record\(transition\.from, transition\.to, \{ media: \[record.key\], accounts: \[\] \}\)/);
   assert.match(register,/this\.notifyCatalogChanged\(\)/);
-  assert.match(remove,/const record = await this\.ctx\.storage\.get<MediaRecord>\(storageKey\)/);
+  const update=worker.slice(worker.indexOf('  async updateMedia('),worker.indexOf('  async deleteMedia('));
+  assert.match(update,/commitTrackedMediaChange\(this.ctx.storage,CATALOG_REVISION_KEY,\[record.key\],tx=>tx.put\(key,record\)\)/);
+  assert.match(update,/else await this.ctx.storage.put\(key,record\)/);
+  assert.match(remove,/commitTrackedMediaChange\(this.ctx.storage,CATALOG_REVISION_KEY,null,async tx=>/);
+  assert.match(remove,/await tx.delete\(r\?projectMediaIndexedDeleteKeys\(storageKey,remoteMediaIndexKey\(r.accountId,r.remoteId\)\):\[storageKey\]\)/);
+  assert.match(remove,/const record = await this.ctx.storage.get<MediaRecord>\(storageKey\)/);
   assert.match(remove,/projectMediaIndexedDeleteKeys\(/);
   assert.match(remove,/await this\.ctx\.storage\.delete\(keys\)/);
   assert.match(remove,/await this\.ctx\.storage\.delete\(storageKey\)/);
