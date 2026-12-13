@@ -298,3 +298,33 @@ export function planGoogleIndexBackfill(
   for (const candidate of groups.values()) if (candidate) candidates.push(candidate);
   return { candidates, scanned, invalid, excluded, ambiguousGroups: ambiguous.size };
 }
+
+
+/** SQL07B2: pure projection of the exact changed rows already read by the
+ * owning transaction. Keep legacy missing-folder and trash rules. No I/O. */
+export function projectDeltaMedia<T extends CatalogMediaViewRecord>(
+  change:{media:readonly string[];folders?:readonly string[]},media:ReadonlyMap<string,T>,prefix:string,allowFolders:boolean,
+){
+ const upserts:T[]=[],removedMediaKeys:string[]=[];
+ const addedFolderKeys=change.folders??[];
+ if(addedFolderKeys.length&&!allowFolders)return null;
+ const folderKeys=new Set<string>(addedFolderKeys);
+ for(const key of change.media){
+  const record=media.get(prefix+key);
+  if (!record || record.key !== key || typeof record.uploadedAt !== 'string' ||
+      (record.folderKey !== null && typeof record.folderKey !== 'string')) return null;
+  if (record.trashedAt) { removedMediaKeys.push(key); continue; }
+  if(record.folderKey&&!record.folderKey.startsWith('gdrive-'))folderKeys.add(record.folderKey);
+  upserts.push(record);
+ }
+ return {upserts,removedMediaKeys,folderKeys,addedFolderKeys};
+}
+
+export function projectDeltaFolders<T extends {key:string}>(
+ folders:ReadonlyMap<string,T>,prefix:string,required:ReadonlySet<string>,added:readonly string[],
+):T[]|null{
+ for(const key of required)if(folders.get(prefix+key)?.key!==key)return null;
+ const result:T[]=[];
+ for(const key of added){const folder=folders.get(prefix+key);if(!folder||folder.key!==key)return null;result.push(folder);}
+ return result;
+}

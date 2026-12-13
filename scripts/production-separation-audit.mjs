@@ -177,7 +177,7 @@ const expected={
   "worker/account-quota.ts": "9fa72a40a4f36539077d0b9772820623be500013",
   "worker/account-views.ts": "dc2174cec0f5f038a6246b54e8bca442b2bceef7",
   "worker/bootstrap-catalog.ts": "dc848147967ea5f031279831c0997efab0e31a62",
-  "worker/catalog-views.ts": "fe52280296eed48177a2f66462b665ce180de7d6",
+  "worker/catalog-views.ts": "9a410ee3861117086669c47c4239062b75691ff3",
   "worker/cloudflare-usage.ts": "e0a1405a4f010847fcf927e5b07a3286e33e87bf",
   "worker/drive-run-cache.ts": "d1d0e50965f024d12c593fccc37d9cf365c473e6",
   "worker/drive-sync-projections.ts": "341e6811438b5b0cf062762038c064e83e3cd122",
@@ -221,7 +221,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='2c8e362bd45a23c26a7873ae5c145865408092fc';
+const approvedWorkerBlob='aae0e93a75522318955904e8079eb468641098cf';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

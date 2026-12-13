@@ -33,7 +33,7 @@ import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from '
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck, duplicateProvider, sameExactDuplicate } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
 import { normalizeMediaGroupRequest, normalizeMediaMoveRequest, validateMediaGroupCatalog } from './media-selection';
-import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
+import { projectDeltaMedia, projectDeltaFolders, projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogRepairEntries, mergeIdempotentMediaRecord, findLegacyMediaByRemoteId, projectMediaMutationKeys, projectTrashedMediaRecord, projectMovedMediaRecord, projectMediaRegistrationWrites, projectMediaIndexedDeleteKeys, projectProviderRemoteIndexKey, isDrimeCatalogAccount, validMediaProviderIdentity, classifyGoogleRemoteIndex, classifyNewGoogleImportIndex, planGoogleIndexBackfill, type GoogleIndexBackfillCandidate } from './catalog-views';
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
@@ -280,33 +280,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const accounts = change.accounts.length
         ? await tx.get<StoredGoogleAccount>(change.accounts.map(id => ACCOUNT_PREFIX + id))
         : new Map<string, StoredGoogleAccount>();
-      const upserts: MediaRecord[] = [];
-      const removedMediaKeys: string[] = [];
-      const addedFolderKeys: string[] = 'folders' in change && Array.isArray(change.folders) ? change.folders : [];
-      if(addedFolderKeys.length&&!allowFolders)return null;
-      const folderKeys = new Set<string>(addedFolderKeys);
-      const folderUpserts: FolderRecord[] = [];
-      for (const key of change.media) {
-        const record = media.get(MEDIA_PREFIX + key);
-        if (!record || record.key !== key || typeof record.uploadedAt !== 'string' ||
-            (record.folderKey !== null && typeof record.folderKey !== 'string')) return null;
-        if (record.trashedAt) { removedMediaKeys.push(key); continue; }
-        if (record.folderKey && !record.folderKey.startsWith('gdrive-')) {
-          folderKeys.add(record.folderKey);
-        }
-        upserts.push(record);
-      }
-      if (folderKeys.size) {
-        const folders = await tx.get<FolderRecord>([...folderKeys].map(key => FOLDER_PREFIX + key));
-        for (const key of folderKeys) {
-          if (folders.get(FOLDER_PREFIX + key)?.key !== key) return null;
-        }
-        for(const key of addedFolderKeys){
-          const folder=folders.get(FOLDER_PREFIX+key);
-          if(!folder||folder.key!==key)return null;
-          folderUpserts.push(folder);
-        }
-      }
+      const projected = projectDeltaMedia(change,media,MEDIA_PREFIX,allowFolders);
+      if(!projected)return null;
+      const {upserts,removedMediaKeys,folderKeys,addedFolderKeys}=projected;
+      const folders=folderKeys.size?await tx.get<FolderRecord>([...folderKeys].map(key=>FOLDER_PREFIX+key)):new Map<string,FolderRecord>();
+      const folderUpserts=projectDeltaFolders(folders,FOLDER_PREFIX,folderKeys,addedFolderKeys);
+      if(!folderUpserts)return null;
       const publicAccounts: StoredGoogleAccount[] = [];
       for (const id of change.accounts) {
         const account = accounts.get(ACCOUNT_PREFIX + id);
