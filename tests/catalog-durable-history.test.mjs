@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot,inspectDurableArm}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -338,4 +338,15 @@ test('CAT02D3B full snapshot arm, signed recovery, cache reuse and post-sign rev
  assert.deepEqual(await cert(result.revision,false,'enabled'),result);
  race=true;assert.equal(await cert(result.revision,false,'enabled'),null);
  stable=false;assert.equal(await cert('racing',true,'enabled'),null);
+});
+
+
+test('CAT02E1 pre-arm confirmation recognizes only valid blocked history and empty barrier',async()=>{
+ const disk={[CATALOG_HISTORY_KEY]:blockHistory('old'),[CATALOG_BARRIER_KEY]:{version:1,active:[]}};
+ const tx={get:async k=>disk[k]};
+ assert.equal(await inspectDurableArm(tx),true);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:['pending']};assert.equal(await inspectDurableArm(tx),false);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:[]};disk[CATALOG_HISTORY_KEY]=emptyHistory('old');assert.equal(await inspectDurableArm(tx),false);
+ disk[CATALOG_HISTORY_KEY]=blockHistory('old');delete disk[CATALOG_BARRIER_KEY];assert.equal(await inspectDurableArm(tx),false);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:[]};disk[CATALOG_HISTORY_KEY]={...blockHistory('old'),extra:'invalid'};assert.equal(await inspectDurableArm(tx),false);
 });

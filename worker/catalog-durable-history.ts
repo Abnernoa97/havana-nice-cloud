@@ -331,11 +331,26 @@ export async function certifyDurableFullSnapshot(storage:DurableObjectStorage,re
  let head=expected;
  let snapshotProof:string|null=null;
  if(mode==='arm'){
-  if(fresh)await storage.transaction(tx=>armDurableCatalog(tx,revisionKey,expected,stable));
+  if(fresh){
+   const armed=await storage.transaction(async tx=>{
+    if(await armDurableCatalog(tx,revisionKey,expected,stable))return true;
+    return await inspectDurableArm(tx);
+   });
+   console.info('hn-catalog-durable-prearm',{ready:armed&&stable()});
+  }
  }else{
   const prepared=await storage.transaction(tx=>prepareDurableSnapshotHead(tx,revisionKey,expected,fresh,stable));
   if(prepared){head=prepared;snapshotProof=await issueDurableSnapshotProof(head,'havana-cloud',secret);}
  }
  if((await storage.get<string>(revisionKey)??'legacy')!==head||!stable())return null;
  return {revision:head,snapshotProof};
+}
+
+/** Operator confirmation after pre-arm, without exposing catalog contents. */
+export async function inspectDurableArm(tx:Pick<CatalogHistoryTransaction,'get'>):Promise<boolean>{
+ const barrier=await tx.get<unknown>(CATALOG_BARRIER_KEY);
+ const raw=await tx.get<unknown>(CATALOG_HISTORY_KEY);
+ if(!canRecoverCatalogHistory(barrier)||!raw||typeof raw!=='object')return false;
+ const head=(raw as {head?:unknown}).head;
+ return revision(head)&&parseHistory(raw,head)?.blocked===true;
 }
