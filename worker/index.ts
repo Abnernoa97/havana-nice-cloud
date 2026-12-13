@@ -451,8 +451,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return projectSortedStoredGoogleAccounts(records);
   }
 
-  async getStoredGoogleAccount(id: string): Promise<StoredGoogleAccount | null> {
-    this.auditPoint('drive','account-by-id','readKeys');
+  async getStoredGoogleAccount(id: string,delivery=false): Promise<StoredGoogleAccount | null> {
+    this.auditPoint('drive',delivery?'delivery-account':'account-by-id','readKeys');
     return await this.ctx.storage.get<StoredGoogleAccount>(`${ACCOUNT_PREFIX}${id}`) ?? null;
   }
 
@@ -463,7 +463,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const cached=this.googleDeliveryAccounts.get(id);
     if(cached&&cached.generation===generation&&cached.expires>now&&this.catalogRevisionJournal.isQuiescent(generation))return {refreshToken:cached.refreshToken};
     this.googleDeliveryAccounts.delete(id);
-    const account=await this.getStoredGoogleAccount(id);
+    const account=await this.getStoredGoogleAccount(id,true);
     if(!account)return null;
     if(this.catalogRevisionJournal.isQuiescent(generation)){
       if(this.googleDeliveryAccounts.size>=32)this.googleDeliveryAccounts.clear();
@@ -1709,8 +1709,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       ()=>this.getMedia(key),error=>classifyBootstrapStorageFailure(error)==='daily_quota');
   }
 
-  async getMedia(key: string): Promise<MediaRecord | null> {
-    this.auditPoint(mediaAuditScope(key),'media-by-id','readKeys');
+  async getMedia(key: string,kind?:'content'|'preview'|'thumbnail'): Promise<MediaRecord | null> {
+    this.auditPoint(mediaAuditScope(key),kind?'delivery-'+kind:'media-by-id','readKeys');
     return await this.ctx.storage.get<MediaRecord>(`${MEDIA_PREFIX}${key}`) ?? null;
   }
 
@@ -3954,8 +3954,8 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           if(resolved.unavailable)return drimeCatalogUnavailableResponse(resolved);
           if(resolved.missing)return json({error:'media_not_found'},{status:404,headers:{'cache-control':'private, no-store'}});
           // Legacy fallback only for existing ineligible records (including trash).
-          media=resolved.record??await store.getMedia(mediaKey);
-        }else media = await store.getMedia(mediaKey);
+          media=resolved.record??await store.getMedia(mediaKey,'content');
+        }else media = await store.getMedia(mediaKey,'content');
         if (!media) return json({ error: 'media_not_found' }, { status: 404 });
         if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
           return await admitDrimeDelivery(env,'media',()=>deliverDrimeMedia(env.DRIME_STORAGE, media!, request.headers.get('range'), url.searchParams.get('download') === '1'));
@@ -4054,7 +4054,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);
       }
       const store = googleStore(env);
-      const media = await store.getMedia(mediaKey);
+      const media = await store.getMedia(mediaKey,'preview');
       if (!media) return json({ error: 'media_not_found' }, { status: 404 });
       if (!media.mimeType.startsWith('image/')) {
         return json({ error: 'preview_only_for_images' }, { status: 415 });
@@ -4160,7 +4160,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
       }
 
       const store = googleStore(env);
-      const media = await store.getMedia(mediaKey);
+      const media = await store.getMedia(mediaKey,'thumbnail');
 
       if (!media) {
         return json({ error: 'media_not_found' }, { status: 404 });

@@ -180,7 +180,7 @@ test('SQL07F1 Google original range uses exact media and account lookups, no cat
  let mediaReads=0,accountCalls=0,providerCalls=0;
  const route=deliveryRoute({
   googleStore:()=>({
-   getMedia:async key=>{mediaReads++;assert.equal(key,'video-fixture');return {key,accountId:'account-fixture',remoteId:'remote-fixture',mimeType:'video/mp4',name:'video.mp4'};},
+   getMedia:async (key,kind)=>{mediaReads++;assert.equal(kind,'content');assert.equal(key,'video-fixture');return {key,accountId:'account-fixture',remoteId:'remote-fixture',mimeType:'video/mp4',name:'video.mp4'};},
    getGoogleDeliveryAccount:async id=>{accountCalls++;assert.equal(id,'account-fixture');return {refreshToken:'synthetic'};},
    listMedia:()=>{throw Error('unexpected scan');},listFolders:()=>{throw Error('unexpected scan');},
   }),
@@ -194,4 +194,22 @@ test('SQL07F1 Google original range uses exact media and account lookups, no cat
  const res=await route(new Request(url,{headers:{range:'bytes=0-3'}}),url,{},{});
  assert.equal(res.status,206);assert.equal(res.headers.get('content-range'),'bytes 0-3/10');assert.equal(await res.text(),'test');
  assert.equal(mediaReads,1);assert.equal(accountCalls,1);assert.equal(providerCalls,1);
+});
+
+
+test('SQL07F2 delivery telemetry labels existing point reads without additional storage operations',()=>{
+ const w=read('worker/index.ts');
+ const media=w.slice(w.indexOf('  async getMedia('),w.indexOf('  async updateMedia('));
+ assert.match(media,/kind\?'delivery-'\+kind:'media-by-id','readKeys'/);
+ assert.equal((media.match(/this.ctx.storage.get</g)||[]).length,1);
+ const accounts=w.slice(w.indexOf('  async getStoredGoogleAccount('),w.indexOf('  // Preserve hidden Drive folder IDs'));
+ assert.match(accounts,/delivery\?'delivery-account':'account-by-id','readKeys'/);
+ assert.equal((accounts.match(/this.ctx.storage.get</g)||[]).length,1);
+ assert.ok(accounts.indexOf('if(cached&&')<accounts.indexOf('await this.getStoredGoogleAccount(id,true)'));
+ const start=w.indexOf('const mediaContentMatch = url.pathname.match('),end=w.indexOf("if (url.pathname === '/api/media/register'",start);
+ const route=w.slice(start,end);
+ for(const kind of ['content','preview','thumbnail'])assert.ok(route.includes("store.getMedia(mediaKey,'"+kind+"')"));
+ assert.ok(route.indexOf('if (cachedThumbnail)')<route.indexOf("store.getMedia(mediaKey,'thumbnail')"));
+ const audit=read('worker/sql-audit.ts');
+ assert.doesNotMatch(audit,/\.storage\.|\bfetch\(/);
 });
