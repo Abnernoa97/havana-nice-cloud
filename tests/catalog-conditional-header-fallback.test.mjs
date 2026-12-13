@@ -538,3 +538,21 @@ test('E5 failed remote invalidation retains fresh intent for the next existing t
    assert.equal(owner.pendingFresh,expected);assert.equal(owner.pending,false);
  }
 });
+
+
+test('CAT02D2B client accepts both legacy and signed proof formats without changing snapshot or authorization checks',async()=>{
+ const {validSnapshotCertificate,negotiateCatalogBootstrap}=await import('data:text/javascript;base64,'+Buffer.from(helperJs).toString('base64'));
+ const a='c1.'+'a'.repeat(64),b='c1.'+'b'.repeat(64),base=deltaBase(),delta={...deltaPayload(),snapshotProof:b};
+ assert.equal(validSnapshotCertificate(certificateA),true);
+ assert.equal(validSnapshotCertificate(a),true);
+ for(const bad of [null,123,'c1.'+'a'.repeat(63),'c1.'+'a'.repeat(65),'c1.'+'A'.repeat(64),'c2.'+'a'.repeat(64),a+'\n','c1.'+'z'.repeat(64)])assert.equal(validSnapshotCertificate(bad),false);
+ const merged=applyCertifiedCatalogDelta(base,goodEtag,a,delta,'"hn-catalog-revision-b"');
+ assert.ok(merged);assert.equal(merged.snapshotProof,b);assert.ok(!JSON.stringify(merged.data).includes(b));
+ assert.equal(applyCertifiedCatalogDelta(base,goodEtag,a,{...delta,snapshotProof:a},'"hn-catalog-revision-b"'),null);
+ assert.equal(applyCertifiedCatalogDelta(base,goodEtag,a,delta,'"wrong"'),null);
+ const full=()=>new Response(JSON.stringify(base),{status:200,headers:{etag:goodEtag,'x-hn-catalog-snapshot-proof':a}});
+ const got=await negotiateCatalogBootstrap(null,null,async()=>full(),()=>true,()=>{});
+ assert.equal(got.snapshotProof,a);
+ const refused=await negotiateCatalogBootstrap(null,null,async()=>new Response(null,{status:401,headers:{etag:goodEtag,'x-hn-catalog-snapshot-proof':a}}),()=>true,()=>{});
+ assert.equal(refused.snapshotProof,null);
+});

@@ -126,7 +126,7 @@ function catalogObject(value: unknown): value is CatalogObject {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 export function validSnapshotCertificate(value: unknown): value is string {
-  return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+  return typeof value === 'string' && (/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value) || (value.length===67 && /^c1\.[a-f0-9]{64}$/.test(value)));
 }
 function catalogRevision(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
