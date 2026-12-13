@@ -2754,6 +2754,8 @@ export default {
     }
     httpSqlAudit.request(url,request.method,request.headers.has('range'),Date.now(),request.headers.get('x-hn-offline-sync')==='1');
 
+    if(url.pathname==='/api/catalog/maintenance')return handleNativeMaintenance(request,q=>googleStore(env).readNativeMaintenance(q));
+
     if(url.pathname==='/api/admin/catalog-history-status'&&request.method==='GET'){
 const headers={'cache-control':'private,no-store'};
 try{return json({ready:await googleStore(env).durableArmReady()},{headers});}catch{return json({ready:false},{status:503,headers});}
@@ -2811,8 +2813,6 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         return json({ ok: false, stage: 'service', cleaned: false }, { status: 502, headers });
       }
     }
-
-    if(url.pathname==='/api/catalog/maintenance')return handleNativeMaintenance(request,q=>googleStore(env).readNativeMaintenance(q));
 
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
       // Authenticated usage; no DO read or private identifiers.
