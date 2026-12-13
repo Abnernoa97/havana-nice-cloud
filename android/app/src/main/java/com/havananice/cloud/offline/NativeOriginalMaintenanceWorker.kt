@@ -22,6 +22,15 @@ import java.util.concurrent.TimeUnit
  * metadata, never downloads media. Network failures preserve local receipts;
  * online opening independently requires fresh authorization. */
 class NativeOriginalMaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context,params) {
+    private data class VideoMaintenanceKey(
+        val binding: String,
+        val connection: String,
+        val rows: Set<NativeOriginalInventory.ReconcileRow>
+    )
+    private companion object {
+        val videoMaintenance = NativeOriginalMaintenanceFlight<VideoMaintenanceKey>()
+    }
+
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         if (!applicationContext.getDatabasePath(NativePhotoStore.DB_NAME).exists()) return@withContext Result.success()
         val inventory = NativePhotoStore.get(applicationContext).originals
@@ -38,11 +47,26 @@ class NativeOriginalMaintenanceWorker(context: Context, params: WorkerParameters
             for ((kind,copies) in rows.groupBy { it.kind }) {
                 if (!valid()) return@withContext Result.retry()
                 try {
-                    val catalog = if (kind == NativeOfflineFiles.Kind.VIDEO)
-                        auth.maintenanceCatalog(copies.map { it.key },binding)
-                    else auth.catalog(kind,binding)
-                    if (!valid()) return@withContext Result.retry()
-                    inventory.revokeSnapshot(copies.filter { NativeOriginalPolicy.revoked(it.id,it.key,catalog) })
+                    if (kind == NativeOfflineFiles.Kind.VIDEO) {
+                        val snapshot = VideoMaintenanceKey(binding,connection,copies.toSet())
+                        val outcome = videoMaintenance.run(snapshot) {
+                            if (!valid()) throw java.io.IOException("maintenance_session_changed")
+                            val catalog = auth.maintenanceCatalog(copies.map { it.key },binding)
+                            if (!valid()) throw java.io.IOException("maintenance_session_changed")
+                            inventory.revokeSnapshot(copies.filter { NativeOriginalPolicy.revoked(it.id,it.key,catalog) })
+                        }
+                        if (outcome == NativeOriginalMaintenanceFlight.Outcome.RETRY || !valid())
+                            return@withContext Result.retry()
+                        // Only the owner applies definitive revocation. If a joined caller
+                        // observes a newly committed/replaced video receipt, retry fresh.
+                        if (outcome == NativeOriginalMaintenanceFlight.Outcome.JOINED &&
+                            inventory.reconcileRows(binding).any { it.kind == kind && it !in snapshot.rows })
+                            return@withContext Result.retry()
+                    } else {
+                        val catalog = auth.catalog(kind,binding)
+                        if (!valid()) return@withContext Result.retry()
+                        inventory.revokeSnapshot(copies.filter { NativeOriginalPolicy.revoked(it.id,it.key,catalog) })
+                    }
                 } catch (_: NativeOriginalUnauthorized) {
                     // Never revoke a newer session's copies from an old request.
                     if (valid()) inventory.revokeSnapshot(rows)

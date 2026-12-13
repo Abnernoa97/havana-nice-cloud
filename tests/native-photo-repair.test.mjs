@@ -578,3 +578,15 @@ test('P5 a missing local photo returns without waiting for optional repair ackno
  f=fixture({native,web});assert.equal(await f.matchNativeAwarePhoto(...args),native);assert.deepEqual(f.calls,[]);
  f=fixture({web});assert.equal(await f.matchNativeAwarePhoto(...args),web);assert.deepEqual(f.calls,['import']);
 });
+
+test('NAT-SQL-02A coalesces only simultaneous video maintenance with the same session network and receipts',()=>{
+ const worker=read(root+'offline/NativeOriginalMaintenanceWorker.kt'),flight=read(root+'offline/NativeOriginalMaintenanceFlight.kt');
+ assert.match(worker,/VideoMaintenanceKey\(binding,connection,copies\.toSet\(\)\)/);
+ assert.match(worker,/if \(kind == NativeOfflineFiles\.Kind\.VIDEO\) \{[\s\S]*?videoMaintenance\.run\(snapshot\)[\s\S]*?auth\.maintenanceCatalog/);
+ assert.match(worker,/Outcome\.RETRY \|\| !valid\(\)/);
+ assert.match(worker,/Outcome\.JOINED[\s\S]*?inventory\.reconcileRows\(binding\)\.any/);
+ assert.match(worker,/else \{[\s\S]*?auth\.catalog\(kind,binding\)/);
+ assert.match(flight,/if \(!owner\) return if \(ticket\.await\(\)\) Outcome\.JOINED else Outcome\.RETRY/);
+ assert.match(flight,/finally \{[\s\S]*?active\.remove\(key\)[\s\S]*?ticket\.complete\(complete\)/);
+ assert.doesNotMatch(flight,/Thread\.sleep|System\.currentTimeMillis|SharedPreferences|JSONObject/);
+});
