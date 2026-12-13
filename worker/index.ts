@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1770,6 +1770,36 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally { endCatalogMutation(); }
   }
 
+  private async changeMediaRows(keys:string[],project:(record:MediaRecord)=>MediaRecord):Promise<MediaRecord[]>{
+    this.driveRunCache.clear();
+    const selected=projectMediaMutationKeys(keys);
+    const drime=(r:MediaRecord)=>r.storageProvider==='drime'||r.accountId.startsWith('drime:');
+    if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')return this.withLegacyMediaMutation(()=>applyTrackedMediaProjection(this.ctx.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,selected,project,async(tx,r,key)=>!drime(r)||!!catalogDrimeIdentity(r)&&!await tx.get(DRIME_DELETE_PREFIX+key),()=>this.notifyCatalogChanged()));
+    const changed:MediaRecord[]=[];
+    for(const key of selected){
+      const storageKey=MEDIA_PREFIX+key;
+      const record=await this.ctx.storage.get<MediaRecord>(storageKey);
+      if(!record)continue;
+      if(drime(record)){
+        const updated=await this.ctx.storage.transaction(async tx=>{
+          const current=await tx.get<MediaRecord>(storageKey);
+          if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
+          const next=project(current);
+          await tx.put(storageKey,next);return next;
+        });
+        if(updated)changed.push(updated);
+        continue;
+      }
+      const updated=project(record);
+      await this.withLegacyMediaMutation(async () => {
+        await this.ctx.storage.put(storageKey, updated);
+      });
+      changed.push(updated);
+    }
+    if(changed.length)await this.catalogChanged();
+    return changed;
+  }
+
   async trashMediaFast(
     keys: string[],
     trashedAt: string,
@@ -1777,34 +1807,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   ): Promise<MediaRecord[]> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      this.driveRunCache.clear();
-      const trashed: MediaRecord[] = [];
-
-      for (const key of projectMediaMutationKeys(keys)) {
-        const storageKey = `${MEDIA_PREFIX}${key}`;
-        const record = await this.ctx.storage.get<MediaRecord>(storageKey);
-        if (!record) continue;
-        if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
-          const updated=await this.ctx.storage.transaction(async tx=>{
-            const current=await tx.get<MediaRecord>(storageKey);
-            if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
-            const next=projectTrashedMediaRecord(current,trashedAt,clearFolderOnRestore);
-            await tx.put(storageKey,next);return next;
-          });
-          if(updated)trashed.push(updated);
-          continue;
-        }
-
-        const updated = projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore);
-
-        await this.withLegacyMediaMutation(async () => {
-          await this.ctx.storage.put(storageKey, updated);
-        });
-        trashed.push(updated);
-      }
-
-      if (trashed.length) await this.catalogChanged();
-      return trashed;
+      return await this.changeMediaRows(keys,record=>projectTrashedMediaRecord(record, trashedAt, clearFolderOnRestore));
     } finally { endCatalogMutation(); }
   }
 
@@ -1838,34 +1841,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      this.driveRunCache.clear();
-      const moved: MediaRecord[] = [];
-
-      for (const key of projectMediaMutationKeys(keys)) {
-        const storageKey = `${MEDIA_PREFIX}${key}`;
-        const record = await this.ctx.storage.get<MediaRecord>(storageKey);
-        if (!record) continue;
-        if (record.storageProvider==='drime'||record.accountId.startsWith('drime:')) {
-          const updated=await this.ctx.storage.transaction(async tx=>{
-            const current=await tx.get<MediaRecord>(storageKey);
-            if(!current||!catalogDrimeIdentity(current)||await tx.get(DRIME_DELETE_PREFIX+key))return null;
-            const next=projectMovedMediaRecord(current,folderKey);
-            await tx.put(storageKey,next);return next;
-          });
-          if(updated)moved.push(updated);
-          continue;
-        }
-
-        const updated = projectMovedMediaRecord(record, folderKey);
-
-        await this.withLegacyMediaMutation(async () => {
-          await this.ctx.storage.put(storageKey, updated);
-        });
-        moved.push(updated);
-      }
-
-      if (moved.length) await this.catalogChanged();
-      return moved;
+      return await this.changeMediaRows(keys,record=>projectMovedMediaRecord(record, folderKey));
     } finally { endCatalogMutation(); }
   }
 

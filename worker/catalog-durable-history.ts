@@ -182,3 +182,22 @@ export async function writeAtomicMediaRevision(tx:DurableObjectTransaction,revis
  const from=await tx.get<string>(revisionKey)??'legacy';
  await writeTrackedCatalogRevision(tx,revisionKey,from,to,{media:keys,accounts:[]});
 }
+
+/** CAT02C3B2B: each changed media row and revision commit together.
+ * Sequential bounded point transactions; no scan, no provider transfer.
+ * Notify after each successful commit so a later failure cannot hide it. */
+export async function applyTrackedMediaProjection<T extends {key:string}>(storage:DurableObjectStorage,revisionKey:string,prefix:string,keys:readonly string[],project:(record:T)=>T,allowed:(tx:DurableObjectTransaction,record:T,key:string)=>Promise<boolean>,notify:()=>void):Promise<T[]>{
+ const result:T[]=[];
+ for(const key of keys){
+  const next=await storage.transaction(async tx=>{
+   const current=await tx.get<T>(prefix+key);
+   if(!current||current.key!==key||!await allowed(tx,current,key))return null;
+   const updated=project(current);
+   await tx.put(prefix+key,updated);
+   await writeAtomicMediaRevision(tx,revisionKey,true,[key]);
+   return updated;
+  });
+  if(next){result.push(next);notify();}
+ }
+ return result;
+}

@@ -71,7 +71,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
-  "worker/catalog-durable-history.ts": "064a89cea2838416c23d9ec42b1fb48d866af6c6",
+  "worker/catalog-durable-history.ts": "43daf43ce6b63039f2843f81beac9f42c56ff9ec",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",
@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='51924c15b197e6c71bae9d3f8e59b03fba98c8a5';
+const approvedWorkerBlob='2b2240a3459736cf032d021dff4a3755399ce260';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -339,7 +339,13 @@ assert.match(worker, /await this\.ctx\.storage\.delete\(indexKey\)/);
 assert.match(catalogViews, /export function findLegacyMediaByRemoteId/);
 // Media move/trash projections are pure; Durable Object still owns I/O,
 // original key selection cap, catalog revisions and Drive cache invalidation.
-assert.equal(worker.split('projectMediaMutationKeys(keys)').length,4);
+assert.equal(worker.split('projectMediaMutationKeys(keys)').length,3);
+const mediaProjectionOwner=worker.slice(worker.indexOf('  private async changeMediaRows('),worker.indexOf('  async trashMediaFast('));
+assert.match(mediaProjectionOwner,/this\.driveRunCache\.clear\(\)/);
+assert.match(mediaProjectionOwner,/projectMediaMutationKeys\(keys\)/);
+assert.match(mediaProjectionOwner,/applyTrackedMediaProjection\(this.ctx.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,selected,project,/);
+assert.match(mediaProjectionOwner,/await this\.ctx\.storage\.put\(storageKey, updated\)/);
+assert.match(mediaProjectionOwner,/if\(changed.length\)await this.catalogChanged\(\)/);
 const duplicateTrashStart=worker.indexOf('  async trashExactDuplicateCopies(');
 const duplicateTrashEnd=worker.indexOf('  async moveMedia(',duplicateTrashStart);
 assert.ok(duplicateTrashStart>0&&duplicateTrashEnd>duplicateTrashStart);

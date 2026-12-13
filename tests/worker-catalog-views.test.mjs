@@ -292,12 +292,17 @@ test('Durable Object still owns media trash/move reads, writes and revision upda
   assert.match(duplicate,/if\(result.length\)await this.atomicMediaRevision\(tx,result.map\(item=>item.key\)\)/);
   assert.match(duplicate,/this\.notifyCatalogChanged\(\)/);
   const section=worker.slice(start,duplicateStart)+worker.slice(moveStart,end);
-  assert.equal(section.split('this.driveRunCache.clear()').length,3);
-  assert.equal(section.split('projectMediaMutationKeys(keys)').length,3);
+  const owner=worker.slice(worker.indexOf('  private async changeMediaRows('),start);
+  assert.equal(owner.split('this.driveRunCache.clear()').length,2);
+  assert.equal(owner.split('projectMediaMutationKeys(keys)').length,2);
+  assert.equal(section.split('return await this.changeMediaRows(keys,').length,3);
   assert.match(section,/projectTrashedMediaRecord\(record, trashedAt, clearFolderOnRestore\)/);
   assert.match(section,/projectMovedMediaRecord\(record, folderKey\)/);
-  assert.equal(section.split('await this.ctx.storage.put(storageKey, updated)').length,3);
-  assert.equal(section.split('await this.catalogChanged()').length,3);
+  assert.equal(owner.split('await this.ctx.storage.put(storageKey, updated)').length,2);
+  assert.equal(owner.split('await this.catalogChanged()').length,2);
+  assert.match(owner,/if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)return this.withLegacyMediaMutation\(\(\)=>applyTrackedMediaProjection/);
+  assert.match(owner,/!drime\(r\)\|\|!!catalogDrimeIdentity\(r\)&&!await tx.get\(DRIME_DELETE_PREFIX\+key\)/);
+  assert.match(owner,/if\(!current\|\|!catalogDrimeIdentity\(current\)\|\|await tx.get\(DRIME_DELETE_PREFIX\+key\)\)return null/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(|\blocalStorage\b/);
 });
 
@@ -445,7 +450,7 @@ test('only absent persistent indexes use the accelerator and unindexed writes re
  assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null')<route.indexOf('definitelyAbsent'));
  assert.match(route,/rememberCompleteScan\(generation, entries.values\(\) as Iterable<MediaRecord>\)/);
  assert.match(worker,/noteIndexedWrite\(record.accountId, record.remoteId\);[\s\S]*?const transition = await this\.ctx\.storage\.transaction\(async tx =>/);
- assert.equal((worker.match(/await this.withLegacyMediaMutation\(async \(\) => \{/g)||[]).length,5);
+ assert.equal((worker.match(/await this.withLegacyMediaMutation\(async \(\) => \{/g)||[]).length,4);
  assert.match(worker,/try \{ return await write\(\); \} finally \{ end\(\); \}/);
 });
 
