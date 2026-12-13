@@ -289,7 +289,7 @@ test('Durable Object still owns media trash/move reads, writes and revision upda
   // the same Durable Object. Keep all original trash/move assertions intact.
   assert.match(duplicate,/this\.ctx\.storage\.transaction\(/);
   assert.match(duplicate,/sameExactDuplicate\(keep,item\)/);
-  assert.match(duplicate,/await tx\.put\(CATALOG_REVISION_KEY,crypto\.randomUUID\(\)\)/);
+  assert.match(duplicate,/if\(result.length\)await this.atomicMediaRevision\(tx,result.map\(item=>item.key\)\)/);
   assert.match(duplicate,/this\.notifyCatalogChanged\(\)/);
   const section=worker.slice(start,duplicateStart)+worker.slice(moveStart,end);
   assert.equal(section.split('this.driveRunCache.clear()').length,3);

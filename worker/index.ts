@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1245,7 +1245,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const folderExists=!record.folderKey||Boolean(await tx.get(FOLDER_PREFIX+record.folderKey));
       const restored:MediaRecord={...record,folderKey:folderExists?record.folderKey:null,trashedAt:null,driveTrashed:false};
       await tx.put(MEDIA_PREFIX+key,restored);
-      await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+      await this.atomicMediaRevision(tx,[key]);
       return restored;
     });
     if(item){this.driveRunCache.clear();this.notifyCatalogChanged();}
@@ -1325,7 +1325,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           await tx.delete(DISPLAY_JOURNAL_PREFIX+key);
         }
         await tx.delete([MEDIA_PREFIX+key,index,DRIME_DELETE_PREFIX+key]);
-        await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+        await this.atomicMediaRevision(tx,null);
         return true;
       });
       if(done){this.driveRunCache.clear();this.notifyCatalogChanged();}
@@ -1334,6 +1334,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally {endReadMutation();}
   }
 
+  private atomicMediaRevision(tx:DurableObjectTransaction,keys:string[]|null){return writeAtomicMediaRevision(tx,CATALOG_REVISION_KEY,this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1',keys);}
   private durableMediaRevisionWriter(){return this.env.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'?(tx:import('./catalog-durable-history').CatalogHistoryTransaction,from:string,to:string,key:string)=>writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[key],accounts:[]}):undefined;}
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
@@ -1826,7 +1827,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           await tx.put(MEDIA_PREFIX+key,next);
           result.push(next);
         }
-        if(result.length)await tx.put(CATALOG_REVISION_KEY,crypto.randomUUID());
+        if(result.length)await this.atomicMediaRevision(tx,result.map(item=>item.key));
         return result;
       }));
       if(trashed.length){this.driveRunCache.clear();this.notifyCatalogChanged();}

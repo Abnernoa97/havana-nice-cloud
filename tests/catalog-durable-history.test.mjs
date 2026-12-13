@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -185,4 +185,14 @@ test('CAT02C3B1 actual folder adapter gate off has no extra reads and gate on ro
  await writeFolderStructure(storage,'revision',{folder:{name:'new'}},false);assert.equal(disk.folder.name,'new');assert.equal(reads,0);assert.equal(transactions,0);assert.equal(disk[CATALOG_HISTORY_KEY].head,'r0');
  const before=restart(disk);fail=true;await assert.rejects(writeFolderStructure(storage,'revision',['folder'],true),/history failed/);assert.deepEqual(disk,before);
  fail=false;await writeFolderStructure(storage,'revision',['folder'],true);assert.equal(disk.folder,undefined);assert.equal(disk[CATALOG_HISTORY_KEY].head,disk.revision);assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+});
+
+
+test('CAT02C3B2 atomic media revision adapter preserves default cost and records only confirmed changed keys',async()=>{
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0')},reads=0,puts=0;
+ const tx={get:async k=>{reads++;return disk[k];},put:async(k,v)=>{puts++;if(typeof k==='string')disk[k]=v;else Object.assign(disk,restart(k));}};
+ await writeAtomicMediaRevision(tx,'revision',false,['a']);assert.equal(reads,0);assert.equal(puts,1);assert.equal(disk[CATALOG_HISTORY_KEY].head,'r0');
+ const base=disk.revision;disk[CATALOG_HISTORY_KEY]=emptyHistory(base);
+ await writeAtomicMediaRevision(tx,'revision',true,['a','b']);assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],base,disk.revision),{media:['a','b'],accounts:[]});
+ const old=disk.revision;await writeAtomicMediaRevision(tx,'revision',true,null);assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],old,disk.revision),null);assert.equal(disk[CATALOG_HISTORY_KEY].head,disk.revision);
 });

@@ -172,3 +172,13 @@ export async function writeFolderStructure(storage:DurableObjectStorage,revision
  if(enabled)await storage.transaction(async tx=>{await mutate(tx);await writeAtomicStructureRevision(tx,revisionKey,crypto.randomUUID());});
  else{await mutate(storage);await storage.put(revisionKey,crypto.randomUUID());}
 }
+
+/** CAT02C3B2: existing atomic media mutations, no extra work if gate off.
+ * An actual missing row needs structural invalidation, not a fictitious upsert. */
+export async function writeAtomicMediaRevision(tx:DurableObjectTransaction,revisionKey:string,enabled:boolean,keys:string[]|null):Promise<void>{
+ const to=crypto.randomUUID();
+ if(!enabled){await tx.put(revisionKey,to);return;}
+ if(keys===null){await writeAtomicStructureRevision(tx,revisionKey,to);return;}
+ const from=await tx.get<string>(revisionKey)??'legacy';
+ await writeTrackedCatalogRevision(tx,revisionKey,from,to,{media:keys,accounts:[]});
+}

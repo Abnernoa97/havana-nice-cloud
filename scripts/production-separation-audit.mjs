@@ -71,7 +71,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
-  "worker/catalog-durable-history.ts": "7a789e816527e6cb89c11c8e3595f8ccfb393ed0",
+  "worker/catalog-durable-history.ts": "064a89cea2838416c23d9ec42b1fb48d866af6c6",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",
@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='2dacd89c7b105feb8e60245aec4c944e194406fd';
+const approvedWorkerBlob='51924c15b197e6c71bae9d3f8e59b03fba98c8a5';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -346,7 +346,8 @@ assert.ok(duplicateTrashStart>0&&duplicateTrashEnd>duplicateTrashStart);
 const duplicateTrash=worker.slice(duplicateTrashStart,duplicateTrashEnd);
 assert.match(duplicateTrash,/this\.ctx\.storage\.transaction\(/);
 assert.match(duplicateTrash,/sameExactDuplicate\(keep,item\)/);
-assert.match(duplicateTrash,/await tx\.put\(CATALOG_REVISION_KEY,crypto\.randomUUID\(\)\)/);
+assert.match(duplicateTrash,/if\(result.length\)await this.atomicMediaRevision\(tx,result.map\(item=>item.key\)\)/);
+assert.match(worker,/return writeAtomicMediaRevision\(tx,CATALOG_REVISION_KEY,this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1',keys\)/);
 assert.match(duplicateTrash,/this\.notifyCatalogChanged\(\)/);
 assert.match(worker, /projectTrashedMediaRecord\(record, trashedAt, clearFolderOnRestore\)/);
 assert.match(worker, /projectMovedMediaRecord\(record, folderKey\)/);
