@@ -334,7 +334,11 @@ test('new Drive imports and absent pointers are committed together without overw
  const sync=w.slice(w.indexOf('  async syncDriveBatch('),w.indexOf('  async finishDriveSync('));
  assert.equal((sync.match(/newMedia.push\(record\)/g)||[]).length,1);
  assert.ok(sync.indexOf('projectNewDriveMedia(')<sync.indexOf('newMedia.push(record)'));
- assert.match(sync,/if \(!newMedia.length\) \{\s+await this.ctx.storage.put\(pendingWrites\)/);
+ const noNew=sync.slice(sync.indexOf('if (!newMedia.length) {'),sync.indexOf('await this.ctx.storage.transaction(async tx => {'));
+ assert.match(noNew,/if \(!newMedia.length\) \{\s+if\(this.historyEnabled\(\)\)\{/);
+ assert.match(noNew,/await commitTrackedMediaChange\(this.ctx.storage,CATALOG_REVISION_KEY,projectSyncHistoryKeys\(pendingWrites,MEDIA_PREFIX\),tx=>tx.put\(pendingWrites\)\);\s+this.notifyCatalogChanged\(\);\s+\}else await this.ctx.storage.put\(pendingWrites\)/);
+ assert.match(noNew,/return;/);
+ assert.match(sync,/if\(this.historyEnabled\(\)\)await this.atomicMediaRevision\(tx,projectSyncHistoryKeys\(pendingWrites,MEDIA_PREFIX\)\)/);
  assert.match(sync,/await this.ctx.storage.transaction\(async tx => \{/);
  assert.match(sync,/const indexes = await tx.get<string>\(indexKeys\)/);
  assert.match(sync,/classifyNewGoogleImportIndex\(record, pointer, target\)/);
