@@ -327,7 +327,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
   async durableArmReady(){return this.ctx.storage.transaction(inspectDurableArm);}
 
-  /** Shared duplicate reads: exact revision only; cold path retains orphan repair. */
+  /** Exact revision only; cold path repairs orphans. */
   async listDuplicateUploadCandidates(operation:'duplicates-upload'|'duplicates-analysis'|'duplicates-analysis-recheck'='duplicates-upload'): Promise<MediaRecord[]> {
     const generation=this.catalogRevisionJournal.generation;
     if(!this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia(operation);
@@ -2876,7 +2876,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           }
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
-        console.info('hn-catalog-request',{delta:request.headers.get('x-hn-catalog-delta')==='1',base:request.headers.has('x-hn-catalog-version')||request.headers.has('if-none-match'),proof:request.headers.get('x-hn-catalog-snapshot-proof')?.startsWith('c1.')?'signed':request.headers.has('x-hn-catalog-snapshot-proof')?'other':'absent'});
+        console.info('hn-catalog-request',{delta:request.headers.get('x-hn-catalog-delta')==='1',base:request.headers.has('x-hn-catalog-version')||request.headers.has('if-none-match'),proof:request.headers.get('x-hn-catalog-snapshot-proof')?.startsWith('c1.')?'signed':request.headers.has('x-hn-catalog-snapshot-proof')?'other':'absent',native:/^okhttp\//i.test(request.headers.get('user-agent')??'')});
         if (env.CATALOG_DELTA_ENABLED === '1' &&
             request.headers.get('x-hn-catalog-delta') === '1') {
           stage = 'catalog';
@@ -2888,6 +2888,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           if (baseMatch && (!applicationTag || !standardTag || applicationTag === standardTag) &&
               validSnapshotCertificate(snapshotProof)) {
             const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof);
+            console.info('hn-catalog-delta-result',{ok:!!delta});
             if (delta) {
               const deltaTag = '"hn-catalog-' + delta.revision + '"';
               return json({ kind: 'catalog-delta-v1', ...delta }, {
@@ -2950,8 +2951,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
       });
     }
 
-    // OPFS secondary Google Drive: physically separate Durable Object namespace key.
-    // Never add this account to the primary gallery account list or catalog.
+    // OPFS secondary Google Drive: separate namespace; never mix with primary.
     if (url.pathname === '/api/opfs/google/status') {
       const accounts = await env.GOOGLE_ACCOUNTS.getByName('opfs-video-secondary').listGoogleAccounts();
       const account = accounts[0];
