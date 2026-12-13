@@ -12,13 +12,15 @@ const id='11111111-1111-4111-8111-111111111111',owner='a'.repeat(64),sourceHash=
 const spec={id,name:'fixture.mp4',size,mime:'video/mp4',sha256:sourceHash,folderKey:'album',eventName:'Fixture'};
 const proof={remoteId:'123',remoteHash:'privatehash',name:spec.name,size,mimeType:spec.mime,privateEntry:true};
 const parts=[{PartNumber:1,ETag:'"one"',Size:partBytes},{PartNumber:2,ETag:'"two"',Size:64}];
-function harness(){
+const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import(url(stripTypeScriptTypes(readFileSync('worker/catalog-durable-history.ts','utf8'),{mode:'strip'})));
+function harness(history=false){
  const journal={version:2,id,owner,sourceHash,spec,geometry:{size,partBytes,count:2},remote:{key,uploadId},approvedScope,stage:'parts',parts:{1:{phase:'confirmed',etag:'"one"',size:partBytes},2:{phase:'confirmed',etag:'"two"',size:64}},providerSession:{version:2,kind:'multipart',key,uploadId,partBytes,approvedScope,file:{filename:spec.name,size,mime:spec.mime,extension:'mp4',workspaceId:0}},updatedAt:100};
  const kv=new Map([[journalKey,journal],['folder:album',{}],[DRIME_RESERVATION_KEY,size+42]]);
  let chain=Promise.resolve(),completed=0,registered=0,verified=0,changed=0;
- const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>next.set(k,structuredClone(v))});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
+ const storage={get:async k=>structuredClone(kv.get(k)),transaction:fn=>{const p=chain.then(async()=>{const next=new Map(kv);const result=await fn({get:async k=>structuredClone(next.get(k)),put:async(k,v)=>{if(typeof k==='string')next.set(k,structuredClone(v));else for(const [id,value] of Object.entries(k))next.set(id,structuredClone(value));}});kv.clear();for(const [k,v] of next)kv.set(k,v);return result;});chain=p.catch(()=>{});return p;}};
  const service={directV2List:async()=>structuredClone(parts),directV2Complete:async(s,p)=>{completed++;assert.deepEqual(p,parts);assert.equal(kv.get(journalKey).stage,'completing');return {bytesComplete:true};},registerMultipart:async(s,h)=>{registered++;assert.equal(h,sourceHash);assert.equal(kv.get(journalKey).stage,'registering');return proof;},findRegisteredMultipart:async()=>{verified++;return proof;}};
- const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
+ if(history){kv.set('revision','r0');kv.set(CATALOG_HISTORY_KEY,emptyHistory('r0'));}
+ const catalog={folderPrefix:'folder:',mediaPrefix:'media:',revisionKey:'revision',writeRevision:history?(tx,from,to,key)=>writeTrackedCatalogRevision(tx,'revision',from,to,{media:[key],accounts:[]}):undefined,remoteIndex:(a,r)=>'index:'+a+':'+r,changed:()=>{changed++;}};
  return {kv,service,source:(o=owner)=>confirmedDirectSource(storage,id,o,catalog),attach:(bytes,o=owner,now=1000000)=>attachDirectThumbnail(storage,service,true,id,o,bytes,catalog,()=>now),run:(o=owner,e=true,time=100)=>finishDirect(storage,service,e,id,o,catalog,()=>time),counts:()=>({completed,registered,verified,changed})};
 }
 test('finish once, exact private proof, atomic catalog/index/revision and one reservation release',async()=>{
@@ -231,4 +233,11 @@ test('late pre-mutation reply cannot reset a newer completion claim',async()=>{
  assert.equal(second.status,'pending');release();await first;
  assert.equal(h.kv.get(journalKey).stage,'completing');assert.equal(h.kv.get(journalKey).completionAttempts,2);
  assert.equal(h.counts().registered,0);
+});
+
+
+test('CAT02C2C direct finish writes history atomically only with optional gate and never on replay',async()=>{
+ const h=harness(true);const out=await h.run();assert.equal(out.status,'catalogued');const rev=h.kv.get('revision');const history=h.kv.get(CATALOG_HISTORY_KEY);assert.deepEqual(collectHistory(history,'r0',rev),{media:['drime:'+id],accounts:[]});
+ assert.deepEqual(await h.run(),out);assert.deepEqual(h.kv.get(CATALOG_HISTORY_KEY),history);assert.equal(h.counts().changed,1);
+ const plain=harness();await plain.run();assert.equal(plain.kv.has(CATALOG_HISTORY_KEY),false);
 });

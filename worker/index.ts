@@ -428,8 +428,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return projectSortedStoredGoogleAccounts(entries.values());
   }
 
-  // Commit a batch of changed observations with a single catalog revision.
-  // Re-read current accounts inside the transaction, preserving OAuth/sync edits.
+  // Atomic quota batch preserves concurrent account edits.
   async applyGoogleQuotaObservations(observations: Array<{ account: StoredGoogleAccount; next: GoogleQuotaValues }>): Promise<void> {
     if (!observations.length) return;
     const changed = await this.ctx.storage.transaction(async tx => {
@@ -1336,8 +1335,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally {endReadMutation();}
   }
 
-  // Internal, OFF-by-default pilot. Only the canonical catalog owns this transaction.
-  // Public pilot route separately requires capability, same-origin session and confirmed upload.
+  // Canonical catalog owns the guarded display pilot.
   async finishDrimeDisplayPreview(key:string,sourceSha256:string,buffer:ArrayBuffer):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin(key);
     try {
@@ -1358,7 +1356,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly drimeDisplayRecoveryAdmission=new DisplayRecoveryAdmission();
   private readonly drimePreparedWindows=new PreparedDirectWindows();
   private readonly drimeAdmissionQuotaFlight=new ReadOnlyQuotaFlight();
-  // Authenticated maintenance only; never startup, gallery, viewer, upload polling or scheduled scans.
+  // Explicit authenticated maintenance only.
   async recoverDrimeDisplayPreview(id:string,sourceSha256:string):Promise<DisplayResult>{
     const endReadMutation=this.drimeReadCatalog.begin('drime:'+id);
     try {
@@ -1505,7 +1503,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async controlDrimeDirectV2(id:string,owner:string,command:DirectCommand){
-    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{recoveryGate:this.drimeDisplayRecoveryAdmission,displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clearForAccount('drime:primary');this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}},this.drimePreparedWindows);
+    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{recoveryGate:this.drimeDisplayRecoveryAdmission,displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,writeRevision:this.env.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'?(tx,from,to,key)=>writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[key],accounts:[]}):undefined,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clearForAccount('drime:primary');this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}},this.drimePreparedWindows);
   }
   async getDrimeUpload(id:string){
     if(!/^[a-f0-9-]{36}$/i.test(id))return null;
@@ -1671,11 +1669,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
         await tx.put(remoteIndex,record.key);
         await tx.put(key,next);
         await tx.put(DRIME_RESERVATION_KEY,reserved-record.size-thumbnailSize);
-        await tx.put(CATALOG_REVISION_KEY,to);
+        if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')await writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[record.key],accounts:[]});
+        else await tx.put(CATALOG_REVISION_KEY,to);
         return {kind:'committed' as const,journal:next,from,to,mediaKey:record.key};
       });
       if(!commit)return {error:'drime_catalog_registration_pending'};
-      // Only the catalog revision is shared with Google.
       if(commit.kind==='committed'){
         this.driveRunCache.clearForAccount('drime:primary');
         this.catalogRevisionJournal.record(commit.from,commit.to,{media:[commit.mediaKey],accounts:[]});

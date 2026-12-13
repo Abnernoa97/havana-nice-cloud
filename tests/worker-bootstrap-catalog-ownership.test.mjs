@@ -256,7 +256,7 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.doesNotMatch(fresh,/\.list\(/);
  const drime=w.slice(w.indexOf('  async finishDrimeUpload('),w.indexOf('  async abortDrimeUpload('));
  assert.match(drime,/const from=await tx.get<string>\(CATALOG_REVISION_KEY\)\?\?'legacy'/);
- assert.match(drime,/await tx.put\(CATALOG_REVISION_KEY,to\);\s*return \{kind:'committed' as const/);
+ assert.match(drime,/if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,\{media:\[record.key\],accounts:\[\]\}\);\s*else await tx.put\(CATALOG_REVISION_KEY,to\);\s*return \{kind:'committed' as const/);
  assert.ok(drime.indexOf('await tx.put(CATALOG_REVISION_KEY,to)')<drime.indexOf("if(commit.kind==='committed')"));
  assert.ok(drime.indexOf("if(commit.kind==='committed')")<drime.indexOf('this.catalogRevisionJournal.record('));
  assert.ok(drime.indexOf('this.catalogRevisionJournal.record(')<drime.indexOf('this.notifyCatalogChanged()'));
@@ -292,7 +292,7 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.match(v2Control,/source\.sha256,command\.bytes,service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
  assert.match(v2Control,/command\?\.action==='finish'&&catalog\)return finishDirect\(storage,service,enabled,id,owner,catalog,clock\)/);
  assert.match(v2Owner,/const commit=await storage\.transaction\(async tx=>\{/);
- assert.match(v2Owner,/await tx\.put\(catalog\.mediaPrefix\+record\.key,record\);await tx\.put\(index,record\.key\);\s*await tx\.put\(key,next\);await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\);await tx\.put\(catalog\.revisionKey,to\);/);
+ assert.match(v2Owner,/await tx\.put\(catalog\.mediaPrefix\+record\.key,record\);await tx\.put\(index,record\.key\);\s*await tx\.put\(key,next\);await tx\.put\(DRIME_RESERVATION_KEY,reserved-record\.size\);\s*if\(catalog.writeRevision\)await catalog.writeRevision\(tx,from,to,record.key\);else await tx\.put\(catalog\.revisionKey,to\);/);
  assert.match(v2Owner,/if\(commit\.change\)catalog\.changed\(commit\.change\.from,commit\.change\.to,commit\.change\.key\)/);
  assert.ok(v2Owner.indexOf('await tx.put(catalog.revisionKey,to)')<v2Owner.indexOf('if(commit.change)catalog.changed('));
  assert.doesNotMatch(w,/store\.controlDrimeDirectV2\(/);

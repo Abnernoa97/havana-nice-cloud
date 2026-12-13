@@ -6,7 +6,7 @@ type Session=DrimeMultipart & {version:2;approvedScope:string;checkedCompletion?
 type Stored=DirectJournal & {spec:DrimeUploadSpec;providerSession:Session;updatedAt:number;completionAttempts?:number;completionClaim?:string;proofRetryAt?:number;registered?:DrimeRemoteEntry;item?:ReturnType<typeof projectDrimeMedia>;directThumbnail?:DrimeThumbnailJournal&{attached?:true;createdAt?:number;recoveryAttempts?:number;recoveryAt?:number}};
 type Part={PartNumber:number;ETag:string;Size:number};
 export type FinishPort={findThumbnailReceipt?(original:DrimeRemoteEntry,intent:{size:number;sha256:string}):Promise<DrimeRemoteEntry|null>;getQuota?():Promise<unknown>;storeSmall?(f:{name:string;size:number;mime:string},b:ArrayBuffer):Promise<DrimeRemoteEntry>;readStoredThumbnail?(o:DrimeRemoteEntry,t:DrimeThumbnail):Promise<Response>;directV2List?(s:Session):Promise<unknown>;directV2Complete?(s:Session,parts:Part[],mode?:'checked-v1'):Promise<unknown>;registerMultipart?(s:DrimeMultipart,sha256:string):Promise<DrimeRemoteEntry>;findRegisteredMultipart?(s:DrimeMultipart,sha256:string,known?:DrimeRemoteEntry):Promise<DrimeRemoteEntry|null>};
-export type DirectCatalog={recoveryGate?:import('../display-preview').DisplayRecoveryAdmission;displayEnabled?:boolean;folderPrefix:string;mediaPrefix:string;revisionKey:string;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
+export type DirectCatalog={recoveryGate?:import('../display-preview').DisplayRecoveryAdmission;displayEnabled?:boolean;folderPrefix:string;mediaPrefix:string;revisionKey:string;writeRevision?:(tx:DurableObjectTransaction,from:string,to:string,key:string)=>Promise<unknown>;remoteIndex:(account:string,id:string)=>string;changed:(from:string,to:string,key:string)=>void};
 const UUID=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const HASH=/^[a-f0-9]{64}$/;
 function owned(j:Stored|undefined,id:string,owner:string):j is Stored{
@@ -194,7 +194,8 @@ export async function finishDirect(storage:Pick<DurableObjectStorage,'transactio
    const from=await tx.get<string>(catalog.revisionKey)??'legacy',to=crypto.randomUUID();
    const next:Stored={...current,stage:'catalogued',item:record,updatedAt:clock()};
    await tx.put(catalog.mediaPrefix+record.key,record);await tx.put(index,record.key);
-   await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved-record.size);await tx.put(catalog.revisionKey,to);
+   await tx.put(key,next);await tx.put(DRIME_RESERVATION_KEY,reserved-record.size);
+   if(catalog.writeRevision)await catalog.writeRevision(tx,from,to,record.key);else await tx.put(catalog.revisionKey,to);
    return {journal:next,change:{from,to,key:record.key}};
   });
   if(!commit)return {status:'pending'} as const;
@@ -295,7 +296,8 @@ export async function attachDirectThumbnail(storage:Pick<DurableObjectStorage,'t
    const record={...r!,drimeThumbnail:descriptor};
    await tx.put(recordKey,record);
    await tx.put(key,{...current,item:record,directThumbnail:{...t,stage:'verified',attached:true}});
-   await tx.put(DRIME_RESERVATION_KEY,reserved-t.size);await tx.put(catalog.revisionKey,to);
+   await tx.put(DRIME_RESERVATION_KEY,reserved-t.size);
+   if(catalog.writeRevision)await catalog.writeRevision(tx,from,to,mediaKey);else await tx.put(catalog.revisionKey,to);
    return {from,to};
   });
   if(!attached)return pending;
