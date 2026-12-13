@@ -242,7 +242,10 @@ test('registration and changed quota revisions are atomic; journal has only one 
  const quota=w.slice(w.indexOf('  async applyGoogleQuotaObservations('),w.indexOf('  async listGoogleAccounts('));
  for(const s of [register,quota]){
    assert.match(s,/const from = await tx.get<string>\(CATALOG_REVISION_KEY\) \?\? 'legacy'/);
-   assert.match(s,/await tx.put\(writes\);\s+await tx.put\(CATALOG_REVISION_KEY, to\)/);
+   if(s===quota){
+    assert.match(s,/await tx.put\(writes\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,/);
+    assert.match(s,/else await tx.put\(CATALOG_REVISION_KEY, to\)/);
+   }else assert.match(s,/await tx.put\(writes\);\s+await tx.put\(CATALOG_REVISION_KEY, to\)/);
    assert.ok(s.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<s.indexOf('this.catalogRevisionJournal.record('));
    assert.ok(s.indexOf('this.catalogRevisionJournal.record(')<s.indexOf('this.notifyCatalogChanged()'));
  }
@@ -868,4 +871,20 @@ test('CAT01 trash exact revision survives age, but changed revision and generati
  assert.strictEqual(await cache.reuse(1,'r2',chain,points,2000),rows);assert.equal(pointReads,1);
  assert.equal(await cache.reuse(1,'r2',()=>['trashed'],points,2000),null);
  assert.equal(await cache.reuse(1,'r1',chain,points,999),null);
+});
+
+
+test('CAT02C2 quota writer stays identical by default, optional durable history is in its actual transaction',async()=>{
+ const w=read('worker/index.ts');const s=w.indexOf('  async applyGoogleQuotaObservations('),e=w.indexOf('  async listGoogleAccounts(',s);
+ const js=stripTypeScriptTypes('class Store {\n'+w.slice(s,e)+'\n}',{mode:'strip'});
+ const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
+ const Store=new Function('ACCOUNT_PREFIX','CATALOG_REVISION_KEY','mergeGoogleQuotaObservation','writeTrackedCatalogRevision',js+';return Store;')('account:','revision',(current,account,next)=>current.quotaUsage===next.quotaUsage?null:{...current,...next},writeTrackedCatalogRevision);
+ const store=new Store();let disk=new Map([['revision','r0'],['account:a',{id:'a',quotaUsage:1}],[CATALOG_HISTORY_KEY,emptyHistory('r0')]]),reads=0,historyWrites=0,events=0,fail=false;
+ store.catalogRevisionJournal={record(){events++;}};store.notifyCatalogChanged=()=>events++;
+ store.ctx={storage:{transaction:async callback=>{const copy=new Map(disk);const result=await callback({get:async k=>{if(k===CATALOG_HISTORY_KEY)reads++;return Array.isArray(k)?new Map(k.map(id=>[id,copy.get(id)])):copy.get(k);},put:async(k,v)=>{if(typeof k==='string')copy.set(k,v);else for(const [id,value] of Object.entries(k)){if(id===CATALOG_HISTORY_KEY){historyWrites++;if(fail)throw Error('history rollback');}copy.set(id,value);}}});disk=copy;return result;}}};
+ const observe=async n=>store.applyGoogleQuotaObservations([{account:{id:'a'},next:{quotaUsage:n}}]);
+ await observe(1);assert.equal(events,0);await observe(2);assert.equal(reads+historyWrites,0);assert.equal(events,2);
+ const base=disk.get('revision');disk.set(CATALOG_HISTORY_KEY,emptyHistory(base));store.env={CATALOG_DURABLE_HISTORY_WRITE_ENABLED:'1'};
+ await observe(2);assert.equal(reads,0);await observe(3);assert.equal(reads,1);assert.equal(historyWrites,1);assert.deepEqual(collectHistory(disk.get(CATALOG_HISTORY_KEY),base,disk.get('revision')),{media:[],accounts:['a']});
+ const before=new Map(disk);fail=true;await assert.rejects(observe(4),/history rollback/);assert.deepEqual(disk,before);assert.equal(events,4);
 });

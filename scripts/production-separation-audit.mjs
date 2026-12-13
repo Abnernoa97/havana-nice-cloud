@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='07e299479579a9af29a07a2ca635c6d2e4a02bca';
+const approvedWorkerBlob='2e1ab5595bfa99b252c835cdb8f719e4ae8e558d';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

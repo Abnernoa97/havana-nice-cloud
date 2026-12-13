@@ -37,6 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
+import {writeTrackedCatalogRevision} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -136,6 +137,7 @@ interface Env {
   // Internal maintenance only; never enabled by the app or automatically.
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
   CATALOG_DELTA_ENABLED?: string;
+  CATALOG_DURABLE_HISTORY_WRITE_ENABLED?:string;
   NATIVE_GOOGLE_DIRECT_INDEX_ENABLED?: string;
 }
 
@@ -337,8 +339,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
       return rows;
     });
-    // A simultaneous catalog change must never reuse a previous caller's
-    // list. Recover with the original read; no retry loop or new write.
+    // On concurrent change, recover with the original read.
     if(!this.catalogRevisionJournal.isQuiescent(generation)||await this.getCatalogRevision()!==revision||
        !this.catalogRevisionJournal.isQuiescent(generation))return this.listMedia(operation);
     return items;
@@ -444,7 +445,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       const to = crypto.randomUUID();
       await tx.put(writes);
-      await tx.put(CATALOG_REVISION_KEY, to);
+      if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')await writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[],accounts:Object.keys(writes).map(key=>key.slice(ACCOUNT_PREFIX.length))});
+      else await tx.put(CATALOG_REVISION_KEY, to);
       return { from, to, accounts: Object.keys(writes).map(key => key.slice(ACCOUNT_PREFIX.length)) };
     });
     if (changed) {
@@ -594,8 +596,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
 
   async registerMedia(record: MediaRecord): Promise<void> {
     if (!validMediaProviderIdentity(record)) throw new Error('invalid_media_provider_identity');
-    // Generic registration can overwrite an existing key; protect the existing
-    // Drime descriptor cache even when the incoming record claims Google.
+    // Protect Drime keys even on generic registration.
     const endDrimeOverwrite=record.key.startsWith('drime:')?this.drimeReadCatalog.begin(record.key):null;
     try {
     this.driveRunCache.clear();
@@ -1173,13 +1174,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.auditScan('shared',auditOperation,mediaEntries,false,true);
     if (!knownFolders) this.auditScan('shared',auditOperation+'-folders',folderEntries);
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
-    // Reuse the complete, unfiltered read, INCLUDING trash and historical
-    // entries. Never build an absence proof from the visible gallery only.
-    // The cache rejects concurrent identity mutations and oversized input.
+    // Absence proof uses complete unfiltered rows, including trash.
     this.legacyMediaAbsence.rememberCompleteScan(absenceGeneration, records);
     const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
-    // Never repair using an earlier folder snapshot. The exceptional repair
-    // path must freshly read both namespaces as before.
+    // Repair requires fresh reads of both namespaces.
     if (knownFolders && repairRecords.length) return this.listMedia(auditOperation);
     // Only pure write-set projection is delegated; this Durable Object remains
     // responsible for catalog reads, writes and revision tracking.
