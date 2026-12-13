@@ -940,3 +940,20 @@ test('GEN01: unrelated scoped mutations preserve all in-flight reads, while own-
  assert.deepEqual(await limit.read('drime:1',1,()=>true,()=>{throw Error('limit exceeded')},()=>false,1),{record:null,unavailable:true,scope:'item'});
  resolvers.forEach(r=>r(null));await Promise.all(pending);assert.equal((await limit.read('drime:1',1,()=>true,async()=>item(1),()=>false,2)).record.key,'drime:1');
 });
+
+
+test('GEN01 shared flight remains invalidatable between consumer continuations',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const cache=new DrimeReadCatalogMemory();
+ const item={key:'drime:race',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'old',size:100};
+ let finish;const loadRow=new Promise(resolve=>{finish=resolve;});
+ const read=()=>cache.read(item.key,1,()=>true,()=>loadRow,()=>false,1000);
+ const owner=read();
+ const mutation=loadRow.then(()=>cache.begin(item.key)());
+ const follower=read();finish(item);
+ assert.deepEqual((await owner).record,item);
+ await mutation;
+ assert.deepEqual(await follower,{record:null,unavailable:true,scope:'item'});
+ const fresh={...item,remoteHash:'new'};
+ assert.deepEqual((await cache.read(item.key,1,()=>true,async()=>fresh,()=>false,1001)).record,fresh);
+});

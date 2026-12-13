@@ -6,7 +6,7 @@ import type { MediaRecord } from '../../src/services/media-types';
  * barrier or expiry invalidates them. A cold miss still uses the durable catalog. */
 export class DrimeReadCatalogMemory {
  private rows=new Map<string,{record:MediaRecord|null;until:number}>();
- private pending=new Map<string,{invalidated:boolean;task:Promise<MediaRecord|null>}>();
+ private pending=new Map<string,{invalidated:boolean;readers:number;task:Promise<MediaRecord|null>}>();
  private activeLoads=0;
  private epoch=0;
  private globalEpoch=0;
@@ -68,7 +68,7 @@ export class DrimeReadCatalogMemory {
    quotaFailure:(error:unknown)=>boolean,now=Date.now()):Promise<{record:MediaRecord|null;unavailable:boolean;scope?:'item';quota?:true;missing?:true}>{
   this.sync(generation);
   const stamp=this.globalEpoch;
-  let flight:{invalidated:boolean;task:Promise<MediaRecord|null>}|undefined;
+  let flight:{invalidated:boolean;readers:number;task:Promise<MediaRecord|null>}|undefined;
   const current=()=>!this.mutations&&!this.scopedMutations.has(key)&&stamp===this.globalEpoch&&generation===this.generation&&!flight?.invalidated&&stable();
   const unavailable={record:null,unavailable:true};
   if(!current())return this.scopedMutations.has(key)&&!this.mutations?{...unavailable,scope:'item'}:unavailable;
@@ -90,13 +90,14 @@ export class DrimeReadCatalogMemory {
    const prior=this.pending.get(key);
    const shared=prior&&!prior.invalidated;
    if(!shared&&this.activeLoads>=64)return {...unavailable,scope:'item'};
-   const entry=shared?prior:{invalidated:false,task:load()};
+   const entry=shared?prior:{invalidated:false,readers:0,task:load()};
    flight=entry;
+   entry.readers++;
    const owner=!shared;
    if(owner){this.activeLoads++;this.pending.set(key,entry);}
    let record:MediaRecord|null;
    try{record=await entry.task;}finally{
-    if(owner){this.activeLoads--;if(this.pending.get(key)===entry)this.pending.delete(key);}
+    if(owner)this.activeLoads--;
    }
    if(!current())return stamp===this.globalEpoch&&generation===this.generation&&stable()&&(entry.invalidated||this.scopedMutations.has(key))?{...unavailable,scope:'item'}:unavailable;
    this.rows.delete(key);
@@ -113,6 +114,10 @@ export class DrimeReadCatalogMemory {
    this.quotaUntil=Math.min(now+60000,Date.UTC(day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate()+1));
    const recovered=fallback();
    return recovered.unavailable?{...unavailable,quota:true}:recovered;
+  }finally{
+   // Keep the flight discoverable until every coalesced consumer finishes.
+   // A mutation between promise continuations must invalidate late consumers.
+   if(flight&&--flight.readers===0&&this.pending.get(key)===flight)this.pending.delete(key);
   }
  }
 }
