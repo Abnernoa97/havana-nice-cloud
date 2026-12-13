@@ -261,7 +261,7 @@ function validProofContext(scope:string,secret:string):boolean{
  return typeof scope==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(scope)&&typeof secret==='string'&&proofEncoder.encode(secret).length>=32;
 }
 function proofMessage(scope:string,base:string):Uint8Array<ArrayBuffer>{
- return proofEncoder.encode(JSON.stringify([proofDomain,scope,base]));
+ return new Uint8Array(proofEncoder.encode(JSON.stringify([proofDomain,scope,base])));
 }
 async function proofKey(secret:string):Promise<CryptoKey>{
  return crypto.subtle.importKey('raw',proofEncoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
