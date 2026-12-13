@@ -4,7 +4,8 @@ import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
 const helperSource = readFileSync(new URL('../src/services/catalog-conditional-version.ts', import.meta.url), 'utf8');
-const helperJs = stripTypeScriptTypes(helperSource, { mode: 'strip' });
+const deltaSource=readFileSync(new URL('../src/services/catalog-delta-merge.ts',import.meta.url),'utf8').replace("import { hasVerifiedBootstrapCatalog, validSnapshotCertificate } from './catalog-conditional-version';",'');
+const helperJs = stripTypeScriptTypes(helperSource+'\n'+deltaSource, { mode: 'strip' });
 const { catalogVersionRequestHeaders, clientHasCurrentCatalogVersion, hasReadableCatalogShape, hasVerifiedBootstrapCatalog } =
   await import('data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64'));
 const version = '"hn-catalog-testrevision"';
@@ -603,4 +604,12 @@ test('SQL06B2 simultaneous uploads merge in exact SQLite key order without full 
  const moved=deltaBase();moved.items[1].uploadedAt=date;
  delta.mediaUpserts=[{...deltaPayload().mediaUpserts[0],key:'photo-d',uploadedAt:date}];
  assert.equal(applyDelta(moved,delta),null,'unproven legacy order remains fail closed');
+});
+
+
+test('SQL06B2A delta merger is loaded on demand, keeping the initial entry budget intact',()=>{
+ const main=readFileSync('src/app/App.tsx','utf8');
+ assert.match(main,/await import\('\.\.\/services\/catalog-delta-merge'\)/);
+ assert.doesNotMatch(helperSource,/function applyCertifiedCatalogDelta|function negotiateCatalogBootstrap/);
+ assert.doesNotMatch(main,/^import[^\n]*negotiateCatalogBootstrap/m);
 });

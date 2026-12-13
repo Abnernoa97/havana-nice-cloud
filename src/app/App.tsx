@@ -21,7 +21,7 @@ import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, use
 import type { PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaProbeUtc, negotiateCatalogBootstrap, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
+import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaProbeUtc, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
 import { dueAutoDriveAccounts } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
@@ -1004,6 +1004,7 @@ export default function App() {
         return null;
       });
     };
+    const { negotiateCatalogBootstrap } = await import('../services/catalog-delta-merge');
     const negotiated = await negotiateCatalogBootstrap(
       verifiedLocalCatalog, baseProof, requestBootstrap, isLatestRead,
       event => recordCloudActivity(event === 'deltaAccepted' ? 'bootstrapDeltaResponse' : 'bootstrapDeltaRejected'),

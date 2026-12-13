@@ -738,7 +738,7 @@ test('SQL recovery full response retains an already-certified base; never certif
  const end=w.indexOf('    // OPFS secondary Google Drive',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes('async function route(request,url,env){'+w.slice(start,end)+'}',{mode:'strip'});
- const {negotiateCatalogBootstrap,clientHasCurrentCatalogVersion,validSnapshotCertificate}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts'),{mode:'strip'})).toString('base64'));
+ const {negotiateCatalogBootstrap,clientHasCurrentCatalogVersion,validSnapshotCertificate}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts')+'\n'+read('src/services/catalog-delta-merge.ts').replace("import { hasVerifiedBootstrapCatalog, validSnapshotCertificate } from './catalog-conditional-version';",''),{mode:'strip'})).toString('base64'));
  const proof='22222222-2222-4222-8222-222222222222';
  const nextProof='33333333-3333-4333-8333-333333333333';
  const previousProof='11111111-1111-4111-8111-111111111111';
@@ -912,7 +912,7 @@ test('CAT02C2 quota writer stays identical by default, optional durable history 
 test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in 12000 rows, no full scan',async()=>{
  const load=async path=>import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read(path),{mode:'strip'})).toString('base64'));
  const history=await load('worker/catalog-durable-history.ts');
- const {hasReadableCatalogShape,applyCertifiedCatalogDelta}=await load('src/services/catalog-conditional-version.ts');
+ const {hasReadableCatalogShape,applyCertifiedCatalogDelta}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts')+'\n'+read('src/services/catalog-delta-merge.ts').replace("import { hasVerifiedBootstrapCatalog, validSnapshotCertificate } from './catalog-conditional-version';",''),{mode:'strip'})).toString('base64'));
  const {projectPublicGoogleAccounts}=await load('worker/account-views.ts');
  const w=read('worker/index.ts');
  const methods=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async renewCatalogProof('));
