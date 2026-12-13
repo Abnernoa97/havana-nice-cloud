@@ -73,7 +73,7 @@ const expected={
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
-  "worker/catalog-read-coalescer.ts": "dad3597604c66d29f824eff0e406c7aaef60488e",
+  "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",
   "worker/legacy-media-lookup.ts": "e65c7e94539a193cc55bcbdd06f51d8d28561050",
   "android/app/src/main/java/com/havananice/cloud/app/NativeDocumentPickers.kt": "e64aea65eab15bfd2c841eb3bf1b29faa652c265",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRecordValues.kt": "972182572615dbf4fc4f66517bd606708d9d9d37",

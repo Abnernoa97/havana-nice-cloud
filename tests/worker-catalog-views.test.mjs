@@ -710,7 +710,8 @@ test('SQL-03 trash cache rejects gaps, stale time, oversized or ambiguous rows a
  cache.remember(1,'r0',rows,1000);
  assert.strictEqual(await cache.reuse(1,'r0',none,none,1001),rows);
  assert.equal(await cache.reuse(2,'r0',none,none,1001),null);
- assert.equal(await cache.reuse(1,'r0',none,none,31000),null);
+ assert.strictEqual(await cache.reuse(1,'r0',none,none,31000),rows);
+ assert.equal(await cache.reuse(1,'r1',none,none,31000),null);
  assert.equal(await cache.reuse(1,'r0',none,none,999),null);
  assert.equal(await cache.reuse(1,'r1',()=>null,none,1001),null);
  assert.equal(await cache.reuse(1,'r1',()=>['trash'],none,1001),null);

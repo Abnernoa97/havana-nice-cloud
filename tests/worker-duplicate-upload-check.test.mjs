@@ -156,7 +156,7 @@ test('SQL-04A: analysis, recheck and upload preflight share only the same verifi
  assert.match(route,/await store\.listDuplicateUploadCandidates\('duplicates-analysis'\)/);
  assert.match(route,/await store\.listDuplicateUploadCandidates\('duplicates-analysis-recheck'\)/);
  assert.doesNotMatch(route,/await store\.listMedia\(/);
- assert.match(worker,/duplicateUploadReads = new CatalogReadCoalescer<MediaRecord\[\]>\(8_000_000\)/);
+ assert.match(worker,/duplicateUploadReads = new CatalogReadCoalescer<MediaRecord\[\]>\(8_000_000,true\)/);
  const sourceStart=worker.indexOf('  async listDuplicateUploadCandidates(');
  const sourceEnd=worker.indexOf('  async listBootstrapAccounts(',sourceStart);
  assert.ok(sourceStart>=0&&sourceEnd>sourceStart);
@@ -165,8 +165,8 @@ test('SQL-04A: analysis, recheck and upload preflight share only the same verifi
  const {CatalogRevisionJournal}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-revision-journal.ts'),{mode:'strip'})).toString('base64'));
  const store=new Store();
  store.catalogRevisionJournal=new CatalogRevisionJournal();
- store.certifiedSnapshotReads=new CatalogReadCoalescer(8_000_000);
- store.duplicateUploadReads=new CatalogReadCoalescer(8_000_000);
+ store.certifiedSnapshotReads=new CatalogReadCoalescer(8_000_000,true);
+ store.duplicateUploadReads=new CatalogReadCoalescer(8_000_000,true);
  let revision='initial',scans=[];
  let rows=Array.from({length:9100},(_,i)=>({...cloudItem('item'+i),name:'photo-'+i+'-'+('x'.repeat(220))}));
  assert.ok(JSON.stringify(rows).length>2_000_000&&JSON.stringify(rows).length<8_000_000);

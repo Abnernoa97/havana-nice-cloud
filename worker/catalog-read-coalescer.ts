@@ -9,7 +9,11 @@ export class CatalogReadCoalescer<T> {
   private verified: { revision: string; value: T; at: number } | null = null;
 
   private readonly maxSerializedUnits: number;
-  constructor(maxSerializedUnits = 2_000_000, private readonly retainExactRevision = false) { this.maxSerializedUnits = maxSerializedUnits; }
+  private readonly retainExactRevision: boolean;
+  constructor(maxSerializedUnits = 2_000_000, retainExactRevision = false) {
+    this.maxSerializedUnits = maxSerializedUnits;
+    this.retainExactRevision = retainExactRevision;
+  }
 
   getVerified(revision: string, now = Date.now()): T | null {
     const hit = this.verified;
