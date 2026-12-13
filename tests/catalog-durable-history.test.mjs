@@ -289,7 +289,7 @@ test('CAT02D2A signed snapshot proof verifies after restart, rejects guessed rev
  const proof=await issueDurableSnapshotProof('r0',scope,secret);
  assert.match(proof,/^c1\.[a-f0-9]{64}$/);
  assert.equal(await verifyDurableSnapshotProof(restart(proof),'r0',scope,secret),true);
- for(const [p,r,s,k] of [[proof,'r1',scope,secret],[proof,'r0','other',secret],[proof,'r0',scope,secret+'x'],[proof.slice(0,-1)+(proof.endsWith('0')?'1':'0'),'r0',scope,secret],['r0','r0',scope,secret],[proof,'r0',scope,'short']])assert.equal(await verifyDurableSnapshotProof(p,r,s,k),false);
+ for(const [p,r,s,k] of [[proof,'r1',scope,secret],[proof,'r0','other',secret],[proof,'r0',scope,secret+'x'],[proof.slice(0,-1)+(proof.endsWith('0')?'1':'0'),'r0',scope,secret],['r0','r0',scope,secret],[proof,'r0',scope,'short'],[proof+'\n','r0',scope,secret]])assert.equal(await verifyDurableSnapshotProof(p,r,s,k),false);
  assert.equal(await issueDurableSnapshotProof('r0',scope,'short'),null);
  assert.equal(await issueDurableSnapshotProof('bad.revision',scope,secret),null);
 });

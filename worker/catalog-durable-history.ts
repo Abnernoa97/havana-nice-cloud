@@ -272,7 +272,7 @@ export async function issueDurableSnapshotProof(base:string,scope:string,secret:
  return 'c1.'+Array.from(signature,x=>x.toString(16).padStart(2,'0')).join('');
 }
 export async function verifyDurableSnapshotProof(proof:unknown,base:string,scope:string,secret:string):Promise<boolean>{
- if(typeof proof!=='string'||!/^c1\.[a-f0-9]{64}$/.test(proof)||!revision(base)||!validProofContext(scope,secret))return false;
+ if(typeof proof!=='string'||proof.length!==67||!/^c1\.[a-f0-9]{64}$/.test(proof)||!revision(base)||!validProofContext(scope,secret))return false;
  const signature=Uint8Array.from(proof.slice(3).match(/../g)!,x=>parseInt(x,16));
  return crypto.subtle.verify('HMAC',await proofKey(secret),signature,proofMessage(scope,base));
 }

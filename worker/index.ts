@@ -28,7 +28,7 @@ import { DrimeReadCatalogMemory, drimeCatalogUnavailableResponse } from '../inte
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, DRIME_PART_BYTES, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
 import { uploadSessionStorageKey, opfsActiveUploadPointerKey, projectSecondaryUploadWrites, matchesOpfsIndexedSession, projectLatestLegacyOpfsSession, shouldDeleteOpfsActivePointer, opfsVideoStorageKey, projectSortedOpfsVideoRecords, opfsUploadInitializationLeaseKey, isActiveOpfsUploadLease, projectOpfsUploadLease, isOwnedOpfsUploadLease } from './opfs-session-views';
-import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';
+import { clientHasCurrentCatalogVersion, hasReadableCatalogShape, validSnapshotCertificate } from '../src/services/catalog-conditional-version';
 import { buildBootstrapCatalogResponse, classifyBootstrapStorageFailure } from './bootstrap-catalog';
 import { buildExactDuplicateCatalogProjection, buildDuplicateUploadCheckProjection, normalizeDuplicateUploadCheck, duplicateProvider, sameExactDuplicate } from './duplicate-groups';
 import { folderParentChangeError, buildFolderReorderProjection, nextFolderSiblingOrder, buildFolderGroupProjection, normalizeFolderCreateInput, normalizeFolderUpdateInput, normalizeFolderGroupKeys, buildFolderReparentProjection, projectSortedCatalogFolders, compareFolderDisplayOrder, buildHiddenDriveFolderWrites, projectHiddenDriveFolderIds, projectFolderStorageWrites, projectFolderStorageDeleteKeys } from './folder-validation';
@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -138,6 +138,7 @@ interface Env {
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
   CATALOG_DELTA_ENABLED?: string;
   CATALOG_DURABLE_HISTORY_WRITE_ENABLED?:string;
+  CATALOG_DURABLE_PROOF_SECRET?:string;
   NATIVE_GOOGLE_DIRECT_INDEX_ENABLED?: string;
 }
 
@@ -262,10 +263,13 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 128) return null;
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
+    const secret=this.historyEnabled()&&this.env.CATALOG_DURABLE_PROOF_SECRET;
+    const signed=snapshotProof.startsWith('c1.');
+    if(signed&&(!secret||!await verifyDurableSnapshotProof(snapshotProof,baseRevision,'havana-cloud',secret)))return null;
     const result = await this.ctx.storage.transaction(async tx => {
       const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-      const change = this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
+      const change = signed?await collectDurableCertifiedChange(tx,CATALOG_REVISION_KEY,baseRevision,revision,true):this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
       if (!change) {
         console.info('hn-catalog-delta-fallback', { reason: 'continuity-unavailable' });
         return null;
@@ -281,8 +285,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const folderKeys = new Set<string>();
       for (const key of change.media) {
         const record = media.get(MEDIA_PREFIX + key);
-        // Only registration changes are tracked. Missing or malformed rows
-        // cannot be interpreted as deletions without a matching journal event.
         if (!record || record.key !== key || typeof record.uploadedAt !== 'string' ||
             (record.folderKey !== null && typeof record.folderKey !== 'string')) return null;
         if (record.trashedAt) { removedMediaKeys.push(key); continue; }
@@ -294,7 +296,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if (folderKeys.size) {
         const folders = await tx.get<FolderRecord>([...folderKeys].map(key => FOLDER_PREFIX + key));
         for (const key of folderKeys) {
-          // Full bootstrap owns orphan repair and must certify its revision.
           if (folders.get(FOLDER_PREFIX + key)?.key !== key) return null;
         }
       }
@@ -311,7 +312,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (!result || !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     if (await this.getCatalogRevision() !== result.revision ||
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
-    const nextProof = this.catalogRevisionJournal.certifySnapshot(result.revision, generation);
+    const nextProof = signed&&secret?await issueDurableSnapshotProof(result.revision,'havana-cloud',secret):this.catalogRevisionJournal.certifySnapshot(result.revision, generation);
     return nextProof ? { ...result, snapshotProof: nextProof } : null;
   }
 
@@ -2828,9 +2829,7 @@ export default {
     }
 
     // Private point lookup for native offline authorization. Absence is
-    // distinct from storage failure; never authorize a stale or trashed row.
-    // Only metadata required by the existing Android identity parser leaves
-    // the store. No full catalog, provider call, repair or write.
+    // Point metadata only; no scan, provider or mutation.
     if (url.pathname === '/api/catalog/item' && request.method === 'GET') {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
       const key = url.searchParams.get('key');
@@ -2889,7 +2888,7 @@ export default {
           const baseMatch = baseTag?.match(/^"hn-catalog-([A-Za-z0-9_-]{1,128})"$/);
           const snapshotProof = request.headers.get('x-hn-catalog-snapshot-proof');
           if (baseMatch && (!applicationTag || !standardTag || applicationTag === standardTag) &&
-              snapshotProof && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(snapshotProof)) {
+              validSnapshotCertificate(snapshotProof)) {
             const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof);
             if (delta) {
               const deltaTag = '"hn-catalog-' + delta.revision + '"';
@@ -2898,8 +2897,7 @@ export default {
               });
             }
           }
-          // Unknown continuity requires a complete certified snapshot.
-          const snapshot = await store.readCertifiedCatalogSnapshot();
+            const snapshot = await store.readCertifiedCatalogSnapshot();
           if (!snapshot) {
             return json({ error: 'bootstrap_catalog_changed_during_read' }, {
               status: 503, headers: { 'cache-control': 'private, no-store' },

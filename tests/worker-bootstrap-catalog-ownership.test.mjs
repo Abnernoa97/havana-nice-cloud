@@ -350,6 +350,9 @@ test('internal delta reads only certified changed keys, rejects missing folders 
  const reader=w.slice(w.indexOf('  async readCatalogDelta('),w.indexOf('  async renewCatalogProof('));
  assert.match(reader,/this.ctx.storage.transaction\(async tx =>/);
  assert.match(reader,/collectFromSnapshot\(baseRevision, revision, snapshotProof\)/);
+ assert.match(reader,/if\(signed&&\(!secret\|\|!await verifyDurableSnapshotProof\(snapshotProof,baseRevision,'havana-cloud',secret\)\)\)return null/);
+ assert.match(reader,/signed\?await collectDurableCertifiedChange\(tx,CATALOG_REVISION_KEY,baseRevision,revision,true\):this.catalogRevisionJournal.collectFromSnapshot/);
+ assert.match(reader,/signed&&secret\?await issueDurableSnapshotProof\(result.revision,'havana-cloud',secret\)/);
  assert.match(reader,/tx.get<MediaRecord>\(change.media.map\(key => MEDIA_PREFIX \+ key\)\)/);
  assert.match(reader,/tx.get<StoredGoogleAccount>\(change.accounts.map\(id => ACCOUNT_PREFIX \+ id\)\)/);
  assert.match(reader,/if \(!record \|\| record.key !== key/);
@@ -733,7 +736,7 @@ test('SQL recovery full response retains an already-certified base; never certif
  const end=w.indexOf('    // OPFS secondary Google Drive',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes('async function route(request,url,env){'+w.slice(start,end)+'}',{mode:'strip'});
- const {negotiateCatalogBootstrap,clientHasCurrentCatalogVersion}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts'),{mode:'strip'})).toString('base64'));
+ const {negotiateCatalogBootstrap,clientHasCurrentCatalogVersion,validSnapshotCertificate}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts'),{mode:'strip'})).toString('base64'));
  const proof='22222222-2222-4222-8222-222222222222';
  const nextProof='33333333-3333-4333-8333-333333333333';
  const previousProof='11111111-1111-4111-8111-111111111111';
@@ -747,7 +750,7 @@ test('SQL recovery full response retains an already-certified base; never certif
   listBootstrapMedia:async()=>{splitReads++;return [media];},
   readCatalogDelta:async(from,p)=>{deltas++;if(rev==='r1')return {baseRevision:'wrong',revision:rev,snapshotProof:proof,mediaUpserts:[],removedMediaKeys:[],accountUpserts:[]};assert.equal(from,'r1');assert.equal(p,proof);return {baseRevision:from,revision:rev,snapshotProof:nextProof,mediaUpserts:[{...media,name:'updated'}],removedMediaKeys:[],accountUpserts:[]};}
  };
- const route=new Function('googleStore','clientHasCurrentCatalogVersion','buildBootstrapCatalogResponse','classifyBootstrapStorageFailure','json','DRIVE_SCOPE',js+';return route;')(()=>store,clientHasCurrentCatalogVersion,buildBootstrapCatalogResponse,classifyBootstrapStorageFailure,(x,init)=>Response.json(x,init),'fixture');
+ const route=new Function('googleStore','clientHasCurrentCatalogVersion','validSnapshotCertificate','buildBootstrapCatalogResponse','classifyBootstrapStorageFailure','json','DRIVE_SCOPE',js+';return route;')(()=>store,clientHasCurrentCatalogVersion,validSnapshotCertificate,buildBootstrapCatalogResponse,classifyBootstrapStorageFailure,(x,init)=>Response.json(x,init),'fixture');
  const url=new URL('https://fixture.invalid/api/bootstrap'),env={CATALOG_DELTA_ENABLED:'1'};
  const tag=r=>'"hn-catalog-'+r+'"';
  const base={data:buildBootstrapCatalogResponse({},[],[],[media],tag('r0')),etag:tag('r0')};
