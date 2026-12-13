@@ -907,3 +907,45 @@ test('CAT02C2 quota writer stays identical by default, optional durable history 
  await observe(2);assert.equal(reads,0);await observe(3);assert.equal(reads,1);assert.equal(historyWrites,1);assert.deepEqual(collectHistory(disk.get(CATALOG_HISTORY_KEY),base,disk.get('revision')),{media:[],accounts:['a']});
  const before=new Map(disk);fail=true;await assert.rejects(observe(4),/history rollback/);assert.deepEqual(disk,before);assert.equal(events,4);
 });
+
+
+test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in 12000 rows, no full scan',async()=>{
+ const load=async path=>import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read(path),{mode:'strip'})).toString('base64'));
+ const history=await load('worker/catalog-durable-history.ts');
+ const {hasReadableCatalogShape,applyCertifiedCatalogDelta}=await load('src/services/catalog-conditional-version.ts');
+ const {projectPublicGoogleAccounts}=await load('worker/account-views.ts');
+ const w=read('worker/index.ts');
+ const methods=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async renewCatalogProof('));
+ const gate=w.slice(w.indexOf('  private historyEnabled()'),w.indexOf('\n',w.indexOf('  private historyEnabled()')));
+ const js=stripTypeScriptTypes('class Store {\n'+methods+'\n'+gate+'\n}',{mode:'strip'});
+ const deps={hasReadableCatalogShape,projectPublicGoogleAccounts,CATALOG_REVISION_KEY:'revision',MEDIA_PREFIX:'media:',ACCOUNT_PREFIX:'account:',FOLDER_PREFIX:'folder:',certifyDurableFullSnapshot:history.certifyDurableFullSnapshot,verifyDurableSnapshotProof:history.verifyDurableSnapshotProof,collectDurableCertifiedChange:history.collectDurableCertifiedChange,issueDurableSnapshotProof:history.issueDurableSnapshotProof};
+ const Store=new Function(...Object.keys(deps),js+'\nreturn Store;')(...Object.values(deps));
+ const secret='synthetic-dedicated-secret-for-catalog-tests-123';
+ let disk=new Map([['revision','r0']]);
+ const account={id:'a',email:'a@example.invalid',refreshToken:'synthetic-secret',quotaLimit:100000,quotaUsage:1};
+ disk.set('account:a',account);
+ for(let i=0;i<12000;i++){const key='m'+i;disk.set('media:'+key,{key,accountId:'a',folderKey:null,uploadedAt:new Date(Date.UTC(2026,0,1)+i*1000).toISOString(),name:key});}
+ const counts={reads:0,scans:0,rows:0,writes:0};
+ const readKey=async(keys,map=disk)=>{if(Array.isArray(keys)){counts.reads+=keys.length;return new Map(keys.filter(k=>map.has(k)).map(k=>[k,map.get(k)]));}counts.reads++;return map.get(keys);};
+ const scan=prefix=>{counts.scans++;const rows=[...disk].filter(([k])=>k.startsWith(prefix)).map(([,v])=>v);counts.rows+=rows.length;return rows;};
+ const storage={get:k=>readKey(k),transaction:async fn=>{const copy=new Map(disk);const out=await fn({get:k=>readKey(k,copy),put:async(k,v)=>{if(typeof k==='string'){counts.writes++;copy.set(k,v);}else for(const [key,value] of Object.entries(k)){counts.writes++;copy.set(key,value);}},delete:async keys=>{for(const k of keys)copy.delete(k);}});disk=copy;return out;}};
+ const make=env=>{const store=new Store();store.env=env;store.ctx={storage};store.catalogRevisionJournal=new CatalogRevisionJournal();store.certifiedSnapshotReads=new CatalogReadCoalescer(8_000_000,true);store.drimeReadCatalog={stamp:0,seed(){}};store.getCatalogRevision=()=>storage.get('revision');store.listGoogleAccounts=async()=>projectPublicGoogleAccounts(scan('account:'));store.listFolders=async()=>scan('folder:');store.listMedia=async()=>scan('media:').filter(r=>!r.trashedAt).sort((a,b)=>b.uploadedAt.localeCompare(a.uploadedAt));return store;};
+ const off=make({CATALOG_DURABLE_ARM_ENABLED:'1',CATALOG_DURABLE_PROOF_SECRET:secret});
+ const armed=await off.readCertifiedCatalogSnapshot();assert.equal(armed.revision,'r0');assert.match(armed.snapshotProof,/^[0-9a-f-]{36}$/);assert.equal(disk.get(history.CATALOG_HISTORY_KEY).blocked,true);
+ const env={CATALOG_DURABLE_HISTORY_WRITE_ENABLED:'1',CATALOG_DURABLE_PROOF_SECRET:secret};
+ const first=await make(env).readCertifiedCatalogSnapshot();assert.ok(first);assert.match(first.snapshotProof,/^c1\.[a-f0-9]{64}$/);assert.equal(first.items.length,12000);
+ const base=buildBootstrapCatalogResponse({},first.accounts,first.folders,first.items,'"hn-catalog-'+first.revision+'"');
+ const changed=Array.from({length:6},(_,i)=>'m'+i);
+ await history.commitTrackedMediaChange(storage,'revision',changed,async tx=>{for(const k of changed){const r=await tx.get('media:'+k);await tx.put('media:'+k,{...r,name:'updated-'+k});}});
+ const before={...counts};const restarted=make(env);
+ const delta=await restarted.readCatalogDelta(first.revision,first.snapshotProof);
+ assert.ok(delta);assert.equal(delta.mediaUpserts.length,6);assert.equal(counts.scans,before.scans);assert.equal(counts.rows,before.rows);assert.equal(counts.writes,before.writes);assert.equal(counts.reads-before.reads,12);
+ const tag='"hn-catalog-'+delta.revision+'"';const applied=applyCertifiedCatalogDelta(base,'"hn-catalog-'+first.revision+'"',first.snapshotProof,{kind:'catalog-delta-v1',...delta},tag);assert.ok(applied);
+ const full=await make(env).readCertifiedCatalogSnapshot();assert.deepEqual(applied.data.items,full.items);
+ assert.equal(await restarted.readCatalogDelta(first.revision,'c1.'+'0'.repeat(64)),null);
+ disk.set(history.CATALOG_BARRIER_KEY,{version:1,active:['pending']});assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
+ disk.set(history.CATALOG_BARRIER_KEY,{version:1,active:[]});
+ await history.writeFolderStructure(storage,'revision',{'folder:new':{key:'new'}},true);
+ assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
+ console.info('CAT02D4 synthetic delta: 6 changed records, 12 point reads, 0 scans, 0 writes; full media rows 12000');
+});
