@@ -1,0 +1,86 @@
+/** CAT02B: storage-independent, bounded change history. No runtime caller yet.
+ * A history is only a plan of changed keys, NEVER a snapshot certificate.
+ * Its head must be compared with the revision read in the same transaction.
+ * Unknown/non-atomic writers require a durable blocked marker BEFORE writing.
+ */
+export const HISTORY_LIMITS = { transitions: 1024, serializedBytes: 256*1024, keysPerTransition: 128, keysPerDelta: 128, keyUnits: 65_536 } as const;
+export type DurableChange = { media: readonly string[]; accounts: readonly string[] };
+type Edge = { from: string; to: string; media: string[]; accounts: string[] };
+export type DurableCatalogHistory = { version: 1; head: string; blocked: boolean; edges: Edge[] };
+const revision = (v: unknown): v is string => typeof v==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
+const key = (v: unknown): v is string => typeof v==='string' && v.length>0 && v.length<=1024 && !/[\u0000-\u001f\u007f]/.test(v);
+const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
+function normalizedChange(value: unknown): {media:string[];accounts:string[]}|null {
+ if(!value || typeof value!=='object')return null;
+ const c=value as Partial<DurableChange>;
+ if(!Array.isArray(c.media)||!Array.isArray(c.accounts)||c.media.length+c.accounts.length>HISTORY_LIMITS.keysPerTransition)return null;
+ if(!c.media.every(key)||!c.accounts.every(key))return null;
+ const media=[...new Set(c.media)],accounts=[...new Set(c.accounts)],keys=[...media,...accounts];
+ if(!keys.length||keys.reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
+ return {media,accounts};
+}
+export function emptyHistory(head:string,blocked=false):DurableCatalogHistory {
+ if(!revision(head))throw Error('invalid_catalog_history_revision');
+ return {version:1,head,blocked,edges:[]};
+}
+export function parseHistory(value:unknown,authoritativeRevision:string):DurableCatalogHistory|null {
+ if(!revision(authoritativeRevision)||!value||typeof value!=='object')return null;
+ const v=value as Partial<DurableCatalogHistory>;
+ if(v.version!==1||v.head!==authoritativeRevision||typeof v.blocked!=='boolean'||!Array.isArray(v.edges)||v.edges.length>HISTORY_LIMITS.transitions||(v.blocked&&v.edges.length))return null;
+ const edges:Edge[]=[];const seen=new Set<string>();let previous:string|undefined;
+ for(const raw of v.edges){
+  if(!raw||typeof raw!=='object'||!revision(raw.from)||!revision(raw.to)||raw.from===raw.to||(previous!==undefined&&raw.from!==previous)||seen.has(raw.to))return null;
+  if(previous===undefined)seen.add(raw.from);
+  if(seen.has(raw.to))return null;
+  const change=normalizedChange(raw);
+  if(!change||change.media.length!==raw.media.length||change.accounts.length!==raw.accounts.length)return null;
+  edges.push({from:raw.from,to:raw.to,...change});seen.add(raw.to);previous=raw.to;
+ }
+ if(edges.length&&previous!==v.head)return null;
+ const parsed:DurableCatalogHistory={version:1,head:authoritativeRevision,blocked:v.blocked,edges};
+ // Reject unknown fields as well as oversize data. Never import provider data.
+ try{if(bytes(value)>HISTORY_LIMITS.serializedBytes||bytes(parsed)>HISTORY_LIMITS.serializedBytes||Object.keys(v).some(k=>!['version','head','blocked','edges'].includes(k))||v.edges.some(e=>Object.keys(e).some(k=>!['from','to','media','accounts'].includes(k))))return null;}catch{return null;}
+ return parsed;
+}
+/** Pure append; caller must atomically commit the metadata, revision and this
+ * result. A missing/corrupt/gapped history starts at the NEW head, not the old
+ * revision. A blocked history stays blocked until explicitly recovered. */
+export function appendHistory(value:unknown,from:string,to:string,change:DurableChange):DurableCatalogHistory {
+ if(!revision(from)||!revision(to)||from===to)throw Error('invalid_catalog_history_transition');
+ const prior=parseHistory(value,from);
+ if(prior?.blocked)return emptyHistory(to,true);
+ const next=normalizedChange(change);
+ if(!prior||!next||prior.edges.some(e=>e.from===to||e.to===to))return emptyHistory(to);
+ const edges=[...prior.edges,{from,to,...next}].slice(-HISTORY_LIMITS.transitions);
+ const result:DurableCatalogHistory={version:1,head:to,blocked:false,edges};
+ // Drop only complete oldest edges; never split a committed transaction.
+ while(result.edges.length&&bytes(result)>HISTORY_LIMITS.serializedBytes)result.edges.shift();
+ return result;
+}
+/** Before the first untracked write, commit blocked state with the existing
+ * revision. Recovery MUST rotate the revision and re-certify a full snapshot
+ * after all durable barriers are resolved. This is not a barrier counter. */
+export function blockHistory(currentRevision:string):DurableCatalogHistory {
+ return emptyHistory(currentRevision,true);
+}
+export function resetHistoryAfterRecovery(previousRevision:string,newRevision:string):DurableCatalogHistory {
+ if(!revision(previousRevision)||previousRevision===newRevision)throw Error('catalog_history_recovery_requires_new_revision');
+ return emptyHistory(newRevision);
+}
+/** Only the current head is a target. No intermediate fictional snapshots.
+ * A complete chain is necessary but not sufficient: caller verifies a
+ * separate authenticated snapshot certificate and durable mutation barrier.
+ */
+export function collectHistory(value:unknown,base:string,current:string):{media:string[];accounts:string[]}|null {
+ if(!revision(base)||base===current)return null;
+ const history=parseHistory(value,current);
+ if(!history||history.blocked)return null;
+ const start=history.edges.findIndex(e=>e.from===base);
+ if(start<0)return null;
+ const media=new Set<string>(),accounts=new Set<string>();
+ for(const edge of history.edges.slice(start)){
+  edge.media.forEach(k=>media.add(k));edge.accounts.forEach(k=>accounts.add(k));
+  if(media.size+accounts.size>HISTORY_LIMITS.keysPerDelta||[...media,...accounts].reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
+ }
+ return {media:[...media],accounts:[...accounts]};
+}
