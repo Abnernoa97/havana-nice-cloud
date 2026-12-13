@@ -102,17 +102,31 @@ test('two phones cannot trash each other’s selected survivor in an exact dupli
  const start=worker.indexOf('  async trashExactDuplicateCopies('),end=worker.indexOf('  async moveMedia(',start);
  assert.ok(start>0&&end>start);
  const {sameExactDuplicate,duplicateProvider}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(pureSource,{mode:'strip'})).toString('base64'));
- const source=stripTypeScriptTypes('class Store {\n'+worker.slice(start,end)+'\n}',{mode:'strip'});
- const Store=new Function('MEDIA_PREFIX','DRIME_DELETE_PREFIX','duplicateProvider','catalogDrimeIdentity','sameExactDuplicate','projectMediaMutationKeys','projectTrashedMediaRecord','CATALOG_REVISION_KEY',source+'\nreturn Store;')('media:','delete:',duplicateProvider,()=>true,sameExactDuplicate,x=>x,(r,t)=>({...r,trashedAt:t}),'revision');
+ const helper=worker.split('\n').find(line=>line.includes('private atomicMediaRevision('));
+ assert.ok(helper);
+ const {writeAtomicMediaRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
+ const source=stripTypeScriptTypes('class Store {\n'+helper+'\n'+worker.slice(start,end)+'\n}',{mode:'strip'});
+ const Store=new Function('writeAtomicMediaRevision','MEDIA_PREFIX','DRIME_DELETE_PREFIX','duplicateProvider','catalogDrimeIdentity','sameExactDuplicate','projectMediaMutationKeys','projectTrashedMediaRecord','CATALOG_REVISION_KEY',source+'\nreturn Store;')(writeAtomicMediaRevision,'media:','delete:',duplicateProvider,()=>true,sameExactDuplicate,x=>x,(r,t)=>({...r,trashedAt:t}),'revision');
+ for(const enabled of [false,true]){
  const store=new Store(),hash='a'.repeat(64),rows=new Map([['media:a',item('a',{sha256Checksum:hash})],['media:b',item('b',{accountId:'drime:primary',storageProvider:'drime',sha256Checksum:hash})]]);
- let tail=Promise.resolve();
- store.ctx={storage:{transaction:fn=>{const task=tail.then(()=>fn({get:async k=>rows.get(k),put:async(k,v)=>rows.set(k,v)}));tail=task.catch(()=>{});return task;}}};
+ rows.set('revision','r0');
+ if(enabled){store.env={CATALOG_DURABLE_HISTORY_WRITE_ENABLED:'1'};rows.set(CATALOG_HISTORY_KEY,emptyHistory('r0'));}
+ let tail=Promise.resolve(),historyReads=0;
+ store.ctx={storage:{transaction:fn=>{const task=tail.then(async()=>{const copy=new Map(rows);const result=await fn({get:async k=>{if(k===CATALOG_HISTORY_KEY)historyReads++;return copy.get(k);},put:async(k,v)=>{if(typeof k==='string')copy.set(k,v);else for(const [key,value] of Object.entries(k))copy.set(key,value);}});rows.clear();for(const [key,value] of copy)rows.set(key,value);return result;});tail=task.catch(()=>{});return task;}}};
  store.catalogRevisionJournal={beginUntrackedMutation:()=>()=>{}};
  store.withLegacyMediaMutation=fn=>fn();store.driveRunCache={clear(){}};store.notifyCatalogChanged=()=>{};
  const [one,two]=await Promise.all([store.trashExactDuplicateCopies(['b'],'a','now'),store.trashExactDuplicateCopies(['a'],'b','now')]);
  assert.equal(one.length+two.length,1);
  assert.equal([rows.get('media:a'),rows.get('media:b')].filter(x=>!x.trashedAt).length,1);
+ const revision=rows.get('revision');
+ assert.notEqual(revision,'r0');
+ const trashed=[rows.get('media:a'),rows.get('media:b')].find(x=>x.trashedAt);
+ if(enabled){assert.deepEqual(collectHistory(rows.get(CATALOG_HISTORY_KEY),'r0',revision),{media:[trashed.key],accounts:[]});assert.equal(historyReads,1);}
+ else{assert.equal(rows.has(CATALOG_HISTORY_KEY),false);assert.equal(historyReads,0);}
  assert.equal(await store.trashExactDuplicateCopies(['a'],'b','later').then(x=>x.length),0);
+ assert.equal(rows.get('revision'),revision);
+ }
+
 });
 
 test('F1 malformed hashes, aliases and noninteger sizes cannot inflate exact duplicate groups',()=>{
