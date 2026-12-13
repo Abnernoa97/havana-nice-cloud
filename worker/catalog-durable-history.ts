@@ -214,21 +214,27 @@ export async function writeAtomicMediaRevision(tx:DurableObjectTransaction,revis
  await writeTrackedCatalogRevision(tx,revisionKey,from,to,{media:keys,accounts:[]});
 }
 
-/** CAT02C3B2B: each changed media row and revision commit together.
- * Sequential bounded point transactions; no scan, no provider transfer.
- * Notify after each successful commit so a later failure cannot hide it. */
-export async function applyTrackedMediaProjection<T extends {key:string}>(storage:DurableObjectStorage,revisionKey:string,prefix:string,keys:readonly string[],project:(record:T)=>T,allowed:(tx:DurableObjectTransaction,record:T,key:string)=>Promise<boolean>,notify:()=>void):Promise<T[]>{
+/** CAT02C3B2B / SQL07D1: bounded point transactions, no scan or provider I/O.
+ * Default preserves per-row trash semantics. Move alone may opt into 32 rows
+ * per atomic group. Notify only after commit; prior groups survive failures. */
+export async function applyTrackedMediaProjection<T extends {key:string}>(storage:DurableObjectStorage,revisionKey:string,prefix:string,keys:readonly string[],project:(record:T)=>T,allowed:(tx:DurableObjectTransaction,record:T,key:string)=>Promise<boolean>,notify:()=>void,batch=1):Promise<T[]>{
  const result:T[]=[];
- for(const key of keys){
+ const size=batch===32?32:1;
+ for(let i=0;i<keys.length;i+=size){
+  const group=keys.slice(i,i+size);
   const next=await storage.transaction(async tx=>{
-   const current=await tx.get<T>(prefix+key);
-   if(!current||current.key!==key||!await allowed(tx,current,key))return null;
-   const updated=project(current);
-   await tx.put(prefix+key,updated);
-   await writeAtomicMediaRevision(tx,revisionKey,true,[key]);
+   const updated:T[]=[];
+   for(const key of group){
+    const current=await tx.get<T>(prefix+key);
+    if(!current||current.key!==key||!await allowed(tx,current,key))continue;
+    const row=project(current);
+    await tx.put(prefix+key,row);
+    updated.push(row);
+   }
+   if(updated.length)await writeAtomicMediaRevision(tx,revisionKey,true,updated.map(row=>row.key));
    return updated;
   });
-  if(next){result.push(next);notify();}
+  if(next.length){result.push(...next);notify();}
  }
  return result;
 }

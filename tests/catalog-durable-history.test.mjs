@@ -396,3 +396,39 @@ test('SQL07B3 fresh folder row, revision and negotiated history commit atomicall
  disk[CATALOG_HISTORY_KEY]=blockHistory(disk.revision);await writeFolderCreation(storage,'revision','folder:',{...record,key:'44444444-4444-4444-8444-444444444444'},true);
  assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
 });
+
+
+test('SQL07D1 batches only requested moves; 400 selected rows, 13 atomic revisions, no scans',async()=>{
+ const keys=Array.from({length:400},(_,i)=>'p'+i);
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0')};
+ for(const key of keys)disk['media:'+key]={key,folderKey:'old',remoteId:'remote-'+key};
+ disk['media:unselected']={key:'unselected',folderKey:'old'};
+ let transactions=0,notices=0,reads=0,writes=0;
+ const storage={transaction:async fn=>{transactions++;const copy=restart(disk);const value=await fn({
+  get:async k=>{reads++;return copy[k];},
+  put:async(k,v)=>{if(typeof k==='string'){writes++;copy[k]=v;}else{writes+=Object.keys(k).length;Object.assign(copy,restart(k));}},
+  list:()=>{throw Error('unexpected scan');}
+ });disk=copy;return value;}};
+ const out=await applyTrackedMediaProjection(storage,'revision','media:',keys,r=>({...r,folderKey:'new'}),async()=>true,()=>notices++,32);
+ assert.equal(out.length,400);assert.equal(transactions,13);assert.equal(notices,13);assert.equal(reads,426);assert.equal(writes,426);
+ assert.equal(disk[CATALOG_HISTORY_KEY].edges.length,13);
+ assert.equal(disk[CATALOG_HISTORY_KEY].edges.flatMap(e=>e.media).length,400);
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),null,'legacy delta cap remains safe');
+ assert.equal(disk['media:unselected'].folderKey,'old');
+ for(const key of keys){assert.equal(disk['media:'+key].folderKey,'new');assert.equal(disk['media:'+key].remoteId,'remote-'+key);}
+});
+test('SQL07D1 protected rows stay untouched; a failed chunk rolls back completely, previous chunk survives',async()=>{
+ const keys=Array.from({length:70},(_,i)=>'p'+i);
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0')};
+ for(const key of keys)disk['media:'+key]={key,folderKey:'old'};
+ delete disk['media:p1'];disk['delete:p2']=true;
+ let calls=0,notices=0;
+ const storage={transaction:async fn=>{calls++;const copy=restart(disk);const value=await fn({
+  get:async k=>copy[k],
+  put:async(k,v)=>{if(typeof k==='string')copy[k]=v;else{if(calls===2)throw Error('history failure');Object.assign(copy,restart(k));}}
+ });disk=copy;return value;}};
+ await assert.rejects(applyTrackedMediaProjection(storage,'revision','media:',keys,r=>({...r,folderKey:'new'}),async(tx,r,key)=>!await tx.get('delete:'+key),()=>notices++,32),/history failure/);
+ assert.equal(calls,2);assert.equal(notices,1);assert.equal(disk['media:p0'].folderKey,'new');assert.equal(disk['media:p1'],undefined);assert.equal(disk['media:p2'].folderKey,'old');
+ assert.equal(disk['media:p31'].folderKey,'new');assert.equal(disk['media:p32'].folderKey,'old');assert.equal(disk['media:p63'].folderKey,'old');assert.equal(disk['media:p64'].folderKey,'old');
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision).media.length,30);
+});

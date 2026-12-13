@@ -805,3 +805,14 @@ test('NAT-SQL-03A fresh registration preserves receipt on uncertain metadata or 
   assert.equal(result.kind,'registered');assert.ok(result.item.trashedAt);assert.equal(result.item.folderKey,null);
   assert.equal(f.disk.has('folder:deleted-folder'),false);assert.equal(counts.events,1);assert.equal(counts.scans,0);
 });
+
+test('SQL07D1 only move opts into bounded 32-row transactions; trash retains default',()=>{
+ const worker=read('worker/index.ts');
+ const owner=worker.slice(worker.indexOf('  private async changeMediaRows('),worker.indexOf('  async trashMediaFast('));
+ const move=worker.slice(worker.indexOf('  async moveMedia('),worker.indexOf('  async syncDriveBatch('));
+ const trash=worker.slice(worker.indexOf('  async trashMediaFast('),worker.indexOf('  async trashExactDuplicateCopies('));
+ assert.match(owner,/batch=1\):Promise/);
+ assert.match(owner,/this.notifyCatalogChanged\(\),batch\)\)/);
+ assert.match(move,/projectMovedMediaRecord\(record, folderKey\),32\)/);
+ assert.match(trash,/projectTrashedMediaRecord\(record, trashedAt, clearFolderOnRestore\)\)/);
+});

@@ -1757,11 +1757,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally { endCatalogMutation(); }
   }
 
-  private async changeMediaRows(keys:string[],project:(record:MediaRecord)=>MediaRecord):Promise<MediaRecord[]>{
+  private async changeMediaRows(keys:string[],project:(record:MediaRecord)=>MediaRecord,batch=1):Promise<MediaRecord[]>{
     this.driveRunCache.clear();
     const selected=projectMediaMutationKeys(keys);
     const drime=(r:MediaRecord)=>r.storageProvider==='drime'||r.accountId.startsWith('drime:');
-    if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')return this.withLegacyMediaMutation(()=>applyTrackedMediaProjection(this.ctx.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,selected,project,async(tx,r,key)=>!drime(r)||!!catalogDrimeIdentity(r)&&!await tx.get(DRIME_DELETE_PREFIX+key),()=>this.notifyCatalogChanged()));
+    if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')return this.withLegacyMediaMutation(()=>applyTrackedMediaProjection(this.ctx.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,selected,project,async(tx,r,key)=>!drime(r)||!!catalogDrimeIdentity(r)&&!await tx.get(DRIME_DELETE_PREFIX+key),()=>this.notifyCatalogChanged(),batch));
     const changed:MediaRecord[]=[];
     for(const key of selected){
       const storageKey=MEDIA_PREFIX+key;
@@ -1828,7 +1828,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async moveMedia(keys: string[], folderKey: string | null): Promise<MediaRecord[]> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
-      return await this.changeMediaRows(keys,record=>projectMovedMediaRecord(record, folderKey));
+      return await this.changeMediaRows(keys,record=>projectMovedMediaRecord(record, folderKey),32);
     } finally { endCatalogMutation(); }
   }
 
