@@ -478,7 +478,7 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  const get=async k=>rows.get(k);
  const tx={get,put:async(k,v)=>{txWrites++;rows.set(k,v);}};
  store.ctx={storage:{get,transaction:async fn=>{transactions++;return fn(tx);}}};
- store.driveRunCache={clear(){}};
+ const invalidated=[];store.driveRunCache={clearForAccount(account){invalidated.push(account);}};
  store.catalogRevisionJournal={record:(...args)=>edges.push(args)};
  store.notifyCatalogChanged=()=>{notifications++;};
  const result=await store.finishDrimeUpload(id);
@@ -486,7 +486,7 @@ test('verified Drime upload joins the incremental catalog exactly once without s
  assert.equal(result.journal.item.key,'drime:'+id);
  assert.equal(rows.get('reservation'),0);
  assert.deepEqual(edges,[['old',rows.get('revision'),{media:['drime:'+id],accounts:[]}]]);
- assert.equal(notifications,1);assert.equal(txWrites,5);
+ assert.equal(notifications,1);assert.equal(txWrites,5);assert.deepEqual(invalidated,['drime:primary']);
  assert.deepEqual(await store.finishDrimeUpload(id),result);
  assert.equal(transactions,1);assert.equal(txWrites,5);assert.equal(notifications,1);
  // A verified original must register even when no optional thumbnail can

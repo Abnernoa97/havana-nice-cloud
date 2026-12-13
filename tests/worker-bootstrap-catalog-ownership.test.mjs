@@ -280,7 +280,7 @@ test('registration and changed quota revisions are atomic; journal has only one 
  const v2Owner=read('integrations/drime/direct/finish.ts');
  const v2Control=read('integrations/drime/direct/control.ts');
  assert.match(v2,/this\.env\.DRIME_WRITE_ENABLED==='1'&&this\.env\.DRIME_DIRECT_V2_ENABLED==='1'/);
- assert.match(v2,/changed:\(from,to,key\)=>\{this\.drimeReadCatalog\.begin\(key\)\(\);this\.driveRunCache\.clear\(\);this\.catalogRevisionJournal\.record\(from,to,\{media:\[key\],accounts:\[\]\}\);this\.notifyCatalogChanged\(\);\}/);
+ assert.match(v2,/changed:\(from,to,key\)=>\{this\.drimeReadCatalog\.begin\(key\)\(\);this\.driveRunCache\.clearForAccount\('drime:primary'\);this\.catalogRevisionJournal\.record\(from,to,\{media:\[key\],accounts:\[\]\}\);this\.notifyCatalogChanged\(\);\}/);
  const thumb=v2Owner.slice(v2Owner.indexOf('export async function attachDirectThumbnail('));
  assert.match(thumb,/const attached=await storage\.transaction\(async tx=>\{/);
  assert.match(thumb,/await tx\.put\(recordKey,record\);[\s\S]*?await tx\.put\(catalog\.revisionKey,to\);/);
@@ -764,4 +764,24 @@ test('SQL recovery full response retains an already-certified base; never certif
  assert.equal((await legacy()).headers.get('x-hn-catalog-snapshot-proof'),null);
  forceRace=false;
  assert.equal((await route(new Request(url),url,{})).headers.get('x-hn-catalog-snapshot-proof'),null);
+});
+
+
+test('SQL-05A scopes only Drime committed media invalidations to the Drime account',()=>{
+ const worker=readFileSync('worker/index.ts','utf8');
+ for(const [start,end] of [
+  ['  async finishDrimeDisplayPreview(','  private readonly drimeDisplayRecoveryAdmission'],
+  ['  async recoverDrimeDisplayPreview(','  // Read-only remote reconciliation'],
+  ['  async controlDrimeDirectV2(','  async getDrimeUpload('],
+  ['  async finishDrimeUpload(','  async abortDrimeUpload('],
+ ]){
+  const a=worker.indexOf(start),b=worker.indexOf(end,a+start.length);assert.ok(a>=0&&b>a);
+  const section=worker.slice(a,b);
+  assert.equal((section.match(/this\.driveRunCache\.clearForAccount\('drime:primary'\)/g)||[]).length,1);
+  assert.doesNotMatch(section,/this\.driveRunCache\.clear\(\)/);
+  assert.match(section,/this\.catalogRevisionJournal\.record\(/);
+  assert.match(section,/this\.notifyCatalogChanged\(\)/);
+ }
+ assert.equal((worker.match(/this\.driveRunCache\.clearForAccount\(/g)||[]).length,4);
+ assert.match(worker,/if \(record\.accountId === account\.id && record\.remoteId\)/);
 });

@@ -34,6 +34,11 @@ export class DriveRunSnapshotCache<F, M> {
     this.generation += 1;
   }
 
+  /** A committed media-only change cannot invalidate another account's maps. */
+  clearForAccount(accountId: string): void {
+    if (this.entry?.accountId === accountId || this.pending?.accountId === accountId) this.clear();
+  }
+
   async getOrLoad(
     accountId: string,
     runId: string,

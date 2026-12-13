@@ -1351,7 +1351,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
     },sourceSha256,buffer,service as DisplayMutationPort,DRIME_DISPLAY_PILOT);
     if(result.transition){
-      this.driveRunCache.clear();
+      this.driveRunCache.clearForAccount('drime:primary');
       this.catalogRevisionJournal.record(result.transition.from,result.transition.to,{media:[key],accounts:[]});
       this.notifyCatalogChanged();
     }
@@ -1377,7 +1377,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         media:MEDIA_PREFIX+key,journal:DISPLAY_JOURNAL_PREFIX+key,deletion:DRIME_DELETE_PREFIX+key,reservation:DRIME_RESERVATION_KEY,revision:CATALOG_REVISION_KEY
       },sourceSha256,service as DisplayRecoveryPort);
       if(result.transition){
-        this.driveRunCache.clear();
+        this.driveRunCache.clearForAccount('drime:primary');
         this.catalogRevisionJournal.record(result.transition.from,result.transition.to,{media:[key],accounts:[]});
         this.notifyCatalogChanged();
       }
@@ -1509,7 +1509,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async controlDrimeDirectV2(id:string,owner:string,command:DirectCommand){
-    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{recoveryGate:this.drimeDisplayRecoveryAdmission,displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clear();this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}},this.drimePreparedWindows);
+    return directControl(this.ctx.storage,this.env.DRIME_STORAGE,this.env.DRIME_WRITE_ENABLED==='1'&&this.env.DRIME_DIRECT_V2_ENABLED==='1',id,owner,command,undefined,{recoveryGate:this.drimeDisplayRecoveryAdmission,displayEnabled:this.env.DRIME_DISPLAY_PREVIEW_ENABLED==='1',folderPrefix:FOLDER_PREFIX,mediaPrefix:MEDIA_PREFIX,revisionKey:CATALOG_REVISION_KEY,remoteIndex:remoteMediaIndexKey,changed:(from,to,key)=>{this.drimeReadCatalog.begin(key)();this.driveRunCache.clearForAccount('drime:primary');this.catalogRevisionJournal.record(from,to,{media:[key],accounts:[]});this.notifyCatalogChanged();}},this.drimePreparedWindows);
   }
   async getDrimeUpload(id:string){
     if(!/^[a-f0-9-]{36}$/i.test(id))return null;
@@ -1681,7 +1681,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       if(!commit)return {error:'drime_catalog_registration_pending'};
       // Only the catalog revision is shared with Google.
       if(commit.kind==='committed'){
-        this.driveRunCache.clear();
+        this.driveRunCache.clearForAccount('drime:primary');
         this.catalogRevisionJournal.record(commit.from,commit.to,{media:[commit.mediaKey],accounts:[]});
         this.notifyCatalogChanged();
       }

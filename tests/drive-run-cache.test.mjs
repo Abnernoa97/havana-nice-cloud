@@ -59,3 +59,30 @@ await slow;
 await cache.getOrLoad('account-a','pending',loader);
 assert.equal(catalogReads,7);
 console.log('PASS: page reuse, updated run marker, external edits, accounts, crash recovery, errors, concurrent invalidation.');
+
+// SQL-05A: Drime original/derivative commits do not affect Google account maps.
+{
+ const scoped=new DriveRunSnapshotCache();let scans=0;
+ const read=async()=>{scans++;return {foldersByKey:new Map(),mediaByRemoteId:new Map()};};
+ const base=await scoped.getOrLoad('google-a','run',read);
+ for(let i=0;i<400;i++){
+  scoped.clearForAccount('drime:primary');
+  scoped.clearForAccount('drime:primary');
+  assert.strictEqual(await scoped.getOrLoad('google-a','run',read),base);
+ }
+ assert.equal(scans,1);
+ scoped.clearForAccount('google-a');
+ assert.notStrictEqual(await scoped.getOrLoad('google-a','run',read),base);
+ assert.equal(scans,2);
+ let release; const loading=scoped.getOrLoad('google-b','run',()=>new Promise(resolve=>{release=resolve;}));
+ scoped.clearForAccount('drime:primary');
+ const joined=scoped.getOrLoad('google-b','run',read);
+ const value={foldersByKey:new Map(),mediaByRemoteId:new Map()};release(value);
+ assert.strictEqual(await loading,value);assert.strictEqual(await joined,value);
+ assert.strictEqual(await scoped.getOrLoad('google-b','run',read),value);
+ assert.equal(scans,2);
+ let resume;const stale=scoped.getOrLoad('google-b','new-run',()=>new Promise(resolve=>{resume=resolve;}));
+ scoped.clearForAccount('google-b');resume(value);await stale;
+ assert.notStrictEqual(await scoped.getOrLoad('google-b','new-run',read),value);
+ assert.equal(scans,3);
+}
