@@ -247,7 +247,7 @@ test('registration and changed quota revisions are atomic; journal has only one 
    assert.ok(s.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<s.indexOf('this.catalogRevisionJournal.record('));
    assert.ok(s.indexOf('this.catalogRevisionJournal.record(')<s.indexOf('this.notifyCatalogChanged()'));
  }
- const fresh=w.slice(w.indexOf('  async registerFreshNativeGoogleMedia('),w.indexOf('  /** A late native upload'));
+ const fresh=w.slice(w.indexOf('  async registerFreshNativeGoogleMedia('),w.indexOf('  async registerNativeMediaRecoverable('));
  assert.ok(fresh.includes('this.ctx.storage.transaction(async tx =>'));
  assert.match(fresh,/await tx.put\(projectMediaRegistrationWrites\(item, MEDIA_PREFIX, indexKey\)\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,\{media:\[item.key\],accounts:\[\]\}\);\s+else await tx.put\(CATALOG_REVISION_KEY, to\);\s+await tx.delete\(receiptKey\);/);
  assert.ok(fresh.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<fresh.indexOf("if (transition.kind === 'committed')"));
@@ -709,7 +709,7 @@ test('G6 certified snapshot uses its already-read folders; exceptional repair re
 test('G8 delivery-only account cache reuses token only within the same untracked-mutation generation',async()=>{
  const w=read('worker/index.ts');
  const start=w.indexOf('  private readonly googleDeliveryAccounts');
- const end=w.indexOf('  // Folder deletions',start);
+ const end=w.indexOf('  async markDriveFoldersHidden(',start);
  const js=stripTypeScriptTypes('class Store {\n'+w.slice(start,end)+'\n}',{mode:'strip'});
  const Store=new Function(js+';return Store')();
  const store=new Store();

@@ -126,7 +126,7 @@ const catalogSource=read('worker/catalog-views.ts');
 const {validMediaProviderIdentity, projectMediaRegistrationWrites, projectTrashedMediaRecord, projectProviderRemoteIndexKey}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(catalogSource,{mode:'strip'})).toString('base64'));
 const workerSource=read('worker/index.ts');
 const first=workerSource.indexOf('  async reserveFreshNativeGoogleIdentity(');
-const last=workerSource.indexOf('  /** A late native upload',first);
+const last=workerSource.indexOf('  async registerNativeMediaRecoverable(',first);
 assert.ok(first>0&&last>first);
 const methods=stripTypeScriptTypes('class Candidate {\n'+workerSource.slice(first,last)+'\n}',{mode:'strip'});
 const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));

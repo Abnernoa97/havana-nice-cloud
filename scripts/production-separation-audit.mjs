@@ -421,8 +421,13 @@ assert.match(folderPolicy, /export function projectHiddenDriveFolderIds/);
 // original persistence, cache invalidation and catalog revision ownership.
 assert.match(worker, /projectFolderStorageWrites\(records, FOLDER_PREFIX\)/);
 assert.match(worker, /projectFolderStorageDeleteKeys\(keys, FOLDER_PREFIX\)/);
-assert.match(worker, /await this\.ctx\.storage\.put\(writes\)/);
-assert.match(worker, /await this\.ctx\.storage\.delete\(storageKeys\)/);
+assert.match(worker, /await this\.writeFolderCatalog\(writes\)/);
+assert.match(worker, /await this\.writeFolderCatalog\(storageKeys\)/);
+const folderWriter=readFileSync(resolve(root,'worker/catalog-durable-history.ts'),'utf8');
+assert.match(worker,/await writeFolderStructure\(this.ctx.storage,CATALOG_REVISION_KEY,writes,this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)/);
+assert.match(folderWriter,/if\(Array.isArray\(writes\)\)await tx.delete\(writes\);else await tx.put\(writes\)/);
+assert.match(folderWriter,/if\(enabled\)await storage.transaction\(async tx=>\{await mutate\(tx\);await writeAtomicStructureRevision/);
+assert.match(folderWriter,/else\{await mutate\(storage\);await storage.put\(revisionKey,crypto.randomUUID\(\)\);\}/);
 assert.match(folderPolicy, /export function projectFolderStorageWrites/);
 assert.match(folderPolicy, /export function projectFolderStorageDeleteKeys/);
 assert.doesNotMatch(folderPolicy, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
