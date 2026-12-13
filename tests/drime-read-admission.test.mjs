@@ -918,3 +918,25 @@ test('thumbnail retention is identity-bound and capacity-bounded, not age-bound;
  d.put(c,blob,d.generation,t);assert.equal(d.get(b,t),null);assert.equal(d.get(a,t),blob);
  d.clear();assert.equal(d.get(a,t),null);
 });
+
+
+test('GEN01: unrelated scoped mutations preserve all in-flight reads, while own-key and global barriers reject stale results',async()=>{
+ const {DrimeReadCatalogMemory}=await load('integrations/drime/read-catalog-memory.ts');
+ const item=(id,version='v1')=>({key:'drime:'+id,storageProvider:'drime',accountId:'drime:primary',remoteId:String(id),remoteHash:'hash',size:100,mimeType:'image/jpeg',uploadedAt:version});
+ const m=new DrimeReadCatalogMemory();let reads=0;const finish=[];
+ const read=(id)=>m.read('drime:'+id,1,()=>true,()=>{reads++;return new Promise(resolve=>finish.push(()=>resolve(item(id))));},()=>false,1000);
+ const jobs=Array.from({length:64},(_,i)=>read(i+1));
+ for(let i=0;i<400;i++)m.begin('drime:upload-'+i)();
+ const joined=read(1);assert.equal(reads,64,'unchanged key joins existing SQL read during other uploads');
+ for(const done of finish)done();
+ const results=await Promise.all([...jobs,joined]);assert.equal(results.filter(x=>x.unavailable).length,0);
+ for(let i=1;i<=64;i++)assert.deepEqual((await read(i)).record,item(i));assert.equal(reads,64,'no additional SQL reads after unrelated commits');
+ const n=new DrimeReadCatalogMemory();let a,b;const first=n.read('drime:1',1,()=>true,()=>new Promise(r=>a=r),()=>false,0);
+ const same=n.begin('drime:1');same();const next=n.read('drime:1',1,()=>true,()=>new Promise(r=>b=r),()=>false,1);
+ b(item(1,'v2'));assert.equal((await next).record.uploadedAt,'v2');a(item(1));assert.deepEqual(await first,{record:null,unavailable:true,scope:'item'});
+ const old=await n.read('drime:1',1,()=>true,()=>{throw Error('must not reload')},()=>false,2);assert.equal(old.record.uploadedAt,'v2');
+ const x=new DrimeReadCatalogMemory();let done;const p=x.read('drime:1',1,()=>true,()=>new Promise(r=>done=r),()=>false,0);x.begin()();done(item(1));assert.deepEqual(await p,{record:null,unavailable:true});
+ const limit=new DrimeReadCatalogMemory();const resolvers=[];const pending=[];for(let i=0;i<64;i++){pending.push(limit.read('drime:1',1,()=>true,()=>new Promise(r=>resolvers.push(r)),()=>false,0));limit.begin('drime:1')();}
+ assert.deepEqual(await limit.read('drime:1',1,()=>true,()=>{throw Error('limit exceeded')},()=>false,1),{record:null,unavailable:true,scope:'item'});
+ resolvers.forEach(r=>r(null));await Promise.all(pending);assert.equal((await limit.read('drime:1',1,()=>true,async()=>item(1),()=>false,2)).record.key,'drime:1');
+});
