@@ -168,13 +168,17 @@ export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T
 // Callers may expose this index only after a successful live session check.
 // This record does not authorize offline reads, persist media, or change sync.
 const ONLINE_STARTUP_CATALOG_KEY = 'online-startup-catalog-v1';
-type OnlineStartupCatalog = { id: typeof ONLINE_STARTUP_CATALOG_KEY; data: OfflineSnapshot; etag: string | null };
-export async function saveOnlineStartupCatalog(snapshot: OfflineSnapshot, etag: string | null): Promise<void> {
-  await setRecord('meta', { id: ONLINE_STARTUP_CATALOG_KEY, data: snapshot, etag } satisfies OnlineStartupCatalog);
+type OnlineStartupCatalog = { id: typeof ONLINE_STARTUP_CATALOG_KEY; data: OfflineSnapshot; etag: string | null; snapshotProof?: string };
+// Only restart-safe signed certificates, bound to the exact metadata record.
+function startupCatalogProof(proof:unknown,etag:string|null):string|undefined {
+  return etag&&typeof proof==='string'&&proof.length===67&&/^c1\.[a-f0-9]{64}$/.test(proof)?proof:undefined;
 }
-export async function loadOnlineStartupCatalog<T extends OfflineSnapshot>(): Promise<{data:T;etag:string|null}|null> {
+export async function saveOnlineStartupCatalog(snapshot: OfflineSnapshot, etag: string | null, proof?:string): Promise<void> {
+  await setRecord('meta', { id: ONLINE_STARTUP_CATALOG_KEY, data: snapshot, etag, snapshotProof:startupCatalogProof(proof,etag) } satisfies OnlineStartupCatalog);
+}
+export async function loadOnlineStartupCatalog<T extends OfflineSnapshot>(): Promise<{data:T;etag:string|null;snapshotProof?:string}|null> {
   const saved = await getRecord<OnlineStartupCatalog>('meta', ONLINE_STARTUP_CATALOG_KEY);
-  return saved ? {data:saved.data as T,etag:saved.etag} : null;
+  return saved ? {data:saved.data as T,etag:saved.etag,snapshotProof:startupCatalogProof(saved.snapshotProof,saved.etag)} : null;
 }
 export async function clearOnlineStartupCatalog(): Promise<void> {
   await removeRecord('meta', ONLINE_STARTUP_CATALOG_KEY);

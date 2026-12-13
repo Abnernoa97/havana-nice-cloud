@@ -203,7 +203,7 @@ export default function App() {
       return stored > Date.now() && stored <= nextCloudQuotaProbeUtc(new Date()) ? stored : 0;
     } catch { return 0; }
   })());
-  // The certificate belongs to the exact in-memory catalog, never IndexedDB.
+  // The signed certificate belongs to the exact authenticated catalog.
   const catalogProofRef = useRef<{ data: unknown; etag: string; proof: string } | null>(null);
   // Authentication revalidation retains the original effect position/order.
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
@@ -246,8 +246,8 @@ export default function App() {
     onlineStartupSavedEtagRef.current=null;
     offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined).then(clearOnlineStartupCatalog).catch(()=>undefined);
   }
-  async function persistStartupIndex(data:OfflineSnapshot,etag:string|null){
-    await saveOnlineStartupCatalog(data,etag);
+  async function persistStartupIndex(data:OfflineSnapshot,etag:string|null,proof?:string){
+    await saveOnlineStartupCatalog(data,etag,proof);
     onlineStartupSavedEtagRef.current=etag;
   }
   const [password, setPassword] = useState('');
@@ -1030,7 +1030,7 @@ export default function App() {
       onlineStartupIndexRef.current=false;
       if(verifiedLocalCatalog.etag && onlineStartupSavedEtagRef.current!==verifiedLocalCatalog.etag){
         offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined)
-          .then(()=>persistStartupIndex(verifiedLocalCatalog.data,verifiedLocalCatalog.etag)).catch(()=>undefined);
+          .then(()=>persistStartupIndex(verifiedLocalCatalog.data,verifiedLocalCatalog.etag,baseProof??undefined)).catch(()=>undefined);
       }
       setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
       setOfflineConnectionInfo('');
@@ -1130,7 +1130,7 @@ export default function App() {
       setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
       offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
         .catch(() => undefined)
-        .then(()=>persistStartupIndex(data,responseEtag).catch(()=>undefined))
+        .then(()=>persistStartupIndex(data,responseEtag,negotiated.snapshotProof??undefined).catch(()=>undefined))
         .then(() => saveOfflineCatalog(
           data, bootstrapResponse.headers.get('etag') ?? undefined,
           () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
@@ -1738,6 +1738,8 @@ export default function App() {
         setAwaitingOnlineSession(true);
         setCatalogRecovery(true);
         liveCatalogRef.current=index;
+        catalogProofRef.current=verifiedSaved===index&&verifiedSaved.etag&&verifiedSaved.snapshotProof
+          ? {data:index.data,etag:verifiedSaved.etag,proof:verifiedSaved.snapshotProof}:null;
         onlineStartupIndexRef.current=true;
         setOfflineMode(!navigator.onLine);
         setGoogleStatus(index.data.google);

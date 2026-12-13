@@ -557,3 +557,29 @@ test('CAT02D2B client accepts both legacy and signed proof formats without chang
  const refused=await negotiateCatalogBootstrap(null,null,async()=>new Response(null,{status:401,headers:{etag:goodEtag,'x-hn-catalog-snapshot-proof':a}}),()=>true,()=>{});
  assert.equal(refused.snapshotProof,null);
 });
+
+
+test('SQL06B restart-safe proof stays in the exact online startup metadata record, not offline photos or auth',async()=>{
+ const engine=readFileSync('src/features/offline/engine.ts','utf8');
+ const start=engine.indexOf('const ONLINE_STARTUP_CATALOG_KEY');
+ const end=engine.indexOf('/** Last genuinely verified device inventory',start);
+ const code=stripTypeScriptTypes(engine.slice(start,end),{mode:'strip'}).replace(/export /g,'');
+ let disk=null;
+ const {saveOnlineStartupCatalog,loadOnlineStartupCatalog,clearOnlineStartupCatalog}=new Function('setRecord','getRecord','removeRecord',code+';return {saveOnlineStartupCatalog,loadOnlineStartupCatalog,clearOnlineStartupCatalog};')(async(store,row)=>{assert.equal(store,'meta');disk=structuredClone(row);},async()=>disk?structuredClone(disk):null,async()=>{disk=null;});
+ const data=deltaBase(),proof='c1.'+'a'.repeat(64);
+ await saveOnlineStartupCatalog(data,goodEtag,proof);
+ assert.deepEqual(await loadOnlineStartupCatalog(),{data,etag:goodEtag,snapshotProof:proof});
+ assert.ok(!JSON.stringify(disk.data).includes(proof));
+ for(const invalid of ['11111111-1111-4111-8111-111111111111',proof+'\n','c1.'+'A'.repeat(64),undefined]){
+  await saveOnlineStartupCatalog(data,goodEtag,invalid);
+  assert.equal((await loadOnlineStartupCatalog()).snapshotProof,undefined);
+ }
+ await saveOnlineStartupCatalog(data,null,proof);assert.equal((await loadOnlineStartupCatalog()).snapshotProof,undefined);
+ await clearOnlineStartupCatalog();assert.equal(await loadOnlineStartupCatalog(),null);
+ const app=readFileSync('src/app/App.tsx','utf8');
+ assert.match(app,/catalogProofRef\.current=verifiedSaved===index&&verifiedSaved\.etag&&verifiedSaved\.snapshotProof/);
+ assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\)/);
+ assert.match(app,/persistStartupIndex\(data,responseEtag,negotiated.snapshotProof\?\?undefined\)/);
+ assert.match(app,/persistStartupIndex\(verifiedLocalCatalog.data,verifiedLocalCatalog.etag,baseProof\?\?undefined\)/);
+ assert.match(app,/then\(clearOnlineStartupCatalog\)/);
+});
