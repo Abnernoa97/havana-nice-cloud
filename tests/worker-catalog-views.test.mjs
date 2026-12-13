@@ -733,3 +733,75 @@ test('SQL-03 trash cache rejects gaps, stale time, oversized or ambiguous rows a
  cache.remember(1,'r0',[{key:'large',name:'x'.repeat(2_000_001)}],1000);
  assert.equal(await cache.reuse(1,'r0',none,none,1001),null);
 });
+
+/** NAT-SQL-03A: run the existing, disabled provider-reserved registration
+ * methods against transactional synthetic storage. No production accounts. */
+async function nativeFreshRegistrationFixture(){
+  const worker=read('worker/index.ts');
+  const start=worker.indexOf('  async getMediaByRemoteId(');
+  const lookupEnd=worker.indexOf('  async registerMediaIdempotent(',start);
+  const freshStart=worker.indexOf('  async reserveFreshNativeGoogleIdentity(');
+  const end=worker.indexOf('  /** Late native uploads',freshStart);
+  assert.ok(start>=0&&lookupEnd>start&&freshStart>lookupEnd&&end>freshStart);
+  const code=stripTypeScriptTypes('class Store {\n'+worker.slice(start,lookupEnd)+worker.slice(freshStart,end)+'\n}',{mode:'strip'});
+  const history=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
+  const deps={validMediaProviderIdentity,projectTrashedMediaRecord,projectMediaRegistrationWrites,isDrimeCatalogAccount,findLegacyMediaByRemoteId,
+    remoteMediaIndexKey:(a,r)=>projectProviderRemoteIndexKey(a,r,'remote:'),MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',NATIVE_FRESH_PREFIX:'fresh:',NATIVE_FRESH_TTL_MS:7*24*60*60_000,CATALOG_REVISION_KEY:'revision',
+    writeTrackedCatalogRevision:history.writeTrackedCatalogRevision};
+  const Store=new Function(...Object.keys(deps),code+';return Store;')(...Object.values(deps));
+  const store=new Store(), counts={reads:0,writes:0,deletes:0,scans:0,events:0};
+  let disk=new Map([['revision','r0'],[history.CATALOG_HISTORY_KEY,history.emptyHistory('r0')]]);
+  let failHistory=false;
+  for(let i=0;i<9166;i++){const item=media('old-'+i,null,'2026-12-01T00:00:00Z');disk.set('media:'+item.key,item);}
+  const port=map=>({
+    get:async k=>{counts.reads++;return map.get(k);},
+    list:async()=>{counts.scans++;throw Error('unexpected full scan');},
+    put:async(k,v)=>{const entries=typeof k==='string'?[[k,v]]:Object.entries(k);for(const [key,value] of entries){if(failHistory&&key===history.CATALOG_HISTORY_KEY)throw Error('synthetic history failure');counts.writes++;map.set(key,value);}},
+    delete:async k=>{counts.deletes++;return map.delete(k);}
+  });
+  store.ctx={storage:{get:k=>port(disk).get(k),list:()=>port(disk).list(),transaction:async fn=>{const copy=new Map(disk);const result=await fn(port(copy));disk=copy;return result;}}};
+  store.env={CATALOG_DURABLE_HISTORY_WRITE_ENABLED:'1'};
+  store.driveRunCache={clear(){}};
+  store.legacyMediaAbsence={noteIndexedWrite(){}};
+  store.catalogRevisionJournal={record(){}};
+  store.notifyCatalogChanged=()=>counts.events++;
+  store.auditPoint=()=>{};store.auditScan=()=>{};
+  return {store,counts,get disk(){return disk;},fail:v=>{failHistory=v;}};
+}
+
+test('NAT-SQL-03A 400 provider-reserved Google media registrations: bounded point reads, no legacy scan, safe indexed retry',async()=>{
+  const f=await nativeFreshRegistrationFixture(),{store,counts}=f;
+  for(let i=0;i<400;i++){
+    const item=media('new-'+i,null,'2026-12-13T00:00:00Z');
+    assert.equal(await store.reserveFreshNativeGoogleIdentity(item.accountId,item.remoteId,item.size),true);
+    const result=await store.registerFreshNativeGoogleMedia(item,{id:item.remoteId,size:String(item.size),trashed:false});
+    assert.equal(result.kind,'registered');assert.equal(result.item.key,item.key);
+  }
+  assert.equal(counts.scans,0);assert.equal(counts.reads,2800);assert.equal(counts.writes,2000);assert.equal(counts.deletes,400);assert.equal(counts.events,400);
+  const item=media('new-0',null,'2026-12-13T00:00:00Z');
+  assert.equal((await store.registerFreshNativeGoogleMedia(item,{id:item.remoteId,size:String(item.size),trashed:false})).kind,'legacy');
+  assert.equal((await store.getMediaByRemoteId(item.accountId,item.remoteId)).key,item.key);
+  assert.equal(counts.scans,0);assert.equal(counts.writes,2000);
+  assert.equal([...f.disk.keys()].filter(k=>k.startsWith('fresh:')).length,0);
+  console.info('NAT-SQL-03A simulated 400 fresh registrations: 2800 point reads, 2000 key writes, 400 receipt deletes, zero full scans; excludes quota/account/provider operations');
+});
+
+test('NAT-SQL-03A fresh registration preserves receipt on uncertain metadata or atomic failure and never recreates deleted folder',async()=>{
+  const f=await nativeFreshRegistrationFixture(),{store,counts}=f;
+  const item=media('new-failed','deleted-folder','2026-12-13T00:00:00Z');
+  const confirmed={id:item.remoteId,size:String(item.size),trashed:false};
+  assert.equal(await store.reserveFreshNativeGoogleIdentity(item.accountId,item.remoteId,item.size),true);
+  assert.equal(await store.reserveFreshNativeGoogleIdentity(item.accountId,item.remoteId,item.size),false);
+  for(const metadata of [null,{...confirmed,id:'wrong'},{...confirmed,size:'9'},{...confirmed,trashed:true}]){
+    assert.equal((await store.registerFreshNativeGoogleMedia(item,metadata)).kind,'pending');
+    assert.equal(f.disk.has('media:'+item.key),false);
+  }
+  const before=new Map(f.disk);
+  f.fail(true);
+  await assert.rejects(store.registerFreshNativeGoogleMedia(item,confirmed),/synthetic history failure/);
+  assert.deepEqual(f.disk,before);assert.equal(counts.events,0);
+  f.fail(false);
+  const result=await store.registerFreshNativeGoogleMedia(item,confirmed);
+  assert.equal(result.kind,'registered');assert.ok(result.item.trashedAt);assert.equal(result.item.folderKey,null);
+  assert.equal(f.disk.has('folder:deleted-folder'),false);assert.equal(counts.events,1);assert.equal(counts.scans,0);
+});
