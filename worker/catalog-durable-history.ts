@@ -109,3 +109,52 @@ export async function writeTrackedCatalogRevision(
  await tx.put({[revisionKey]:to,[CATALOG_HISTORY_KEY]:next});
  return next;
 }
+
+/** CAT02C3A: durable mutation admission, currently unwired.
+ * Call within a transaction BEFORE any untracked mutation; rotate revision
+ * and discard continuity atomically. A failed admission MUST prevent work.
+ * Completion removes only its own token. History stays blocked even when
+ * all tokens are removed, until separately verified recovery.
+ */
+export const CATALOG_BARRIER_KEY='meta:catalog-barrier-v1';
+const MAX_BARRIERS=128;
+type DurableBarrier={version:1;active:string[]};
+export function parseCatalogBarrier(value:unknown):DurableBarrier|null{
+ if(!value||typeof value!=='object')return null;
+ const v=value as Partial<DurableBarrier>;
+ if(v.version!==1||!Array.isArray(v.active)||v.active.length>MAX_BARRIERS||
+  !v.active.every(revision)||new Set(v.active).size!==v.active.length||
+  Object.keys(v).some(k=>!['version','active'].includes(k)))return null;
+ return {version:1,active:[...v.active]};
+}
+function validBarrierRevisionKey(key:string){return !!key&&key!==CATALOG_HISTORY_KEY&&key!==CATALOG_BARRIER_KEY;}
+/** No auto-initialization: missing marker is not evidence of quiescence.
+ * Initialization is owned by the future verified full-snapshot recovery.
+ * Tokens must be newly generated unique IDs, never reused on retry.
+ */
+export async function beginDurableCatalogMutation(tx:CatalogHistoryTransaction,revisionKey:string,token:string,newRevision:string):Promise<void>{
+ if(!validBarrierRevisionKey(revisionKey)||!revision(token)||!revision(newRevision))throw Error('invalid_catalog_barrier');
+ const previous=await tx.get<string>(revisionKey);
+ const barrier=parseCatalogBarrier(await tx.get<unknown>(CATALOG_BARRIER_KEY));
+ if(!revision(previous)||previous===newRevision||!barrier||barrier.active.includes(token)||barrier.active.length>=MAX_BARRIERS)throw Error('catalog_barrier_unavailable');
+ await tx.put({[revisionKey]:newRevision,[CATALOG_HISTORY_KEY]:blockHistory(newRevision),[CATALOG_BARRIER_KEY]:{version:1,active:[...barrier.active,token]}});
+}
+/** Successful completion only, after all writes finish. Interrupted or
+ * failed writers leave their token for explicit reconciliation; no timer.
+ * A late closer cannot clear a newer token or revive old continuity.
+ */
+export async function finishDurableCatalogMutation(tx:CatalogHistoryTransaction,token:string):Promise<boolean>{
+ if(!revision(token))throw Error('invalid_catalog_barrier');
+ const barrier=parseCatalogBarrier(await tx.get<unknown>(CATALOG_BARRIER_KEY));
+ if(!barrier)throw Error('catalog_barrier_unavailable');
+ if(!barrier.active.includes(token))return false;
+ await tx.put({[CATALOG_BARRIER_KEY]:{version:1,active:barrier.active.filter(id=>id!==token)}});
+ return true;
+}
+export function canRecoverCatalogHistory(value:unknown):boolean{
+ const barrier=parseCatalogBarrier(value);
+ return !!barrier&&barrier.active.length===0;
+}
+// canRecover is ONLY a durable-barrier prerequisite. Recovery also requires
+// no live writer, a fresh verified complete snapshot, a new revision, and
+// transactionally rechecking all guards. Never use it as a snapshot proof.

@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -119,4 +119,47 @@ test('CAT02C1 invalid transition cannot access storage and read failure never wr
  assert.equal(reads+writes,0);
  await assert.rejects(writeTrackedCatalogRevision(tx,'revision','r0','r1',change()),/storage quota/);
  assert.equal(reads,1);assert.equal(writes,0);
+});
+
+
+test('CAT02C3A overlapping writers keep durable admission across restart; one closer never clears another',async()=>{
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),[CATALOG_BARRIER_KEY]:{version:1,active:[]}};
+ async function transaction(fn){const copy=restart(disk);const result=await fn({get:async k=>copy[k],put:async entries=>Object.assign(copy,restart(entries))});disk=copy;return result;}
+ await transaction(tx=>beginDurableCatalogMutation(tx,'revision','a','r1'));
+ await transaction(tx=>beginDurableCatalogMutation(tx,'revision','b','r2'));
+ disk=restart(disk);assert.equal(canRecoverCatalogHistory(disk[CATALOG_BARRIER_KEY]),false);
+ assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ assert.equal(await transaction(tx=>finishDurableCatalogMutation(tx,'a')),true);
+ assert.equal(await transaction(tx=>finishDurableCatalogMutation(tx,'a')),false);
+ assert.deepEqual(disk[CATALOG_BARRIER_KEY].active,['b']);
+ await transaction(tx=>writeTrackedCatalogRevision(tx,'revision','r2','r3',change('new')));
+ disk=restart(disk);assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r2','r3'),null);
+ assert.equal(canRecoverCatalogHistory(disk[CATALOG_BARRIER_KEY]),false);
+ await transaction(tx=>finishDurableCatalogMutation(tx,'b'));
+ assert.equal(canRecoverCatalogHistory(disk[CATALOG_BARRIER_KEY]),true);
+ assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r2','r3'),null);
+});
+
+test('CAT02C3A missing, malformed, full and duplicate durable barrier reject before mutation',async()=>{
+ for(const barrier of [undefined,null,{version:2,active:[]},{version:1,active:['a','a']},{version:1,active:['a'],extra:true},{version:1,active:Array.from({length:128},(_,i)=>'t'+i)},{version:1,active:['a']}]){
+  let writes=0;const tx={get:async k=>k==='revision'?'r0':barrier,put:async()=>writes++};
+  await assert.rejects(beginDurableCatalogMutation(tx,'revision','a','r1'),/catalog_barrier_unavailable/);
+  assert.equal(writes,0);assert.equal(canRecoverCatalogHistory(barrier),false);
+ }
+ assert.equal(parseCatalogBarrier({version:1,active:[]}).active.length,0);
+ assert.equal(canRecoverCatalogHistory(undefined),false);
+});
+
+test('CAT02C3A failed admission cannot begin mutation; interrupted writer remains blocked',async()=>{
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),[CATALOG_BARRIER_KEY]:{version:1,active:[]}},mutations=0;
+ const bad={get:async k=>disk[k],put:async()=>{throw Error('storage unavailable');}};
+ await assert.rejects(async()=>{await beginDurableCatalogMutation(bad,'revision','a','r1');mutations++;},/storage unavailable/);
+ assert.equal(mutations,0);assert.equal(disk.revision,'r0');
+ const good={get:async k=>disk[k],put:async e=>Object.assign(disk,restart(e))};
+ await beginDurableCatalogMutation(good,'revision','b','r2');mutations++;
+ // Simulated interruption after partial metadata write; never call finish.
+ disk=restart(disk);assert.equal(mutations,1);assert.equal(disk.revision,'r2');
+ assert.equal(canRecoverCatalogHistory(disk[CATALOG_BARRIER_KEY]),false);assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
 });
