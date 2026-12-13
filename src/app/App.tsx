@@ -4520,7 +4520,7 @@ export default function App() {
                 duplicateCleaningGroupId={null}
                 folders={folders}
                 onBack={() => closeHistoryLayer('hnDuplicates', () => setShowDuplicates(false))}
-                onRefresh={() => loadDuplicateGroups(true)}
+                onRefresh={() => { void loadDuplicateGroups(true); }}
                 onChooseKeep={(groupId, itemKey) => setDuplicateKeepKeys((current) => ({
                   ...current,
                   [groupId]: itemKey,
