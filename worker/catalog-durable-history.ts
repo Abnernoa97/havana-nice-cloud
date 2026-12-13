@@ -285,3 +285,37 @@ export async function collectDurableCertifiedChange(tx:Pick<CatalogHistoryTransa
  if(!canRecoverCatalogHistory(await tx.get<unknown>(CATALOG_BARRIER_KEY)))return null;
  return collectHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),base,current);
 }
+
+/** CAT02D3A: pre-arm before enabling writers; no certificate or new revision.
+ * The blocked marker survives legacy writes between deployment phases.
+ * Never repair a missing half of existing state or remove active tokens.
+ * Called only with a verified fresh snapshot and the live generation guard.
+ */
+export async function armDurableCatalog(tx:CatalogHistoryTransaction,revisionKey:string,expected:string,stable:()=>boolean):Promise<boolean>{
+ if(!validBarrierRevisionKey(revisionKey)||!revision(expected)||!stable())return false;
+ const current=await tx.get<string>(revisionKey)??'legacy';
+ const history=await tx.get<unknown>(CATALOG_HISTORY_KEY);
+ const barrier=await tx.get<unknown>(CATALOG_BARRIER_KEY);
+ if(current!==expected||history!==undefined||barrier!==undefined||!stable())return false;
+ await tx.put({[CATALOG_HISTORY_KEY]:blockHistory(expected),[CATALOG_BARRIER_KEY]:{version:1,active:[]}});
+ if(!stable())throw Error('catalog_recovery_admission_lost');
+ return true;
+}
+/** Under enabled atomic writers, certify a freshly verified snapshot only
+ * against the same authoritative revision. Recovery rotates the revision,
+ * never reuses an old certificate or clears an active barrier.
+ * The caller must check generation and revision again before returning data.
+ * A cached snapshot may use a healthy head, never initialize/recover it.
+ */
+export async function prepareDurableSnapshotHead(tx:CatalogHistoryTransaction,revisionKey:string,expected:string,fresh:boolean,stable:()=>boolean):Promise<string|null>{
+ if(!validBarrierRevisionKey(revisionKey)||!revision(expected)||!stable())return null;
+ const current=await tx.get<string>(revisionKey)??'legacy';
+ const barrier=await tx.get<unknown>(CATALOG_BARRIER_KEY);
+ const history=await tx.get<unknown>(CATALOG_HISTORY_KEY);
+ if(current!==expected||!stable()||!canRecoverCatalogHistory(barrier))return null;
+ const parsed=parseHistory(history,current);
+ if(parsed&&!parsed.blocked)return current;
+ if(!fresh)return null;
+ const next=crypto.randomUUID();
+ return await recoverDurableCatalogHead(tx,revisionKey,expected,next,'recover',stable)?next:null;
+}

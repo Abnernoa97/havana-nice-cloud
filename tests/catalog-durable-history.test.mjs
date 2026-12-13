@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -302,4 +302,25 @@ test('CAT02D2A durable delta requires proof, current revision, empty barrier and
  delete disk[CATALOG_BARRIER_KEY];assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
  disk[CATALOG_BARRIER_KEY]={version:1,active:[]};disk[CATALOG_HISTORY_KEY]=blockHistory('r1');assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
  disk[CATALOG_HISTORY_KEY]=appendHistory(emptyHistory('r0'),'r0','r1',change('a'));disk.revision='r2';assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
+});
+
+
+test('CAT02D3A pre-arm remains blocked across legacy writes; only fresh stable snapshot rotates and unlocks',async()=>{
+ let disk={revision:'r0'},stable=true,lose=false,puts=0;
+ const run=async fn=>{const copy=restart(disk);const result=await fn({get:async k=>copy[k],put:async entries=>{puts++;Object.assign(copy,restart(entries));if(lose)stable=false;}});disk=copy;return result;};
+ const arm=()=>run(tx=>armDurableCatalog(tx,'revision',disk.revision,()=>stable));
+ const head=(r,fresh)=>run(tx=>prepareDurableSnapshotHead(tx,'revision',r,fresh,()=>stable));
+ assert.equal(await head('r0',true),null);
+ assert.equal(await arm(),true);assert.equal(disk.revision,'r0');assert.deepEqual(disk[CATALOG_HISTORY_KEY],blockHistory('r0'));
+ assert.equal(await arm(),false);assert.equal(puts,1);
+ disk.revision='r1'; // legacy writer between deployments, no durable history update
+ assert.equal(await head('r0',true),null);assert.equal(await head('r1',false),null);
+ await run(tx=>writeTrackedCatalogRevision(tx,'revision','r1','r2',change('a')));
+ assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ const before=restart(disk);lose=true;
+ await assert.rejects(head('r2',true),/catalog_recovery_admission_lost/);assert.deepEqual(disk,before);
+ stable=true;lose=false;const next=await head('r2',true);assert.ok(next);assert.notEqual(next,'r2');assert.equal(disk.revision,next);assert.deepEqual(disk[CATALOG_HISTORY_KEY],emptyHistory(next));
+ assert.equal(await head(next,false),next);assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r2',next),null);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:['pending']};assert.equal(await head(next,true),null);
+ delete disk[CATALOG_BARRIER_KEY];assert.equal(await arm(),false);assert.equal(await head(next,true),null);
 });
