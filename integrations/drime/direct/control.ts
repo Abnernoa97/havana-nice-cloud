@@ -37,7 +37,7 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
    if(!source)return {status:'rejected'} as const;
    const result=await catalog.recoveryGate.run(()=>recoverDisplayReceipt(storage,{
     media:catalog.mediaPrefix+source.key,journal:DISPLAY_JOURNAL_PREFIX+source.key,
-    deletion:DRIME_DELETE_PREFIX+source.key,reservation:DRIME_RESERVATION_KEY,revision:catalog.revisionKey
+    deletion:DRIME_DELETE_PREFIX+source.key,reservation:DRIME_RESERVATION_KEY,revision:catalog.revisionKey,writeRevision:catalog.writeRevision
    },source.sha256,service as DisplayRecoveryPort));
    if(result.transition)catalog.changed(result.transition.from,result.transition.to,source.key);
    return {status:result.status};
@@ -50,7 +50,7 @@ export async function directControl(storage:Pick<DurableObjectStorage,'transacti
    if(!source)return {status:'rejected'} as const;
    const result=await finishDisplay(storage,{
     media:catalog.mediaPrefix+source.key,journal:DISPLAY_JOURNAL_PREFIX+source.key,
-    deletion:DRIME_DELETE_PREFIX+source.key,reservation:DRIME_RESERVATION_KEY,revision:catalog.revisionKey
+    deletion:DRIME_DELETE_PREFIX+source.key,reservation:DRIME_RESERVATION_KEY,revision:catalog.revisionKey,writeRevision:catalog.writeRevision
    },source.sha256,command.bytes,service as DisplayMutationPort,DRIME_DISPLAY_PILOT);
    if(result.transition)catalog.changed(result.transition.from,result.transition.to,source.key);
    return {status:result.status};

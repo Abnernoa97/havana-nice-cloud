@@ -17,7 +17,7 @@ function store(record=item){
  let tail=Promise.resolve();
  return {data,transaction(fn){const work=tail.then(async()=>{
   const copy=new Map([...data].map(([k,v])=>[k,structuredClone(v)]));
-  const result=await fn({get:async k=>copy.get(k),put:async(k,v)=>{copy.set(k,structuredClone(v));}});
+  const result=await fn({get:async k=>copy.get(k),put:async(k,v)=>{if(typeof k==='string')copy.set(k,structuredClone(v));else for(const [id,value] of Object.entries(k))copy.set(id,structuredClone(value));}});
   data.clear();for(const [k,v] of copy)data.set(k,v);return result;
  });tail=work.catch(()=>{});return work;}};
 }
@@ -33,3 +33,6 @@ function mutation(overrides={}){
 }
 
 export {m,bytes,item,intent,remote,claim,saved,port,store,keys,buffer,run,mutation};
+
+const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync('worker/catalog-durable-history.ts','utf8'),{mode:'strip'})).toString('base64'));
+export {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory};

@@ -193,3 +193,14 @@ test('thumbnail lookup uses exact name, private root, and bounded digest evidenc
  assert.equal((await probe([hit],{deleted_at:'today'}).catch(()=>({result:null}))).result,null);
  assert.equal((await probe([hit],{},Uint8Array.of(255,216,0,217)).catch(()=>({result:null}))).result,null);
 });
+
+
+test('CAT02C2C2 failed HD history write rolls back attachment, then exact receipt recovery commits',async()=>{
+ const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('./display-fixture.mjs');
+ const db=store(),{calls,service}=mutation();db.data.set(CATALOG_HISTORY_KEY,emptyHistory('v1'));
+ const k={...keys,writeRevision:async(tx,from,to,key)=>{await writeTrackedCatalogRevision(tx,keys.revision,from,to,{media:[key],accounts:[]});throw Error('history write interrupted');}};
+ assert.equal((await m.finishDisplay(db,k,item.sha256Checksum,Uint8Array.from((await import('./display-fixture.mjs')).bytes).buffer,service)).status,'pending');
+ assert.equal(db.data.get('revision'),'v1');assert.equal(db.data.get('media').drimeDisplayPreview,undefined);assert.equal(db.data.get(CATALOG_HISTORY_KEY).head,'v1');assert.equal(calls.writes,1);
+ const good={...keys,writeRevision:(tx,from,to,key)=>writeTrackedCatalogRevision(tx,keys.revision,from,to,{media:[key],accounts:[]})};
+ assert.equal((await m.resumeDisplay(db,good,item.sha256Checksum,{verifyDisplayReceipt:service.verifyDisplayReceipt})).status,'attached');assert.equal(calls.writes,1);assert.deepEqual(collectHistory(db.data.get(CATALOG_HISTORY_KEY),'v1',db.data.get('revision')),{media:[item.key],accounts:[]});
+});

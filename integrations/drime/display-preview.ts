@@ -120,14 +120,15 @@ type DisplayBudget={key:string;maxBytes:number;minFreeBytes:number};
 export const DRIME_DISPLAY_PILOT:Readonly<DisplayBudget>=Object.freeze({
  key:DISPLAY_PILOT_BUDGET_KEY,maxBytes:DISPLAY_PILOT_BUDGET,minFreeBytes:DISPLAY_ORIGINAL_HEADROOM,
 });
-type Tx={get<T>(key:string):Promise<T|undefined>;put<T>(key:string,value:T):Promise<void>};
+export type DisplayTx={get<T>(key:string):Promise<T|undefined>;put<T>(key:string,value:T):Promise<void>;put(entries:Record<string,unknown>):Promise<void>};
+type Tx=DisplayTx;
 export interface DisplayStorage {transaction<T>(fn:(tx:Tx)=>Promise<T>):Promise<T>}
 export interface DisplayMutationPort {
  getQuota():Promise<unknown>;
  storeSmall(file:{name:string;size:number;mime:string},bytes:ArrayBuffer):Promise<DrimeRemoteEntry>;
  verifyDisplayReceipt(parent:DrimeIdentity,remote:DrimeRemoteEntry,sha256:string):Promise<{verified:boolean}>;
 }
-type DisplayKeys={media:string;journal:string;deletion:string;reservation:string;revision:string};
+type DisplayKeys={media:string;journal:string;deletion:string;reservation:string;revision:string;writeRevision?:(tx:DisplayTx,from:string,to:string,key:string)=>Promise<unknown>};
 /** Exactly one read-only snapshot of the three related keys per operation.
  * Mutation paths still re-read their own guards within their transactions. */
 function readDisplayState(storage:DisplayStorage,keys:DisplayKeys){
@@ -243,7 +244,8 @@ export async function resumeDisplay(
    if(!next)return pending;
    const from=await tx.get<string>(keys.revision)??'legacy',to=crypto.randomUUID();
    await tx.put(keys.media,next.record);await tx.put(keys.journal,next.journal);
-   await tx.put(keys.reservation,next.reserved);await tx.put(keys.revision,to);
+   await tx.put(keys.reservation,next.reserved);
+   if(keys.writeRevision)await keys.writeRevision(tx,from,to,next.record.key);else await tx.put(keys.revision,to);
    return {status:'attached',transition:{from,to}} as DisplayResult;
   });
  }catch{return pending;}

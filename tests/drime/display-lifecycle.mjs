@@ -136,3 +136,15 @@ test('HD pilot protects originals and durable bounded allowance across devices a
  const worker=readFileSync('worker/index.ts','utf8');
  assert.match(worker,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
 });
+
+
+test('CAT02C2C2 HD attachment commits history with exact key, replay has no new revision',async()=>{
+ const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('./display-fixture.mjs');
+ const db=store(),{service}=mutation();db.data.set(CATALOG_HISTORY_KEY,emptyHistory('v1'));
+ const k={...keys,writeRevision:(tx,from,to,key)=>writeTrackedCatalogRevision(tx,keys.revision,from,to,{media:[key],accounts:[]})};
+ assert.equal((await m.finishDisplay(db,k,item.sha256Checksum,buffer(),service)).status,'attached');
+ const rev=db.data.get('revision'),h=db.data.get(CATALOG_HISTORY_KEY);
+ assert.deepEqual(collectHistory(h,'v1',rev),{media:[item.key],accounts:[]});
+ assert.equal((await m.finishDisplay(db,k,item.sha256Checksum,buffer(),service)).status,'already');assert.equal(db.data.get('revision'),rev);assert.deepEqual(db.data.get(CATALOG_HISTORY_KEY),h);
+ const plain=store();assert.equal((await run(plain,mutation().service)).status,'attached');assert.equal(plain.data.has(CATALOG_HISTORY_KEY),false);
+});

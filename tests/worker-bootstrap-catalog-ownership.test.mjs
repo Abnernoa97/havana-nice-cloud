@@ -266,7 +266,7 @@ test('registration and changed quota revisions are atomic; journal has only one 
  assert.ok(hd.indexOf('await finishDisplay(')<hd.indexOf('if(result.transition)'));
  assert.ok(hd.indexOf('if(result.transition)')<hd.indexOf('this.catalogRevisionJournal.record('));
  assert.ok(hd.indexOf('this.catalogRevisionJournal.record(')<hd.indexOf('this.notifyCatalogChanged()'));
- assert.match(hdOwner,/await tx.put\(keys.media,next.record\);await tx.put\(keys.journal,next.journal\);\s*await tx.put\(keys.reservation,next.reserved\);await tx.put\(keys.revision,to\);/);
+ assert.match(hdOwner,/await tx.put\(keys.media,next.record\);await tx.put\(keys.journal,next.journal\);\s*await tx.put\(keys.reservation,next.reserved\);\s*if\(keys.writeRevision\)await keys.writeRevision\(tx,from,to,next.record.key\);else await tx.put\(keys.revision,to\);/);
  const recovery=w.slice(w.indexOf('  async recoverDrimeDisplayPreview('),w.indexOf('  async beginDrimeUpload('));
  assert.match(recovery,/DRIME_DISPLAY_PREVIEW_ENABLED!==\s*'1'/);
  assert.match(recovery,/confirmed\?\.stage!=='catalogued'/);
