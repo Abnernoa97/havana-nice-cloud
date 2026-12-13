@@ -79,7 +79,7 @@ export async function handleNativeMaintenance(
   try {
     if (!request.body) return reply({ error: 'invalid_maintenance_query' }, 400);
     const reader = request.body.getReader();
-    const decoder = new TextDecoder('utf-8', { fatal: true });
+    const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
     let bytes = 0, raw = '';
     try {
       for (;;) {

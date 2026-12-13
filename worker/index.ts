@@ -2812,6 +2812,8 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
       }
     }
 
+    if(url.pathname==='/api/catalog/maintenance')return handleNativeMaintenance(request,q=>googleStore(env).readNativeMaintenance(q));
+
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
       // Authenticated usage; no DO read or private identifiers.
       const usage = await readCloudflareUsage(env, new Date(), url.searchParams.get('fresh') === '1');
@@ -2822,8 +2824,6 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         },
       });
     }
-
-    if(url.pathname==='/api/catalog/maintenance')return handleNativeMaintenance(request,q=>googleStore(env).readNativeMaintenance(q));
 
     // Private point lookup; no scan, provider or mutation.
     if (url.pathname === '/api/catalog/item' && request.method === 'GET') {

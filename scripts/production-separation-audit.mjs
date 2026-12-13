@@ -72,7 +72,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
   // NAT-SQL-01: authenticated saved-video maintenance only; transport unchanged.
-  "worker/native-maintenance.ts": "1b21d97f169f98d4b3e1b7e65f79faa2f4226470",
+  "worker/native-maintenance.ts": "3a19a73db9859d93107ecd6d0abcb312e7f315fd",
   "worker/catalog-durable-history.ts": "0478bc8fac5f443b6ef9376f1d6cb14444bf4e0a",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
@@ -219,7 +219,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='e81739c76653ca11222c82be7a093ff6f3878c42';
+const approvedWorkerBlob='9a16621204719189439d2d1b02903815684d5cac';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
