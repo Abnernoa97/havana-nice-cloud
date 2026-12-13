@@ -250,7 +250,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const snapshotProof = this.catalogRevisionJournal.certifySnapshot(revision, generation);
     if(snapshotProof&&!cached){
       this.certifiedSnapshotReads.rememberVerified(cacheKey,snapshot);
-      this.drimeReadCatalog.seed(snapshot.items,generation,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
+      this.drimeReadCatalog.seed(snapshot.items,this.catalogRevisionJournal.drimeGeneration,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
     }
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
@@ -1734,8 +1734,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   async getDrimeReadableMedia(key:string) {
-    const generation=this.catalogRevisionJournal.generation;
-    return this.drimeReadCatalog.read(key,generation,()=>this.catalogRevisionJournal.isQuiescent(generation),
+    const generation=this.catalogRevisionJournal.drimeGeneration;
+    return this.drimeReadCatalog.read(key,generation,()=>this.catalogRevisionJournal.isDrimeQuiescent(generation),
       ()=>this.getMedia(key),error=>classifyBootstrapStorageFailure(error)==='daily_quota');
   }
 
@@ -1885,7 +1885,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     files: DriveSyncFile[],
     auto = false,
   ): Promise<{ folders: number; media: number; updated: number }> {
-    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
+    const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation(account.id.startsWith('drime:')?'all':'google-only');
+    let endDrimeMutation:(()=>void)|undefined;
     try {
       const now = new Date().toISOString();
       const accountFolderKey = driveAccountFolderKey(account.id);
@@ -1894,9 +1895,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         auto ? this.getAutoDriveSyncCutoff(account.id) : Promise.resolve(null),
       ]);
       const allowAutoImport = (file: DriveSyncFile) => allowDriveAutoImport(file.createdTime, autoCutoff);
-      // Each 40-file Drive page used to read ALL folders and ALL media again.
-      // Reuse an in-memory snapshot only for the same account and runId. Any
-      // eviction, timeout, edit or competing sync causes a safe fresh SQL read.
+      // Reuse only the same account/run snapshot.
       const snapshot = await this.driveRunCache.getOrLoad(account.id, runId, async () => {
         // The page only resolves canonical Drive folder keys for this account.
         // Keep the historical media scan until account index coverage is proven.
@@ -2006,7 +2005,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const safeSize = safeDriveMediaSize(file.size);
 
         if (existing) {
-          // A physical Drive move never overrides a manually selected album.
           const updated: MediaRecord = projectUpdatedDriveMedia(
             existing, file, file.mimeType, safeSize, parentKey,
             parentRemoteId, runId, manuallyPlaced,
@@ -2031,6 +2029,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
         mediaCount += 1;
       }
 
+      // Malformed legacy key: fall back to the global barrier BEFORE writing.
+      if(Object.keys(pendingWrites).some(key=>key.startsWith(MEDIA_PREFIX+'drime:')))endDrimeMutation=this.catalogRevisionJournal.beginUntrackedMutation();
       const wroteEntries = Object.keys(pendingWrites).length > 0;
       try {
         if (wroteEntries) await this.withLegacyMediaMutation(async () => {
@@ -2067,15 +2067,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
                 indexWrites[indexKey] = record.key;
               }
             }
-            // A 40-file page fits the existing 128-entry bulk-write limit;
-            // keep the two puts in one transaction, including future page sizes.
             await tx.put(pendingWrites);
             if (Object.keys(indexWrites).length) await tx.put(indexWrites);
             this.auditPoint('drive','sync-page-transaction','writeKeys',Object.keys(pendingWrites).length+Object.keys(indexWrites).length);
           });
         });
-        // Keep ETag correct for actual per-page catalog changes. A no-op page
-        // no longer invalidates the whole gallery on both phones.
         if (wroteRoot || wroteEntries) await this.catalogChanged();
       } catch (error) {
         // Snapshot may contain unsaved in-memory mutations. Never reuse it.
@@ -2087,7 +2083,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         media: mediaCount,
         updated: updatedCount,
       };
-    } finally { endCatalogMutation(); }
+    } finally { endDrimeMutation?.(); endCatalogMutation(); }
   }
 
   async finishDriveSync(

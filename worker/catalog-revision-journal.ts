@@ -21,6 +21,8 @@ export class CatalogRevisionJournal {
   private edges: CatalogTransition[] = [];
   private barriers = 0;
   private epoch = 0;
+  private drimeEpoch = 0;
+  private drimeBarriers = 0;
   private snapshotProofs = new Map<string, { revision: string; generation: number; at: number }>();
 
   get generation(): number { return this.epoch; }
@@ -28,9 +30,19 @@ export class CatalogRevisionJournal {
     return this.barriers === 0 && this.epoch === generation;
   }
 
+  /** A proven Google-only page still interrupts whole-catalog continuity,
+   * but cannot invalidate Drime point descriptors. All unknown writers use
+   * the default global barrier, including overlapping/nested writes. */
+  get drimeGeneration(): number { return this.drimeEpoch; }
+  isDrimeQuiescent(generation: number): boolean {
+    return this.drimeBarriers === 0 && this.drimeEpoch === generation;
+  }
+
   /** Non-atomic legacy writes can precede their revision bump. Do not
    * permit a delta across the entire mutation, even if the write throws. */
-  beginUntrackedMutation(): () => void {
+  beginUntrackedMutation(scope: 'all' | 'google-only' = 'all'): () => void {
+    const affectsDrime = scope !== 'google-only';
+    if (affectsDrime) { this.drimeBarriers++; this.drimeEpoch++; }
     this.barriers++;
     this.epoch++;
     this.edges = [];
@@ -40,6 +52,7 @@ export class CatalogRevisionJournal {
       if (ended) return;
       ended = true;
       this.barriers--;
+      if (affectsDrime) { this.drimeBarriers--; this.drimeEpoch++; }
       this.epoch++;
       this.edges = [];
     };

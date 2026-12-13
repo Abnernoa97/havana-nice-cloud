@@ -368,9 +368,15 @@ test('every non-atomic catalog writer and orphan repair has a complete increment
    const stop=w.indexOf('\n  }',start);
    assert.ok(start>0&&stop>start,name);
    const s=w.slice(start,stop);
-   assert.match(s,/const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation\(\);\s+try \{/);
-   assert.match(s,/finally \{ endCatalogMutation\(\); \}/);
-   assert.ok(s.indexOf('beginUntrackedMutation()')<s.indexOf('await '),name);
+   if(name==='syncDriveBatch'){
+    assert.match(s,/beginUntrackedMutation\(account\.id\.startsWith\('drime:'\)\?'all':'google-only'\)/);
+    assert.match(s,/finally \{ endDrimeMutation\?\.\(\); endCatalogMutation\(\); \}/);
+    assert.ok(s.indexOf("key.startsWith(MEDIA_PREFIX+'drime:')")<s.indexOf('await this.ctx.storage.put(pendingWrites)'));
+   }else{
+    assert.match(s,/const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation\(\);\s+try \{/);
+    assert.match(s,/finally \{ endCatalogMutation\(\); \}/);
+   }
+   assert.ok(s.indexOf('beginUntrackedMutation(')<s.indexOf('await '),name);
    assert.ok(s.lastIndexOf('endCatalogMutation()')>s.lastIndexOf('await '),name);
  }
  const list=w.slice(w.indexOf('  async listMedia('),w.indexOf('  async listTrashedMedia('));
@@ -421,7 +427,7 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.match(s,/certifySnapshot\(revision, generation\)/);
  assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,5);
  assert.match(s,/const readStamp = this\.drimeReadCatalog\.stamp/);
- assert.match(s,/if\(snapshotProof&&!cached\)\{\s*this\.certifiedSnapshotReads\.rememberVerified\(cacheKey,snapshot\);\s*this\.drimeReadCatalog\.seed\(snapshot\.items,generation,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
+ assert.match(s,/if\(snapshotProof&&!cached\)\{\s*this\.certifiedSnapshotReads\.rememberVerified\(cacheKey,snapshot\);\s*this\.drimeReadCatalog\.seed\(snapshot\.items,this\.catalogRevisionJournal\.drimeGeneration,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));
  assert.match(s,/certifiedSnapshotReads\.run\(JSON\.stringify\(\[generation, revision\]\)/);
  assert.ok(s.indexOf('if (!snapshot || await this.getCatalogRevision() !== revision')>s.indexOf('return { accounts, folders, items }'));
@@ -784,4 +790,24 @@ test('SQL-05A scopes only Drime committed media invalidations to the Drime accou
  }
  assert.equal((worker.match(/this\.driveRunCache\.clearForAccount\(/g)||[]).length,4);
  assert.match(worker,/if \(record\.accountId === account\.id && record\.remoteId\)/);
+});
+
+
+test('GEN02 Google page barriers preserve warm and in-flight Drime descriptors without weakening full catalog continuity',async()=>{
+ const j=new CatalogRevisionJournal();const {DrimeReadCatalogMemory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('integrations/drime/read-catalog-memory.ts'),{mode:'transform'})).toString('base64'));
+ const cache=new DrimeReadCatalogMemory();const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'a',size:100};
+ const cold={...item,key:'drime:2',remoteId:'2'};let loads=0,release;
+ const readKey=(key,load)=>{const gen=j.drimeGeneration;return cache.read(key,gen,()=>j.isDrimeQuiescent(gen),()=>{loads++;return load();},()=>false,1000);};
+ cache.seed([item],j.drimeGeneration,cache.stamp,()=>j.isQuiescent(j.generation),0);
+ const proof=j.certifySnapshot('base',j.generation,0);const pending=readKey(cold.key,()=>new Promise(resolve=>release=resolve));
+ for(let i=0;i<400;i++){
+  const end=j.beginUntrackedMutation('google-only');assert.equal(j.isQuiescent(j.generation),false);assert.equal(j.isDrimeQuiescent(j.drimeGeneration),true);
+  assert.deepEqual((await readKey(item.key,()=>{throw Error('warm lookup')})).record,item);end();end();
+ }
+ assert.equal(j.renewSnapshot('base',proof,1000),false);release(cold);assert.deepEqual((await pending).record,cold);assert.equal(loads,1);
+ const google=j.beginUntrackedMutation('google-only'),global=j.beginUntrackedMutation();assert.equal(j.isDrimeQuiescent(j.drimeGeneration),false);assert.equal((await readKey(item.key,()=>{throw Error('global blocked')})).unavailable,true);
+ google();assert.equal(j.isDrimeQuiescent(j.drimeGeneration),false);global();assert.equal(j.isDrimeQuiescent(j.drimeGeneration),true);
+ assert.equal((await readKey(item.key,async()=>null)).missing,true);assert.equal(loads,2);
+ const worker=read('worker/index.ts');const getter=worker.slice(worker.indexOf('  async getDrimeReadableMedia('),worker.indexOf('  async getMedia('));
+ assert.match(getter,/catalogRevisionJournal\.drimeGeneration/);assert.match(getter,/isDrimeQuiescent\(generation\)/);
 });
