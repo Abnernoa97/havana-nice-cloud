@@ -949,3 +949,21 @@ test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in
  assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
  console.info('CAT02D4 synthetic delta: 6 changed records, 12 point reads, 0 scans, 0 writes; full media rows 12000');
 });
+
+
+test('CAT02E1 authenticated readiness route returns only boolean, no scan or mutation',async()=>{
+ const w=read('worker/index.ts');
+ const begin=w.indexOf("    if(url.pathname==='/api/admin/catalog-history-status'");
+ const end=w.indexOf("    if (url.pathname === '/api/admin/cloudflare-usage'",begin);
+ assert.ok(begin>w.indexOf('if (!authenticated) {')&&end>begin);
+ assert.match(w,/async durableArmReady\(\)\{return this.ctx.storage.transaction\(inspectDurableArm\);\}/);
+ const source=w.slice(begin,end);
+ assert.doesNotMatch(source,/\.list\(|\.put\(|\.delete\(|fetch\(/);
+ let state=true,fail=false,calls=0;
+ const route=new Function('googleStore','json','return async function(request,url,env){'+source+'}')(()=>({durableArmReady:async()=>{calls++;if(fail)throw Error('private');return state;}}),(body,init)=>Response.json(body,init));
+ const url=new URL('https://fixture.invalid/api/admin/catalog-history-status');
+ const call=()=>route(new Request(url),url,{});
+ let response=await call();assert.deepEqual(await response.json(),{ready:true});assert.match(response.headers.get('cache-control'),/no-store/);
+ state=false;response=await call();assert.deepEqual(await response.json(),{ready:false});
+ fail=true;response=await call();assert.equal(response.status,503);assert.deepEqual(await response.json(),{ready:false});assert.equal(calls,3);
+});

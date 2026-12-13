@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -324,6 +324,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async renewCatalogProof(revision:string,proof:string):Promise<boolean>{
     return this.catalogRevisionJournal.renewSnapshot(revision,proof);
   }
+  async durableArmReady(){return this.ctx.storage.transaction(inspectDurableArm);}
 
   /** Shared duplicate reads: exact revision only; cold path retains orphan repair. */
   async listDuplicateUploadCandidates(operation:'duplicates-upload'|'duplicates-analysis'|'duplicates-analysis-recheck'='duplicates-upload'): Promise<MediaRecord[]> {
@@ -2648,7 +2649,6 @@ const httpSqlAudit=new SqlAudit();
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
-    // Synthetic cache keys are never routable, even by an authenticated client.
     if(url.pathname.startsWith(DRIME_EDGE_PREFIX))return new Response(null,{status:404,headers:{'cache-control':'private, no-store'}});
     const accessPassword = getAppAccessPassword(env);
     const authenticated = await isAuthenticated(request, env);
@@ -2774,12 +2774,10 @@ export default {
       catch{return json({error:'drime_cleanup_unconfirmed'},{status:503,headers});}
     }
 
-    // Authenticated above. Drime owns diagnostics.
     if (url.pathname === '/api/storage/drime/diagnostics' && request.method === 'POST') {
       return handleDrimeDiagnostics(request,url.origin,cursor=>googleStore(env).inspectDrimeUploads(cursor));
     }
 
-    // Existing private session; no Google catalog read, token exposure or polling.
     if (url.pathname === '/api/storage/drime' && request.method === 'GET') {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
       try {
@@ -2796,7 +2794,6 @@ export default {
       }
     }
 
-    // Explicit authenticated synthetic test, never invoked by profile GET.
     if (url.pathname === '/api/storage/drime/test' && request.method === 'POST') {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
       if (request.headers.get('origin') !== url.origin ||
@@ -2814,9 +2811,12 @@ export default {
       }
     }
 
+    if(url.pathname==='/api/admin/catalog-history-status'&&request.method==='GET'){
+      const headers={'cache-control':'private,no-store'};
+      try{return json({ready:await googleStore(env).durableArmReady()},{headers});}catch{return json({ready:false},{status:503,headers});}
+    }
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
-      // Never return account IDs, namespace IDs or the API token to the browser.
-      // Auth happens above; this endpoint never calls our Durable Object.
+      // Authenticated usage; no DO read or private identifiers.
       const usage = await readCloudflareUsage(env, new Date(), url.searchParams.get('fresh') === '1');
       return json(usage, {
         headers: {
