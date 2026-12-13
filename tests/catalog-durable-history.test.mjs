@@ -252,3 +252,15 @@ test('CAT02C4A media page and index commit with history or roll back; structure 
  const prior=disk.revision,structural={'folder:x':{key:'x'},'media:c':{key:'c'}};
  await commitTrackedMediaChange(storage,'revision',projectSyncHistoryKeys(structural,'media:'),tx=>tx.put(structural));assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],prior,disk.revision),null);assert.equal(disk['folder:x'].key,'x');assert.equal(transactions,3);
 });
+
+
+test('CAT02C4C bounded repair batches survive partial failure with revision, no original or other row mutation',async()=>{
+ const disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),'media:keep':{key:'keep',folderKey:'valid'}};
+ const rows=Array.from({length:201},(_,i)=>['media:r'+i,{key:'r'+i,folderKey:'missing',remoteId:'remote'+i}]);
+ Object.assign(disk,Object.fromEntries(rows));let attempts=0,fail=true;
+ const storage={transaction:async fn=>{attempts++;const copy=restart(disk);await fn({get:async k=>copy[k],put:async(k,v)=>{if(fail&&attempts===2&&typeof k==='object'&&CATALOG_HISTORY_KEY in k)throw Error('repair revision failed');if(typeof k==='string')copy[k]=v;else Object.assign(copy,restart(k));},delete:async keys=>{for(const k of keys)delete copy[k];}});Object.assign(disk,copy);}};
+ const repair=async entries=>{for(let i=0;i<entries.length;i+=100)await writeFolderStructure(storage,'revision',Object.fromEntries(entries.slice(i,i+100).map(([k,r])=>[k,{...r,folderKey:null}])),true);};
+ await assert.rejects(repair(rows),/repair revision failed/);
+ assert.equal(disk['media:r99'].folderKey,null);assert.equal(disk['media:r100'].folderKey,'missing');assert.equal(disk['media:r200'].folderKey,'missing');assert.notEqual(disk.revision,'r0');assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),null);
+ const rev=disk.revision;fail=false;await repair(rows.slice(100));assert.notEqual(disk.revision,rev);assert.equal(disk['media:r200'].folderKey,null);assert.equal(disk['media:r200'].remoteId,'remote200');assert.deepEqual(disk['media:keep'],{key:'keep',folderKey:'valid'});assert.equal(attempts,4);
+});

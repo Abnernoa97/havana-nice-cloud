@@ -1171,23 +1171,23 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
     // Repair requires fresh reads of both namespaces.
     if (knownFolders && repairRecords.length) return this.listMedia(auditOperation);
-    // Only pure write-set projection is delegated; this Durable Object remains
-    // responsible for catalog reads, writes and revision tracking.
+    // Storage remains owned by this Durable Object.
     const repairEntries = projectCatalogRepairEntries(repairRecords, MEDIA_PREFIX);
 
-    // Durable Object bulk put accepts at most 128 entries. A large group
-    // of orphaned album records must never make the entire catalog return 500.
+    // Keep bounded 100-row repair batches.
     if (repairEntries.length) {
       const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
       try {
         for (let index = 0; index < repairEntries.length; index += 100) {
           await this.withLegacyMediaMutation(async () => {
-            await this.ctx.storage.put(Object.fromEntries(repairEntries.slice(index, index + 100)));
+            const writes=Object.fromEntries(repairEntries.slice(index, index + 100));
+            if(this.historyEnabled()){this.driveRunCache.clear();await this.writeFolderCatalog(writes);}
+            else await this.ctx.storage.put(writes);
           });
         }
         if (repairEntries.length) {
           this.driveRunCache.clear();
-          await this.catalogChanged();
+          if(!this.historyEnabled())await this.catalogChanged();
         }
       } finally { endCatalogMutation(); }
     }

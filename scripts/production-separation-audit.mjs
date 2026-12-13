@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='ad15fcf1b54161ed31dcf2cdca2ef57e390464a7';
+const approvedWorkerBlob='47e1fff8cc0982b42a5ac539580ab3a2c8bf10f5';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -330,6 +330,9 @@ assert.match(worker, /projectVisibleCatalogMedia\(records, validFolderKeys\)/);
 assert.match(worker, /projectTrashedCatalogMedia\(records\)/);
 assert.match(worker, /projectCatalogRepairEntries\(repairRecords, MEDIA_PREFIX\)/);
 assert.match(worker, /repairEntries\.slice\(index, index \+ 100\)/);
+const repairOwner=worker.slice(worker.indexOf('  async listMedia('),worker.indexOf('  async listTrashedMedia('));
+assert.match(repairOwner,/if\(this.historyEnabled\(\)\)\{this.driveRunCache.clear\(\);await this.writeFolderCatalog\(writes\);\}\s+else await this.ctx.storage.put\(writes\)/);
+assert.match(repairOwner,/if\(!this.historyEnabled\(\)\)await this.catalogChanged\(\)/);
 assert.match(catalogViews, /export function projectVisibleCatalogMedia/);
 assert.match(catalogViews, /export function projectTrashedCatalogMedia/);
 assert.match(catalogViews, /export function projectCatalogRepairEntries/);
