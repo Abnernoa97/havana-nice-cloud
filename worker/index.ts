@@ -2877,8 +2877,8 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         if (env.CATALOG_DELTA_ENABLED === '1' &&
             request.headers.get('x-hn-catalog-delta') === '1') {
           stage = 'catalog';
-          const applicationTag = request.headers.get('x-hn-catalog-version');
-          const standardTag = request.headers.get('if-none-match');
+          const applicationTag = request.headers.get('x-hn-catalog-version')?.replace(/^W\//,'');
+          const standardTag = request.headers.get('if-none-match')?.replace(/^W\//,'');
           const baseTag = applicationTag ?? standardTag;
           const baseMatch = baseTag?.match(/^"hn-catalog-([A-Za-z0-9_-]{1,128})"$/);
           const snapshotProof = request.headers.get('x-hn-catalog-snapshot-proof');
@@ -2892,7 +2892,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
                 headers: { 'cache-control': 'private, no-store', etag: deltaTag },
               });
             }
-          }
+          } else console.info('hn-catalog-delta-skip',{base:!!baseMatch,agree:!applicationTag||!standardTag||applicationTag===standardTag,proof:validSnapshotCertificate(snapshotProof)});
             const snapshot = await store.readCertifiedCatalogSnapshot();
           if (!snapshot) {
             return json({ error: 'bootstrap_catalog_changed_during_read' }, {

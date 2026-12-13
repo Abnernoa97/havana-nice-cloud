@@ -613,3 +613,20 @@ test('SQL06B2A delta merger is loaded on demand, keeping the initial entry budge
  assert.doesNotMatch(helperSource,/function applyCertifiedCatalogDelta|function negotiateCatalogBootstrap/);
  assert.doesNotMatch(main,/^import[^\n]*negotiateCatalogBootstrap/m);
 });
+
+test('SQL06B2D weak catalog validators preserve exact revision and conflict rejection',()=>{
+  assert.equal(clientHasCurrentCatalogVersion(new Headers({'If-None-Match':'W/'+version}),version),true);
+  assert.equal(clientHasCurrentCatalogVersion(new Headers({'If-None-Match':'W/'+version,'X-HN-Catalog-Version':version}),version),true);
+  assert.equal(clientHasCurrentCatalogVersion(new Headers({'If-None-Match':'"old"','X-HN-Catalog-Version':version}),version),false);
+  for(const tag of ['*','W/"old"',version+', "old"','W/W/'+version]){
+    assert.equal(clientHasCurrentCatalogVersion(new Headers({'If-None-Match':tag}),version),false);
+  }
+  const base=deltaBase(), delta=deltaPayload();
+  const strong='"hn-catalog-revision-b"', weak='W/'+strong;
+  const result=applyCertifiedCatalogDelta(base,'W/'+goodEtag,certificateA,delta,weak);
+  assert.ok(result);
+  assert.equal(result.etag,weak);
+  assert.equal(result.data.items.length,3);
+  assert.equal(applyCertifiedCatalogDelta(base,'W/'+goodEtag,certificateA,delta,'W/"wrong"'),null);
+  assert.equal(applyCertifiedCatalogDelta(base,'W/'+goodEtag,'c1.invalid',delta,weak),null);
+});

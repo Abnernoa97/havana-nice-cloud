@@ -474,7 +474,9 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  const outcome="console.info('hn-catalog-delta-result',{ok:!!delta});";
  assert.equal(negotiation.split(outcome).length,2);
  assert.match(negotiation,/const delta = await store\.readCatalogDelta\(baseMatch\[1\], snapshotProof\);\s*console\.info\('hn-catalog-delta-result',\{ok:!!delta\}\);\s*if \(delta\)/);
- assert.doesNotMatch(negotiation.replace(outcome,''),/\.put\(|\.delete\(|fetch\(|console\./);
+ const skip="console.info('hn-catalog-delta-skip',{base:!!baseMatch,agree:!applicationTag||!standardTag||applicationTag===standardTag,proof:validSnapshotCertificate(snapshotProof)});";
+ assert.equal(negotiation.split(skip).length,2);
+ assert.doesNotMatch(negotiation.replace(outcome,'').replace(skip,''),/\.put\(|\.delete\(|fetch\(|console\./);
  assert.equal((w.match(/store\.readCatalogDelta\(/g)||[]).length,1);
  assert.equal((w.match(/store\.readCertifiedCatalogSnapshot\(/g)||[]).length,2);
  assert.ok(flow.includes('legacySnapshot.revision === revision'));
@@ -773,12 +775,16 @@ test('SQL recovery full response retains an already-certified base; never certif
  assert.equal(scans,1);
  assert.equal(splitReads,0);
  rev='r2';
- const current={data:recovered.payload,etag:tag('r1')};
+ const current={data:recovered.payload,etag:'W/'+tag('r1')};
  const next=await negotiateCatalogBootstrap(current,recovered.snapshotProof,call(current,recovered.snapshotProof),()=>true,()=>{});
  assert.equal(next.usedDelta,true);
  assert.equal(next.payload.items[0].name,'updated');
  assert.equal(scans,1,'next registration must not require a second complete catalog read');
  assert.equal(deltas,2);
+ const weakCurrent=await route(new Request(url,{headers:{'x-hn-catalog-version':'W/'+tag('r2'),'if-none-match':tag('r2')}}),url,env);
+ assert.equal(weakCurrent.status,304);assert.equal(scans,1);
+ const conflict=await route(new Request(url,{headers:{'x-hn-catalog-delta':'1','x-hn-catalog-version':tag('r1'),'if-none-match':tag('other'),'x-hn-catalog-snapshot-proof':proof}}),url,env);
+ assert.equal(conflict.status,200);assert.equal(deltas,2);assert.equal(scans,2);
  const legacy=()=>route(new Request(url),url,env);
  certified=false;
  assert.equal((await legacy()).headers.get('x-hn-catalog-snapshot-proof'),null);

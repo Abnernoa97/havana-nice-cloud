@@ -32,8 +32,8 @@ export function applyCertifiedCatalogDelta(
   const proof = base.catalogIntegrity as CatalogObject;
   if (!catalogRevision(delta.baseRevision) || delta.baseRevision !== proof.revision ||
       !catalogRevision(delta.revision) || delta.revision === delta.baseRevision ||
-      baseEtag !== '"hn-catalog-' + delta.baseRevision + '"' ||
-      responseEtag !== '"hn-catalog-' + delta.revision + '"' ||
+      baseEtag.replace(/^W\//, '') !== '"hn-catalog-' + delta.baseRevision + '"' ||
+      responseEtag.replace(/^W\//, '') !== '"hn-catalog-' + delta.revision + '"' ||
       !validSnapshotCertificate(delta.snapshotProof) || delta.snapshotProof === baseProof) return null;
   if (!Array.isArray(delta.mediaUpserts) || !Array.isArray(delta.removedMediaKeys) ||
       !Array.isArray(delta.accountUpserts)) return null;

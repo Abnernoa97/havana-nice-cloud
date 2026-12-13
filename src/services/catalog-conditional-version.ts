@@ -13,8 +13,10 @@ export function catalogVersionRequestHeaders(etag: string | null | undefined): R
 }
 
 export function clientHasCurrentCatalogVersion(headers: Headers, etag: string): boolean {
-  return headers.get('if-none-match') === etag ||
-    headers.get('x-hn-catalog-version') === etag;
+  const standard = headers.get('if-none-match')?.replace(/^W\//, '');
+  const application = headers.get('x-hn-catalog-version')?.replace(/^W\//, '');
+  return (!standard || !application || standard === application) &&
+    (standard === etag || application === etag);
 }
 
 /**
