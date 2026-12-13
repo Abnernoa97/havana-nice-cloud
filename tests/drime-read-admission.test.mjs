@@ -467,28 +467,36 @@ test('opening an active Drime photo requires its direct locator and session, not
  assert.match(v,/const canRequestOriginal=canOpenDirect\|\|/);
 });
 
-test('startup online index is independent of offline opt-in, SQL and current catalog proof',async()=>{
+test('startup online index remains independent of offline opt-in, SQL and authorization; signed proof is continuity only',async()=>{
  const app=readFileSync('src/app/App.tsx','utf8');
  const engine=readFileSync('src/features/offline/engine.ts','utf8');
  const storage=engine.slice(engine.indexOf('const ONLINE_STARTUP_CATALOG_KEY'),engine.indexOf('/** Last genuinely verified device inventory'));
  assert.match(storage,/ONLINE_STARTUP_CATALOG_KEY = 'online-startup-catalog-v1'/);
  assert.doesNotMatch(storage,/offlineSettings\(|serializeOfflineWrite\(|fetch\(|saveOfflineCatalog\(/);
- assert.match(storage,/setRecord\('meta', \{ id: ONLINE_STARTUP_CATALOG_KEY, data: snapshot, etag \}/);
+ assert.match(storage,/setRecord\('meta', \{ id: ONLINE_STARTUP_CATALOG_KEY, data: snapshot, etag, snapshotProof:startupCatalogProof\(proof,etag\) \}/);
  assert.match(storage,/removeRecord\('meta', ONLINE_STARTUP_CATALOG_KEY\)/);
  const start=app.indexOf('      const restoreOnlineStartupIndex=async()=>{');
  const end=app.indexOf('      try {\n        const sessionCheck',start);
  assert.ok(start>=0&&end>start);
  const body=app.slice(start,end);
- const execute=new Function('onlineIndexRead','previous','hasVerifiedBootstrapCatalog','navigator','liveCatalogRef','onlineStartupIndexRef','onlineStartupSavedEtagRef','setAwaitingOnlineSession','setCatalogRecovery','setOfflineMode','setGoogleStatus','setGoogleAccounts','setFolders','setMediaItems',body+';return restoreOnlineStartupIndex();');
+ const execute=new Function('onlineIndexRead','previous','hasVerifiedBootstrapCatalog','navigator','liveCatalogRef','onlineStartupIndexRef','onlineStartupSavedEtagRef','catalogProofRef','setAwaitingOnlineSession','setCatalogRecovery','setOfflineMode','setGoogleStatus','setGoogleAccounts','setFolders','setMediaItems',body+';return restoreOnlineStartupIndex();');
  const index={etag:'"hn-catalog-test"',data:{google:{configured:true},accounts:[{id:'a'}],folders:[{key:'f'}],items:[{key:'m'}]}};
  const simulate=async(saved,previous,online)=>{
-  const changes=[],live={current:null},startup={current:false},etag={current:null};
-  await execute(Promise.resolve(saved),previous,(data,tag)=>data===index.data&&tag===index.etag,{onLine:online},live,startup,etag,...Array.from({length:7},(_,i)=>x=>changes.push([i,x])));
-  return {changes,live,startup,etag};
+  const changes=[],live={current:null},startup={current:false},etag={current:null},proof={current:null};
+  await execute(Promise.resolve(saved),previous,(data,tag)=>data===index.data&&tag===index.etag,{onLine:online},live,startup,etag,proof,...Array.from({length:7},(_,i)=>x=>changes.push([i,x])));
+  return {changes,live,startup,etag,proof};
  };
  const ready=await simulate(index,null,true);
  assert.equal(ready.live.current,index);
  assert.equal(ready.startup.current,true);
+ assert.equal(ready.proof.current,null);
+ const signed={...index,snapshotProof:'c1.'+'a'.repeat(64)};
+ const restored=await simulate(signed,null,true);
+ assert.equal(restored.proof.current.data,signed.data);
+ assert.equal(restored.proof.current.etag,signed.etag);
+ assert.equal(restored.proof.current.proof,signed.snapshotProof);
+ assert.equal((await simulate(null,signed,true)).proof.current,null);
+ assert.equal((await simulate(signed,null,false)).proof.current,null);
  assert.deepEqual(ready.changes.at(-1),[6,index.data.items]);
  assert.equal((await simulate(null,index,true)).live.current,index);
  assert.equal((await simulate(index,null,false)).live.current,null);
