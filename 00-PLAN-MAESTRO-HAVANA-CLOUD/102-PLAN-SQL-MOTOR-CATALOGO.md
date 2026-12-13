@@ -70,3 +70,5 @@ C3B2B CI49074821459 extended 434/436: two static ownership checks failed after e
 
 ## CAT02C3B3 — actualización puntual de metadatos y eliminación de registro (gate apagado)
 C3B2B validado CI49074929579 ambos success, 436/436 extendidas. Candidato: updateMedia con gate on confirma revisión e historial junto al registro; deleteMedia lee registro actual en transacción, conserva proyección de índice y rota continuidad (no simula upsert de fila ausente). Gate off conserva ruta y operaciones storage. Sin provider calls ni borrados reales. Prueba rollback en ambos casos, conservación de índice y de registro ajeno. Primer borrador excedió presupuesto; se condensó adaptador, sin elevar límite. Pendiente QA. Quedan hidden/account/sync/orphan repair y certificación; no activar. Producción 1506.
+
+C3B3 CI49075257632: PWA/Worker success, extended 436/437. GEN02B extracted Store lacked new historyEnabled method; include actual source method in fixture, preserve default gate off and all nested deletion/Drime generation assertions. No runtime change, pending CI. Account/hidden deferred until validated.

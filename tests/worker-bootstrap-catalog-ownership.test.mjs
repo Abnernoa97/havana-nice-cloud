@@ -824,7 +824,10 @@ test('GEN02 Google page barriers preserve warm and in-flight Drime descriptors w
 test('GEN02B actual finish, nested deletion and account writers preserve Drime only for Google keys',async()=>{
  const w=read('worker/index.ts');
  const extract=name=>{const start=w.indexOf('  async '+name+'(');return w.slice(start,w.indexOf('\n  }',start)+4);};
- const body=['finishDriveSync','deleteMedia','upsertGoogleAccount'].map(extract).join('\n');
+ const gateStart=w.indexOf('  private historyEnabled()');
+ assert.ok(gateStart>0);
+ const gate=w.slice(gateStart,w.indexOf('\n',gateStart));
+ const body=[gate,...['finishDriveSync','deleteMedia','upsertGoogleAccount'].map(extract)].join('\n');
  const js=stripTypeScriptTypes('class Store {\n'+body+'\n}',{mode:'strip'});
  const deps={MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',ACCOUNT_PREFIX:'account:',DRIVE_FOLDER_PARENT_PREFIX:'parent:',HIDDEN_DRIVE_FOLDER_PREFIX:'hidden:',expandHiddenDriveDescendants:()=>new Set(),projectHiddenDriveSyncFlags:()=>({}),shouldRemoveHiddenDriveMedia:r=>r.hidden===true,shouldRemoveStaleDriveMedia:r=>r.stale===true,shouldRemoveHiddenDriveFolder:()=>false,shouldRemoveStaleDriveFolder:()=>false,projectFinishedDriveSyncAccount:a=>a,projectMediaIndexedDeleteKeys:k=>[k],remoteMediaIndexKey:()=> 'index:x'};
  const Store=new Function(...Object.keys(deps),js+'\nreturn Store;')(...Object.values(deps));
