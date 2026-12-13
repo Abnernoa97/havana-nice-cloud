@@ -77,3 +77,26 @@ test('D: authoritative recent account timestamp protects a second automatic devi
   assert.ok(drive.includes('if (!finalCatalogConfirmed && (removedMedia > 0 || foldersFound > 0))'));
   assert.ok(drive.includes('finalCatalogConfirmed = refreshed != null'));
 });
+
+
+test('SQL06A temporary server pause rejects automatic first and continuation pages before any storage or provider call; manual unchanged',async()=>{
+ const worker=readFileSync('worker/index.ts','utf8');
+ const start=worker.indexOf("if (url.pathname === '/api/google/sync' && request.method === 'POST')");
+ const end=worker.indexOf('      const store = googleStore(env);',start);
+ assert.ok(start>worker.indexOf('if (!authenticated) {')&&end>start);
+ const code=stripTypeScriptTypes('async function route(request,url,env){'+worker.slice(start,end)+'return new Response(null,{status:204});}}',{mode:'strip'});
+ const route=new Function('json',code+';return route;')((body,init)=>Response.json(body,init));
+ const url=new URL('https://fixture.invalid/api/google/sync');
+ const call=(body,flag)=>route(new Request(url,{method:'POST',body:JSON.stringify(body)}),url,{GOOGLE_AUTO_FULL_SYNC_PAUSED:flag});
+ for(const pageToken of [null,'next']){
+  const body={accountId:'a',runId:'run',auto:true,pageToken};
+  const paused=await call(body,'1');assert.equal(paused.status,409);assert.deepEqual(await paused.json(),{error:'drive_auto_sync_paused'});
+  assert.equal((await call({...body,auto:false},'1')).status,204);
+  assert.equal((await call(body,'0')).status,204);
+  assert.equal((await call(body,undefined)).status,204);
+ }
+ assert.equal((await call({auto:false},'1')).status,400);
+ const coordinator=readFileSync('src/features/drive/runDriveSync.ts','utf8');
+ assert.match(coordinator,/if \(automatic && data.error === 'drive_auto_sync_paused'\) throw new Error\('AUTO_PAUSED'\)/);
+ assert.ok(coordinator.indexOf("throw new Error('AUTO_PAUSED');",coordinator.indexOf("data.error === 'drive_auto_sync_paused'"))<coordinator.indexOf('foldersFound +='));
+});

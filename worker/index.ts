@@ -140,6 +140,7 @@ interface Env {
   CATALOG_DURABLE_HISTORY_WRITE_ENABLED?:string;
   CATALOG_DURABLE_PROOF_SECRET?:string;
   CATALOG_DURABLE_ARM_ENABLED?:string;
+  GOOGLE_AUTO_FULL_SYNC_PAUSED?:string;
   NATIVE_GOOGLE_DIRECT_INDEX_ENABLED?: string;
 }
 
@@ -4465,6 +4466,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         auto?: boolean;
       } | null;
 
+      if(body?.auto===true&&env.GOOGLE_AUTO_FULL_SYNC_PAUSED==='1')return json({error:'drive_auto_sync_paused'},{status:409});
       const accountId = body?.accountId?.trim();
       const runId = body?.runId?.trim();
 
@@ -4487,9 +4489,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         }, { status: 409 });
       }
 
-      // A second phone may have finished since this client's last snapshot.
-      // Recheck the authoritative timestamp only for an automatic first page;
-      // manual runs and continuation pages must always retain their behavior.
+      // Recheck first-page automatic sync against authoritative time.
       if (body?.auto === true && !body.pageToken && isRecentDriveFullSync(account.lastSyncAt, Date.now())) {
         return json({
           accountId: account.id, email: account.email, done: true, nextPageToken: null,

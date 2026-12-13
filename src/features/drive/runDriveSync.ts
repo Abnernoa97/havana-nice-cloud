@@ -125,6 +125,7 @@ export async function runDriveSync(
           };
 
           if (!response.ok) {
+            if (automatic && data.error === 'drive_auto_sync_paused') throw new Error('AUTO_PAUSED');
             if (data.error === 'drive_full_access_required') {
               throw new Error(`AUTH:${account.id}`);
             }
