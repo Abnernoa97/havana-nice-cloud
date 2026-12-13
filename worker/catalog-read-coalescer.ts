@@ -9,11 +9,11 @@ export class CatalogReadCoalescer<T> {
   private verified: { revision: string; value: T; at: number } | null = null;
 
   private readonly maxSerializedUnits: number;
-  constructor(maxSerializedUnits = 2_000_000) { this.maxSerializedUnits = maxSerializedUnits; }
+  constructor(maxSerializedUnits = 2_000_000, private readonly retainExactRevision = false) { this.maxSerializedUnits = maxSerializedUnits; }
 
   getVerified(revision: string, now = Date.now()): T | null {
     const hit = this.verified;
-    if (!hit || hit.revision !== revision || now < hit.at || now - hit.at >= 30_000) {
+    if (!hit || hit.revision !== revision || now < hit.at || (!this.retainExactRevision && now - hit.at >= 30_000)) {
       this.verified = null;
       return null;
     }
@@ -53,9 +53,11 @@ export class TrashSnapshotCache<T extends { key: string; trashedAt?: string | nu
     readChanged: (keys: string[]) => Promise<(T | undefined)[]>,
     now = Date.now()): Promise<T[] | null> {
     const entry = this.entry;
-    if (!entry || entry.generation !== generation || now < entry.at || now - entry.at >= 30_000)
-      return null;
+    if (!entry || entry.generation !== generation || now < entry.at) return null;
+    // An exact revision is authoritative regardless of age; changed revisions
+    // retain the existing short window and require a certified change chain.
     if (entry.revision === revision) return entry.items;
+    if (now - entry.at >= 30_000) return null;
     const keys = changes(entry.revision);
     if (!keys || keys.length > 128) return null;
     const trashedKeys = new Set(entry.items.map(item => item.key));

@@ -841,3 +841,31 @@ test('GEN02B actual finish, nested deletion and account writers preserve Drime o
  assert.equal((await simulate(new Map(), 'drime:primary')).changed,true);
  assert.equal((await simulate(new Map([['media:drime:x',{key:'other',stale:true}]]),'google-1',true)).changed,true);
 });
+
+
+test('CAT01 unchanged certified catalog and duplicate projections retain exact revision without age expiry',()=>{
+ const c=new CatalogReadCoalescer(8_000_000,true),snapshot={accounts:[],folders:[],items:[{key:'one'}]};
+ c.rememberVerified('g0:r1',snapshot,1000);
+ const later=1000+365*24*60*60*1000;
+ for(let i=0;i<60;i++)assert.strictEqual(c.getVerified('g0:r1',later+i*60000),snapshot);
+ assert.equal(c.getVerified('g0:r2',later),null);
+ c.rememberVerified('g0:r2',snapshot,later);
+ assert.equal(c.getVerified('g1:r2',later+1),null);
+ c.rememberVerified('g1:r2',{items:['x'.repeat(8_000_001)]},later);assert.equal(c.getVerified('g1:r2',later+1),null);
+ c.rememberVerified('g1:r2',snapshot,later);assert.equal(c.getVerified('g1:r2',later-1),null);
+ const w=read('worker/index.ts');assert.match(w,/duplicateUploadReads = new CatalogReadCoalescer<MediaRecord\[\]>\(8_000_000,true\)/);
+ assert.match(w,/certifiedSnapshotReads = new CatalogReadCoalescer<\{ accounts: PublicGoogleAccount\[\]; folders: FolderRecord\[\]; items: MediaRecord\[\] \} \| null>\(8_000_000,true\)/);
+});
+
+test('CAT01 trash exact revision survives age, but changed revision and generation remain fail closed',async()=>{
+ const {TrashSnapshotCache}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-read-coalescer.ts'),{mode:'transform'})).toString('base64'));
+ const cache=new TrashSnapshotCache();const rows=[{key:'trashed',trashedAt:'yesterday'}];let pointReads=0,chainReads=0;
+ const chain=()=>{chainReads++;return ['live'];},points=async()=>{pointReads++;return [{key:'live'}];};
+ cache.remember(1,'r1',rows,1000);
+ assert.strictEqual(await cache.reuse(1,'r1',chain,points,365*86400000),rows);assert.equal(pointReads+chainReads,0);
+ assert.equal(await cache.reuse(1,'r2',chain,points,365*86400000),null);
+ assert.equal(await cache.reuse(2,'r1',chain,points,2000),null);
+ assert.strictEqual(await cache.reuse(1,'r2',chain,points,2000),rows);assert.equal(pointReads,1);
+ assert.equal(await cache.reuse(1,'r2',()=>['trashed'],points,2000),null);
+ assert.equal(await cache.reuse(1,'r1',chain,points,999),null);
+});

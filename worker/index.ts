@@ -223,10 +223,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly bootstrapAccountReads = new CatalogReadCoalescer<PublicGoogleAccount[]>();
   private readonly bootstrapFolderReads = new CatalogReadCoalescer<FolderRecord[]>();
   private readonly bootstrapMediaReads = new CatalogReadCoalescer<MediaRecord[]>();
-  private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>(8_000_000);
+  private readonly duplicateUploadReads = new CatalogReadCoalescer<MediaRecord[]>(8_000_000,true);
   private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly trashSnapshot = new TrashSnapshotCache<MediaRecord>();
-  private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000);
+  private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000,true);
 
   /** Certify snapshots only for the same stable revision and mutation generation. */
   async readCertifiedCatalogSnapshot() {
