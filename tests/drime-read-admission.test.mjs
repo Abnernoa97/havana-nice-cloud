@@ -32,15 +32,15 @@ test('actual provider cooldown survives concurrent success and shorter overlappi
  assert.equal(a.admit('media',133000),21);
  assert.equal(a.admit('thumbnail',154000),0);
 });
-test('verified sidecar memory coalesces, expires and rejects changed identities',async()=>{
+test('verified thumbnail memory coalesces without age expiry and rejects changed identities',async()=>{
  const {DrimeThumbnailMemory}=await load('integrations/drime/read-admission.ts');const m=new DrimeThumbnailMemory(1024,4,1000);let calls=0;
  const record={key:'drime:1',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:123,mimeType:'image/jpeg',uploadedAt:'v1',drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:'a'.repeat(64)}};
  const loadImage=async()=>{calls++;return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}})};
  const rs=await Promise.all([m.read(record,loadImage,100),m.read(record,loadImage,100)]);assert.equal(calls,1);assert.deepEqual(rs.map(r=>r.headers.get('x-hn-drime-memory')),['MISS','COALESCED']);
  assert.equal((await m.read(record,loadImage,500)).headers.get('x-hn-drime-memory'),'HIT');assert.equal(calls,1);
  await m.read({...record,uploadedAt:'v2'},loadImage,500);assert.equal(calls,2);
- await m.read(record,loadImage,1200);assert.equal(calls,3);
- await m.read({...record,drimeThumbnail:undefined},loadImage,1300);assert.equal(calls,4);
+ assert.equal((await m.read(record,loadImage,365*86400000)).headers.get('x-hn-drime-memory'),'HIT');assert.equal(calls,2);
+ await m.read({...record,drimeThumbnail:undefined},loadImage,365*86400000+1);assert.equal(calls,3);
  const limited=await m.read({...record,key:'drime:3'},async()=>new Response(null,{status:429,headers:{'retry-after':'2','x-hn-drime-admission':'local'}}),1300);assert.equal(limited.status,429);assert.equal(limited.headers.get('x-hn-drime-admission'),'local');
 });
 
@@ -54,7 +54,8 @@ test('device memory reuses exact live Drime derivative across gallery and viewer
  assert.equal(drimeThumbnailProof(item,{...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},null),null);
  const m=new DrimeSessionThumbnailMemory(8,2,1000);const blob=new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'});
  const gen=m.generation;m.put(proof,blob,gen,100);assert.equal(m.get(proof,500),blob);
- assert.equal(m.get(proof,1100),null);
+ assert.equal(m.get(proof,365*86400000),blob,'unchanged thumbnail has no age limit');
+ const hd={key:'display:'+proof.key,size:proof.size};m.put(hd,blob,gen,100);assert.equal(m.get(hd,1100),null,'HD policy unchanged');
  m.put(proof,blob,gen,1200);m.clear();m.put(proof,blob,gen,1300);assert.equal(m.get(proof,1301),null);
  m.put(proof,blob,m.generation,1400);assert.equal(m.get(proof,1500),blob);
 });
@@ -890,4 +891,24 @@ test('P3 native HD readiness requires the exact network URL; previous and blob l
  const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  // The original local-receipt contract and existing timing buckets stay intact.
  assert.match(v,/\}, \[previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect\]\);/);
+});
+
+
+test('thumbnail retention is identity-bound and capacity-bounded, not age-bound; server HD unchanged',async()=>{
+ const {DrimeThumbnailMemory}=await load('integrations/drime/read-admission.ts');
+ const {DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const m=new DrimeThumbnailMemory(8,2,1000),d=new DrimeSessionThumbnailMemory(8,2,1000);
+ const bytes=new Uint8Array([255,216,255,217]),blob=new Blob([bytes],{type:'image/jpeg'});
+ let loads=0;const loader=async()=>{loads++;return new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':'4'}});};
+ const r={key:'drime:1',accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:123,mimeType:'image/jpeg',uploadedAt:'v1',sha256Checksum:'b'.repeat(64),drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:'a'.repeat(64)},drimeDisplayPreview:{remoteId:'3',remoteHash:'display',size:4,sha256:'a'.repeat(64),width:12,height:8}};
+ const t=365*86400000;
+ await m.read(r,loader,100);await m.read(r,loader,100,true);assert.equal(loads,2);
+ assert.equal((await m.read(r,loader,t)).headers.get('x-hn-drime-memory'),'HIT');
+ assert.equal((await m.read(r,loader,t,true)).headers.get('x-hn-drime-memory'),'MISS');assert.equal(loads,3);
+ await m.read({...r,key:'drime:2'},loader,t+1);assert.equal(loads,4);
+ await m.read(r,loader,t+2);assert.equal(loads,5,'bounded LRU can evict, independent of age');
+ const a={key:'a',size:4},b={key:'b',size:4},c={key:'c',size:4};
+ d.put(a,blob,d.generation,100);d.put(b,blob,d.generation,100);assert.equal(d.get(a,t),blob);
+ d.put(c,blob,d.generation,t);assert.equal(d.get(b,t),null);assert.equal(d.get(a,t),blob);
+ d.clear();assert.equal(d.get(a,t),null);
 });

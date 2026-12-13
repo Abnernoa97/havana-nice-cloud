@@ -16,22 +16,24 @@ export function drimeThumbnailProof(item:MediaRecord, live:MediaRecord|undefined
   const key=identity(item);
   return key&&identity(live)===key?{key,size:item.drimeThumbnail!.size}:null;
 }
-type Entry={blob:Blob;expires:number};
+// Verified thumbnails never expire by age. Physical storage and session
+// authorization have separate owners; HD keeps its existing policy.
+type Entry={blob:Blob;expires?:number};
 export class DrimeSessionThumbnailMemory{
   private entries=new Map<string,Entry>();
   private bytes=0;
   generation=0;
-  constructor(private readonly maxBytes=32*1024*1024,private readonly maxEntries=1024,private readonly ttl=60*60_000){}
+  constructor(private readonly maxBytes=32*1024*1024,private readonly maxEntries=1024,private readonly displayTtl=60*60_000){}
   get(proof:DrimeThumbnailProof,now=Date.now()):Blob|null{
     const e=this.entries.get(proof.key);if(!e)return null;
     this.entries.delete(proof.key);
-    if(e.expires<=now||e.blob.size!==proof.size){this.bytes-=e.blob.size;return null;}
+    if((e.expires!==undefined&&e.expires<=now)||e.blob.size!==proof.size){this.bytes-=e.blob.size;return null;}
     this.entries.set(proof.key,e);return e.blob;
   }
   put(proof:DrimeThumbnailProof,blob:Blob,generation:number,now=Date.now()):void{
     if(generation!==this.generation||blob.type!=='image/jpeg'||blob.size!==proof.size||blob.size>(proof.key.startsWith('display:')?1024*1024:128*1024))return;
     const old=this.entries.get(proof.key);if(old){this.bytes-=old.blob.size;this.entries.delete(proof.key);}
-    this.entries.set(proof.key,{blob,expires:now+this.ttl});this.bytes+=blob.size;
+    this.entries.set(proof.key,{blob,...(proof.key.startsWith('display:')?{expires:now+this.displayTtl}:{})});this.bytes+=blob.size;
     while(this.bytes>this.maxBytes||this.entries.size>this.maxEntries){
       const k=this.entries.keys().next().value;if(k===undefined)break;
       const entry=this.entries.get(k)!;this.bytes-=entry.blob.size;this.entries.delete(k);

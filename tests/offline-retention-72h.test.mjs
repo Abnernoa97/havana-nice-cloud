@@ -152,7 +152,7 @@ const restoreGlobals=()=>{
   }
 };
 
-test('72h simulated retention: verified photos, private receipts, catalog and sync date survive daily reads',async()=>{
+test('365-day simulated retention: verified photos, private receipts, catalog and sync date survive restarts without timed eviction',async()=>{
   const lab=newLab();lab.install();
   try{
     const engine=await import(engineUrl+'#72h');
@@ -171,7 +171,7 @@ test('72h simulated retention: verified photos, private receipts, catalog and sy
     assert.ok(starting.lastSyncedAt);
     assert.equal(guard.canSkipPreparedAutoPhotoSync(starting),true);
     const originalBytes=[...lab.photoCache.entries()].map(([url,response])=>url);
-    for(const elapsed of [24,24,24]){
+    for(const elapsed of [24,24,24,24*27,24*150,24*185]){
       lab.travel(elapsed);
       // A logical app restart has no right to delete browser stores.
       const fresh=await import(engineUrl+'#day-'+lab.clock());

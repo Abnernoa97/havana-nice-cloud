@@ -19,17 +19,19 @@ export class DrimeReadAdmission {
 /** Only immutable verified private sidecars, never vendor thumbnails or originals.
  * Call only after current HTTP session and exact catalog entry have been checked.
  * Entries are ephemeral; each delivery has its own response body. */
-type Entry={bytes:ArrayBuffer;expires:number};
+// Immutable thumbnail bytes have no age-based eviction; retain the
+// existing HD expiry, capacity bounds and exact descriptor admission.
+type Entry={bytes:ArrayBuffer;expires?:number};
 export class DrimeThumbnailMemory {
   private entries=new Map<string,Entry>();
   private pending=new Map<string,Promise<Entry|{status:number;retry:string|null}>>();
   private bytes=0;
-  constructor(private readonly maxBytes=16*1024*1024,private readonly maxEntries=256,private readonly ttl=180000){}
+  constructor(private readonly maxBytes=16*1024*1024,private readonly maxEntries=256,private readonly displayTtl=180000){}
   async read(record:MediaRecord,load:()=>Promise<Response>,now=Date.now(),display=false):Promise<Response>{
     const descriptor=drimeDerivativeDescriptor(record,display);if(!descriptor)return load();
     const {identity:key,size}=descriptor;
     const prior=this.entries.get(key);
-    if(prior&&prior.expires>now){this.entries.delete(key);this.entries.set(key,prior);return drimeDerivativeReply(prior.bytes.slice(0),'HIT');}
+    if(prior&&(prior.expires===undefined||prior.expires>now)){this.entries.delete(key);this.entries.set(key,prior);return drimeDerivativeReply(prior.bytes.slice(0),'HIT');}
     if(prior){this.entries.delete(key);this.bytes-=prior.bytes.byteLength;}
     let task=this.pending.get(key);const shared=!!task;
     if(!task){
@@ -43,7 +45,7 @@ export class DrimeThumbnailMemory {
         }
         const bytes=await r.arrayBuffer();
         if(bytes.byteLength!==size)return {status:502,retry:null};
-        const e={bytes,expires:now+this.ttl};
+        const e:Entry={bytes,...(display?{expires:now+this.displayTtl}:{})};
         this.entries.set(key,e);this.bytes+=bytes.byteLength;
         while(this.bytes>this.maxBytes||this.entries.size>this.maxEntries){
           const oldest=this.entries.keys().next().value;if(oldest===undefined)break;
