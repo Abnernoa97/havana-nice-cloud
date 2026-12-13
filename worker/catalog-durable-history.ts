@@ -179,6 +179,31 @@ export async function writeFolderStructure(storage:DurableObjectStorage,revision
  else{await mutate(storage);await storage.put(revisionKey,crypto.randomUUID());}
 }
 
+/** SQL07B3: a fresh app folder is the only structural change admitted to
+ * the negotiated delta. Existing IDs, uncertain parents and other shapes
+ * retain structural invalidation. The row, revision and history commit together. */
+export async function writeFolderCreation<T extends {key:string;name:string;parentKey:string|null;createdAt:string;sortOrder?:number}>(
+ storage:DurableObjectStorage,revisionKey:string,prefix:string,record:T,enabled:boolean
+):Promise<void>{
+ const storageKey=prefix+record.key;
+ if(!enabled){await writeFolderStructure(storage,revisionKey,{[storageKey]:record},false);return;}
+ await storage.transaction(async tx=>{
+  const eligible=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(record.key)&&
+    typeof record.name==='string'&&record.name.length>0&&
+    typeof record.createdAt==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z$/.test(record.createdAt)&&
+    Number.isFinite(record.sortOrder)&&Object.keys(record).every(k=>['key','name','parentKey','createdAt','sortOrder'].includes(k))&&
+    (record.parentKey===null||key(record.parentKey)&&record.parentKey!==record.key);
+  const absent=eligible&&await tx.get(storageKey)===undefined;
+  const parent=absent&&record.parentKey!==null?await tx.get<{key:string}>(prefix+record.parentKey):null;
+  const tracked=absent&&(record.parentKey===null||parent?.key===record.parentKey);
+  await tx.put(storageKey,record);
+  const to=crypto.randomUUID();
+  if(!tracked){await writeAtomicStructureRevision(tx,revisionKey,to);return;}
+  const from=await tx.get<string>(revisionKey)??'legacy';
+  await writeTrackedCatalogRevision(tx,revisionKey,from,to,{media:[],accounts:[],folders:[record.key]});
+ });
+}
+
 /** CAT02C3B2: existing atomic media mutations, no extra work if gate off.
  * An actual missing row needs structural invalidation, not a fictitious upsert. */
 export async function writeAtomicMediaRevision(tx:DurableObjectTransaction,revisionKey:string,enabled:boolean,keys:string[]|null):Promise<void>{

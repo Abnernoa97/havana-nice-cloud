@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot,inspectDurableArm}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeFolderCreation,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot,inspectDurableArm}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -373,4 +373,26 @@ test('SQL07B1 folder additions are optional, bounded, and fail closed for legacy
  assert.equal(collectHistory(big,'b0','b129',true),null);
  assert.equal(collectHistory(big,'b1','b129',true).folders.length,128);
  assert.equal(appendHistory(blockHistory('z0'),'z0','z1',folderChange).blocked,true);
+});
+
+
+test('SQL07B3 fresh folder row, revision and negotiated history commit atomically; collision and missing parent fail closed',async()=>{
+ const id='11111111-1111-4111-8111-111111111111';
+ const record={key:id,name:'New',parentKey:null,createdAt:'2026-12-13T12:00:00.000Z',sortOrder:1};
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0')};let fail=false,reads=0;
+ const storage={transaction:async fn=>{const copy=restart(disk);const tx={get:async k=>{reads++;return copy[k];},put:async(k,v)=>{if(typeof k==='string')copy[k]=v;else{if(fail)throw Error('history failure');Object.assign(copy,restart(k));}}};const result=await fn(tx);disk=copy;return result;}};
+ await writeFolderCreation(storage,'revision','folder:',record,true);
+ assert.equal(reads,3);assert.deepEqual(disk['folder:'+id],record);
+ assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision,true),{media:[],accounts:[],folders:[id]});
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),null);
+ const child={...record,key:'22222222-2222-4222-8222-222222222222',parentKey:id};
+ const before=restart(disk);fail=true;await assert.rejects(writeFolderCreation(storage,'revision','folder:',child,true),/history failure/);assert.deepEqual(disk,before);
+ fail=false;await writeFolderCreation(storage,'revision','folder:',child,true);
+ assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],before.revision,disk.revision,true),{media:[],accounts:[],folders:[child.key]});
+ const prior=disk.revision;await writeFolderCreation(storage,'revision','folder:',{...record,name:'Changed'},true);
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],prior,disk.revision,true),null);
+ const beforeMissing=disk.revision;await writeFolderCreation(storage,'revision','folder:',{...record,key:'33333333-3333-4333-8333-333333333333',parentKey:'missing'},true);
+ assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],beforeMissing,disk.revision,true),null);
+ disk[CATALOG_HISTORY_KEY]=blockHistory(disk.revision);await writeFolderCreation(storage,'revision','folder:',{...record,key:'44444444-4444-4444-8444-444444444444'},true);
+ assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
 });

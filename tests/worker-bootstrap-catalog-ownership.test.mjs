@@ -959,19 +959,16 @@ test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in
  assert.equal(await restarted.readCatalogDelta(first.revision,'c1.'+'0'.repeat(64)),null);
  disk.set(history.CATALOG_BARRIER_KEY,{version:1,active:['pending']});assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
  disk.set(history.CATALOG_BARRIER_KEY,{version:1,active:[]});
- // Simulate the future atomic folder writer, not yet connected to runtime.
- const added={key:'new-folder',name:'New',parentKey:null,createdAt:'2026-12-13T12:00:00Z',sortOrder:1};
+ // Exercise the real atomic folder writer and the negotiated reader.
+ const added={key:'11111111-1111-4111-8111-111111111111',name:'New',parentKey:null,createdAt:'2026-12-13T12:00:00Z',sortOrder:1};
  const folderBase=disk.get('revision');const folderProof=await history.issueDurableSnapshotProof(folderBase,'havana-cloud',secret);
- await storage.transaction(async tx=>{
-  await tx.put('folder:'+added.key,added);
-  await history.writeTrackedCatalogRevision(tx,'revision',folderBase,'folder-added',{media:[],accounts:[],folders:[added.key]});
- });
+ await history.writeFolderCreation(storage,'revision','folder:',added,true);
  const beforeFolder={...counts};
  assert.equal(await restarted.readCatalogDelta(folderBase,folderProof),null);
  const folderDelta=await restarted.readCatalogDelta(folderBase,folderProof,true);
  assert.ok(folderDelta);assert.deepEqual(folderDelta.folderUpserts,[added]);assert.deepEqual(folderDelta.mediaUpserts,[]);
  assert.equal(counts.scans,beforeFolder.scans);assert.equal(counts.rows,beforeFolder.rows);assert.equal(counts.writes,beforeFolder.writes);
- const mergedFolder=applyCertifiedCatalogDelta(applied.data,tag,delta.snapshotProof,{kind:'catalog-delta-v1',...folderDelta},'"hn-catalog-folder-added"');
+ const mergedFolder=applyCertifiedCatalogDelta(applied.data,tag,delta.snapshotProof,{kind:'catalog-delta-v1',...folderDelta},'"hn-catalog-'+folderDelta.revision+'"');
  assert.ok(mergedFolder);assert.deepEqual(mergedFolder.data.folders,[added]);assert.equal(mergedFolder.data.items.length,12000);
  await history.writeFolderStructure(storage,'revision',{'folder:new':{key:'new'}},true);
  assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
@@ -1115,4 +1112,16 @@ test('NAT-SQL-01 endpoint is authenticated, origin-bound, bounded and fail-close
  assert.deepEqual(await ok.json(),{revision:'r1',items:[{key:'a',state:'absent'}]});
  assert.equal((await call(JSON.stringify({keys:['a'],revision:'wrong'}))).status,503);
  assert.equal(calls,2);
+});
+
+test('SQL07B3 registerFolder owns the existing live mutation barrier and notification; updates retain structural path',()=>{
+ const w=read('worker/index.ts');
+ const create=w.slice(w.indexOf('  async registerFolder('),w.indexOf('  async updateFolder('));
+ assert.match(create,/beginUntrackedMutation\(\)/);
+ assert.match(create,/await writeFolderCreation\(this.ctx.storage,CATALOG_REVISION_KEY,FOLDER_PREFIX,record,this.historyEnabled\(\)\)/);
+ assert.ok(create.indexOf('await writeFolderCreation(')<create.indexOf('this.notifyCatalogChanged()'));
+ assert.match(create,/finally \{ endCatalogMutation\(\); \}/);
+ const update=w.slice(w.indexOf('  async updateFolder('),w.indexOf('  async updateFolders('));
+ assert.match(update,/await this.writeFolderCatalog\(/);
+ assert.doesNotMatch(update,/writeFolderCreation\(/);
 });

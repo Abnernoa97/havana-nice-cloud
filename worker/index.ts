@@ -38,7 +38,7 @@ import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
 import {readNativeMaintenance,handleNativeMaintenance} from './native-maintenance';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm,CATALOG_BARRIER_KEY,canRecoverCatalogHistory} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeFolderCreation,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm,CATALOG_BARRIER_KEY,canRecoverCatalogHistory} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -512,7 +512,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
-      await this.writeFolderCatalog({[FOLDER_PREFIX+record.key]:record});
+      await writeFolderCreation(this.ctx.storage,CATALOG_REVISION_KEY,FOLDER_PREFIX,record,this.historyEnabled());
+      this.auditPoint('shared','catalog-revision','writeKeys');this.notifyCatalogChanged();
     } finally { endCatalogMutation(); }
   }
 
