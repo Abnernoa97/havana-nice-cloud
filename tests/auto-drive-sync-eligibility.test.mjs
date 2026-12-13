@@ -138,3 +138,18 @@ test('SQL07E1 automatic baseline waits for confirmed online catalog; scope reset
  assert.match(block,/void syncGoogleDrives\(dueAccountIds, true\)/);
  assert.equal((block.match(/\/api\/google\/auto-sync\/baseline/g)||[]).length,1);
 });
+
+
+test('SQL07E2 quota refresh waits for confirmed online view but preserves initial, visibility and forced refreshes',()=>{
+ const main=readFileSync('src/app/App.tsx','utf8');
+ const start=main.lastIndexOf('  useEffect(() => {',main.indexOf('    const handleQuotaVisibility ='));
+ const end=main.indexOf('  useNativeUploadStatus(',start);
+ const effect=main.slice(start,end);
+ assert.match(effect,/!auth\?\.authenticated \|\| !fileSessionConfirmed \|\| awaitingOnlineSession \|\| catalogReadOnly \|\| !googleAccounts.length/);
+ assert.equal((effect.match(/void refreshStorageQuotas\(\)/g)||[]).length,2);
+ assert.match(effect,/\[auth\?\.authenticated, fileSessionConfirmed, awaitingOnlineSession, catalogReadOnly, googleAccounts.length, refreshStorageQuotas\]/);
+ assert.equal((main.match(/refreshStorageQuotas\(true\)/g)||[]).length,4);
+ const quota=readFileSync('src/features/drive/refreshStorageQuotas.ts','utf8');
+ assert.match(quota,/if \(!force && now - quotaLastRefreshRef.current < 30_000\) return/);
+ assert.match(quota,/if \(quotaRefreshInFlightRef.current\) return/);
+});

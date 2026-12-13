@@ -1871,7 +1871,7 @@ export default function App() {
   }, [showStorageInfo, showTrash, loadTrashItems]);
 
   useEffect(() => {
-    if (!auth?.authenticated || !googleAccounts.length) return;
+    if (!auth?.authenticated || !fileSessionConfirmed || awaitingOnlineSession || catalogReadOnly || !googleAccounts.length) return;
 
     void refreshStorageQuotas();
 
@@ -1883,7 +1883,7 @@ export default function App() {
 
     document.addEventListener('visibilitychange', handleQuotaVisibility);
     return () => document.removeEventListener('visibilitychange', handleQuotaVisibility);
-  }, [auth?.authenticated, googleAccounts.length, refreshStorageQuotas]);
+  }, [auth?.authenticated, fileSessionConfirmed, awaitingOnlineSession, catalogReadOnly, googleAccounts.length, refreshStorageQuotas]);
 
   useNativeUploadStatus(setNativeUploadStatus, nativeUploadProgressRef, requestUploadCatalogRefresh);
 
