@@ -41,7 +41,8 @@ test('fallback changes neither authentication nor user content nor local photo c
   const worker = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
   const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
   // The same canonical module now also validates certified snapshot shape.
-  assert.ok(worker.includes("import { clientHasCurrentCatalogVersion, hasReadableCatalogShape } from '../src/services/catalog-conditional-version';"));
+  assert.ok(worker.includes("import { clientHasCurrentCatalogVersion, hasReadableCatalogShape, validSnapshotCertificate } from '../src/services/catalog-conditional-version';"));
+  assert.ok(worker.includes('validSnapshotCertificate(snapshotProof)'));
   assert.ok(worker.includes("if (clientHasCurrentCatalogVersion(request.headers, etag)) {"));
   assert.ok(worker.includes('if (!authenticated) {'));
   assert.ok(main.includes("...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag)"));
