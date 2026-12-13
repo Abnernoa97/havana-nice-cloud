@@ -47,8 +47,10 @@ export function parseHistory(value:unknown,authoritativeRevision:string):Durable
  * revision. A blocked history stays blocked until explicitly recovered. */
 export function appendHistory(value:unknown,from:string,to:string,change:DurableChange):DurableCatalogHistory {
  if(!revision(from)||!revision(to)||from===to)throw Error('invalid_catalog_history_transition');
+ // A durable block remains sticky even if an older writer advanced the
+ // revision without advancing history. Only explicit recovery may clear it.
+ if(value&&typeof value==='object'&&(value as {blocked?:unknown}).blocked===true)return emptyHistory(to,true);
  const prior=parseHistory(value,from);
- if(prior?.blocked)return emptyHistory(to,true);
  const next=normalizedChange(change);
  if(!prior||!next||prior.edges.some(e=>e.from===to||e.to===to))return emptyHistory(to);
  const edges=[...prior.edges,{from,to,...next}].slice(-HISTORY_LIMITS.transitions);

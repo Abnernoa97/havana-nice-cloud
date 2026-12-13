@@ -50,6 +50,9 @@ test('CAT02B durable block survives restart and tracked commits cannot remove it
  const blocked=restart(blockHistory('r1'));
  const h=appendHistory(blocked,'r1','r2',change());
  assert.equal(h.blocked,true);assert.equal(collectHistory(h,'r1','r2'),null);
+ const mismatched=appendHistory(blocked,'legacy-write','r2',change());
+ assert.equal(mismatched.blocked,true);assert.equal(collectHistory(mismatched,'legacy-write','r2'),null);
+ const malformed=appendHistory({...blocked,version:99},'r1','r2',change());assert.equal(malformed.blocked,true);
  assert.throws(()=>resetHistoryAfterRecovery('r2','r2'),/requires_new_revision/);
  const reset=resetHistoryAfterRecovery('r2','r3');
  const next=appendHistory(reset,'r3','r4',change());
