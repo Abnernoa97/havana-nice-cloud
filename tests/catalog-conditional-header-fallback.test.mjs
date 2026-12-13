@@ -480,7 +480,7 @@ test('quota recovery never persists a full new day after the UTC reset',async()=
 test('catalog headers remain bounded at 9s, successful body gets at most 30s total without extra reads',async()=>{
  const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
  const start=app.indexOf('    const controller = new AbortController();\n    const deadline = Date.now() + 30_000;');
- const end=app.indexOf('    const negotiated =',start);
+ const end=app.indexOf('    const { negotiateCatalogBootstrap } = await import(',start);
  assert.ok(start>=0&&end>start);
  const block=app.slice(start,end).replace('let timeout: number | undefined','let timeout').replace('(incremental: boolean)','(incremental)').replace('(error: unknown)','(error)');
  const make=new Function('Date','window','fetch','catalogProofRef','verifiedLocalCatalog','catalogVersionRequestHeaders','recordCloudActivity','isLatestRead','setOfflineConnectionInfo',block+';return {requestBootstrap,controller,cleanup:()=>window.clearTimeout(timeout)};');
