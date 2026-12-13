@@ -470,7 +470,11 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  assert.match(flow,/'cache-control': 'private, no-store'/);
  assert.match(flow,/classifyBootstrapStorageFailure\(error\)/);
  assert.match(flow,/\}, accounts, folders, items, etag\)/);
- assert.doesNotMatch(flow.slice(gate,legacy),/\.put\(|\.delete\(|fetch\(|console\./);
+ const negotiation=flow.slice(gate,legacy);
+ const outcome="console.info('hn-catalog-delta-result',{ok:!!delta});";
+ assert.equal(negotiation.split(outcome).length,2);
+ assert.match(negotiation,/const delta = await store\.readCatalogDelta\(baseMatch\[1\], snapshotProof\);\s*console\.info\('hn-catalog-delta-result',\{ok:!!delta\}\);\s*if \(delta\)/);
+ assert.doesNotMatch(negotiation.replace(outcome,''),/\.put\(|\.delete\(|fetch\(|console\./);
  assert.equal((w.match(/store\.readCatalogDelta\(/g)||[]).length,1);
  assert.equal((w.match(/store\.readCertifiedCatalogSnapshot\(/g)||[]).length,2);
  assert.ok(flow.includes('legacySnapshot.revision === revision'));
