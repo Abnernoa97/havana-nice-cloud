@@ -357,7 +357,11 @@ assert.match(catalogViews, /export function projectMovedMediaRecord/);
 // stale-index recovery and revision bumps stay in the original Durable Object.
 assert.match(worker, /projectMediaRegistrationWrites\(/);
 assert.match(worker, /projectMediaIndexedDeleteKeys\(/);
-assert.match(worker, /await this\.ctx\.storage\.put\(writes\)/);
+const registrationOwner=worker.slice(worker.indexOf('  async registerMedia('),worker.indexOf('  /** Internal maintenance RPC only.'));
+assert.match(registrationOwner,/this\.ctx\.storage\.transaction\(async tx =>/);
+assert.match(registrationOwner,/await tx\.put\(writes\)/);
+assert.match(registrationOwner,/else await tx\.put\(CATALOG_REVISION_KEY, to\)/);
+assert.ok(registrationOwner.indexOf('await tx.put(writes)')<registrationOwner.indexOf('this.notifyCatalogChanged()'));
 assert.match(worker, /await this\.ctx\.storage\.delete\(keys\)/);
 assert.match(catalogViews, /export function projectMediaRegistrationWrites/);
 assert.match(catalogViews, /export function projectMediaIndexedDeleteKeys/);
