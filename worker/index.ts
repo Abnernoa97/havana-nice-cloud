@@ -38,7 +38,7 @@ import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
 import {readNativeMaintenance,handleNativeMaintenance} from './native-maintenance';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeFolderCreation,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm,CATALOG_BARRIER_KEY,canRecoverCatalogHistory} from './catalog-durable-history';
+import {readDeltaRows,writeTrackedCatalogRevision,writeFolderStructure,writeFolderCreation,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm,CATALOG_BARRIER_KEY,canRecoverCatalogHistory} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -259,7 +259,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   /** Internal candidate reader: read only certified change keys; never repair rows. */
-  async readCatalogDelta(baseRevision: string, snapshotProof: string, allowFolders = false) {
+  async readCatalogDelta(baseRevision: string, snapshotProof: string, allowFolders = false, large = false) {
     if (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 128) return null;
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
@@ -269,21 +269,17 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const result = await this.ctx.storage.transaction(async tx => {
       const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-      const change = signed?await collectDurableCertifiedChange(tx,CATALOG_REVISION_KEY,baseRevision,revision,true,allowFolders):this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
+      const change = signed?await collectDurableCertifiedChange(tx,CATALOG_REVISION_KEY,baseRevision,revision,true,allowFolders,large):this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
       if (!change) {
         console.info('hn-catalog-delta-fallback', { reason: 'continuity-unavailable' });
         return null;
       }
-      const media = change.media.length
-        ? await tx.get<MediaRecord>(change.media.map(key => MEDIA_PREFIX + key))
-        : new Map<string, MediaRecord>();
-      const accounts = change.accounts.length
-        ? await tx.get<StoredGoogleAccount>(change.accounts.map(id => ACCOUNT_PREFIX + id))
-        : new Map<string, StoredGoogleAccount>();
+      const media=await readDeltaRows<MediaRecord>(tx,MEDIA_PREFIX,change.media);
+      const accounts=await readDeltaRows<StoredGoogleAccount>(tx,ACCOUNT_PREFIX,change.accounts);
       const projected = projectDeltaMedia(change,media,MEDIA_PREFIX,allowFolders);
       if(!projected)return null;
       const {upserts,removedMediaKeys,folderKeys,addedFolderKeys}=projected;
-      const folders=folderKeys.size?await tx.get<FolderRecord>([...folderKeys].map(key=>FOLDER_PREFIX+key)):new Map<string,FolderRecord>();
+      const folders=await readDeltaRows<FolderRecord>(tx,FOLDER_PREFIX,[...folderKeys]);
       const folderUpserts=projectDeltaFolders(folders,FOLDER_PREFIX,folderKeys,addedFolderKeys);
       if(!folderUpserts)return null;
       const publicAccounts: StoredGoogleAccount[] = [];
@@ -301,7 +297,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const nextProof = signed&&secret?await issueDurableSnapshotProof(result.revision,'havana-cloud',secret):this.catalogRevisionJournal.certifySnapshot(result.revision, generation);
     if(signed&&(await this.getCatalogRevision()!==result.revision||!this.catalogRevisionJournal.isQuiescent(generation)))return null;
-    return nextProof ? { ...result, snapshotProof: nextProof } : null;
+    return nextProof ? { ...result, snapshotProof: nextProof, ...(large?{largeDelta:true}:{}) } : null;
   }
 
   async renewCatalogProof(revision:string,proof:string):Promise<boolean>{
@@ -2872,7 +2868,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           const snapshotProof = request.headers.get('x-hn-catalog-snapshot-proof');
           if (baseMatch && (!applicationTag || !standardTag || applicationTag === standardTag) &&
               validSnapshotCertificate(snapshotProof)) {
-            const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof, request.headers.get('x-hn-catalog-folders')==='1');
+            const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof, request.headers.get('x-hn-catalog-folders')==='1', request.headers.get('x-hn-catalog-large')==='1');
             console.info('hn-catalog-delta-result',{ok:!!delta});
             if (delta) {
               const deltaTag = '"hn-catalog-' + delta.revision + '"';

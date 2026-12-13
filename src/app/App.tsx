@@ -984,6 +984,7 @@ export default function App() {
         ...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag),
         'X-HN-Catalog-Delta': '1',
         'X-HN-Catalog-Folders': '1',
+        'X-HN-Catalog-Large': '1',
         ...(baseProof ? { 'X-HN-Catalog-Snapshot-Proof': baseProof } : {}),
       } : {};
       if (!incremental || !verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');

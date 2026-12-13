@@ -3,7 +3,7 @@
  * Its head must be compared with the revision read in the same transaction.
  * Unknown/non-atomic writers require a durable blocked marker BEFORE writing.
  */
-export const HISTORY_LIMITS = { transitions: 1024, serializedBytes: 256*1024, keysPerTransition: 128, keysPerDelta: 128, keyUnits: 65_536 } as const;
+export const HISTORY_LIMITS = { transitions: 1024, serializedBytes: 256*1024, keysPerTransition: 128, keysPerDelta: 128, largeDelta: 512, keyUnits: 65_536 } as const;
 export type DurableChange = { media: readonly string[]; accounts: readonly string[]; folders?: readonly string[] };
 type CollectedChange = {media:string[];accounts:string[];folders?:string[]};
 type Edge = { from: string; to: string } & CollectedChange;
@@ -78,7 +78,7 @@ export function resetHistoryAfterRecovery(previousRevision:string,newRevision:st
  */
 // Folder additions require explicit client negotiation. Old callers must fall
 // back to a complete snapshot rather than silently omit a folder change.
-export function collectHistory(value:unknown,base:string,current:string,allowFolders=false):CollectedChange|null {
+export function collectHistory(value:unknown,base:string,current:string,allowFolders=false,large=false):CollectedChange|null {
  if(!revision(base)||base===current)return null;
  const history=parseHistory(value,current);
  if(!history||history.blocked)return null;
@@ -88,7 +88,7 @@ export function collectHistory(value:unknown,base:string,current:string,allowFol
  for(const edge of history.edges.slice(start)){
   if(edge.folders?.length&&!allowFolders)return null;
   edge.media.forEach(k=>media.add(k));edge.accounts.forEach(k=>accounts.add(k));edge.folders?.forEach(k=>folders.add(k));
-  if(media.size+accounts.size+folders.size>HISTORY_LIMITS.keysPerDelta||[...media,...accounts,...folders].reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
+  if(media.size+accounts.size+folders.size>(large?HISTORY_LIMITS.largeDelta:HISTORY_LIMITS.keysPerDelta)||[...media,...accounts,...folders].reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
  }
  return {media:[...media],accounts:[...accounts],...(folders.size?{folders:[...folders]}:{})};
 }
@@ -316,11 +316,11 @@ export async function verifyDurableSnapshotProof(proof:unknown,base:string,scope
 /** Durable delta requires both exact authenticated certificate (verified
  * separately) and valid quiescent persisted barrier in the same read tx.
  * Caller also checks live writer generation and projects actual rows. */
-export async function collectDurableCertifiedChange(tx:Pick<CatalogHistoryTransaction,'get'>,revisionKey:string,base:string,current:string,certificateVerified:boolean,allowFolders=false):Promise<CollectedChange|null>{
+export async function collectDurableCertifiedChange(tx:Pick<CatalogHistoryTransaction,'get'>,revisionKey:string,base:string,current:string,certificateVerified:boolean,allowFolders=false,large=false):Promise<CollectedChange|null>{
  if(!certificateVerified||!validBarrierRevisionKey(revisionKey)||!revision(base)||!revision(current)||base===current)return null;
  if(await tx.get<string>(revisionKey)!==current)return null;
  if(!canRecoverCatalogHistory(await tx.get<unknown>(CATALOG_BARRIER_KEY)))return null;
- return collectHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),base,current,allowFolders);
+ return collectHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),base,current,allowFolders,large);
 }
 
 /** CAT02D3A: pre-arm before enabling writers; no certificate or new revision.
@@ -391,4 +391,16 @@ export async function inspectDurableArm(tx:Pick<CatalogHistoryTransaction,'get'>
  if(!canRecoverCatalogHistory(barrier)||!raw||typeof raw!=='object')return false;
  const head=(raw as {head?:unknown}).head;
  return revision(head)&&parseHistory(raw,head)?.blocked===true;
+}
+
+
+/** SQL07D2: stay within the storage multi-get limit, in the same certified
+ * read transaction. No prefix scans or revision reads between chunks. */
+export async function readDeltaRows<T>(tx:DurableObjectTransaction,prefix:string,keys:readonly string[]):Promise<Map<string,T>>{
+ const rows=new Map<string,T>();
+ for(let i=0;i<keys.length;i+=128){
+  const part=await tx.get<T>(keys.slice(i,i+128).map(key=>prefix+key));
+  for(const [key,value] of part)rows.set(key,value);
+ }
+ return rows;
 }

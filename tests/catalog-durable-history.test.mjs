@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeFolderCreation,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot,inspectDurableArm}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeFolderCreation,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot,inspectDurableArm,readDeltaRows}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -431,4 +431,16 @@ test('SQL07D1 protected rows stay untouched; a failed chunk rolls back completel
  assert.equal(calls,2);assert.equal(notices,1);assert.equal(disk['media:p0'].folderKey,'new');assert.equal(disk['media:p1'],undefined);assert.equal(disk['media:p2'].folderKey,'old');
  assert.equal(disk['media:p31'].folderKey,'new');assert.equal(disk['media:p32'].folderKey,'old');assert.equal(disk['media:p63'].folderKey,'old');assert.equal(disk['media:p64'].folderKey,'old');
  assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision).media.length,30);
+});
+
+test('SQL07D2 negotiated large delta preserves legacy cap, and multi-get chunks are bounded',async()=>{
+ let h=emptyHistory('r0');
+ for(let i=0;i<513;i++)h=appendHistory(h,'r'+i,'r'+(i+1),change('p'+i));
+ assert.equal(collectHistory(h,'r0','r513',true,true),null);
+ assert.equal(collectHistory(h,'r1','r513',true),null);
+ assert.equal(collectHistory(h,'r1','r513',true,true).media.length,512);
+ const keys=Array.from({length:400},(_,i)=>'p'+i),calls=[];
+ const rows=await readDeltaRows({get:async keys=>{calls.push(keys.length);assert.ok(keys.length<=128);return new Map(keys.map(k=>[k,{key:k.slice(6)}]));}},'media:',keys);
+ assert.deepEqual(calls,[128,128,128,16]);assert.equal(rows.size,400);
+ assert.equal((await readDeltaRows({get:async()=>{throw Error('empty read');}},'media:',[])).size,0);
 });

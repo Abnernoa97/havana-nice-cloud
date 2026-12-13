@@ -646,3 +646,11 @@ test('SQL07B2 folder-only and mixed delta add folders before resolving media wit
  }
  assert.equal(applyDelta(base,{...delta,folderUpserts:Array.from({length:129},(_,i)=>({...added,key:'f'+i}))}),null);
 });
+
+test('SQL07D2 large response marker allows up to 512 changes; legacy and oversized rejected',()=>{
+ const base=deltaBase();const mediaUpserts=Array.from({length:400},(_,i)=>({key:'large-'+i,accountId:'account-a',folderKey:null,uploadedAt:new Date(Date.UTC(2026,0,1)+i*1000).toISOString()}));
+ const delta={...deltaPayload(),mediaUpserts,accountUpserts:[]};
+ assert.equal(applyDelta(base,delta),null);
+ assert.equal(applyDelta(base,{...delta,largeDelta:true}).data.items.length,402);
+ assert.equal(applyDelta(base,{...delta,largeDelta:true,mediaUpserts:Array.from({length:513},(_,i)=>({...mediaUpserts[0],key:'too-'+i}))}),null);
+});

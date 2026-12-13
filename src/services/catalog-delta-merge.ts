@@ -40,7 +40,7 @@ export function applyCertifiedCatalogDelta(
   if ('folderUpserts' in delta && !Array.isArray(delta.folderUpserts)) return null;
   const addedFolders = (delta.folderUpserts ?? []) as unknown[];
   const changes = delta.mediaUpserts.length + delta.removedMediaKeys.length + delta.accountUpserts.length + addedFolders.length;
-  if (!changes || changes > 128) return null;
+  if (!changes || changes > (delta.largeDelta === true ? 512 : 128)) return null;
   const accounts = (base.accounts as CatalogObject[]).slice();
   let folders = base.folders as CatalogObject[];
   const items = base.items as CatalogObject[];
