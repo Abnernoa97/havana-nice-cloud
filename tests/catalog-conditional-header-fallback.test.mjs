@@ -375,7 +375,7 @@ test('delta removes only explicit view keys and does not touch unrelated records
   assert.equal(base.items.length,2);
 });
 
-test('delta rejects wrong revision, absent proof, malformed data and ambiguous ordering',()=>{
+test('delta rejects wrong revision, absent proof and malformed data',()=>{
   const base=deltaBase();
   for(const bad of [
     {...deltaPayload(),baseRevision:'stale'},
@@ -383,7 +383,6 @@ test('delta rejects wrong revision, absent proof, malformed data and ambiguous o
     {...deltaPayload(),kind:'other'},
     {...deltaPayload(),removedMediaKeys:['photo-c']},
     {...deltaPayload(),mediaUpserts:[{...deltaPayload().mediaUpserts[0],folderKey:'missing-folder'}]},
-    {...deltaPayload(),mediaUpserts:[{...deltaPayload().mediaUpserts[0],uploadedAt:base.items[0].uploadedAt}]},
     {...deltaPayload(),accountUpserts:[{...deltaPayload().accountUpserts[0],email:'other@example.invalid'}]},
     {...deltaPayload(),accountUpserts:[{...deltaPayload().accountUpserts[0],refreshToken:'not-a-real-secret'}]},
     {...deltaPayload(),removedMediaKeys:Array.from({length:129},(_,i)=>String(i))},
@@ -393,7 +392,7 @@ test('delta rejects wrong revision, absent proof, malformed data and ambiguous o
   assert.equal(applyDelta(goodCatalog(),deltaPayload()),null);
 });
 
-test('same-date update keeps existing tie order; moving into a tie requires full snapshot',()=>{
+test('same-date update keeps existing tie order; inconsistent legacy ties still require full snapshot',()=>{
   const base=deltaBase();
   base.items[1].uploadedAt=base.items[0].uploadedAt;
   const delta=deltaPayload();
@@ -582,4 +581,26 @@ test('SQL06B restart-safe proof stays in the exact online startup metadata recor
  assert.match(app,/persistStartupIndex\(data,responseEtag,negotiated.snapshotProof\?\?undefined\)/);
  assert.match(app,/persistStartupIndex\(verifiedLocalCatalog.data,verifiedLocalCatalog.etag,baseProof\?\?undefined\)/);
  assert.match(app,/then\(clearOnlineStartupCatalog\)/);
+});
+
+
+test('SQL06B2 simultaneous uploads merge in exact SQLite key order without full read',async()=>{
+ const base=deltaBase(),date=base.items[0].uploadedAt;
+ const delta=deltaPayload();
+ delta.mediaUpserts=['photo-z','photo-A','photo-c','photo-0'].map(key=>({...delta.mediaUpserts[0],key,uploadedAt:date}));
+ const before=JSON.stringify(base);
+ const merged=applyDelta(base,delta);assert.ok(merged);
+ assert.deepEqual(merged.data.items.map(x=>x.key),['photo-0','photo-A','photo-b','photo-c','photo-z','photo-a']);
+ assert.equal(JSON.stringify(base),before);
+ const fullSource=readFileSync('worker/catalog-views.ts','utf8');
+ const {projectVisibleCatalogMedia}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(fullSource,{mode:'strip'})).toString('base64'));
+ const storageOrder=[...base.items,...delta.mediaUpserts].sort((a,b)=>Buffer.compare(Buffer.from('media:'+a.key),Buffer.from('media:'+b.key)));
+ assert.deepEqual(merged.data.items,projectVisibleCatalogMedia(storageOrder,new Set(['folder-one'])).visible);
+ const calls=[];
+ const result=await negotiateCatalogBootstrap({data:base,etag:goodEtag},certificateA,async incremental=>{calls.push(incremental);return reply(delta);},()=>true,()=>{});
+ assert.equal(result.usedDelta,true);assert.deepEqual(calls,[true]);
+ delta.mediaUpserts=[{...delta.mediaUpserts[0],key:'photo-ñ'}];assert.equal(applyDelta(base,delta),null);
+ const moved=deltaBase();moved.items[1].uploadedAt=date;
+ delta.mediaUpserts=[{...deltaPayload().mediaUpserts[0],key:'photo-d',uploadedAt:date}];
+ assert.equal(applyDelta(moved,delta),null,'unproven legacy order remains fail closed');
 });

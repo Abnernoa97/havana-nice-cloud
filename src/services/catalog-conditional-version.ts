@@ -180,9 +180,8 @@ export function applyCertifiedCatalogDelta(
     seenAccounts.add(account.id);
     accounts[position] = { ...previous, quotaLimit: account.quotaLimit, quotaUsage: account.quotaUsage };
   }
-  // Preserve the stable ordering of untouched records. When a changed row
-  // creates a timestamp tie, the SQLite key iteration order is not carried
-  // by the wire delta: use a full snapshot instead of guessing.
+  // The full view sorts dates stably after SQLite's UTF-8 key order.
+  // Reproduce touched ASCII-key tie groups; keep uncertain legacy groups safe.
   const media = new Map<string, CatalogObject>();
   let previousDate: string | undefined;
   for (const item of items) {
@@ -210,10 +209,26 @@ export function applyCertifiedCatalogDelta(
   }
   const nextItems = [...media.values()].sort((a, b) =>
     (b.uploadedAt as string).localeCompare(a.uploadedAt as string));
-  for (let i = 1; i < nextItems.length; i++) {
-    const a = nextItems[i - 1], b = nextItems[i];
-    if ((a.uploadedAt as string).localeCompare(b.uploadedAt as string) === 0 &&
-        (repositioned.has(a.key as string) || repositioned.has(b.key as string))) return null;
+  for (let start=0;start<nextItems.length;) {
+    let end=start+1;
+    while(end<nextItems.length&&(nextItems[start].uploadedAt as string).localeCompare(nextItems[end].uploadedAt as string)===0)end++;
+    if(end-start>1){
+      const group=nextItems.slice(start,end);
+      if(group.some(item=>repositioned.has(item.key as string))){
+        let previousKey='';
+        for(const item of group){
+          const key=item.key as string;
+          if(!/^[\x21-\x7e]+$/.test(key))return null;
+          if(!repositioned.has(key)){
+            if(previousKey&&previousKey>=key)return null;
+            previousKey=key;
+          }
+        }
+        group.sort((a,b)=>(a.key as string)<(b.key as string)?-1:(a.key as string)>(b.key as string)?1:0);
+        for(let i=0;i<group.length;i++)nextItems[start+i]=group[i];
+      }
+    }
+    start=end;
   }
   const data = {
     google: base.google, accounts, folders, items: nextItems,
