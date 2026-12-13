@@ -165,8 +165,18 @@ test('Drive sync preserves manually organized folders, photos and authoritative 
     const location = backend.indexOf('async ' + mutation + '(');
     assert(location > 0, 'missing mutation ' + mutation);
     const nextMethod = backend.indexOf('\n  async ', location + 1);
-    assert(backend.slice(location, nextMethod < 0 ? undefined : nextMethod).includes('this.driveRunCache.clear()'),
-      'mutation must invalidate the cached catalog: ' + mutation);
+    const section = backend.slice(location, nextMethod < 0 ? undefined : nextMethod);
+    if (mutation === 'trashMediaFast' || mutation === 'moveMedia') {
+      assert(section.includes('return await this.changeMediaRows(keys,'), 'mutation must delegate: ' + mutation);
+      const ownerStart = backend.indexOf('  private async changeMediaRows(');
+      const ownerEnd = backend.indexOf('  async trashMediaFast(', ownerStart);
+      assert(ownerStart > 0 && ownerEnd > ownerStart);
+      const owner = backend.slice(ownerStart, ownerEnd);
+      assert(owner.indexOf('this.driveRunCache.clear()') >= 0 && owner.indexOf('this.driveRunCache.clear()') < owner.indexOf('projectMediaMutationKeys(keys)'),
+        'shared mutation must invalidate the cached catalog before selecting rows');
+    } else {
+      assert(section.includes('this.driveRunCache.clear()'), 'mutation must invalidate the cached catalog: ' + mutation);
+    }
   }
 });
 

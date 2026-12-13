@@ -349,7 +349,7 @@ test('Durable Object still owns media registration and deletion I/O, indexes and
   );
   const remove=worker.slice(
     worker.indexOf('  async deleteMedia('),
-    worker.indexOf('  async trashMediaFast('),
+    worker.indexOf('  private async changeMediaRows('),
   );
   assert.match(register,/this\.driveRunCache\.clear\(\)/);
   assert.match(register,/projectMediaRegistrationWrites\(/);
