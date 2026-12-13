@@ -688,7 +688,9 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
  for(const [normal,session,local] of [['blob:session','blob:session',undefined],['blob:device',undefined,'blob:device']]){
  assert.deepEqual(choose(normal,session,local,'/vendor','/content'),{candidateSrc:normal,activeVendorFallback:undefined,activeDirectFallback:undefined});}
  for(const normal of [undefined,'/thumb','blob:unrelated'])assert.deepEqual(choose(normal,'blob:other','blob:device','/vendor','/content'),{candidateSrc:'/vendor',activeVendorFallback:'/vendor',activeDirectFallback:'/content'});
- assert.match(g,/const src = activeDirectFallback \|\|/);
+ assert.match(g,/const srcBase = activeDirectFallback \|\|/);
+ assert.match(g,/const googleProof=!isDrime&&/);
+ assert.match(g,/const src=googleProof&&srcBase\?srcBase\+'&hnRetain=1':srcBase;/);
  });
 
 test('C5 retains a decoded native image during a derivative-only catalog gap without crossing identity or authorization',async()=>{

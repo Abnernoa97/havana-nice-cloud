@@ -349,7 +349,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // No network and no bypass of receipt, original identity or SHA.
 {
  const source=readFileSync('src/features/offline/engine.ts','utf8');
- const start=source.indexOf('function drimeCopyIdentity('),end=source.indexOf('type RetentionCandidate',start);
+ const start=source.indexOf('function drimeCopyIdentity('),end=source.indexOf('/** Google retention proof',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace('export async function reusableDrimeOfflinePreview','async function reusableDrimeOfflinePreview'),{mode:'strip'});
  const reuse=new Function('versionFor','isPreparedOfflineReceipt','limitedImageBlob',js+';return reusableDrimeOfflinePreview;')(item=>item.uploadedAt,(_item,kind,receipt,urls)=>kind==='thumbnail'&&receipt.version===_item.uploadedAt&&urls.has(receipt.url),r=>r.blob());
