@@ -37,7 +37,8 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm} from './catalog-durable-history';
+import {readNativeMaintenance,handleNativeMaintenance} from './native-maintenance';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot,inspectDurableArm,CATALOG_BARRIER_KEY,canRecoverCatalogHistory} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -47,8 +48,6 @@ interface StoredGoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
-  // Persisted only after Google successfully exchanges a new OAuth consent.
-  // Older connected accounts intentionally remain unconfirmed.
   lastOAuthAuthorizationAt?: string | null;
   driveScope?: string;
   fullDriveAccess?: boolean;
@@ -63,8 +62,6 @@ interface PublicGoogleAccount {
   quotaLimit: number | null;
   quotaUsage: number | null;
   connectedAt: string;
-  // Persisted only after Google successfully exchanges a new OAuth consent.
-  // Older connected accounts intentionally remain unconfirmed.
   lastOAuthAuthorizationAt?: string | null;
   driveScope?: string;
   fullDriveAccess?: boolean;
@@ -101,11 +98,8 @@ interface UploadSessionRecord {
   remoteSize?: number;
   remoteMimeType?: string;
   createdAt: string;
-  // AUDIO sessions use their own catalog namespace; older sessions remain gallery.
   category?: 'audio';
-  // Direct native AUDIO sessions never accept browser-proxy chunks.
   nativeAudio?: true;
-  // Secondary OPFS uploads never enter the primary media catalog.
   opfsSourceKey?: string;
   opfsOriginalSize?: number;
   opfsSourceProof?: string;
@@ -121,20 +115,16 @@ interface Env {
   GOOGLE_CLIENT_SECRET?: string;
   APP_ACCESS_PASSWORD?: string;
   App_access_password?: string;
-  // Configure in Cloudflare dashboard, never commit token or IDs in source.
   CF_ANALYTICS_TOKEN?: string;
   CF_ANALYTICS_ACCOUNT_ID?: string;
   CF_ANALYTICS_NAMESPACE_ID?: string;
   GOOGLE_ACCOUNTS: DurableObjectNamespace<GoogleAccountStore>;
   DRIME_STORAGE?: DrimeReadService & DrimeMutationService & Partial<DisplayMutationPort & DisplayRecoveryPort> & { deleteDisplayEntry?(original: {remoteId:string;remoteHash:string;size:number},preview: NonNullable<MediaRecord['drimeDisplayPreview']>):Promise<{deleted:boolean}>; getQuota(): Promise<unknown>; testStorage(): Promise<unknown> };
-  // OFF until read, cleanup and native/PWA tests are complete. No public route yet.
   DRIME_DISPLAY_PREVIEW_ENABLED?: string;
-  // Explicit server-side rollout gate. Unset in production until live validation.
   DRIME_WRITE_ENABLED?: string;
   DRIME_NATIVE_WRITE_ENABLED?: string;
   DRIME_NATIVE_PILOT_MIB?: string;
   DRIME_DIRECT_V2_ENABLED?: string;
-  // Internal maintenance only; never enabled by the app or automatically.
   GOOGLE_INDEX_BACKFILL_ENABLED?: string;
   CATALOG_DELTA_ENABLED?: string;
   CATALOG_DURABLE_HISTORY_WRITE_ENABLED?:string;
@@ -230,6 +220,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly trashReads = new CatalogReadCoalescer<MediaRecord[]>();
   private readonly trashSnapshot = new TrashSnapshotCache<MediaRecord>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000,true);
+
+  async readNativeMaintenance(query:unknown){
+    const g=this.catalogRevisionJournal.generation;
+    return readNativeMaintenance(this.ctx.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,query,()=>this.historyEnabled()&&this.catalogRevisionJournal.isQuiescent(g),async tx=>canRecoverCatalogHistory(await tx.get(CATALOG_BARRIER_KEY)));
+  }
 
   async readCertifiedCatalogSnapshot() {
     const readStamp = this.drimeReadCatalog.stamp;
@@ -2827,6 +2822,8 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         },
       });
     }
+
+    if(url.pathname==='/api/catalog/maintenance')return handleNativeMaintenance(request,q=>googleStore(env).readNativeMaintenance(q));
 
     // Private point lookup; no scan, provider or mutation.
     if (url.pathname === '/api/catalog/item' && request.method === 'GET') {

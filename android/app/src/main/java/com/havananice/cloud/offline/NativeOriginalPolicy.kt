@@ -21,23 +21,28 @@ internal object NativeOriginalPolicy {
     /** Unparseable matching rows are inconclusive, not proof of revocation. */
     fun revoked(id: String, key: String, catalog: Map<String,String?>): Boolean =
         !catalog.containsKey(key) || catalog[key]?.let { it != id } == true
-    /** Cheap positive confirmation for small video inventories. A null or
-     * changed identity is NOT evidence for deleting a receipt: the existing
-     * complete-catalog reconciliation owns all such decisions. Errors escape
-     * without a full scan. Large inventories retain the original single read. */
+    const val MAINTENANCE_BATCH_KEYS = 64
+    data class MaintenanceRow(val key: String, val present: Boolean, val identity: String?)
+    data class MaintenanceBatch(val revision: String, val rows: List<MaintenanceRow>)
+
+    /** All requested keys must be accounted for at one revision. No full-catalog
+     * fallback; an incomplete or changed response aborts before revocation. */
     fun maintenanceCatalog(
-        copies: List<Pair<String,String>>,
-        readIdentity: (String) -> String?,
-        readFull: () -> Map<String,String?>
+        keys: List<String>,
+        readBatch: (List<String>, String?) -> MaintenanceBatch
     ): Map<String,String?> {
-        val expected = copies.groupBy({ it.first }, { it.second })
-        if (expected.size > 32 || expected.values.any { ids -> ids.distinct().size != 1 })
-            return readFull()
+        var revision: String? = null
         val confirmed = linkedMapOf<String,String?>()
-        for ((key,ids) in expected) {
-            val current = readIdentity(key)
-            if (current == null || current != ids.first()) return readFull()
-            confirmed[key] = current
+        for (batch in keys.distinct().chunked(MAINTENANCE_BATCH_KEYS)) {
+            val snapshot = readBatch(batch,revision)
+            if (!snapshot.revision.matches(Regex("[A-Za-z0-9_-]{1,128}")) ||
+                (revision != null && snapshot.revision != revision) ||
+                snapshot.rows.size != batch.size ||
+                snapshot.rows.map { it.key }.toSet() != batch.toSet() ||
+                snapshot.rows.any { !it.present && it.identity != null })
+                throw java.io.IOException("maintenance_unconfirmed")
+            for (row in snapshot.rows) if (row.present) confirmed[row.key] = row.identity
+            revision = snapshot.revision
         }
         return confirmed
     }

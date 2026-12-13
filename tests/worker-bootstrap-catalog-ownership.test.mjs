@@ -1000,3 +1000,95 @@ test('SQL06B2B catalog diagnostic exposes only fixed proof category and header p
  const history=read('worker/catalog-durable-history.ts');
  assert.match(history,/console.info\('hn-catalog-proof-issued',\{signed:!!snapshotProof,mode\}\)/);
 });
+
+
+const nativeMaintenance = await import('data:text/javascript;base64,' + Buffer.from(
+ stripTypeScriptTypes(read('worker/native-maintenance.ts'),{mode:'strip'})
+).toString('base64'));
+
+test('NAT-SQL-01 exact saved identities: bounded reads, no scan, no write, unchanged old absence semantics',async()=>{
+ const {readNativeMaintenance}=nativeMaintenance;
+ const data=new Map();
+ for(let i=1;i<=9155;i++)data.set('media:key-'+i,{
+  key:'key-'+i,accountId:'a',remoteId:'r-'+i,name:'clip.mp4',mimeType:'video/mp4',
+  size:500,uploadedAt:'2026-12-01',accountEmail:'private@example.invalid',folderKey:null
+ });
+ data.set('revision','r1');data.set('barrier',true);
+ data.delete('media:key-3');
+ data.set('media:key-4',{...data.get('media:key-4'),trashedAt:'2026-12-02'});
+ data.set('media:key-5',{...data.get('media:key-5'),driveTrashed:true});
+ data.set('media:key-6',{...data.get('media:key-6'),mimeType:'image/png'});
+ let reads=0,mediaReads=0,transactions=0;
+ const get=async keys=>{
+  if(Array.isArray(keys)){
+   assert.ok(keys.length<=64);assert.ok(keys.every(k=>k.startsWith('media:key-')));
+   mediaReads+=keys.length;reads+=keys.length;
+   return new Map(keys.filter(k=>data.has(k)).map(k=>[k,data.get(k)]));
+  }
+  reads++;return data.get(keys);
+ };
+ const storage={get,transaction:async f=>{transactions++;return f({get});}};
+ const keys=Array.from({length:400},(_,i)=>'key-'+(i+1));
+ let revision=null;const items=[];
+ for(let offset=0;offset<keys.length;offset+=64){
+  const result=await readNativeMaintenance(storage,'revision','media:',{keys:keys.slice(offset,offset+64),revision},
+   ()=>true,async tx=>await tx.get('barrier')===true);
+  assert.ok(result);revision=result.revision;items.push(...result.items);
+ }
+ assert.equal(transactions,7);assert.equal(mediaReads,400);assert.equal(reads,421);
+ assert.equal(items.length,400);
+ assert.deepEqual(items[2],{key:'key-3',state:'absent'});
+ assert.deepEqual(items[3],{key:'key-4',state:'absent'});
+ assert.equal(items[4].state,'present');assert.equal(items[4].item.driveTrashed,true);
+ assert.equal(items[5].state,'present');assert.equal(items[5].item.mimeType,'image/png');
+ assert.equal(items[0].item.accountEmail,undefined);
+ assert.equal(items[0].item.folderKey,undefined);
+});
+
+test('NAT-SQL-01 rejects corruption, conflicting revision, barriers and failures without negative evidence',async()=>{
+ const {readNativeMaintenance}=nativeMaintenance;
+ const data=new Map([['revision','r1'],['media:a',{key:'a',accountId:'a'}]]);
+ let changed=false,corrupt=false,stable=true,clear=true,fail=false;
+ const get=async keys=>{
+  if(fail)throw Error('storage down');
+  if(Array.isArray(keys))return new Map([['media:a',corrupt?{key:'wrong'}:data.get('media:a')]]);
+  return data.get(keys);
+ };
+ const storage={get,transaction:async f=>{const result=await f({get});if(changed)data.set('revision','r2');return result;}};
+ const call=(revision=null)=>readNativeMaintenance(storage,'revision','media:',{keys:['a'],revision},()=>stable,async()=>clear);
+ assert.equal((await call()).items[0].state,'present');
+ assert.equal(await call('stale'),null);
+ corrupt=true;assert.equal(await call(),null);corrupt=false;
+ clear=false;assert.equal(await call(),null);clear=true;
+ stable=false;assert.equal(await call(),null);stable=true;
+ changed=true;assert.equal(await call(),null);changed=false;
+ fail=true;await assert.rejects(call(),/storage down/);
+});
+
+test('NAT-SQL-01 endpoint is authenticated, origin-bound, bounded and fail-closed',async()=>{
+ const {handleNativeMaintenance,parseMaintenanceQuery}=nativeMaintenance;
+ const worker=read('worker/index.ts');
+ const route=worker.indexOf("if(url.pathname==='/api/catalog/maintenance')");
+ assert.ok(route>worker.indexOf('if (!authenticated) {'));
+ assert.match(worker,/readNativeMaintenance\(this\.ctx\.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,query,\(\)=>this\.historyEnabled\(\)&&this\.catalogRevisionJournal\.isQuiescent\(g\),async tx=>canRecoverCatalogHistory\(await tx\.get\(CATALOG_BARRIER_KEY\)\)\)/);
+ const url='https://fixture.invalid/api/catalog/maintenance';
+ let calls=0;
+ const call=(body,origin='https://fixture.invalid',method='POST')=>handleNativeMaintenance(
+  new Request(url,{method,headers:{origin,'content-type':'application/json'},...(method==='POST'?{body}: {})}),
+  async q=>{calls++;return q.revision==='wrong'?null:{revision:'r1',items:q.keys.map(key=>({key,state:'absent'}))};});
+ for(const input of [null,{}, {keys:[],revision:null},{keys:['a','a'],revision:null},
+  {keys:['bad\u0000'],revision:null},{keys:Array.from({length:65},(_,i)=>String(i)),revision:null},
+  {keys:['a']},{keys:['a'],revision:'bad rev'}]){
+  assert.equal(parseMaintenanceQuery(input),null);
+  assert.equal((await call(JSON.stringify(input))).status,400);
+ }
+ assert.equal((await call('x'.repeat(210001))).status,400);
+ assert.equal((await call('{}','https://other.invalid')).status,403);
+ assert.equal((await call('',undefined,'GET')).status,405);
+ assert.equal(calls,0);
+ const ok=await call(JSON.stringify({keys:['a'],revision:null}));
+ assert.equal(ok.status,200);assert.match(ok.headers.get('cache-control'),/private, no-store/);
+ assert.deepEqual(await ok.json(),{revision:'r1',items:[{key:'a',state:'absent'}]});
+ assert.equal((await call(JSON.stringify({keys:['a'],revision:'wrong'}))).status,503);
+ assert.equal(calls,2);
+});

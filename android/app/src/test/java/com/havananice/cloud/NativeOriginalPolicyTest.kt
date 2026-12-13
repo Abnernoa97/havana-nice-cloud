@@ -34,48 +34,56 @@ class NativeOriginalPolicyTest {
         assertTrue(NativeOriginalPolicy.revoked(id,"key",mapOf("key" to "b".repeat(64))))
         assertTrue(NativeOriginalPolicy.revoked(id,"key",emptyMap()))
     }
-    @Test fun maintenanceUsesOnlyDistinctMatchingVideoKeysForSmallInventory() {
-        val reads = mutableListOf<String>()
-        val copies = listOf("a" to "id-a","a" to "id-a","b" to "id-b")
-        val result = NativeOriginalPolicy.maintenanceCatalog(copies,
-            { key -> reads.add(key); "id-"+key },
-            { error("unexpected full scan") })
-        assertEquals(listOf("a","b"),reads)
-        assertEquals(mapOf("a" to "id-a","b" to "id-b"),result)
-        assertTrue(copies.none { NativeOriginalPolicy.revoked(it.second,it.first,result) })
-        assertTrue(NativeOriginalPolicy.maintenanceCatalog(emptyList(),
-            { error("unexpected point read") }, { error("unexpected full read") }).isEmpty())
-    }
-    @Test fun maintenanceFallsBackWithoutGuessingAbsenceOrChangedIdentity() {
-        val copies = listOf("a" to "id-a","b" to "id-b")
-        for (point in listOf(null,"changed")) {
-            var full = 0
-            val result = NativeOriginalPolicy.maintenanceCatalog(copies,
-                { point }, { full++; mapOf("a" to null,"b" to "id-b") })
-            assertEquals(1,full)
-            assertFalse(NativeOriginalPolicy.revoked("id-a","a",result))
+    @Test fun maintenanceUsesOnlyDistinctSavedKeysInBoundedBatches() {
+        val keys = (1..400).map { "key-"+it }
+        val reads = mutableListOf<List<String>>()
+        val revisions = mutableListOf<String?>()
+        val result = NativeOriginalPolicy.maintenanceCatalog(keys + keys.take(8)) { batch, revision ->
+            reads.add(batch); revisions.add(revision)
+            NativeOriginalPolicy.MaintenanceBatch("rev-1",batch.map {
+                NativeOriginalPolicy.MaintenanceRow(it,true,"id-"+it)
+            })
         }
-        val missing = NativeOriginalPolicy.maintenanceCatalog(copies,
-            { null }, { mapOf("b" to "id-b") })
-        assertTrue(NativeOriginalPolicy.revoked("id-a","a",missing))
+        assertEquals(keys,reads.flatten())
+        assertEquals(listOf(64,64,64,64,64,64,16),reads.map { it.size })
+        assertEquals(listOf(null,"rev-1","rev-1","rev-1","rev-1","rev-1","rev-1"),revisions)
+        assertEquals(400,result.size)
+        assertTrue(keys.none { NativeOriginalPolicy.revoked("id-"+it,it,result) })
+        assertTrue(NativeOriginalPolicy.maintenanceCatalog(emptyList()) { _,_ ->
+            error("unexpected request")
+        }.isEmpty())
     }
-    @Test fun maintenanceBoundsPointRequestsAndNeverFallsBackOnTransportFailure() {
-        val many = (1..33).map { "key-"+it to "id-"+it }
-        var full = 0
-        val scan = { full++; emptyMap<String,String?>() }
-        NativeOriginalPolicy.maintenanceCatalog(many,{ error("too many point requests") },scan)
-        NativeOriginalPolicy.maintenanceCatalog(listOf("a" to "x","a" to "y"),
-            { error("conflicting receipts") },scan)
-        assertEquals(2,full)
-        try {
-            NativeOriginalPolicy.maintenanceCatalog(listOf("a" to "x"),
-                { throw java.io.IOException("quota or network") },scan)
-            fail("transport failure must propagate")
-        } catch (_: java.io.IOException) {}
-        assertEquals(2,full)
-        val boundary = (1..32).map { "key-"+it to "id-"+it }
-        assertEquals(32,NativeOriginalPolicy.maintenanceCatalog(boundary,
-            { it.replace("key-","id-") },{ error("unexpected full scan") }).size)
+    @Test fun maintenancePreservesAmbiguityAndRevokesOnlyDefinitiveAbsenceOrChangedIdentity() {
+        val result = NativeOriginalPolicy.maintenanceCatalog(listOf("present","ambiguous","absent","changed")) { _,_ ->
+            NativeOriginalPolicy.MaintenanceBatch("r",listOf(
+                NativeOriginalPolicy.MaintenanceRow("present",true,"same"),
+                NativeOriginalPolicy.MaintenanceRow("ambiguous",true,null),
+                NativeOriginalPolicy.MaintenanceRow("absent",false,null),
+                NativeOriginalPolicy.MaintenanceRow("changed",true,"new")))
+        }
+        assertFalse(NativeOriginalPolicy.revoked("same","present",result))
+        assertFalse(NativeOriginalPolicy.revoked("old","ambiguous",result))
+        assertTrue(NativeOriginalPolicy.revoked("old","absent",result))
+        assertTrue(NativeOriginalPolicy.revoked("old","changed",result))
+    }
+    @Test fun maintenanceRejectsIncompleteDuplicateUnexpectedAndMixedRevisionResponses() {
+        val keys = (1..65).map { "key-"+it }
+        for (failure in listOf("missing","duplicate","unexpected","revision","absentIdentity","transport")) {
+            try {
+                NativeOriginalPolicy.maintenanceCatalog(keys) { batch, prior ->
+                    var rows = batch.map { NativeOriginalPolicy.MaintenanceRow(it,true,"id") }
+                    if (prior == null) {
+                        if (failure == "missing") rows = rows.dropLast(1)
+                        if (failure == "duplicate") rows = rows.dropLast(1) + rows.first()
+                        if (failure == "unexpected") rows = rows.dropLast(1) + NativeOriginalPolicy.MaintenanceRow("other",true,"id")
+                        if (failure == "absentIdentity") rows = rows.dropLast(1) + NativeOriginalPolicy.MaintenanceRow(batch.last(),false,"id")
+                    }
+                    if (failure == "transport" && prior != null) throw java.io.IOException("network")
+                    NativeOriginalPolicy.MaintenanceBatch(if (failure == "revision" && prior != null) "r2" else "r1",rows)
+                }
+                fail("unconfirmed batch accepted: "+failure)
+            } catch (_: java.io.IOException) {}
+        }
     }
     @Test fun orphanCleanupNeverRemovesKnownRecentOrForeignFiles() {
         val name = "a".repeat(36)+".video"

@@ -3,6 +3,9 @@ package com.havananice.cloud
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
 import org.json.JSONObject
 
 internal class NativeOriginalUnauthorized : IOException()
@@ -57,6 +60,62 @@ internal class NativeOriginalAuthorization(
                 if (row.optString("key") != mediaKey) throw IOException("catalog_item_invalid")
                 return NativeOriginalSelection.parse(mediaKind,row)
             }
+    }
+
+    /** Only maintenance uses this route; download, playback, audio and
+     * explicit recovery retain their existing authorization paths. */
+    fun maintenanceCatalog(keys: List<String>, binding: String): Map<String,String?> {
+        val cookie = currentSession(binding)
+        val result = NativeOriginalPolicy.maintenanceCatalog(keys) { batch, revision ->
+            if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
+            val payload = JSONObject().put("keys",JSONArray(batch)).put("revision",revision ?: JSONObject.NULL)
+            val request = network.request(AppConfig.BASE_URL + "/api/catalog/maintenance",cookie)
+                .header("Origin",AppConfig.BASE_URL)
+                .post(payload.toString().toRequestBody("application/json".toMediaType())).build()
+            network.client(40,wifiOnly).newCall(request).execute().use { response ->
+                // 403 can reject the request origin, not the existing session.
+                if (response.code == 401) throw NativeOriginalUnauthorized()
+                if (response.code != 200) throw IOException("maintenance_unavailable")
+                val body = response.body ?: throw IOException("maintenance_missing")
+                val data = body.byteStream().use { input ->
+                    val out = ByteArrayOutputStream()
+                    val buffer = ByteArray(8192)
+                    while (true) {
+                        if (!shouldContinue()) throw IOException("network_changed")
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        if (read == 0 || out.size() + read > 2 * 1024 * 1024)
+                            throw IOException("maintenance_invalid")
+                        out.write(buffer,0,read)
+                    }
+                    JSONObject(out.toString("UTF-8"))
+                }
+                if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
+                val actualRevision = data.opt("revision") as? String ?: throw IOException("maintenance_invalid")
+                val items = data.optJSONArray("items") ?: throw IOException("maintenance_invalid")
+                if (items.length() != batch.size) throw IOException("maintenance_invalid")
+                val rows = (0 until items.length()).map { index ->
+                    val entry = items.optJSONObject(index) ?: throw IOException("maintenance_invalid")
+                    val key = entry.opt("key") as? String ?: throw IOException("maintenance_invalid")
+                    when (entry.opt("state")) {
+                        "absent" -> {
+                            if (entry.has("item")) throw IOException("maintenance_invalid")
+                            NativeOriginalPolicy.MaintenanceRow(key,false,null)
+                        }
+                        "present" -> {
+                            val item = entry.optJSONObject("item") ?: throw IOException("maintenance_invalid")
+                            if (item.opt("key") != key) throw IOException("maintenance_invalid")
+                            val identity = NativeOriginalSelection.parse(NativeOfflineFiles.Kind.VIDEO,item)?.storageId()
+                            NativeOriginalPolicy.MaintenanceRow(key,true,identity)
+                        }
+                        else -> throw IOException("maintenance_invalid")
+                    }
+                }
+                NativeOriginalPolicy.MaintenanceBatch(actualRevision,rows)
+            }
+        }
+        if (!shouldContinue() || currentSession(binding) != cookie) throw IOException("catalog_session_changed")
+        return result
     }
 
     /** Only a complete, fresh catalog is evidence of absence. A malformed

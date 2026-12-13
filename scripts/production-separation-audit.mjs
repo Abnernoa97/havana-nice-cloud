@@ -71,6 +71,8 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
+  // NAT-SQL-01: authenticated saved-video maintenance only; transport unchanged.
+  "worker/native-maintenance.ts": "1b21d97f169f98d4b3e1b7e65f79faa2f4226470",
   "worker/catalog-durable-history.ts": "0478bc8fac5f443b6ef9376f1d6cb14444bf4e0a",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
@@ -109,15 +111,15 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeVideoPresentationTest.kt": "6b16b8dab938a5d71d7bd4e59b2a884ad779e1ab",
   "android/app/src/test/java/com/havananice/cloud/NativeCompressedVideoTest.kt": "f9ca5a3747cd70bb634cb21933492163cd8343a2",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeCompressedVideo.kt": "183ae4595511cd2459d84f0a47e80c8586f075f4",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMaintenanceWorker.kt": "dc555924cb2d290b20dec1e45efc82fe5b4d54dc",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt": "51c26bb86eeea4a2cb9da96b9ec865b234fa5238",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMaintenanceWorker.kt": "e0570097bdd53d652b1df307f4fe89cd50f943f6",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt": "2c3f6e491339db8f7bce23734386649881e48a68",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt": "1bbefbdc6ee9df0047d6a186a149ecdde42ab73e",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineNetwork.kt": "30537cb41b23b33c204b3aa26ad2f735142c3a8f",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt": "863fc51557fe3ac88690b8ede36af75de3984e6b",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalSelectionTest.kt": "98286aa6c537972eb5d869baa3b85bdbab410fa6",
-  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPolicy.kt": "2c6ef66c90aeab7d23dcad42d46f89d4fd5119f8",
+  "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPolicy.kt": "e0431da3359d25d433497bf7c15cdb20fa17e7e9",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalInventory.kt": "9119bd3aca3cfe0ee3edaa6dc2e03e16e453dccc",
-  "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "a52a6572b29df90f67906cc87dba130dee6ea15d",
+  "android/app/src/test/java/com/havananice/cloud/NativeOriginalPolicyTest.kt": "3d4095b81acdde86ac956155613dd7ee28fe0120",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMedia.kt": "c4edaf3cf03a923b14f727aa0f6a97ccd9f45c74",
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
@@ -217,7 +219,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='ab99f4f89adc9d5c3d438980e6e389af191a7fce';
+const approvedWorkerBlob='e81739c76653ca11222c82be7a093ff6f3878c42';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
