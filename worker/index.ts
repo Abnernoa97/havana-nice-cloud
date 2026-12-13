@@ -2758,6 +2758,10 @@ export default {
     }
     httpSqlAudit.request(url,request.method,request.headers.has('range'),Date.now(),request.headers.get('x-hn-offline-sync')==='1');
 
+    if(url.pathname==='/api/admin/catalog-history-status'&&request.method==='GET'){
+const headers={'cache-control':'private,no-store'};
+try{return json({ready:await googleStore(env).durableArmReady()},{headers});}catch{return json({ready:false},{status:503,headers});}
+}
     if(url.pathname==='/api/catalog/events'&&request.method==='GET'){
       if(request.headers.get('origin')!==url.origin||request.headers.get('upgrade')?.toLowerCase()!=='websocket'){
         return new Response(null,{status:403});
@@ -2778,6 +2782,7 @@ export default {
       return handleDrimeDiagnostics(request,url.origin,cursor=>googleStore(env).inspectDrimeUploads(cursor));
     }
 
+    // Existing private session; no Google catalog read, token exposure or polling.
     if (url.pathname === '/api/storage/drime' && request.method === 'GET') {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
       try {
@@ -2811,10 +2816,6 @@ export default {
       }
     }
 
-    if(url.pathname==='/api/admin/catalog-history-status'&&request.method==='GET'){
-      const headers={'cache-control':'private,no-store'};
-      try{return json({ready:await googleStore(env).durableArmReady()},{headers});}catch{return json({ready:false},{status:503,headers});}
-    }
     if (url.pathname === '/api/admin/cloudflare-usage' && request.method === 'GET') {
       // Authenticated usage; no DO read or private identifiers.
       const usage = await readCloudflareUsage(env, new Date(), url.searchParams.get('fresh') === '1');
@@ -2826,8 +2827,7 @@ export default {
       });
     }
 
-    // Private point lookup for native offline authorization. Absence is
-    // Point metadata only; no scan, provider or mutation.
+    // Private point lookup; no scan, provider or mutation.
     if (url.pathname === '/api/catalog/item' && request.method === 'GET') {
       const headers = { 'cache-control': 'private, no-store', 'x-content-type-options': 'nosniff' };
       const key = url.searchParams.get('key');

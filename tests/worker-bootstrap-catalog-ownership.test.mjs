@@ -954,7 +954,7 @@ test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in
 test('CAT02E1 authenticated readiness route returns only boolean, no scan or mutation',async()=>{
  const w=read('worker/index.ts');
  const begin=w.indexOf("    if(url.pathname==='/api/admin/catalog-history-status'");
- const end=w.indexOf("    if (url.pathname === '/api/admin/cloudflare-usage'",begin);
+ const end=w.indexOf("    if(url.pathname==='/api/catalog/events'",begin);
  assert.ok(begin>w.indexOf('if (!authenticated) {')&&end>begin);
  assert.match(w,/async durableArmReady\(\)\{return this.ctx.storage.transaction\(inspectDurableArm\);\}/);
  const source=w.slice(begin,end);
