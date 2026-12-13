@@ -213,10 +213,10 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('const retentionPending ='),end=source.indexOf('export async function retainVerifiedDrimeThumbnails',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace('export function offerVerifiedDrimeThumbnail','function offerVerifiedDrimeThumbnail'),{mode:'strip'});
- const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
- function fixture(busy){
+ const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','pendingOfflineWriter','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
+ function fixture(busy,writer=()=>null){
   const timers=[],calls=[];
-  const api=factory((fn,ms)=>{assert.equal(ms,1500);timers.push(fn);return timers.length;},async(batch,onBusy)=>{calls.push(batch.map(x=>x.item.key));if(busy(calls.length))onBusy();return 0;},item=>item.key);
+  const api=factory((fn,ms)=>{assert.equal(ms,1500);timers.push(fn);return timers.length;},async(batch,onBusy)=>{calls.push(batch.map(x=>x.item.key));if(busy(calls.length))onBusy();return 0;},item=>item.key,writer);
   const blob=new Blob(['JPEG'],{type:'image/jpeg'});
   return {...api,timers,calls,add:(key,current=()=>true)=>api.offer({key,drimeThumbnail:{size:blob.size}},blob,current),tick:()=>timers.shift()?.()};
  }
@@ -227,6 +227,11 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  f=fixture(()=>true);let authorized=true;f.add('a',()=>authorized);authorized=false;f.tick();assert.equal(f.timers.length,0);
  f=fixture(()=>true);f.add('a');f.revoke();f.tick();assert.equal(f.timers.length,0);
  f=fixture(()=>true);for(let i=0;i<30;i++)f.add(String(i));assert.equal(f.size(),16);f.tick();assert.equal(f.size(),16);
+ let release;let writer=new Promise(resolve=>{release=resolve;});
+ f=fixture(()=>false,()=>writer);f.add('a');f.tick();assert.equal(f.calls.length,0);assert.equal(f.size(),1);assert.equal(f.timers.length,0);
+ f.add('b');assert.equal(f.timers.length,0,'one wait while local writer is busy');
+ writer=null;release();await Promise.resolve();assert.equal(f.timers.length,1);f.tick();assert.deepEqual(f.calls,[['a','b']]);assert.equal(f.size(),0);
+ writer=new Promise(resolve=>{release=resolve;});f=fixture(()=>false,()=>writer);f.add('revoked');f.tick();f.revoke();writer=null;release();await Promise.resolve();f.tick();assert.equal(f.calls.length,0);assert.equal(f.size(),0);
  assert.match(source,/if \(writes\) \{ onBusy\?\.\(\); return 0; \}/);
  assert.match(source,/if\(lock\)return retain\(\);onBusy\?\.\(\);return 0;/);
  assert.match(source,/if \(!settings.enabled\) return 0;/);
@@ -668,4 +673,24 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(ready('blob:next','blob:next'),true);
  assert.match(viewer,/isDrime&&isActive&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'&&authenticatedItem/);
  console.log('PASS historical verified HD selection, finite missing-derivative fallback, exact original readiness');
+}
+
+
+// Execute the actual manifest owner: an ordinary committed catalog change
+// must not restart its existing settings read or erase local image receipts.
+{
+ const source=readFileSync('src/features/offline/thumbnails.ts','utf8');
+ const start=source.indexOf('const MANIFEST_LIFETIME_MS'),end=source.indexOf('// Explicit cleanup',start);
+ assert.ok(start>=0&&end>start);
+ const js=stripTypeScriptTypes(source.slice(start,end).replace(/export function /g,'function '),{mode:'strip'});
+ let time=100,settingsReads=0,snapshotReads=0;
+ const old={data:{items:[photo]},etag:'old'},next={data:{items:[photo,{...photo,key:'new'}]},etag:'next'};
+ const api=new Function('Date','browserLocalCachePorts',js+';return {read:manifestRead,publish:publishThumbnailManifest,clear:clearThumbnailManifest};')({now:()=>time},{readSettings:async()=>{settingsReads++;return {enabled:true};},readSnapshot:async()=>{snapshotReads++;return old;}});
+ assert.deepEqual((await api.read()).snapshot,old);assert.equal(settingsReads,1);assert.equal(snapshotReads,1);
+ time=1000;api.publish(next);assert.deepEqual((await api.read()).snapshot,next);assert.equal(settingsReads,1);assert.equal(snapshotReads,1);
+ time=12100;await api.read();assert.equal(settingsReads,2,'publication does not extend settings freshness');assert.equal(snapshotReads,2);
+ api.clear();await api.read();assert.equal(snapshotReads,3,'explicit security boundary still clears manifest');
+ const app=readFileSync('src/app/App.tsx','utf8');const body=app.slice(app.indexOf('      const data = payload as {'),app.indexOf('    // The only failure path is read-only recovery'));
+ assert.doesNotMatch(body,/clearThumbnailManifest\(/);assert.match(body,/saveOfflineCatalog\([\s\S]*?\(\) => publishThumbnailManifest/);
+ console.log('PASS manifest adoption after committed local catalog, no repeated local reads, security invalidation preserved');
 }

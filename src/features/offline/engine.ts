@@ -140,7 +140,7 @@ export async function changeOfflineSettings(partial: Partial<OfflineSettings>): 
   await setRecord('meta', { id: 'settings', ...current, ...partial });
   });
 }
-export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string): Promise<void> {
+export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void): Promise<void> {
   return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
   // The version and its corresponding data are stored in the SAME atomic IDB
@@ -149,6 +149,8 @@ export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: strin
     id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
     etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
   } satisfies StoredSnapshot);
+  // Publish metadata only after IndexedDB commits the authoritative snapshot.
+  onCommitted?.();
   });
 }
 export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
@@ -691,12 +693,29 @@ export async function reusableDrimeOfflinePreview(item:OfflineMedia,receipt:Stor
   }catch{return null;}
 }
 type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;busyRetries?:number};
+// Wait for the existing local writer rather than dropping already verified
+// bytes after two short busy retries. Cross-tab contention retains its prior
+// bounded retry path. Never create another writer or perform a download.
+function pendingOfflineWriter(): Promise<unknown> | null { return writes ? writeTail : null; }
 const retentionPending = new Map<string,RetentionCandidate>();
 let retentionTimer: ReturnType<typeof setTimeout> | undefined;
+let retentionWaiting = false;
 function scheduleDrimeRetention(): void {
-  if (retentionTimer !== undefined || !retentionPending.size) return;
+  if (retentionWaiting || retentionTimer !== undefined || !retentionPending.size) return;
   retentionTimer = setTimeout(() => {
     retentionTimer = undefined;
+    // Revoked work must never survive logout/opt-out/clear while waiting.
+    for (const [identity, candidate] of retentionPending) {
+      if (candidate.epoch !== copyEpoch || !candidate.current()) retentionPending.delete(identity);
+    }
+    if (!retentionPending.size) return;
+    const busy = pendingOfflineWriter();
+    if (busy) {
+      retentionWaiting = true;
+      const resume = () => { retentionWaiting = false; scheduleDrimeRetention(); };
+      void busy.then(resume, resume);
+      return;
+    }
     const batch = [...retentionPending.values()];
     retentionPending.clear();
     // A busy writer is not a failed JPEG. Retry only that case, using the

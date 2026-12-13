@@ -49,6 +49,17 @@ function manifestRead(): Promise<{
   return promise;
 }
 
+/** Adopt only a successfully committed local catalog, without invalidating
+ * its existing settings read or extending its cross-tab freshness window.
+ * Unchanged receipts and image URLs are untouched. No SQL/network or bytes. */
+export function publishThumbnailManifest(snapshot: NonNullable<Awaited<ReturnType<LocalCacheReadPorts['readSnapshot']>>>): void {
+  const previous = manifest;
+  if (!previous || Date.now() >= previous.expires) return;
+  const promise = previous.promise.then(({ settings }) => ({ settings, snapshot }));
+  void promise.catch(() => {});
+  manifest = { expires: previous.expires, promise };
+}
+
 export function clearThumbnailManifest(): void {
   manifest = null; // Do NOT delete IndexedDB receipts or photo Cache Storage.
 }

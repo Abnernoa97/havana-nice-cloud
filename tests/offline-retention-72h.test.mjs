@@ -305,3 +305,15 @@ test('received Drime sidecars survive restart without another request, never rep
     assert.equal(lab.requests.length,0);
   }finally{restoreGlobals();}
 });
+
+
+test('offline manifest callback only runs after committed opt-in snapshot, never before commit or with offline disabled',async()=>{
+ const lab=newLab();lab.install();
+ try{
+  const engine=await import(engineUrl+'#manifest-commit');let callbacks=0;
+  await engine.saveOfflineCatalog(snapshot,'"hn-catalog-disabled"',()=>callbacks++);assert.equal(callbacks,0);
+  await engine.changeOfflineSettings({enabled:true});
+  await engine.saveOfflineCatalog(snapshot,'"hn-catalog-committed"',()=>{callbacks++;assert.equal(lab.dbStores.meta.get('catalog').etag,'"hn-catalog-committed"');});
+  assert.equal(callbacks,1);assert.equal(lab.requests.length,0);
+ }finally{restoreGlobals();}
+});

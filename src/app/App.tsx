@@ -27,7 +27,7 @@ import useDriveInteractionActivity from '../features/drive/useDriveInteractionAc
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
 import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas';
-import { clearThumbnailManifest, clearPhotoCopiesIncludingNative, setPhotoRepairWifi } from '../features/offline/thumbnails';
+import { clearThumbnailManifest, publishThumbnailManifest, clearPhotoCopiesIncludingNative, setPhotoRepairWifi } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState, projectCloudHistoryLayers } from '../components/navigation/history';
@@ -1119,7 +1119,6 @@ export default function App() {
       confirmedOnlineCatalogRef.current=true;
       onlineStartupIndexRef.current=false;
       setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
-      clearThumbnailManifest();
       liveCatalogRef.current = { data, etag: responseEtag };
       catalogProofRef.current = negotiated.snapshotProof && responseEtag
         ? { data, etag: responseEtag, proof: negotiated.snapshotProof } : null;
@@ -1132,6 +1131,7 @@ export default function App() {
         .then(()=>persistStartupIndex(data,responseEtag).catch(()=>undefined))
         .then(() => saveOfflineCatalog(
           data, bootstrapResponse.headers.get('etag') ?? undefined,
+          () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
         ))
         .catch(() => { /* Optional local storage. */ });
       return data.items;
