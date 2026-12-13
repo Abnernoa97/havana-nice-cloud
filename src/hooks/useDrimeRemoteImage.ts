@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
-import { offerVerifiedDrimeThumbnail } from '../features/offline/engine';
+import { offerVerifiedDrimeThumbnail, offerVerifiedGoogleThumbnail, googleThumbnailProof } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
 import { drimeCachedSnapshotHint } from '../../integrations/drime/edge-thumbnail';
 
@@ -319,4 +319,22 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   },[identity,src,maxBytes,memoryKey,memorySize,networkOnly,snapshotHint]);
   if(direct)return {url:directUrl,status:directUrl?'ready':'idle'};
   return identity&&result.identity===identity?result:{url:null,status:identity?'loading':'idle'};
+}
+
+/** Shared retention surface: the gallery never imports the offline writer. */
+export { googleThumbnailProof };
+export function useGoogleThumbnailRetention(proof:string|null,src:string|undefined,item:MediaRecord|undefined):void{
+  useLayoutEffect(()=>{
+    if(!proof||!src||!item||!navigator.serviceWorker)return;
+    const generation=memory.generation,url=new URL(src,location.href).href;
+    let active=true;
+    const receive=(event:MessageEvent)=>{
+      const data=event.data;
+      if(!active||generation!==memory.generation||data?.type!=='hn-google-thumbnail'||
+         data.url!==url||data.proof!==proof||!(data.blob instanceof Blob))return;
+      offerVerifiedGoogleThumbnail(item,data.blob,proof,()=>generation===memory.generation);
+    };
+    navigator.serviceWorker.addEventListener('message',receive);
+    return()=>{active=false;navigator.serviceWorker.removeEventListener('message',receive);};
+  },[proof,src]);
 }

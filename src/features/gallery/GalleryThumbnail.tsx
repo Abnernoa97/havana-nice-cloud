@@ -1,9 +1,7 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { googleThumbnailProof, offerVerifiedGoogleThumbnail } from '../offline/engine';
-import { drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
+import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, googleThumbnailProof, useGoogleThumbnailRetention } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
@@ -211,19 +209,7 @@ export default function GalleryThumbnail({
   const src=googleProof&&srcBase?srcBase+'&hnRetain=1':srcBase;
   // Keep the native <img> as the sole request owner. Only the originating
   // page may adopt its verified response; no second fetch or new cache.
-  useLayoutEffect(()=>{
-    if(!googleProof||!src||!authenticatedItem||!navigator.serviceWorker)return;
-    const generation=drimeSessionThumbnailMemory.generation,url=new URL(src,location.href).href;
-    let active=true;
-    const receive=(event:MessageEvent)=>{
-      const data=event.data;
-      if(!active||generation!==drimeSessionThumbnailMemory.generation||data?.type!=='hn-google-thumbnail'||
-         data.url!==url||data.proof!==googleProof||!(data.blob instanceof Blob))return;
-      offerVerifiedGoogleThumbnail(authenticatedItem,data.blob,googleProof,()=>generation===drimeSessionThumbnailMemory.generation);
-    };
-    navigator.serviceWorker.addEventListener('message',receive);
-    return()=>{active=false;navigator.serviceWorker.removeEventListener('message',receive);};
-  },[googleProof,src]);
+  useGoogleThumbnailRetention(googleProof,src,authenticatedItem);
 
   // Keep the same already decoded native image element if a catalog update
   // temporarily withdraws its next source. No second image, fetch or cache.
