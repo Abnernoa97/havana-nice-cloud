@@ -604,17 +604,16 @@ export class GoogleAccountStore extends DurableObject<Env> {
       record, MEDIA_PREFIX, remoteMediaIndexKey(record.accountId, record.remoteId),
     );
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
-    // Commit the metadata, index and revision atomically. A volatile change
-    // key is recorded only after that transaction successfully commits.
+    // Commit metadata, index and revision atomically.
     const transition = await this.ctx.storage.transaction(async tx => {
       const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       const to = crypto.randomUUID();
       await tx.put(writes);
-      await tx.put(CATALOG_REVISION_KEY, to);
+      if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')await writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[record.key],accounts:[]});
+      else await tx.put(CATALOG_REVISION_KEY, to);
       return { from, to };
     });
-    // Also advance the absence epoch after commit: a catalog read that
-    // overlapped this write must not retain an older negative proof.
+    // Revoke overlapping negative proofs after commit.
     this.legacyMediaAbsence.noteIndexedWrite(record.accountId, record.remoteId);
     this.auditPoint(mediaAuditScope(record.key),'media-registration','readKeys');
     this.auditPoint(mediaAuditScope(record.key),'media-registration','writeKeys',Object.keys(writes).length+1);
@@ -864,9 +863,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           Number(confirmed.size) !== receipt.size || record.size !== receipt.size) return { kind: 'pending' as const };
       const pointer = await tx.get<string>(indexKey);
       if (pointer !== undefined) {
-        // A concurrent Drive import may already have claimed this identity.
-        // Never overwrite an existing pointer; return its canonical row only
-        // when it is verified. Otherwise preserve both entries for recovery.
+        // Preserve concurrent Drive imports; return only a verified canonical row.
         const existing = typeof pointer === 'string' && pointer ? await tx.get<MediaRecord>(MEDIA_PREFIX + pointer) : undefined;
         if (!existing || existing.key !== pointer || existing.accountId !== record.accountId ||
             existing.remoteId !== record.remoteId || !validMediaProviderIdentity(existing)) return { kind: 'pending' as const };
@@ -879,7 +876,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const from = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       const to = crypto.randomUUID();
       await tx.put(projectMediaRegistrationWrites(item, MEDIA_PREFIX, indexKey));
-      await tx.put(CATALOG_REVISION_KEY, to);
+      if(this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1')await writeTrackedCatalogRevision(tx,CATALOG_REVISION_KEY,from,to,{media:[item.key],accounts:[]});
+      else await tx.put(CATALOG_REVISION_KEY, to);
       await tx.delete(receiptKey);
       return { kind: 'committed' as const, item, from, to };
     });

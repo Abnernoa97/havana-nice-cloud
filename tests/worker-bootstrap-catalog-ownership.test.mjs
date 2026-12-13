@@ -242,16 +242,14 @@ test('registration and changed quota revisions are atomic; journal has only one 
  const quota=w.slice(w.indexOf('  async applyGoogleQuotaObservations('),w.indexOf('  async listGoogleAccounts('));
  for(const s of [register,quota]){
    assert.match(s,/const from = await tx.get<string>\(CATALOG_REVISION_KEY\) \?\? 'legacy'/);
-   if(s===quota){
-    assert.match(s,/await tx.put\(writes\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,/);
-    assert.match(s,/else await tx.put\(CATALOG_REVISION_KEY, to\)/);
-   }else assert.match(s,/await tx.put\(writes\);\s+await tx.put\(CATALOG_REVISION_KEY, to\)/);
+   assert.match(s,/await tx.put\(writes\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,/);
+   assert.match(s,/else await tx.put\(CATALOG_REVISION_KEY, to\)/);
    assert.ok(s.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<s.indexOf('this.catalogRevisionJournal.record('));
    assert.ok(s.indexOf('this.catalogRevisionJournal.record(')<s.indexOf('this.notifyCatalogChanged()'));
  }
  const fresh=w.slice(w.indexOf('  async registerFreshNativeGoogleMedia('),w.indexOf('  /** A late native upload'));
  assert.ok(fresh.includes('this.ctx.storage.transaction(async tx =>'));
- assert.match(fresh,/await tx.put\(projectMediaRegistrationWrites\(item, MEDIA_PREFIX, indexKey\)\);\s+await tx.put\(CATALOG_REVISION_KEY, to\);\s+await tx.delete\(receiptKey\);/);
+ assert.match(fresh,/await tx.put\(projectMediaRegistrationWrites\(item, MEDIA_PREFIX, indexKey\)\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,\{media:\[item.key\],accounts:\[\]\}\);\s+else await tx.put\(CATALOG_REVISION_KEY, to\);\s+await tx.delete\(receiptKey\);/);
  assert.ok(fresh.indexOf('await tx.put(CATALOG_REVISION_KEY, to)')<fresh.indexOf("if (transition.kind === 'committed')"));
  assert.ok(fresh.indexOf("if (transition.kind === 'committed')")<fresh.indexOf('this.catalogRevisionJournal.record('));
  assert.ok(fresh.indexOf('this.catalogRevisionJournal.record(')<fresh.indexOf('this.notifyCatalogChanged()'));

@@ -350,7 +350,7 @@ test('Durable Object still owns media registration and deletion I/O, indexes and
   assert.match(register,/projectMediaRegistrationWrites\(/);
   assert.match(register,/remoteMediaIndexKey\(record\.accountId, record\.remoteId\)/);
   assert.match(register,/this\.ctx\.storage\.transaction\(async tx =>/);
-  assert.match(register,/await tx\.put\(writes\);\s+await tx\.put\(CATALOG_REVISION_KEY, to\)/);
+  assert.match(register,/await tx\.put\(writes\);\s+if\(this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)await writeTrackedCatalogRevision\(tx,CATALOG_REVISION_KEY,from,to,\{media:\[record.key\],accounts:\[\]\}\);\s+else await tx\.put\(CATALOG_REVISION_KEY, to\)/);
   assert.match(register,/this\.catalogRevisionJournal\.record\(transition\.from, transition\.to, \{ media: \[record.key\], accounts: \[\] \}\)/);
   assert.match(register,/this\.notifyCatalogChanged\(\)/);
   assert.match(remove,/const record = await this\.ctx\.storage\.get<MediaRecord>\(storageKey\)/);

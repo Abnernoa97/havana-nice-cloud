@@ -129,7 +129,8 @@ const first=workerSource.indexOf('  async reserveFreshNativeGoogleIdentity(');
 const last=workerSource.indexOf('  /** A late native upload',first);
 assert.ok(first>0&&last>first);
 const methods=stripTypeScriptTypes('class Candidate {\n'+workerSource.slice(first,last)+'\n}',{mode:'strip'});
-const Candidate=new Function('NATIVE_FRESH_PREFIX','NATIVE_FRESH_TTL_MS','MEDIA_PREFIX','FOLDER_PREFIX','CATALOG_REVISION_KEY','remoteMediaIndexKey','validMediaProviderIdentity','projectMediaRegistrationWrites','projectTrashedMediaRecord',methods+'\nreturn Candidate;')('native-fresh-google:',604800000,'media:','folder:','meta:catalog-revision',(a,r)=>projectProviderRemoteIndexKey(a,r,'remote-media:'),validMediaProviderIdentity,projectMediaRegistrationWrites,projectTrashedMediaRecord);
+const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
+const Candidate=new Function('writeTrackedCatalogRevision','NATIVE_FRESH_PREFIX','NATIVE_FRESH_TTL_MS','MEDIA_PREFIX','FOLDER_PREFIX','CATALOG_REVISION_KEY','remoteMediaIndexKey','validMediaProviderIdentity','projectMediaRegistrationWrites','projectTrashedMediaRecord',methods+'\nreturn Candidate;')(writeTrackedCatalogRevision,'native-fresh-google:',604800000,'media:','folder:','meta:catalog-revision',(a,r)=>projectProviderRemoteIndexKey(a,r,'remote-media:'),validMediaProviderIdentity,projectMediaRegistrationWrites,projectTrashedMediaRecord);
 function fixture(count){
  const data=new Map(Array.from({length:count},(_,i)=>['media:historical-'+i,{key:'historical-'+i,accountId:'acct',remoteId:'old-'+i}]));
  const cost={get:0,put:0,del:0,list:0,notify:0};
@@ -243,4 +244,16 @@ test('native admission checks live quota only near capacity, moves to a verified
  assert.equal(full.res.status,413);assert.deepEqual(full.sessions,[]);assert.equal(full.observations.length,1);
  const unknown=await simulate([account('a',10000)],{a:{limit:'10000'}});
  assert.equal(unknown.res.status,503);assert.deepEqual(unknown.sessions,[]);
+});
+
+
+test('CAT02C2B native registration with history gate retains bounded work and canonical identity',async()=>{
+ const {store,data,cost}=fixture(12000);store.env={CATALOG_DURABLE_HISTORY_WRITE_ENABLED:'1'};data.set('meta:catalog-revision','r0');data.set(CATALOG_HISTORY_KEY,emptyHistory('r0'));
+ for(let i=0;i<6;i++){
+  assert.equal(await store.reserveFreshNativeGoogleIdentity('acct','fresh-'+i,20),true);
+  assert.equal((await store.registerFreshNativeGoogleMedia(media(i),verified(i))).kind,'registered');
+ }
+ assert.deepEqual(cost,{get:42,put:30,del:6,list:0,notify:6});
+ assert.deepEqual(collectHistory(data.get(CATALOG_HISTORY_KEY),'r0',data.get('meta:catalog-revision')),{media:Array.from({length:6},(_,i)=>'new-'+i),accounts:[]});
+ const before=data.get(CATALOG_HISTORY_KEY);assert.equal((await store.registerFreshNativeGoogleMedia(media(0),verified(0))).kind,'legacy');assert.equal(data.get(CATALOG_HISTORY_KEY),before);
 });
