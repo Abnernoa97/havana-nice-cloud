@@ -71,7 +71,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
-  "worker/catalog-durable-history.ts": "3dfd72ab3afda60a1a49a5e95f5aaffadfd88cfb",
+  "worker/catalog-durable-history.ts": "c8cf49bd9b5b1134a17af3d0bafd05ab7d9055ef",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",

@@ -247,3 +247,41 @@ export async function recoverDurableCatalogHead(tx:CatalogHistoryTransaction,rev
  if(!stillExclusive())throw Error('catalog_recovery_admission_lost');
  return true;
 }
+
+/** CAT02D2A: restart-safe certificate primitive. It is not authorization.
+ * Issue ONLY after a verified full snapshot or continuous certified delta.
+ * Use a dedicated high-entropy secret, stable across DO restarts, and
+ * explicit deployment/catalog scope. No DB record or provider data in token.
+ * No wall-clock expiry: current authenticated request, bounded history,
+ * revision rotation and secret rotation independently limit reuse.
+ */
+const proofEncoder=new TextEncoder();
+const proofDomain='hn-catalog-snapshot-v1';
+function validProofContext(scope:string,secret:string):boolean{
+ return typeof scope==='string'&&/^[A-Za-z0-9_:-]{1,128}$/.test(scope)&&typeof secret==='string'&&proofEncoder.encode(secret).length>=32;
+}
+function proofMessage(scope:string,base:string):Uint8Array<ArrayBuffer>{
+ return proofEncoder.encode(JSON.stringify([proofDomain,scope,base]));
+}
+async function proofKey(secret:string):Promise<CryptoKey>{
+ return crypto.subtle.importKey('raw',proofEncoder.encode(secret),{name:'HMAC',hash:'SHA-256'},false,['sign','verify']);
+}
+export async function issueDurableSnapshotProof(base:string,scope:string,secret:string):Promise<string|null>{
+ if(!revision(base)||!validProofContext(scope,secret))return null;
+ const signature=new Uint8Array(await crypto.subtle.sign('HMAC',await proofKey(secret),proofMessage(scope,base)));
+ return 'c1.'+Array.from(signature,x=>x.toString(16).padStart(2,'0')).join('');
+}
+export async function verifyDurableSnapshotProof(proof:unknown,base:string,scope:string,secret:string):Promise<boolean>{
+ if(typeof proof!=='string'||!/^c1\.[a-f0-9]{64}$/.test(proof)||!revision(base)||!validProofContext(scope,secret))return false;
+ const signature=Uint8Array.from(proof.slice(3).match(/../g)!,x=>parseInt(x,16));
+ return crypto.subtle.verify('HMAC',await proofKey(secret),signature,proofMessage(scope,base));
+}
+/** Durable delta requires both exact authenticated certificate (verified
+ * separately) and valid quiescent persisted barrier in the same read tx.
+ * Caller also checks live writer generation and projects actual rows. */
+export async function collectDurableCertifiedChange(tx:Pick<CatalogHistoryTransaction,'get'>,revisionKey:string,base:string,current:string,certificateVerified:boolean):Promise<{media:string[];accounts:string[]}|null>{
+ if(!certificateVerified||!validBarrierRevisionKey(revisionKey)||!revision(base)||!revision(current)||base===current)return null;
+ if(await tx.get<string>(revisionKey)!==current)return null;
+ if(!canRecoverCatalogHistory(await tx.get<unknown>(CATALOG_BARRIER_KEY)))return null;
+ return collectHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),base,current);
+}

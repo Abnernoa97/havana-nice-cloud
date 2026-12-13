@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -281,4 +281,25 @@ test('CAT02D1 recovery requires explicit initialization or empty valid barrier, 
  disk[CATALOG_BARRIER_KEY]={version:1,active:[]};const before=restart(disk);loseOnPut=true;
  await assert.rejects(recover('r1','r2','recover'),/catalog_recovery_admission_lost/);assert.deepEqual(disk,before);
  exclusive=true;loseOnPut=false;assert.equal(await recover('r1','r2','recover'),true);assert.equal(disk.revision,'r2');assert.deepEqual(disk[CATALOG_HISTORY_KEY],emptyHistory('r2'));assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r1','r2'),null);
+});
+
+
+test('CAT02D2A signed snapshot proof verifies after restart, rejects guessed revision, scope and secret changes',async()=>{
+ const secret='synthetic-test-secret-32-bytes-long-12345',scope='test:catalog';
+ const proof=await issueDurableSnapshotProof('r0',scope,secret);
+ assert.match(proof,/^c1\.[a-f0-9]{64}$/);
+ assert.equal(await verifyDurableSnapshotProof(restart(proof),'r0',scope,secret),true);
+ for(const [p,r,s,k] of [[proof,'r1',scope,secret],[proof,'r0','other',secret],[proof,'r0',scope,secret+'x'],[proof.slice(0,-1)+(proof.endsWith('0')?'1':'0'),'r0',scope,secret],['r0','r0',scope,secret],[proof,'r0',scope,'short']])assert.equal(await verifyDurableSnapshotProof(p,r,s,k),false);
+ assert.equal(await issueDurableSnapshotProof('r0',scope,'short'),null);
+ assert.equal(await issueDurableSnapshotProof('bad.revision',scope,secret),null);
+});
+test('CAT02D2A durable delta requires proof, current revision, empty barrier and complete chain',async()=>{
+ const disk={revision:'r1',[CATALOG_HISTORY_KEY]:appendHistory(emptyHistory('r0'),'r0','r1',change('a')),[CATALOG_BARRIER_KEY]:{version:1,active:[]}};
+ let reads=0;const tx={get:async k=>{reads++;return restart(disk[k]??null);}};
+ assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',false),null);assert.equal(reads,0);
+ assert.deepEqual(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),change('a'));assert.equal(reads,3);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:['pending']};assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
+ delete disk[CATALOG_BARRIER_KEY];assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
+ disk[CATALOG_BARRIER_KEY]={version:1,active:[]};disk[CATALOG_HISTORY_KEY]=blockHistory('r1');assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
+ disk[CATALOG_HISTORY_KEY]=appendHistory(emptyHistory('r0'),'r0','r1',change('a'));disk.revision='r2';assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r1',true),null);
 });
