@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { usePhotoGestures } from './usePhotoGestures';
@@ -39,6 +39,7 @@ export default function ViewerPhotoSurface({
 }) {
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [decodedOriginal,setDecodedOriginal]=useState<string|null>(null);
+  const [retainedOriginal,setRetainedOriginal]=useState<{proof:string;src:string}|null>(null);
   const [decodedPreview,setDecodedPreview]=useState<string|null>(null);
   const [displayFailed, setDisplayFailed] = useState(false);
   const [loadOriginal, setLoadOriginal] = useState(false);
@@ -147,6 +148,7 @@ export default function ViewerPhotoSurface({
   // staying visible after session/catalog transitions.
   useEffect(() => {
     setDecodedOriginal(null);
+    setRetainedOriginal(null);
     setLoadOriginal(false);
     setImageError(false);
     originalRequestedRef.current = false;
@@ -197,7 +199,13 @@ export default function ViewerPhotoSurface({
   // A directly addressable active photo with no derivative is a first-class
   // original image from the first render, not a fallback waiting on a timer.
   const directPrimary=isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
-  const requestOriginalNow=loadOriginal||directPrimary;
+  // Keep only a fully decoded, exact live original within the existing ±1
+  // window. A cold neighbor never receives an original request.
+  const continuity=prepareLocal&&!offlineMode&&!queueOriginal&&item.size<=16*1024*1024
+    ? drimePaintContinuityKey(item,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false):'';
+  const retainDecodedOriginal=!!continuity&&retainedOriginal?.proof===continuity&&retainedOriginal.src===originalUrl&&decodedOriginal===originalUrl;
+  useLayoutEffect(()=>{if(!continuity||retainedOriginal?.proof!==continuity)setRetainedOriginal(null);},[continuity,retainedOriginal?.proof]);
+  const requestOriginalNow=loadOriginal||directPrimary||retainDecodedOriginal;
   // Keep a first-render original requested when its optional JPEG arrives.
   // The existing identity/deactivation resets still own its lifetime.
   useEffect(()=>{
@@ -322,7 +330,7 @@ export default function ViewerPhotoSurface({
   }, [isActive, displayReady, previewSrc]);
 
   const { schedulePaint, handleTap, onPointerDown, onPointerMove, onPointerUp, onPointerCancel } = usePhotoGestures({
-    isActive, itemKey: item.key, onZoomChange, setControlsVisible, surfaceRef, previewRef, displayRef, hdRef, fullImageRef, setIsZoomed, setIsTapAnimating, canRequestOriginal, originalRequestedRef, isDrime, remoteAccessDenied, setLoadOriginal, setDecodedOriginal, setDisplayFailed, setImageError,
+    isActive, itemKey: item.key, onZoomChange, setControlsVisible, surfaceRef, previewRef, displayRef, hdRef, fullImageRef, setIsZoomed, setIsTapAnimating, canRequestOriginal, originalRequestedRef, isDrime, remoteAccessDenied, setLoadOriginal, setDecodedOriginal, setDisplayFailed, setImageError, retainDecodedOriginal,
   });
 
   return (
@@ -388,7 +396,7 @@ export default function ViewerPhotoSurface({
         />
       )}
       {isDrime && prepareLocal && (!offlineMode || canRecoverDirect) && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
-      {isActive && requestOriginalNow && canRequestOriginal && (
+      {((isActive && requestOriginalNow && canRequestOriginal) || retainDecodedOriginal) && (
         <img
           ref={fullImageRef}
           className={`viewerImage viewerImageFull ${originalReady ? 'is-ready' : ''}`}
@@ -396,7 +404,7 @@ export default function ViewerPhotoSurface({
           alt={item.name}
           decoding="async"
           loading="eager"
-          fetchPriority={isDrime?'high':'auto'}
+          fetchPriority={isActive?(isDrime?'high':'auto'):'low'}
           draggable={false}
           onLoad={(event) => {
             const node = event.currentTarget;
@@ -405,13 +413,15 @@ export default function ViewerPhotoSurface({
               // Native Drime URLs are ready at the browser's load event. Do not wait for a second decode.
               try { if ((!isDrime || source.startsWith('blob:')) && node.decode) await node.decode(); } catch { /* onLoad succeeded */ }
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
-                setDecodedOriginal(node.getAttribute('src'));
+                const src=node.getAttribute('src');
+                setDecodedOriginal(src);
+                if(continuity&&src===originalUrl&&node.naturalWidth*node.naturalHeight<=16_000_000)setRetainedOriginal({proof:continuity,src});
                 setImageError(false);
                 schedulePaint();
               }
             })();
           }}
-          onError={() => { setDecodedOriginal(null); setImageError(true); }}
+          onError={() => { setDecodedOriginal(null); setRetainedOriginal(null); setImageError(true); }}
         />
       )}
       {isDrime && isActive && !visibleDisplay && !visibleHd && !originalReady && !(placeholderSrc&&placeholderReady===placeholderSrc) && !imageError && !remoteAccessDenied && (originalLoading||(drimeRemote.status!=='limited' && drimeOriginal.status!=='limited')) && <span className="viewerImageError" role="status">Cargando fotografía…</span>}

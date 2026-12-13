@@ -148,3 +148,17 @@ test('connected quota recovery may request active HD with exact locator, never s
  assert.match(block,/originalRequestedRef\.current = true/);
  assert.match(block,/setLoadOriginal\(true\)/);
  });
+
+test('HD01 only a decoded exact online Drime original remains mounted within the existing neighbor window',()=>{
+ const v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ const g=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
+ assert.match(v,/continuity=prepareLocal&&!offlineMode&&!queueOriginal&&item.size<=16\*1024\*1024/);
+ assert.match(v,/drimePaintContinuityKey\(item,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
+ assert.match(v,/retainedOriginal\?\.proof===continuity&&retainedOriginal.src===originalUrl&&decodedOriginal===originalUrl/);
+ assert.match(v,/node.naturalWidth\*node.naturalHeight<=16_000_000/);
+ assert.match(v,/\(isActive && requestOriginalNow && canRequestOriginal\) \|\| retainDecodedOriginal/);
+ assert.match(v,/setDecodedOriginal\(null\);\s*setRetainedOriginal\(null\);\s*setLoadOriginal\(false\)/);
+ assert.match(g,/if\(!retainDecodedOriginal\)\{\s*setDecodedOriginal\(null\);\s*setLoadOriginal\(false\);\s*originalRequestedRef.current = false;/);
+ assert.match(v,/queueOriginal && isActive && loadOriginal && canRequestOriginal/);
+ assert.match(v,/if\(!continuity\|\|retainedOriginal\?\.proof!==continuity\)setRetainedOriginal\(null\)/);
+});

@@ -19,13 +19,14 @@ type PhotoGestureOptions = {
   remoteAccessDenied: boolean;
   setLoadOriginal: Dispatch<SetStateAction<boolean>>;
   setDecodedOriginal: Dispatch<SetStateAction<string | null>>;
+  retainDecodedOriginal: boolean;
   setDisplayFailed: Dispatch<SetStateAction<boolean>>;
   setImageError: Dispatch<SetStateAction<boolean>>;
 };
 
 // Single owner of photo gesture refs, RAF, pointer events and cleanup.
 // Keep the original effect order and on-demand original gate.
-export function usePhotoGestures({ isActive, itemKey, onZoomChange, setControlsVisible, surfaceRef, previewRef, displayRef, hdRef, fullImageRef, setIsZoomed, setIsTapAnimating, canRequestOriginal, originalRequestedRef, isDrime, remoteAccessDenied, setLoadOriginal, setDecodedOriginal, setDisplayFailed, setImageError }: PhotoGestureOptions) {
+export function usePhotoGestures({ isActive, itemKey, onZoomChange, setControlsVisible, surfaceRef, previewRef, displayRef, hdRef, fullImageRef, setIsZoomed, setIsTapAnimating, canRequestOriginal, originalRequestedRef, isDrime, remoteAccessDenied, setLoadOriginal, setDecodedOriginal, setDisplayFailed, setImageError, retainDecodedOriginal }: PhotoGestureOptions) {
   const viewRef = useRef({ scale: 1, x: 0, y: 0 });
   // A native gallery reads its viewport once per gesture, not on every
   // touchmove. Keep these dimensions stable until the fingers are released.
@@ -275,13 +276,15 @@ export function usePhotoGestures({ isActive, itemKey, onZoomChange, setControlsV
     viewRef.current = { scale: 1, x: 0, y: 0 };
     zoomedRef.current = false;
     setIsZoomed(false);
-    setDecodedOriginal(null);
+    if(!retainDecodedOriginal){
+      setDecodedOriginal(null);
+      setLoadOriginal(false);
+      originalRequestedRef.current = false;
+    }
     // Keep the neighboring cached preview decoded and visible. Clearing
     // displayReady here would hide a photo just as the user starts swiping
     // toward it, recreating the black gap we are eliminating.
     setDisplayFailed(false);
-    setLoadOriginal(false);
-    originalRequestedRef.current = false;
     setImageError(false);
     gestureRef.current = null;
     gestureGeometryRef.current = null;
@@ -290,7 +293,7 @@ export function usePhotoGestures({ isActive, itemKey, onZoomChange, setControlsV
     cancelTap();
     stopTapAnimation();
     schedulePaint();
-  }, [isActive, itemKey]);
+  }, [isActive, itemKey, retainDecodedOriginal]);
 
   // No timer-triggered originals. Only verified Drime derivatives for ±1
   // may use the shared bounded queue; Google and offline behavior unchanged.

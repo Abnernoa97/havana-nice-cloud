@@ -283,6 +283,12 @@ const harness=String.raw`(function(){
            // ResourceTiming is useful for chronology, not authoritative counts.
            check('Zoom original is decoded',Boolean(next.querySelector('.viewerImageFull.is-ready')));
            check('Original has its own blob URL',next.querySelector('.viewerImageFull.is-ready').getAttribute('src')!==next.querySelector('[data-drime-display="true"]').getAttribute('src'));
+           const originalNode=next.querySelector('.viewerImageFull.is-ready');
+           tap();tap();await sleep(350);
+           carousel.scrollLeft-=direction*carousel.clientWidth;await sleep(400);
+           check('Previously decoded original remains mounted on immediate neighbor',next.querySelector('.viewerImageFull.is-ready')===originalNode);
+           carousel.scrollLeft+=direction*carousel.clientWidth;await sleep(400);
+           check('Return keeps the exact decoded original DOM node',next.querySelector('.viewerImageFull.is-ready')===originalNode);
          }
        }
        document.querySelector('button[aria-label="Volver"]').click();await waitUntil(()=>!document.querySelector('.mediaCarousel'),'parity viewer closes');
