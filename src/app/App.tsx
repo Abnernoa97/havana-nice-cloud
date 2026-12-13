@@ -22,7 +22,7 @@ import type { PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
 import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaProbeUtc, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
-import { dueAutoDriveAccounts } from '../features/drive/schedule';
+import { dueAutoDriveAccounts, driveBaselineScope, ensureDriveBaseline, type DriveBaselineEntry } from '../features/drive/schedule';
 import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
@@ -469,8 +469,7 @@ export default function App() {
   const suppressFolderClickRef = useRef<string | null>(null);
   const navigationHistoryReadyRef = useRef(false);
   const oauthAutoSyncStartedRef = useRef(false);
-  const foregroundSyncBaselineReadyRef = useRef(false);
-  const foregroundSyncBaselineBusyRef = useRef(false);
+  const foregroundSyncBaselineRef = useRef<DriveBaselineEntry|null>(null);
   const foregroundSyncLastAttemptRef = useRef(0);
   const lastUserInteractionRef = useRef(Date.now());
   const driveSyncInFlightRef = useRef(false);
@@ -3213,32 +3212,24 @@ export default function App() {
   // Drive alone owns the gesture-clock subscription; same effect position and ref.
   useDriveInteractionActivity(lastUserInteractionRef);
 
+  const baselineScope=driveBaselineScope(googleAccounts);
+  useEffect(()=>{
+    if(!auth?.authenticated||!baselineScope){foregroundSyncBaselineRef.current=null;return;}
+    if(foregroundSyncBaselineRef.current?.scope!==baselineScope)foregroundSyncBaselineRef.current=null;
+  },[auth?.authenticated,baselineScope]);
+
   // Foreground-only: establish a non-destructive Drive import boundary,
   // then reconcile approximately every ten minutes while the app is visible.
   useEffect(() => {
-    if (!auth?.authenticated || !googleAccounts.some((account) =>
-      account.fullDriveAccess && account.lastSyncAt
-    )) return;
+    if (!auth?.authenticated || !fileSessionConfirmed || awaitingOnlineSession || catalogReadOnly || !baselineScope) return;
 
-    let cancelled = false;
-    const prepareBaseline = async () => {
-      if (foregroundSyncBaselineReadyRef.current || foregroundSyncBaselineBusyRef.current) return;
-      foregroundSyncBaselineBusyRef.current = true;
-      try {
-        const response = await fetch('/api/google/auto-sync/baseline', {
-          method: 'POST',
-          credentials: 'same-origin',
-        });
-        if (!cancelled && response.ok) foregroundSyncBaselineReadyRef.current = true;
-      } catch {
-        // A later foreground timer will retry; nothing is imported until then.
-      } finally {
-        foregroundSyncBaselineBusyRef.current = false;
-      }
-    };
+    const prepareBaseline = () => ensureDriveBaseline(foregroundSyncBaselineRef,baselineScope,async()=>{
+      const response=await fetch('/api/google/auto-sync/baseline',{method:'POST',credentials:'same-origin'});
+      return response.ok;
+    });
 
     const runForegroundSync = () => {
-      if (!foregroundSyncBaselineReadyRef.current) {
+      if (foregroundSyncBaselineRef.current?.scope!==baselineScope || !foregroundSyncBaselineRef.current.ready) {
         void prepareBaseline();
         return;
       }
@@ -3277,14 +3268,13 @@ export default function App() {
     window.addEventListener('online', runForegroundSync);
 
     return () => {
-      cancelled = true;
       window.clearTimeout(initial);
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', runForegroundSync);
       window.removeEventListener('online', runForegroundSync);
     };
   }, [
-    auth?.authenticated,
+    auth?.authenticated, fileSessionConfirmed, awaitingOnlineSession, catalogReadOnly, baselineScope,
     googleAccounts,
     driveSyncing,
     uploading,

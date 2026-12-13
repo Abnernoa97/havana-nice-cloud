@@ -33,3 +33,26 @@ export function dueAutoDriveAccounts(
     return !isRecentDriveFullSync(account.lastSyncAt, now);
   }).map(account => account.id);
 }
+
+
+/** SQL07E1: one in-flight baseline per exact eligible account set. No disk
+ * cache. A scope change or logout invalidates the previous result; ordinary
+ * React effect resubscriptions do not. A failed request remains retryable. */
+export function driveBaselineScope(accounts:readonly AutoDriveAccountStatus[]):string{
+ const ids=[...new Set(accounts.filter(a=>a.fullDriveAccess&&a.lastSyncAt).map(a=>a.id))].sort();
+ return ids.length?JSON.stringify(ids):'';
+}
+export interface DriveBaselineEntry {scope:string;ready:boolean;pending:Promise<void>|null}
+export function ensureDriveBaseline(
+ owner:{current:DriveBaselineEntry|null},scope:string,request:()=>Promise<boolean>,
+):Promise<void>{
+ if(!scope)return Promise.resolve();
+ if(owner.current?.scope!==scope)owner.current={scope,ready:false,pending:null};
+ const entry=owner.current;
+ if(entry.ready)return Promise.resolve();
+ if(entry.pending)return entry.pending;
+ const task=Promise.resolve().then(request).then(ok=>{if(ok&&owner.current===entry)entry.ready=true;})
+  .catch(()=>undefined).finally(()=>{if(owner.current===entry)entry.pending=null;});
+ entry.pending=task;
+ return task;
+}

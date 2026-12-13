@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
 // compiler module whose enum exports vary across package versions.
 const file = readFileSync(new URL('../src/features/drive/schedule.ts', import.meta.url), 'utf8');
 const compiled = stripTypeScriptTypes(file, { mode: 'strip' });
-const { dueAutoDriveAccounts, isRecentDriveFullSync, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
+const { driveBaselineScope, ensureDriveBaseline, dueAutoDriveAccounts, isRecentDriveFullSync, AUTO_DRIVE_FULL_SYNC_COOLDOWN_MS, AUTO_DRIVE_INTERACTION_IDLE_MS } =
   await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 
 const H = 60 * 60_000;
@@ -99,4 +99,42 @@ test('SQL06A temporary server pause rejects automatic first and continuation pag
  const coordinator=readFileSync('src/features/drive/runDriveSync.ts','utf8');
  assert.match(coordinator,/if \(automatic && data.error === 'drive_auto_sync_paused'\) throw new Error\('AUTO_PAUSED'\)/);
  assert.ok(coordinator.indexOf("throw new Error('AUTO_PAUSED');",coordinator.indexOf("data.error === 'drive_auto_sync_paused'"))<coordinator.indexOf('foldersFound +='));
+});
+
+
+test('SQL07E1 repeated foreground effects share baseline request and confirmed account scope',async()=>{
+ const owner={current:null};const scope=driveBaselineScope([account('b',5),account('a',9),account('b',5)]);
+ assert.equal(scope,driveBaselineScope([account('a',1),account('b',1)]));
+ assert.equal(driveBaselineScope([{...account('x',5),fullDriveAccess:false}]),'');
+ let release,calls=0;
+ const request=()=>{calls++;return new Promise(resolve=>{release=resolve;});};
+ const first=ensureDriveBaseline(owner,scope,request);
+ for(let i=0;i<30;i++)assert.equal(ensureDriveBaseline(owner,scope,request),first);
+ await Promise.resolve();assert.equal(calls,1);release(true);await first;
+ assert.equal(owner.current.ready,true);
+ await ensureDriveBaseline(owner,scope,request);assert.equal(calls,1);
+});
+
+test('SQL07E1 failed or superseded baseline cannot authorize another scope; logout resets admission',async()=>{
+ const owner={current:null};const a=driveBaselineScope([account('a',5)]),b=driveBaselineScope([account('b',5)]);
+ await ensureDriveBaseline(owner,a,async()=>false);assert.equal(owner.current.ready,false);
+ await ensureDriveBaseline(owner,a,async()=>{throw Error('offline');});assert.equal(owner.current.ready,false);
+ let release;const old=ensureDriveBaseline(owner,a,()=>new Promise(resolve=>{release=resolve;}));await Promise.resolve();
+ await ensureDriveBaseline(owner,b,async()=>false);release(true);await old;
+ assert.equal(owner.current.scope,b);assert.equal(owner.current.ready,false);
+ let releaseLogout;const pending=ensureDriveBaseline(owner,b,()=>new Promise(resolve=>{releaseLogout=resolve;}));await Promise.resolve();
+ owner.current=null;releaseLogout(true);await pending;assert.equal(owner.current,null);
+ await ensureDriveBaseline(owner,b,async()=>true);assert.equal(owner.current.ready,true);
+});
+
+test('SQL07E1 automatic baseline waits for confirmed online catalog; scope reset preserves original sync checks',()=>{
+ const main=readFileSync('src/app/App.tsx','utf8');
+ const start=main.indexOf('  const baselineScope=driveBaselineScope(googleAccounts);');
+ const end=main.indexOf('    oauthAutoSyncStartedRef.current',start);
+ const block=main.slice(start,end);
+ assert.match(block,/!auth\?\.authenticated \|\| !fileSessionConfirmed \|\| awaitingOnlineSession \|\| catalogReadOnly \|\| !baselineScope/);
+ assert.match(block,/ensureDriveBaseline\(foregroundSyncBaselineRef,baselineScope/);
+ assert.match(block,/foregroundSyncBaselineRef.current\?\.scope!==baselineScope \|\| !foregroundSyncBaselineRef.current.ready/);
+ assert.match(block,/void syncGoogleDrives\(dueAccountIds, true\)/);
+ assert.equal((block.match(/\/api\/google\/auto-sync\/baseline/g)||[]).length,1);
 });
