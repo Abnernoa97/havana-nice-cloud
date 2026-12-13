@@ -71,7 +71,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
-  "worker/catalog-durable-history.ts": "12de06123c1a809b3512a40d1975e436f5e6e36a",
+  "worker/catalog-durable-history.ts": "0478bc8fac5f443b6ef9376f1d6cb14444bf4e0a",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",
@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='a3d0c33e8171f39444a1aeab58a83f688a0bd412';
+const approvedWorkerBlob='a4810e68f7c7fe389a6ed7153addb1007800cb9e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

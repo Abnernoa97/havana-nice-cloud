@@ -2876,6 +2876,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           }
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
+        console.info('hn-catalog-request',{delta:request.headers.get('x-hn-catalog-delta')==='1',base:request.headers.has('x-hn-catalog-version')||request.headers.has('if-none-match'),proof:request.headers.get('x-hn-catalog-snapshot-proof')?.startsWith('c1.')?'signed':request.headers.has('x-hn-catalog-snapshot-proof')?'other':'absent'});
         if (env.CATALOG_DELTA_ENABLED === '1' &&
             request.headers.get('x-hn-catalog-delta') === '1') {
           stage = 'catalog';
@@ -2913,7 +2914,6 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         const legacySnapshot = await store.readCertifiedCatalogSnapshot();
         if (legacySnapshot && legacySnapshot.revision === revision) {
           ({ accounts, folders, items } = legacySnapshot);
-          // Preserve the certified base after delta recovery.
           if (env.CATALOG_DELTA_ENABLED === '1') recoveredSnapshotProof = legacySnapshot.snapshotProof;
         } else {
           if (await store.getCatalogRevision() !== revision) {
@@ -2925,14 +2925,11 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           stage = 'media';
           items = await store.listBootstrapMedia(revision);
         }
-        // Reject mixed-revision results.
         if (await store.getCatalogRevision() !== revision) {
           return json({error: 'bootstrap_catalog_changed_during_read'}, {status: 503});
         }
       } catch (error) {
         console.error('bootstrap storage read failed', stage, error);
-        // Do not expose storage exception messages: they can contain internal
-        // details. Only return stable, allowlisted operational categories.
         const reason = classifyBootstrapStorageFailure(error);
         return json(
           { error: 'bootstrap_storage_read_failed', stage, reason },
@@ -2940,7 +2937,6 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
         );
       }
 
-      // Auth and revision checks remain in the Worker.
       return json(buildBootstrapCatalogResponse({
         configured: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
         callback: `${url.origin}/api/oauth/google/callback`,

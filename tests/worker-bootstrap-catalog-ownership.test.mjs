@@ -967,3 +967,23 @@ test('CAT02E1 authenticated readiness route returns only boolean, no scan or mut
  state=false;response=await call();assert.deepEqual(await response.json(),{ready:false});
  fail=true;response=await call();assert.equal(response.status,503);assert.deepEqual(await response.json(),{ready:false});assert.equal(calls,3);
 });
+
+
+test('SQL06B2B catalog diagnostic exposes only fixed proof category and header presence',()=>{
+ const w=read('worker/index.ts');
+ const line=w.split('\n').find(x=>x.includes("console.info('hn-catalog-request'"));
+ assert.ok(line);
+ const samples=[];
+ const emit=new Function('request','console',line);
+ for(const [headers,expected] of [
+ [{},{delta:false,base:false,proof:'absent'}],
+ [{'x-hn-catalog-delta':'1','x-hn-catalog-version':'private-revision','x-hn-catalog-snapshot-proof':'c1.private-proof'},{delta:true,base:true,proof:'signed'}],
+ [{'if-none-match':'private-revision','x-hn-catalog-snapshot-proof':'private-proof'},{delta:false,base:true,proof:'other'}]
+ ]){
+  emit(new Request('https://fixture.invalid/api/bootstrap',{headers}),{info:(name,payload)=>samples.push({name,payload})});
+  assert.deepEqual(samples.at(-1),{name:'hn-catalog-request',payload:expected});
+ }
+ assert.doesNotMatch(JSON.stringify(samples),/private-revision|private-proof/);
+ const history=read('worker/catalog-durable-history.ts');
+ assert.match(history,/console.info\('hn-catalog-proof-issued',\{signed:!!snapshotProof,mode\}\)/);
+});

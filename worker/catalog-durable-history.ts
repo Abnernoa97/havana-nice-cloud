@@ -343,6 +343,7 @@ export async function certifyDurableFullSnapshot(storage:DurableObjectStorage,re
   if(prepared){head=prepared;snapshotProof=await issueDurableSnapshotProof(head,'havana-cloud',secret);}
  }
  if((await storage.get<string>(revisionKey)??'legacy')!==head||!stable())return null;
+ console.info('hn-catalog-proof-issued',{signed:!!snapshotProof,mode});
  return {revision:head,snapshotProof};
 }
 
