@@ -222,3 +222,17 @@ test('CAT02C3B3 point metadata and indexed removal commit atomically with their 
  fail=false;await commitTrackedMediaChange(storage,'revision',null,remove);
  assert.equal(disk['media:a'],undefined);assert.equal(disk['index:x'],undefined);assert.deepEqual(disk['media:b'],{key:'b'});assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],before.revision,disk.revision),null);assert.equal(disk[CATALOG_HISTORY_KEY].head,disk.revision);
 });
+
+
+test('CAT02C3B4 structural account and hidden folder writes retain credentials privately and roll back together with revision',async()=>{
+ const disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),'account:a':{id:'a',refreshToken:'old'},'folder:keep':{key:'keep'}};
+ let fail=false,reads=0,notices=0;
+ const port=target=>({get:async k=>{reads++;return target[k]},put:async(k,v)=>{if(typeof k==='string')target[k]=v;else{if(fail&&CATALOG_HISTORY_KEY in k)throw Error('revision failed');Object.assign(target,restart(k));}},delete:async keys=>{for(const k of keys)delete target[k];}});
+ const storage={...port(disk),transaction:async fn=>{const copy=restart(disk);await fn(port(copy));Object.assign(disk,copy);notices++;}};
+ await writeFolderStructure(storage,'revision',{'account:a':{id:'a',refreshToken:'new'}},true);
+ assert.equal(disk['account:a'].refreshToken,'new');assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),null);
+ assert.ok(!JSON.stringify(disk[CATALOG_HISTORY_KEY]).includes('refreshToken'));assert.ok(!JSON.stringify(disk[CATALOG_HISTORY_KEY]).includes('new'));
+ const before=restart(disk);fail=true;await assert.rejects(writeFolderStructure(storage,'revision',{'hidden:a:remote':true},true),/revision failed/);assert.deepEqual(disk,before);
+ fail=false;await writeFolderStructure(storage,'revision',{'hidden:a:remote':true},true);assert.equal(disk['hidden:a:remote'],true);assert.deepEqual(disk['folder:keep'],{key:'keep'});assert.equal(notices,2);
+ const count=reads;await writeFolderStructure(storage,'revision',{'account:b':{id:'b'}},false);assert.equal(reads,count);assert.equal(notices,2);
+});

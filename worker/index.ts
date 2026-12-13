@@ -414,9 +414,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
   async upsertGoogleAccount(account: StoredGoogleAccount): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation(account.id.startsWith('drime:')?'all':'google-only');
     try {
-      await this.ctx.storage.put(`${ACCOUNT_PREFIX}${account.id}`, account);
+      await this.writeFolderCatalog({[ACCOUNT_PREFIX+account.id]:account});
       this.auditPoint('drive','account-upsert','writeKeys');
-      await this.catalogChanged();
     } finally { endCatalogMutation(); }
   }
 
@@ -498,8 +497,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.driveRunCache.clear();
       const updates = buildHiddenDriveFolderWrites(folders, HIDDEN_DRIVE_FOLDER_PREFIX);
       if (Object.keys(updates).length) {
-        await this.ctx.storage.put(updates);
-        await this.catalogChanged();
+        await this.writeFolderCatalog(updates);
       }
     } finally { endCatalogMutation(); }
   }
@@ -520,7 +518,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return cutoff;
   }
 
-  private async writeFolderCatalog(writes:Record<string,FolderRecord>|string[]){
+  private async writeFolderCatalog(writes:Record<string,unknown>|string[]){
     await writeFolderStructure(this.ctx.storage,CATALOG_REVISION_KEY,writes,this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1');
     this.auditPoint('shared','catalog-revision','writeKeys');this.notifyCatalogChanged();
   }

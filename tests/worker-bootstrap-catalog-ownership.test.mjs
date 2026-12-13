@@ -827,14 +827,18 @@ test('GEN02B actual finish, nested deletion and account writers preserve Drime o
  const gateStart=w.indexOf('  private historyEnabled()');
  assert.ok(gateStart>0);
  const gate=w.slice(gateStart,w.indexOf('\n',gateStart));
- const body=[gate,...['finishDriveSync','deleteMedia','upsertGoogleAccount'].map(extract)].join('\n');
+ const folderStart=w.indexOf('  private async writeFolderCatalog(');
+ assert.ok(folderStart>0);
+ const folderWriter=w.slice(folderStart,w.indexOf('\n  }',folderStart)+4);
+ const {writeFolderStructure}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
+ const body=[gate,folderWriter,...['finishDriveSync','deleteMedia','upsertGoogleAccount'].map(extract)].join('\n');
  const js=stripTypeScriptTypes('class Store {\n'+body+'\n}',{mode:'strip'});
- const deps={MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',ACCOUNT_PREFIX:'account:',DRIVE_FOLDER_PARENT_PREFIX:'parent:',HIDDEN_DRIVE_FOLDER_PREFIX:'hidden:',expandHiddenDriveDescendants:()=>new Set(),projectHiddenDriveSyncFlags:()=>({}),shouldRemoveHiddenDriveMedia:r=>r.hidden===true,shouldRemoveStaleDriveMedia:r=>r.stale===true,shouldRemoveHiddenDriveFolder:()=>false,shouldRemoveStaleDriveFolder:()=>false,projectFinishedDriveSyncAccount:a=>a,projectMediaIndexedDeleteKeys:k=>[k],remoteMediaIndexKey:()=> 'index:x'};
+ const deps={writeFolderStructure,CATALOG_REVISION_KEY:'revision',MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',ACCOUNT_PREFIX:'account:',DRIVE_FOLDER_PARENT_PREFIX:'parent:',HIDDEN_DRIVE_FOLDER_PREFIX:'hidden:',expandHiddenDriveDescendants:()=>new Set(),projectHiddenDriveSyncFlags:()=>({}),shouldRemoveHiddenDriveMedia:r=>r.hidden===true,shouldRemoveStaleDriveMedia:r=>r.stale===true,shouldRemoveHiddenDriveFolder:()=>false,shouldRemoveStaleDriveFolder:()=>false,projectFinishedDriveSyncAccount:a=>a,projectMediaIndexedDeleteKeys:k=>[k],remoteMediaIndexKey:()=> 'index:x'};
  const Store=new Function(...Object.keys(deps),js+'\nreturn Store;')(...Object.values(deps));
  const simulate=async(rows,accountId='google-1',fail=false)=>{
   const store=new Store();const j=store.catalogRevisionJournal=new CatalogRevisionJournal(),original=j.drimeGeneration;
   const seen=[];const observe=(key)=>{assert.equal(j.isQuiescent(j.generation),false);seen.push([key,j.isDrimeQuiescent(j.drimeGeneration)]);};
-  store.driveRunCache={clear(){}};store.auditPoint=()=>{};store.auditScan=()=>{};store.catalogChanged=async()=>observe('revision');store.getHiddenDriveFolderIds=async()=>new Set();store.getStoredGoogleAccount=async()=>({id:accountId});
+  store.driveRunCache={clear(){}};store.auditPoint=()=>{};store.auditScan=()=>{};store.catalogChanged=async()=>observe('revision');store.notifyCatalogChanged=()=>observe('notify');store.getHiddenDriveFolderIds=async()=>new Set();store.getStoredGoogleAccount=async()=>({id:accountId});
   store.ctx={storage:{list:async({prefix})=>prefix==='media:'?rows:new Map(),get:async key=>rows.get(key),put:async key=>observe(key),delete:async key=>{observe(Array.isArray(key)?key[0]:key);if(fail)throw Error('storage failure');}}};
   if(fail)await assert.rejects(store.finishDriveSync(accountId,'root','run'),/storage failure/);else await store.finishDriveSync(accountId,'root','run');
   assert.equal(j.isQuiescent(j.generation),true);assert.equal(j.isDrimeQuiescent(j.drimeGeneration),true);return {seen,changed:j.drimeGeneration!==original};

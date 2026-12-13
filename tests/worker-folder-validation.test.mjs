@@ -383,8 +383,10 @@ test('hidden Drive folder persistence stays exclusively with the Durable Object'
   assert.match(section,/this\.driveRunCache\.clear\(\)/);
   assert.match(section,/buildHiddenDriveFolderWrites\(folders, HIDDEN_DRIVE_FOLDER_PREFIX\)/);
   assert.match(section,/if \(Object\.keys\(updates\)\.length\)/);
-  assert.match(section,/await this\.ctx\.storage\.put\(updates\)/);
-  assert.match(section,/await this\.catalogChanged\(\)/);
+  assert.match(section,/if \(Object\.keys\(updates\)\.length\) \{\s*await this\.writeFolderCatalog\(updates\)/);
+  const owner=worker.slice(worker.indexOf('  private async writeFolderCatalog('),worker.indexOf('  async registerFolder('));
+  assert.match(owner,/await writeFolderStructure\(this.ctx.storage,CATALOG_REVISION_KEY,writes,this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)/);
+  assert.ok(owner.indexOf('await writeFolderStructure(')<owner.indexOf('this.notifyCatalogChanged()'));
   assert.match(section,/this\.ctx\.storage\.list\(\{ prefix \}\)/);
   assert.match(section,/projectHiddenDriveFolderIds\(entries\.keys\(\), prefix\)/);
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);

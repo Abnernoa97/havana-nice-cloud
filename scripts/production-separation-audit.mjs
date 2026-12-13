@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='3f197c641c54cdc5927cded5cf3aed8454b522ef';
+const approvedWorkerBlob='b41a5e0af079f00af92ce47071eea5776eb322c0';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -425,7 +425,10 @@ assert.match(folderPolicy, /export function projectSortedCatalogFolders/);
 // The original store alone controls cache invalidation, writes and revision.
 assert.match(worker, /buildHiddenDriveFolderWrites\(folders, HIDDEN_DRIVE_FOLDER_PREFIX\)/);
 assert.match(worker, /projectHiddenDriveFolderIds\(entries\.keys\(\), prefix\)/);
-assert.match(worker, /await this\.ctx\.storage\.put\(updates\)/);
+assert.match(worker, /await this\.writeFolderCatalog\(updates\)/);
+const accountOwner=worker.slice(worker.indexOf('  async upsertGoogleAccount('),worker.indexOf('  async getStoredGoogleAccountsByIds('));
+assert.match(accountOwner,/await this\.writeFolderCatalog\(\{\[ACCOUNT_PREFIX\+account.id\]:account\}\)/);
+assert.match(accountOwner,/beginUntrackedMutation\(account.id.startsWith\('drime:'\)\?'all':'google-only'\)/);
 assert.match(folderPolicy, /export function buildHiddenDriveFolderWrites/);
 assert.match(folderPolicy, /export function projectHiddenDriveFolderIds/);
 // Bulk folder update and delete key planning is pure; Durable Object retains
