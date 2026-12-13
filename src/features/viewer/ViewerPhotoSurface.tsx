@@ -201,8 +201,10 @@ export default function ViewerPhotoSurface({
   const directPrimary=isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
   // Keep only a fully decoded, exact live original within the existing ±1
   // window. A cold neighbor never receives an original request.
+  // Null localMode can mean Smart Offline is disabled; this is only the
+  // existing online DOM node, never permission to read persistent storage.
   const continuity=prepareLocal&&!offlineMode&&!queueOriginal&&item.size<=16*1024*1024
-    ? drimePaintContinuityKey(item,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false):'';
+    ? drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false):'';
   const retainDecodedOriginal=!!continuity&&retainedOriginal?.proof===continuity&&retainedOriginal.src===originalUrl&&decodedOriginal===originalUrl;
   useLayoutEffect(()=>{if(!continuity||retainedOriginal?.proof!==continuity)setRetainedOriginal(null);},[continuity,retainedOriginal?.proof]);
   const requestOriginalNow=loadOriginal||directPrimary||retainDecodedOriginal;
