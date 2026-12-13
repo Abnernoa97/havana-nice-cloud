@@ -139,8 +139,8 @@ test('SQL07C destination validation executes actual route using one exact folder
  const a=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
  const b=worker.indexOf('    // AUDIO folder metadata',a);
  assert.ok(a>=0&&b>a);
- const code=stripTypeScriptTypes(worker.slice(a,b),{mode:'strip'});
- const run=new Function('normalizeMediaMoveRequest','googleStore','json','request','url','env','return (async()=>{'+code+'})()');
+ const code=stripTypeScriptTypes('async function run(normalizeMediaMoveRequest,googleStore,json,request,url,env){'+worker.slice(a,b)+'}',{mode:'strip'});
+ const run=new Function(code+';return run;')();
  const folders=new Map(Array.from({length:162},(_,i)=>['f'+i,{key:'f'+i}]));
  let reads=0,moves=0;
  const store={getFolder:async key=>{reads++;return folders.get(key)??null;},listFolders:async()=>{throw Error('unexpected folder scan');},moveMedia:async(keys,folderKey)=>{moves++;return keys.map(key=>({key,folderKey}));}};
