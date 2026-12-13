@@ -4,20 +4,23 @@
  * Unknown/non-atomic writers require a durable blocked marker BEFORE writing.
  */
 export const HISTORY_LIMITS = { transitions: 1024, serializedBytes: 256*1024, keysPerTransition: 128, keysPerDelta: 128, keyUnits: 65_536 } as const;
-export type DurableChange = { media: readonly string[]; accounts: readonly string[] };
-type Edge = { from: string; to: string; media: string[]; accounts: string[] };
+export type DurableChange = { media: readonly string[]; accounts: readonly string[]; folders?: readonly string[] };
+type CollectedChange = {media:string[];accounts:string[];folders?:string[]};
+type Edge = { from: string; to: string } & CollectedChange;
 export type DurableCatalogHistory = { version: 1; head: string; blocked: boolean; edges: Edge[] };
 const revision = (v: unknown): v is string => typeof v==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(v);
 const key = (v: unknown): v is string => typeof v==='string' && v.length>0 && v.length<=1024 && !/[\u0000-\u001f\u007f]/.test(v);
 const bytes = (v: unknown) => new TextEncoder().encode(JSON.stringify(v)).length;
-function normalizedChange(value: unknown): {media:string[];accounts:string[]}|null {
+function normalizedChange(value: unknown): CollectedChange|null {
  if(!value || typeof value!=='object')return null;
  const c=value as Partial<DurableChange>;
- if(!Array.isArray(c.media)||!Array.isArray(c.accounts)||c.media.length+c.accounts.length>HISTORY_LIMITS.keysPerTransition)return null;
- if(!c.media.every(key)||!c.accounts.every(key))return null;
- const media=[...new Set(c.media)],accounts=[...new Set(c.accounts)],keys=[...media,...accounts];
+ if(!Array.isArray(c.media)||!Array.isArray(c.accounts)||(c.folders!==undefined&&!Array.isArray(c.folders)))return null;
+ const rawFolders=c.folders??[];
+ if(c.media.length+c.accounts.length+rawFolders.length>HISTORY_LIMITS.keysPerTransition)return null;
+ if(!c.media.every(key)||!c.accounts.every(key)||!rawFolders.every(key))return null;
+ const media=[...new Set(c.media)],accounts=[...new Set(c.accounts)],folders=[...new Set(rawFolders)],keys=[...media,...accounts,...folders];
  if(!keys.length||keys.reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
- return {media,accounts};
+ return {media,accounts,...(folders.length?{folders}:{})};
 }
 export function emptyHistory(head:string,blocked=false):DurableCatalogHistory {
  if(!revision(head))throw Error('invalid_catalog_history_revision');
@@ -33,13 +36,13 @@ export function parseHistory(value:unknown,authoritativeRevision:string):Durable
   if(previous===undefined)seen.add(raw.from);
   if(seen.has(raw.to))return null;
   const change=normalizedChange(raw);
-  if(!change||change.media.length!==raw.media.length||change.accounts.length!==raw.accounts.length)return null;
+  if(!change||change.media.length!==raw.media.length||change.accounts.length!==raw.accounts.length||change.folders?.length!==raw.folders?.length)return null;
   edges.push({from:raw.from,to:raw.to,...change});seen.add(raw.to);previous=raw.to;
  }
  if(edges.length&&previous!==v.head)return null;
  const parsed:DurableCatalogHistory={version:1,head:authoritativeRevision,blocked:v.blocked,edges};
  // Reject unknown fields as well as oversize data. Never import provider data.
- try{if(bytes(value)>HISTORY_LIMITS.serializedBytes||bytes(parsed)>HISTORY_LIMITS.serializedBytes||Object.keys(v).some(k=>!['version','head','blocked','edges'].includes(k))||v.edges.some(e=>Object.keys(e).some(k=>!['from','to','media','accounts'].includes(k))))return null;}catch{return null;}
+ try{if(bytes(value)>HISTORY_LIMITS.serializedBytes||bytes(parsed)>HISTORY_LIMITS.serializedBytes||Object.keys(v).some(k=>!['version','head','blocked','edges'].includes(k))||v.edges.some(e=>Object.keys(e).some(k=>!['from','to','media','accounts','folders'].includes(k))))return null;}catch{return null;}
  return parsed;
 }
 /** Pure append; caller must atomically commit the metadata, revision and this
@@ -73,18 +76,21 @@ export function resetHistoryAfterRecovery(previousRevision:string,newRevision:st
  * A complete chain is necessary but not sufficient: caller verifies a
  * separate authenticated snapshot certificate and durable mutation barrier.
  */
-export function collectHistory(value:unknown,base:string,current:string):{media:string[];accounts:string[]}|null {
+// Folder additions require explicit client negotiation. Old callers must fall
+// back to a complete snapshot rather than silently omit a folder change.
+export function collectHistory(value:unknown,base:string,current:string,allowFolders=false):CollectedChange|null {
  if(!revision(base)||base===current)return null;
  const history=parseHistory(value,current);
  if(!history||history.blocked)return null;
  const start=history.edges.findIndex(e=>e.from===base);
  if(start<0)return null;
- const media=new Set<string>(),accounts=new Set<string>();
+ const media=new Set<string>(),accounts=new Set<string>(),folders=new Set<string>();
  for(const edge of history.edges.slice(start)){
-  edge.media.forEach(k=>media.add(k));edge.accounts.forEach(k=>accounts.add(k));
-  if(media.size+accounts.size>HISTORY_LIMITS.keysPerDelta||[...media,...accounts].reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
+  if(edge.folders?.length&&!allowFolders)return null;
+  edge.media.forEach(k=>media.add(k));edge.accounts.forEach(k=>accounts.add(k));edge.folders?.forEach(k=>folders.add(k));
+  if(media.size+accounts.size+folders.size>HISTORY_LIMITS.keysPerDelta||[...media,...accounts,...folders].reduce((n,k)=>n+k.length,0)>HISTORY_LIMITS.keyUnits)return null;
  }
- return {media:[...media],accounts:[...accounts]};
+ return {media:[...media],accounts:[...accounts],...(folders.size?{folders:[...folders]}:{})};
 }
 
 /** CAT02C1: transaction adapter, not yet called by production writers.
@@ -279,11 +285,11 @@ export async function verifyDurableSnapshotProof(proof:unknown,base:string,scope
 /** Durable delta requires both exact authenticated certificate (verified
  * separately) and valid quiescent persisted barrier in the same read tx.
  * Caller also checks live writer generation and projects actual rows. */
-export async function collectDurableCertifiedChange(tx:Pick<CatalogHistoryTransaction,'get'>,revisionKey:string,base:string,current:string,certificateVerified:boolean):Promise<{media:string[];accounts:string[]}|null>{
+export async function collectDurableCertifiedChange(tx:Pick<CatalogHistoryTransaction,'get'>,revisionKey:string,base:string,current:string,certificateVerified:boolean,allowFolders=false):Promise<CollectedChange|null>{
  if(!certificateVerified||!validBarrierRevisionKey(revisionKey)||!revision(base)||!revision(current)||base===current)return null;
  if(await tx.get<string>(revisionKey)!==current)return null;
  if(!canRecoverCatalogHistory(await tx.get<unknown>(CATALOG_BARRIER_KEY)))return null;
- return collectHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),base,current);
+ return collectHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),base,current,allowFolders);
 }
 
 /** CAT02D3A: pre-arm before enabling writers; no certificate or new revision.

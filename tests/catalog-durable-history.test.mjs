@@ -350,3 +350,27 @@ test('CAT02E1 pre-arm confirmation recognizes only valid blocked history and emp
  disk[CATALOG_HISTORY_KEY]=blockHistory('old');delete disk[CATALOG_BARRIER_KEY];assert.equal(await inspectDurableArm(tx),false);
  disk[CATALOG_BARRIER_KEY]={version:1,active:[]};disk[CATALOG_HISTORY_KEY]={...blockHistory('old'),extra:'invalid'};assert.equal(await inspectDurableArm(tx),false);
 });
+
+
+test('SQL07B1 folder additions are optional, bounded, and fail closed for legacy consumers',async()=>{
+ const folderChange={media:[],accounts:[],folders:['new-folder']};
+ let h=appendHistory(emptyHistory('r0'),'r0','r1',folderChange);
+ h=appendHistory(h,'r1','r2',change('photo-in-folder'));
+ h=restart(h);
+ assert.deepEqual(collectHistory(h,'r0','r2',true),{media:['photo-in-folder'],accounts:[],folders:['new-folder']});
+ assert.equal(collectHistory(h,'r0','r2'),null);
+ assert.deepEqual(collectHistory(h,'r1','r2'),change('photo-in-folder'));
+ const tx={get:async k=>k==='revision'?'r2':k===CATALOG_BARRIER_KEY?{version:1,active:[]}:h};
+ assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r2',true),null);
+ assert.deepEqual(await collectDurableCertifiedChange(tx,'revision','r0','r2',true,true),{media:['photo-in-folder'],accounts:[],folders:['new-folder']});
+ assert.equal(await collectDurableCertifiedChange(tx,'revision','r0','r2',false,true),null);
+ for(const folders of [null,'bad',[],['a','a'],[''],['x'.repeat(1025)],Array.from({length:129},(_,i)=>'f'+i)]){
+  const bad=restart(h);bad.edges[0].folders=folders;
+  assert.equal(parseHistory(bad,'r2'),null);
+ }
+ let big=emptyHistory('b0');
+ for(let i=0;i<129;i++)big=appendHistory(big,'b'+i,'b'+(i+1),{media:[],accounts:[],folders:['f'+i]});
+ assert.equal(collectHistory(big,'b0','b129',true),null);
+ assert.equal(collectHistory(big,'b1','b129',true).folders.length,128);
+ assert.equal(appendHistory(blockHistory('z0'),'z0','z1',folderChange).blocked,true);
+});

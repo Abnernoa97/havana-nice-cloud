@@ -73,7 +73,7 @@ const expected={
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
   // NAT-SQL-01: authenticated saved-video maintenance only; transport unchanged.
   "worker/native-maintenance.ts": "3a19a73db9859d93107ecd6d0abcb312e7f315fd",
-  "worker/catalog-durable-history.ts": "0478bc8fac5f443b6ef9376f1d6cb14444bf4e0a",
+  "worker/catalog-durable-history.ts": "7684f9610a95aeccbdc013e2b908b97a2dd18fb0",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",
