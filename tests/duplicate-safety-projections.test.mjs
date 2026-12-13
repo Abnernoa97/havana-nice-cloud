@@ -50,3 +50,15 @@ test('no automatic hashing, worker startup, network or storage side effects in d
  assert.match(app,/await runAiVisualScan\(null, 'all'\)/);
  assert.match(app,/return protectedDuplicateReviewKey\(/);
 });
+
+
+test('IA01 duplicate review opens without speculative scans and aborts when leaving',()=>{
+ const app=read('src/app/App.tsx'),screen=read('src/features/duplicates/DuplicatesScreen.tsx');
+ assert.doesNotMatch(app,/if \(!showDuplicates\) return;\s*void loadDuplicateGroups\(true\)/);
+ assert.match(app,/useEffect\(\(\) => \(\) => duplicateScanInFlightRef.current\?\.abort\(\), \[showDuplicates, showAiPanel\]\)/);
+ assert.match(app,/signal: controller.signal/);
+ assert.match(app,/if \(semanticIndexingRef.current \|\| controller.signal.aborted\) break/);
+ assert.match(app,/if \(!latest \|\| controller.signal.aborted\) break/);
+ assert.match(app,/if \(!await loadDuplicateGroups\(true\)\) return/);
+ assert.match(screen,/Análisis pendiente/);assert.match(screen,/El análisis solo comienza cuando lo solicitas/);
+});

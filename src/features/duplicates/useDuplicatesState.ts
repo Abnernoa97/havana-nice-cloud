@@ -8,7 +8,7 @@ export default function useDuplicatesState() {
   const [showDuplicates, setShowDuplicates] = useState(false);
   const [duplicateGroups, setDuplicateGroups] = useState<DuplicateGroup[]>([]);
   const [duplicateBusy, setDuplicateBusy] = useState(false);
-  const duplicateScanInFlightRef = useRef(false);
+  const duplicateScanInFlightRef = useRef<AbortController|null>(null);
   const [duplicateScan, setDuplicateScan] = useState<DuplicateScanResponse | null>(null);
   const [duplicateKeepKeys, setDuplicateKeepKeys] = useState<Record<string, string>>({});
   return {

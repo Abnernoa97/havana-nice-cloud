@@ -510,8 +510,8 @@ export default function App() {
   }, []);
 
   const loadDuplicateGroups = useCallback(async (fullScan = false) => {
-    if (semanticIndexingRef.current || duplicateScanInFlightRef.current) return;
-    duplicateScanInFlightRef.current = true;
+    if (semanticIndexingRef.current || duplicateScanInFlightRef.current) return false;
+    const controller = duplicateScanInFlightRef.current = new AbortController();
     setDuplicateBusy(true);
 
     try {
@@ -522,15 +522,16 @@ export default function App() {
 
       for (let pass = 0; pass < maxPasses; pass += 1) {
         // A scan started just before indexing must stop before its next full catalog read.
-        if (semanticIndexingRef.current) break;
+        if (semanticIndexingRef.current || controller.signal.aborted) break;
         recordCloudActivity('duplicateRequests');
         const response = await fetch('/api/media/duplicates', {
-          credentials: 'same-origin',
+          credentials: 'same-origin', signal: controller.signal,
         }).catch(() => null);
 
         if (!response?.ok) break;
 
-        latest = await response.json() as DuplicateScanResponse;
+        latest = await response.json().catch(() => null) as DuplicateScanResponse|null;
+        if (!latest || controller.signal.aborted) break;
         const visibleGroups = projectScannedDuplicateGroups(latest.groups ?? [], mediaTrashPendingRef.current);
         setDuplicateScan({
           ...latest,
@@ -556,9 +557,10 @@ export default function App() {
         await new Promise((resolve) => window.setTimeout(resolve, fullScan ? 80 : 120));
       }
     } finally {
-      duplicateScanInFlightRef.current = false;
+      duplicateScanInFlightRef.current = null;
       setDuplicateBusy(false);
     }
+    return !controller.signal.aborted && !semanticIndexingRef.current;
   }, []);
 
   const runAiVisualScan = useCallback(async (
@@ -745,7 +747,7 @@ export default function App() {
     setAiScanMessage('1 de 2 · Analizando duplicados exactos de inicio a fin…');
 
     try {
-      await loadDuplicateGroups(true);
+      if (!await loadDuplicateGroups(true)) return;
       setAiScanMessage('2 de 2 · Analizando similares y calidad de inicio a fin…');
       await runAiVisualScan(null, 'all');
     } finally {
@@ -1414,13 +1416,8 @@ export default function App() {
     );
   }, [showDuplicates]);
 
-  useEffect(() => {
-    if (!showDuplicates) return;
-    void loadDuplicateGroups(true);
-  }, [showDuplicates]);
-
-  // No speculative checksum scans at startup or while resuming the app.
-  // The Duplicados screen and explicit ANALIZAR buttons still work normally.
+  // Explicit analysis only; leaving either review surface aborts pending requests.
+  useEffect(() => () => duplicateScanInFlightRef.current?.abort(), [showDuplicates, showAiPanel]);
 
   useEffect(() => {
     if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;

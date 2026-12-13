@@ -39,7 +39,7 @@ export default function DuplicatesScreen({
                     onClick={() => void onRefresh()}
                     disabled={duplicateBusy}
                   >
-                    {duplicateBusy ? '…' : 'ACTUALIZAR'}
+                    {duplicateBusy ? '…' : duplicateScan ? 'ACTUALIZAR' : 'ANALIZAR'}
                   </button>
                 </header>
 
@@ -49,7 +49,7 @@ export default function DuplicatesScreen({
                   <p>
                     {duplicateScan
                       ? `${duplicateScan.checked} de ${duplicateScan.total} archivos analizados${duplicateScan.remaining ? ` · ${duplicateScan.remaining} pendientes` : ''}`
-                      : 'HAVANA NICE CLOUD analiza los archivos en segundo plano.'}
+                      : 'Pulsa ANALIZAR para comprobar duplicados.'}
                   </p>
                   <div className="duplicateEngineStatus">
                     <span className="readyDot" />
@@ -130,11 +130,11 @@ export default function DuplicatesScreen({
                 ) : (
                   <section className="duplicateEmpty">
                     <span>✓</span>
-                    <h2>{duplicateBusy ? 'Analizando…' : 'Todo limpio'}</h2>
+                    <h2>{duplicateBusy ? 'Analizando…' : !duplicateScan ? 'Análisis pendiente' : duplicateScan.remaining ? 'Análisis parcial' : 'Todo limpio'}</h2>
                     <p>
                       {duplicateBusy
                         ? 'Revisando huellas digitales sin detener la galería.'
-                        : 'No encontramos copias exactas entre los archivos analizados.'}
+                        : !duplicateScan ? 'El análisis solo comienza cuando lo solicitas.' : 'No encontramos copias exactas entre los archivos analizados.'}
                     </p>
                   </section>
                 )}
