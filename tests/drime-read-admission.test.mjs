@@ -258,8 +258,8 @@ test('original Drime range delivery reuses authorized catalog memory and never a
  assert.match(route,/if\(mediaKey.startsWith\('drime:'\)\)\{/);
  assert.match(route,/const resolved=await store.getDrimeReadableMedia\(mediaKey\)/);
  assert.match(route,/if\(resolved.unavailable\)return drimeCatalogUnavailableResponse\(resolved\)/);
- assert.match(route,/media=resolved.record\?\?await store.getMedia\(mediaKey\)/);
- assert.match(route,/else media = await store.getMedia\(mediaKey\)/);
+ assert.match(route,/media=resolved.record\?\?await store.getMedia\(mediaKey,'content'\)/);
+ assert.match(route,/else media = await store.getMedia\(mediaKey,'content'\)/);
  assert.doesNotMatch(route,/readDrimeCachedSnapshot|x-hn-drime-snapshot/);
  assert.match(route,/request.headers.get\('range'\)/);
 });
@@ -830,9 +830,9 @@ test('D2 definitive absence avoids a second legacy SQL lookup; invalid existing 
  const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);
  const route=w.slice(start,end);
  assert.ok(route.indexOf('if(resolved.unavailable)')<route.indexOf('if(resolved.missing)'));
- assert.ok(route.indexOf('if(resolved.missing)')<route.indexOf('media=resolved.record??await store.getMedia(mediaKey)'));
+ assert.ok(route.indexOf('if(resolved.missing)')<route.indexOf("media=resolved.record??await store.getMedia(mediaKey,'content')"));
  assert.match(route,/if\(resolved.missing\)return json\(\{error:'media_not_found'\},\{status:404,headers:\{'cache-control':'private, no-store'\}\}\)/);
- assert.match(route,/else media = await store.getMedia\(mediaKey\)/);
+ assert.match(route,/else media = await store.getMedia\(mediaKey,'content'\)/);
 });
 
 test('E4 Drime OPFS playback requires exact existing provenance and never overwrites unverified copies',async()=>{
