@@ -259,7 +259,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
 
   /** Internal candidate reader: read only certified change keys; never repair rows. */
-  async readCatalogDelta(baseRevision: string, snapshotProof: string) {
+  async readCatalogDelta(baseRevision: string, snapshotProof: string, allowFolders = false) {
     if (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 128) return null;
     const generation = this.catalogRevisionJournal.generation;
     if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
@@ -269,7 +269,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const result = await this.ctx.storage.transaction(async tx => {
       const revision = await tx.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
-      const change = signed?await collectDurableCertifiedChange(tx,CATALOG_REVISION_KEY,baseRevision,revision,true):this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
+      const change = signed?await collectDurableCertifiedChange(tx,CATALOG_REVISION_KEY,baseRevision,revision,true,allowFolders):this.catalogRevisionJournal.collectFromSnapshot(baseRevision, revision, snapshotProof);
       if (!change) {
         console.info('hn-catalog-delta-fallback', { reason: 'continuity-unavailable' });
         return null;
@@ -282,7 +282,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
         : new Map<string, StoredGoogleAccount>();
       const upserts: MediaRecord[] = [];
       const removedMediaKeys: string[] = [];
-      const folderKeys = new Set<string>();
+      const addedFolderKeys: string[] = 'folders' in change && Array.isArray(change.folders) ? change.folders : [];
+      if(addedFolderKeys.length&&!allowFolders)return null;
+      const folderKeys = new Set<string>(addedFolderKeys);
+      const folderUpserts: FolderRecord[] = [];
       for (const key of change.media) {
         const record = media.get(MEDIA_PREFIX + key);
         if (!record || record.key !== key || typeof record.uploadedAt !== 'string' ||
@@ -298,6 +301,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
         for (const key of folderKeys) {
           if (folders.get(FOLDER_PREFIX + key)?.key !== key) return null;
         }
+        for(const key of addedFolderKeys){
+          const folder=folders.get(FOLDER_PREFIX+key);
+          if(!folder||folder.key!==key)return null;
+          folderUpserts.push(folder);
+        }
       }
       const publicAccounts: StoredGoogleAccount[] = [];
       for (const id of change.accounts) {
@@ -307,7 +315,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       }
       if (!this.catalogRevisionJournal.isQuiescent(generation)) return null;
       return { baseRevision, revision, mediaUpserts: upserts, removedMediaKeys,
-        accountUpserts: projectPublicGoogleAccounts(publicAccounts) };
+        accountUpserts: projectPublicGoogleAccounts(publicAccounts), ...(folderUpserts.length?{folderUpserts}:{}) };
     });
     if (!result || !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     if (await this.getCatalogRevision() !== result.revision ||
@@ -2884,7 +2892,7 @@ try{return json({ready:await googleStore(env).durableArmReady()},{headers});}cat
           const snapshotProof = request.headers.get('x-hn-catalog-snapshot-proof');
           if (baseMatch && (!applicationTag || !standardTag || applicationTag === standardTag) &&
               validSnapshotCertificate(snapshotProof)) {
-            const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof);
+            const delta = await store.readCatalogDelta(baseMatch[1], snapshotProof, request.headers.get('x-hn-catalog-folders')==='1');
             console.info('hn-catalog-delta-result',{ok:!!delta});
             if (delta) {
               const deltaTag = '"hn-catalog-' + delta.revision + '"';

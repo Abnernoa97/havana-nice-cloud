@@ -37,12 +37,43 @@ export function applyCertifiedCatalogDelta(
       !validSnapshotCertificate(delta.snapshotProof) || delta.snapshotProof === baseProof) return null;
   if (!Array.isArray(delta.mediaUpserts) || !Array.isArray(delta.removedMediaKeys) ||
       !Array.isArray(delta.accountUpserts)) return null;
-  const changes = delta.mediaUpserts.length + delta.removedMediaKeys.length + delta.accountUpserts.length;
+  if ('folderUpserts' in delta && !Array.isArray(delta.folderUpserts)) return null;
+  const addedFolders = (delta.folderUpserts ?? []) as unknown[];
+  const changes = delta.mediaUpserts.length + delta.removedMediaKeys.length + delta.accountUpserts.length + addedFolders.length;
   if (!changes || changes > 128) return null;
   const accounts = (base.accounts as CatalogObject[]).slice();
-  const folders = base.folders as CatalogObject[];
+  let folders = base.folders as CatalogObject[];
   const items = base.items as CatalogObject[];
   const folderKeys = new Set(folders.map(folder => folder.key));
+  // Additions only: updates/deletes still require the authoritative full path.
+  if (addedFolders.length) {
+    const validFolder=(f:unknown):f is CatalogObject=>catalogObject(f)&&safeCatalogKey(f.key)&&typeof f.name==='string'&&(f.parentKey===null||safeCatalogKey(f.parentKey));
+    if(!folders.every(validFolder))return null;
+    const nextFolders=folders.slice();
+    const newKeys=new Set<string>();
+    for(const folder of addedFolders){
+      if(!validFolder(folder)||folderKeys.has(folder.key)||!catalogDate(folder.createdAt)||!Number.isFinite(folder.sortOrder)||!Object.keys(folder).every(k=>['key','name','parentKey','createdAt','sortOrder'].includes(k)))return null;
+      const key=folder.key as string;newKeys.add(key);folderKeys.add(key);nextFolders.push(folder);
+    }
+    // A missing parent or cycle cannot be accepted as an exact full view.
+    const byKey=new Map(nextFolders.map(f=>[f.key,f]));
+    for(const key of newKeys){
+      const seen=new Set<unknown>([key]);let parent=byKey.get(key)!.parentKey;
+      while(parent!==null){if(seen.has(parent)||!byKey.has(parent))return null;seen.add(parent);parent=byKey.get(parent)!.parentKey;}
+    }
+    // Same parent-first, finite sortOrder, then locale name as full catalogue.
+    const cmp=(a:CatalogObject,b:CatalogObject)=>{
+      const parent=String(a.parentKey??'').localeCompare(String(b.parentKey??''));if(parent)return parent;
+      const x=Number.isFinite(a.sortOrder)?a.sortOrder as number:null,y=Number.isFinite(b.sortOrder)?b.sortOrder as number:null;
+      if(x!==null&&y!==null&&x!==y)return x-y;if(x!==null&&y===null)return -1;if(x===null&&y!==null)return 1;
+      return String(a.name).localeCompare(String(b.name));
+    };
+    for(let i=1;i<folders.length;i++)if(cmp(folders[i-1],folders[i])>0)return null;
+    nextFolders.sort(cmp);
+    // Never guess SQLite tie order when a new row shares a comparator tie.
+    for(let i=1;i<nextFolders.length;i++)if(cmp(nextFolders[i-1],nextFolders[i])===0&&(newKeys.has(nextFolders[i-1].key as string)||newKeys.has(nextFolders[i].key as string)))return null;
+    folders=nextFolders;
+  }
   // Quota is the only tracked account change. Preserve order and all other
   // metadata, rejecting new or altered identities and any private credential.
   const accountPositions = new Map(accounts.map((account, index) => [account.id, index]));

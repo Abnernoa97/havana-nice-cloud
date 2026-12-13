@@ -351,7 +351,7 @@ test('internal delta reads only certified changed keys, rejects missing folders 
  assert.match(reader,/this.ctx.storage.transaction\(async tx =>/);
  assert.match(reader,/collectFromSnapshot\(baseRevision, revision, snapshotProof\)/);
  assert.match(reader,/if\(signed&&\(!secret\|\|!await verifyDurableSnapshotProof\(snapshotProof,baseRevision,'havana-cloud',secret\)\)\)return null/);
- assert.match(reader,/signed\?await collectDurableCertifiedChange\(tx,CATALOG_REVISION_KEY,baseRevision,revision,true\):this.catalogRevisionJournal.collectFromSnapshot/);
+ assert.match(reader,/signed\?await collectDurableCertifiedChange\(tx,CATALOG_REVISION_KEY,baseRevision,revision,true,allowFolders\):this.catalogRevisionJournal.collectFromSnapshot/);
  assert.match(reader,/signed&&secret\?await issueDurableSnapshotProof\(result.revision,'havana-cloud',secret\)/);
  assert.match(reader,/tx.get<MediaRecord>\(change.media.map\(key => MEDIA_PREFIX \+ key\)\)/);
  assert.match(reader,/tx.get<StoredGoogleAccount>\(change.accounts.map\(id => ACCOUNT_PREFIX \+ id\)\)/);
@@ -462,7 +462,7 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  assert.ok(flow.indexOf('status: 304')<gate && gate<delta && delta<full && full<legacy);
  assert.match(flow,/request\.headers\.get\('x-hn-catalog-delta'\) === '1'/);
  assert.match(flow,/applicationTag === standardTag/);
- assert.match(flow,/store\.readCatalogDelta\(baseMatch\[1\], snapshotProof\)/);
+ assert.match(flow,/store\.readCatalogDelta\(baseMatch\[1\], snapshotProof, request.headers.get\('x-hn-catalog-folders'\)==='1'\)/);
  assert.match(flow,/kind: 'catalog-delta-v1', \.\.\.delta/);
  assert.match(flow,/'x-hn-catalog-snapshot-proof': snapshot\.snapshotProof/);
  assert.match(flow,/snapshot\.accounts, snapshot\.folders, snapshot\.items, snapshotTag/);
@@ -473,7 +473,7 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
  const negotiation=flow.slice(gate,legacy);
  const outcome="console.info('hn-catalog-delta-result',{ok:!!delta});";
  assert.equal(negotiation.split(outcome).length,2);
- assert.match(negotiation,/const delta = await store\.readCatalogDelta\(baseMatch\[1\], snapshotProof\);\s*console\.info\('hn-catalog-delta-result',\{ok:!!delta\}\);\s*if \(delta\)/);
+ assert.match(negotiation,/const delta = await store\.readCatalogDelta\(baseMatch\[1\], snapshotProof, request.headers.get\('x-hn-catalog-folders'\)==='1'\);\s*console\.info\('hn-catalog-delta-result',\{ok:!!delta\}\);\s*if \(delta\)/);
  const skip="console.info('hn-catalog-delta-skip',{base:!!baseMatch,agree:!applicationTag||!standardTag||applicationTag===standardTag,proof:validSnapshotCertificate(snapshotProof)});";
  assert.equal(negotiation.split(skip).length,2);
  assert.doesNotMatch(negotiation.replace(outcome,'').replace(skip,''),/\.put\(|\.delete\(|fetch\(|console\./);
@@ -955,6 +955,20 @@ test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in
  assert.equal(await restarted.readCatalogDelta(first.revision,'c1.'+'0'.repeat(64)),null);
  disk.set(history.CATALOG_BARRIER_KEY,{version:1,active:['pending']});assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
  disk.set(history.CATALOG_BARRIER_KEY,{version:1,active:[]});
+ // Simulate the future atomic folder writer, not yet connected to runtime.
+ const added={key:'new-folder',name:'New',parentKey:null,createdAt:'2026-12-13T12:00:00Z',sortOrder:1};
+ const folderBase=disk.get('revision');const folderProof=await history.issueDurableSnapshotProof(folderBase,'havana-cloud',secret);
+ await storage.transaction(async tx=>{
+  await tx.put('folder:'+added.key,added);
+  await history.writeTrackedCatalogRevision(tx,'revision',folderBase,'folder-added',{media:[],accounts:[],folders:[added.key]});
+ });
+ const beforeFolder={...counts};
+ assert.equal(await restarted.readCatalogDelta(folderBase,folderProof),null);
+ const folderDelta=await restarted.readCatalogDelta(folderBase,folderProof,true);
+ assert.ok(folderDelta);assert.deepEqual(folderDelta.folderUpserts,[added]);assert.deepEqual(folderDelta.mediaUpserts,[]);
+ assert.equal(counts.scans,beforeFolder.scans);assert.equal(counts.rows,beforeFolder.rows);assert.equal(counts.writes,beforeFolder.writes);
+ const mergedFolder=applyCertifiedCatalogDelta(applied.data,tag,delta.snapshotProof,{kind:'catalog-delta-v1',...folderDelta},'"hn-catalog-folder-added"');
+ assert.ok(mergedFolder);assert.deepEqual(mergedFolder.data.folders,[added]);assert.equal(mergedFolder.data.items.length,12000);
  await history.writeFolderStructure(storage,'revision',{'folder:new':{key:'new'}},true);
  assert.equal(await restarted.readCatalogDelta(first.revision,first.snapshotProof),null);
  console.info('CAT02D4 synthetic delta: 6 changed records, 12 point reads, 0 scans, 0 writes; full media rows 12000');

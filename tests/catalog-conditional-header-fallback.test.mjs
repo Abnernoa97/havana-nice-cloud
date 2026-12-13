@@ -630,3 +630,19 @@ test('SQL06B2D weak catalog validators preserve exact revision and conflict reje
   assert.equal(applyCertifiedCatalogDelta(base,'W/'+goodEtag,certificateA,delta,'W/"wrong"'),null);
   assert.equal(applyCertifiedCatalogDelta(base,'W/'+goodEtag,'c1.invalid',delta,weak),null);
 });
+
+test('SQL07B2 folder-only and mixed delta add folders before resolving media without changing base',()=>{
+ const base=deltaBase();base.folders=[{key:'folder-one',name:'Original',parentKey:null,createdAt:'2026-11-03T00:00:00Z',sortOrder:0}];
+ const added={key:'folder-new',name:'New',parentKey:null,createdAt:'2026-11-03T00:03:00Z',sortOrder:1};
+ const delta={...deltaPayload(),mediaUpserts:[],accountUpserts:[],folderUpserts:[added]};
+ const before=JSON.stringify(base);
+ const result=applyDelta(base,delta);assert.ok(result);
+ assert.deepEqual(result.data.folders,[base.folders[0],added]);assert.equal(result.data.catalogIntegrity.folders,2);
+ assert.equal(JSON.stringify(base),before);
+ const mixed=applyDelta(base,{...delta,mediaUpserts:[{...deltaPayload().mediaUpserts[0],folderKey:added.key}]});
+ assert.ok(mixed);assert.equal(mixed.data.items[0].folderKey,added.key);
+ for(const bad of [null,{},[added,added],[{...added,key:'folder-one'}],[{...added,parentKey:'missing'}],[{...added,parentKey:added.key}],[{...added,sortOrder:0,name:'Original'}],[{...added,source:'google-drive'}],[{...added,createdAt:'bad'}]]){
+  assert.equal(applyDelta(base,{...delta,folderUpserts:bad}),null);
+ }
+ assert.equal(applyDelta(base,{...delta,folderUpserts:Array.from({length:129},(_,i)=>({...added,key:'f'+i}))}),null);
+});
