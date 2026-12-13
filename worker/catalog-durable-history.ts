@@ -86,3 +86,26 @@ export function collectHistory(value:unknown,base:string,current:string):{media:
  }
  return {media:[...media],accounts:[...accounts]};
 }
+
+/** CAT02C1: transaction adapter, not yet called by production writers.
+ * The caller owns the storage.transaction and must read from inside it,
+ * write the changed metadata inside it, and await this operation before
+ * returning. Never invoke with the root storage outside a transaction.
+ * No provider access, scans, timers, callbacks or second transaction.
+ */
+export const CATALOG_HISTORY_KEY = 'meta:catalog-history-v1';
+export interface CatalogHistoryTransaction {
+ get<T>(key:string):Promise<T|undefined>;
+ put(entries:Record<string,unknown>):Promise<void>;
+}
+export async function writeTrackedCatalogRevision(
+ tx:CatalogHistoryTransaction,revisionKey:string,from:string,to:string,change:DurableChange
+):Promise<DurableCatalogHistory>{
+ if(!revisionKey||revisionKey===CATALOG_HISTORY_KEY||!revision(from)||!revision(to)||from===to)throw Error('invalid_catalog_history_transition');
+ const prior=await tx.get<unknown>(CATALOG_HISTORY_KEY);
+ const next=appendHistory(prior,from,to,change);
+ // One multi-key put in the SAME existing transaction. Errors propagate
+ // and roll back the metadata together with both revision and history.
+ await tx.put({[revisionKey]:to,[CATALOG_HISTORY_KEY]:next});
+ return next;
+}

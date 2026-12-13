@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {DatabaseSync} from 'node:sqlite';
+import {mkdtempSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -74,4 +78,45 @@ test('CAT02B simulated atomic commit rollback preserves metadata, head and histo
  disk.revision='legacy-write';assert.equal(collectHistory(disk.history,'r0',disk.revision),null);
  commit('r3','three',false);assert.equal(disk.history.edges.length,0);
  assert.equal(collectHistory(disk.history,'legacy-write','r3'),null);
+});
+
+
+test('CAT02C1 real SQLite transaction adapter survives database reopen and rolls back all keys',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'hn-catalog-history-'));const path=join(dir,'fixture.sqlite');let db;
+ const revisionKey='meta:catalog-revision';let reads=0,puts=0;
+ const open=()=>{db=new DatabaseSync(path);db.exec('CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL)');};
+ const get=k=>{const row=db.prepare('SELECT v FROM kv WHERE k=?').get(k);return row?JSON.parse(row.v):undefined;};
+ const put=(k,v)=>db.prepare('INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v').run(k,JSON.stringify(v));
+ const tx={get:async k=>{reads++;return get(k);},put:async entries=>{puts++;for(const [k,v] of Object.entries(entries))put(k,v);}};
+ const commit=async(to,key,fail=false)=>{db.exec('BEGIN IMMEDIATE');try{
+  const from=get(revisionKey);put('media:'+key,{key});
+  const h=await writeTrackedCatalogRevision(tx,revisionKey,from,to,change(key));
+  if(fail)throw Error('simulated interrupted transaction');db.exec('COMMIT');return h;
+ }catch(e){db.exec('ROLLBACK');throw e;}};
+ try{
+  open();put(revisionKey,'r0');put(CATALOG_HISTORY_KEY,emptyHistory('r0'));
+  await commit('r1','one');assert.equal(reads,1);assert.equal(puts,1);
+  await assert.rejects(commit('r2','two',true),/interrupted transaction/);
+  assert.equal(get(revisionKey),'r1');assert.equal(get('media:two'),undefined);assert.equal(get(CATALOG_HISTORY_KEY).head,'r1');
+  db.close();db=undefined;open();assert.deepEqual(collectHistory(get(CATALOG_HISTORY_KEY),'r0',get(revisionKey)),change('one'));
+  await commit('r2','two');assert.deepEqual(collectHistory(get(CATALOG_HISTORY_KEY),'r0','r2'),{media:['one','two'],accounts:[]});
+  put(revisionKey,'legacy-gap');await commit('r3','three');assert.equal(get(CATALOG_HISTORY_KEY).edges.length,0);
+  assert.equal(collectHistory(get(CATALOG_HISTORY_KEY),'r2','r3'),null);
+  put(CATALOG_HISTORY_KEY,blockHistory('r3'));await commit('r4','four');assert.equal(get(CATALOG_HISTORY_KEY).blocked,true);
+  // Failure inside the combined put propagates, rather than exposing a new revision.
+  db.exec('BEGIN IMMEDIATE');try{
+   put('media:five',{key:'five'});const failing={get:tx.get,put:async entries=>{put(revisionKey,entries[revisionKey]);throw Error('write failure');}};
+   await assert.rejects(writeTrackedCatalogRevision(failing,revisionKey,'r4','r5',change('five')),/write failure/);
+  }finally{db.exec('ROLLBACK');}
+  assert.equal(get(revisionKey),'r4');assert.equal(get('media:five'),undefined);assert.equal(get(CATALOG_HISTORY_KEY).head,'r4');
+ }finally{db?.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('CAT02C1 invalid transition cannot access storage and read failure never writes',async()=>{
+ let reads=0,writes=0;const tx={get:async()=>{reads++;throw Error('storage quota');},put:async()=>{writes++;}};
+ await assert.rejects(writeTrackedCatalogRevision(tx,CATALOG_HISTORY_KEY,'r0','r1',change()),/invalid_catalog_history_transition/);
+ await assert.rejects(writeTrackedCatalogRevision(tx,'revision','r0','r0',change()),/invalid_catalog_history_transition/);
+ assert.equal(reads+writes,0);
+ await assert.rejects(writeTrackedCatalogRevision(tx,'revision','r0','r1',change()),/storage quota/);
+ assert.equal(reads,1);assert.equal(writes,0);
 });
