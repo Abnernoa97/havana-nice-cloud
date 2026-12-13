@@ -2062,7 +2062,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation(accountId.startsWith('drime:')?'all':'google-only');
     let endDrimeMutation:(()=>void)|undefined;
     try {
-      // The final reconciliation MUST use current SQL state, never a page cache.
+      // Final reconciliation requires current SQL state.
       this.driveRunCache.clear();
       let removedMedia = 0;
       let removedFolders = 0;
@@ -2079,7 +2079,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       );
       const newlyHidden = new Set([...hiddenIds].filter(id => !originalHidden.has(id)));
       const newHidden = projectHiddenDriveSyncFlags(newlyHidden, accountId, HIDDEN_DRIVE_FOLDER_PREFIX);
-      if (Object.keys(newHidden).length) await this.ctx.storage.put(newHidden);
+      if (Object.keys(newHidden).length){if(this.historyEnabled())await this.writeFolderCatalog(newHidden);else await this.ctx.storage.put(newHidden);}
 
       const mediaEntries = await this.ctx.storage.list({ prefix: MEDIA_PREFIX });
       this.auditScan('drive','sync-finish-media',mediaEntries,false,true);
@@ -2092,7 +2092,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         }
         if (shouldRemoveStaleDriveMedia(record, accountId, runId)) {
           if(storageKey.startsWith(MEDIA_PREFIX+'drime:'))endDrimeMutation??=this.catalogRevisionJournal.beginUntrackedMutation();
-          await this.ctx.storage.delete(storageKey);
+          if(this.historyEnabled())await this.writeFolderCatalog([storageKey]);else await this.ctx.storage.delete(storageKey);
           removedMedia += 1;
         }
       }
@@ -2105,7 +2105,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
           shouldRemoveHiddenDriveFolder(record, accountId, hiddenIds) ||
           shouldRemoveStaleDriveFolder(record, accountId, rootRemoteId, runId)
         ) {
-          await this.ctx.storage.delete(storageKey);
+          if(this.historyEnabled())await this.writeFolderCatalog([storageKey]);else await this.ctx.storage.delete(storageKey);
           removedFolders += 1;
         }
       }
@@ -2117,7 +2117,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         );
       }
 
-      if (removedMedia || removedFolders) await this.catalogChanged();
+      if(!this.historyEnabled()){if (removedMedia || removedFolders) await this.catalogChanged();}
       return { removedMedia, removedFolders };
     } finally { endDrimeMutation?.(); endCatalogMutation(); }
   }

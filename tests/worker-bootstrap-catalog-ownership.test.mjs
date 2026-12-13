@@ -830,10 +830,10 @@ test('GEN02B actual finish, nested deletion and account writers preserve Drime o
  const folderStart=w.indexOf('  private async writeFolderCatalog(');
  assert.ok(folderStart>0);
  const folderWriter=w.slice(folderStart,w.indexOf('\n  }',folderStart)+4);
- const {writeFolderStructure}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
+ const {writeFolderStructure,commitTrackedMediaChange,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
  const body=[gate,folderWriter,...['finishDriveSync','deleteMedia','upsertGoogleAccount'].map(extract)].join('\n');
  const js=stripTypeScriptTypes('class Store {\n'+body+'\n}',{mode:'strip'});
- const deps={writeFolderStructure,CATALOG_REVISION_KEY:'revision',MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',ACCOUNT_PREFIX:'account:',DRIVE_FOLDER_PARENT_PREFIX:'parent:',HIDDEN_DRIVE_FOLDER_PREFIX:'hidden:',expandHiddenDriveDescendants:()=>new Set(),projectHiddenDriveSyncFlags:()=>({}),shouldRemoveHiddenDriveMedia:r=>r.hidden===true,shouldRemoveStaleDriveMedia:r=>r.stale===true,shouldRemoveHiddenDriveFolder:()=>false,shouldRemoveStaleDriveFolder:()=>false,projectFinishedDriveSyncAccount:a=>a,projectMediaIndexedDeleteKeys:k=>[k],remoteMediaIndexKey:()=> 'index:x'};
+ const deps={writeFolderStructure,commitTrackedMediaChange,CATALOG_REVISION_KEY:'revision',MEDIA_PREFIX:'media:',FOLDER_PREFIX:'folder:',ACCOUNT_PREFIX:'account:',DRIVE_FOLDER_PARENT_PREFIX:'parent:',HIDDEN_DRIVE_FOLDER_PREFIX:'hidden:',expandHiddenDriveDescendants:()=>new Set(),projectHiddenDriveSyncFlags:()=>({}),shouldRemoveHiddenDriveMedia:r=>r.hidden===true,shouldRemoveStaleDriveMedia:r=>r.stale===true,shouldRemoveHiddenDriveFolder:()=>false,shouldRemoveStaleDriveFolder:()=>false,projectFinishedDriveSyncAccount:a=>a,projectMediaIndexedDeleteKeys:k=>[k],remoteMediaIndexKey:()=> 'index:x'};
  const Store=new Function(...Object.keys(deps),js+'\nreturn Store;')(...Object.values(deps));
  const simulate=async(rows,accountId='google-1',fail=false)=>{
   const store=new Store();const j=store.catalogRevisionJournal=new CatalogRevisionJournal(),original=j.drimeGeneration;
@@ -848,6 +848,15 @@ test('GEN02B actual finish, nested deletion and account writers preserve Drime o
  const nested=await simulate(new Map([['media:drime:x',{key:'drime:x',hidden:true}]]));assert.equal(nested.changed,true);assert.ok(nested.seen.some(([key,stable])=>key==='media:drime:x'&&!stable));
  assert.equal((await simulate(new Map(), 'drime:primary')).changed,true);
  assert.equal((await simulate(new Map([['media:drime:x',{key:'other',stale:true}]]),'google-1',true)).changed,true);
+ // Real gate-on stale catalog deletion: a later failed commit cannot leave
+ // the earlier deletion with a stale durable revision, or touch other rows.
+ const store=new Store();store.env={CATALOG_DURABLE_HISTORY_WRITE_ENABLED:'1'};
+ store.catalogRevisionJournal=new CatalogRevisionJournal();store.driveRunCache={clear(){}};store.auditPoint=()=>{};store.auditScan=()=>{};store.getHiddenDriveFolderIds=async()=>new Set();store.getStoredGoogleAccount=async()=>null;
+ let notices=0;store.notifyCatalogChanged=()=>notices++;store.catalogChanged=async()=>{throw Error('unexpected legacy revision');};
+ const disk=new Map([['revision','r0'],[CATALOG_HISTORY_KEY,emptyHistory('r0')],['media:a',{key:'a',stale:true}],['media:b',{key:'b',stale:true}],['media:keep',{key:'keep'}]]);
+ let fail=true;store.ctx={storage:{list:async({prefix})=>new Map([...disk].filter(([k])=>k.startsWith(prefix))),transaction:async fn=>{const copy=new Map(disk);await fn({get:async k=>copy.get(k),put:async(k,v)=>{if(typeof k==='string')copy.set(k,v);else for(const [key,value] of Object.entries(k))copy.set(key,value);},delete:async keys=>{for(const k of keys){if(fail&&k==='media:b')throw Error('second mutation failed');copy.delete(k);}}});disk.clear();for(const [k,v] of copy)disk.set(k,v);}}};
+ await assert.rejects(store.finishDriveSync('google-1','root','run'),/second mutation failed/);assert.equal(disk.has('media:a'),false);assert.equal(disk.has('media:b'),true);assert.equal(disk.has('media:keep'),true);assert.equal(notices,1);assert.notEqual(disk.get('revision'),'r0');assert.equal(collectHistory(disk.get(CATALOG_HISTORY_KEY),'r0',disk.get('revision')),null);
+ fail=false;const result=await store.finishDriveSync('google-1','root','run');assert.equal(result.removedMedia,1);assert.equal(disk.has('media:b'),false);assert.equal(disk.has('media:keep'),true);assert.equal(notices,2);
 });
 
 

@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='199109bcfacb21fab271a33d6325bc3e27d72b2f';
+const approvedWorkerBlob='ad15fcf1b54161ed31dcf2cdca2ef57e390464a7';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -295,7 +295,10 @@ for (const call of [
   'shouldRemoveHiddenDriveFolder(', 'shouldRemoveStaleDriveFolder(',
   'projectFinishedDriveSyncAccount(',
 ]) assert.ok(worker.includes(call),'missing store cleanup owner '+call);
-assert.match(worker, /if \(removedMedia \|\| removedFolders\) await this\.catalogChanged\(\)/);
+const finishOwner=worker.slice(worker.indexOf('  async finishDriveSync('),worker.indexOf('  async registerUploadSession('));
+assert.match(finishOwner,/if\(!this.historyEnabled\(\)\)\{if \(removedMedia \|\| removedFolders\) await this\.catalogChanged\(\);\}/);
+assert.match(finishOwner,/if\(this.historyEnabled\(\)\)await this.writeFolderCatalog\(newHidden\);else await this.ctx.storage.put\(newHidden\)/);
+assert.equal((finishOwner.match(/if\(this.historyEnabled\(\)\)await this.writeFolderCatalog\(\[storageKey\]\);else await this.ctx.storage.delete\(storageKey\)/g)||[]).length,2);
 assert.doesNotMatch(driveSyncPolicy,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
 // 2026-11-05 intentional, audited Worker change for the single legacy PDF
 // stuck in Trash: expose the actual Google Drive HTTP status on failed

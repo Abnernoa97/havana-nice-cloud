@@ -307,6 +307,9 @@ test('reconciliation cleanup keeps Durable Object authoritative storage and orde
     'projectFinishedDriveSyncAccount(',
     'await this.catalogChanged()',
   ]) assert.ok(section.includes(required),'missing original store boundary: '+required);
+  assert.match(section,/if\(this.historyEnabled\(\)\)await this.writeFolderCatalog\(newHidden\);else await this.ctx.storage.put\(newHidden\)/);
+  assert.equal((section.match(/if\(this.historyEnabled\(\)\)await this.writeFolderCatalog\(\[storageKey\]\);else await this.ctx.storage.delete\(storageKey\)/g)||[]).length,2);
+  assert.match(section,/if\(!this.historyEnabled\(\)\)\{if \(removedMedia \|\| removedFolders\) await this.catalogChanged\(\);\}/);
   assert.ok(section.indexOf('shouldRemoveHiddenDriveMedia(')<section.indexOf('shouldRemoveStaleDriveMedia('),
     'hidden media must be reconciled before stale media');
   assert.doesNotMatch(source,/\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
