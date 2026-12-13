@@ -4206,9 +4206,7 @@ export default {
         return await deliverDrimeEdgeThumbnail(caches.default,url.origin,media,()=>env.GOOGLE_ACCOUNTS.getByName('drime-read-admission').readDrimeThumbnail(media),task=>ctx.waitUntil(task),false,request);
       }
       const thumbnailCache = caches.default;
-      // Use the catalog's Drive revision supplied by the gallery. Old Android
-      // and saved unversioned URLs keep their existing cache identity.
-      // ?retry is diagnostic only: never allocate a new edge entry per retry.
+      // Preserve existing versioned edge keys; retry is diagnostic only.
       const requestedVersion = url.searchParams.get('v');
       const cacheVersion = requestedVersion &&
         requestedVersion.length <= 128 &&
@@ -4265,7 +4263,7 @@ export default {
           });
         };
         const metadataResponse = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=thumbnailLink,mimeType`,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=thumbnailLink,mimeType,modifiedTime`,
           {
             headers: {
               authorization: `Bearer ${accessToken}`,
@@ -4282,6 +4280,7 @@ export default {
         const metadata = await metadataResponse.json() as {
           thumbnailLink?: string;
           mimeType?: string;
+          modifiedTime?: string;
         };
 
         if (!metadata.thumbnailLink) {
@@ -4307,9 +4306,9 @@ export default {
           'content-type',
           thumbnailResponse.headers.get('content-type') || 'image/jpeg',
         );
-        // Tiny derived previews are safe to keep at the edge. Originals remain only in Drive.
         headers.set('cache-control', 'public, max-age=86400, s-maxage=604800, immutable');
         headers.set('x-hn-thumbnail-cache', 'MISS');
+        if(cacheVersion&&cacheVersion===media.driveModifiedAt&&cacheVersion===metadata.modifiedTime&&!media.trashedAt&&!media.driveTrashed)headers.set('x-hn-google-thumb',encodeURIComponent(JSON.stringify([media.key,media.accountId,media.remoteId,cacheVersion])));
         const contentLength = thumbnailResponse.headers.get('content-length');
         if (contentLength) headers.set('content-length', contentLength);
 

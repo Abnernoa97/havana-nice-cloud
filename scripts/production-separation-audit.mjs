@@ -164,7 +164,7 @@ const expected={
   "public/icon.svg": "880cd4dcfcae9dce2e62cc720fefe34d9f41c0c0",
   "public/manifest.webmanifest": "fc0f7b4f469b0cb0534cf176258e8a9c267bce79",
   "public/privacy.html": "ad6f32891e79708832f609029839a378d28898c6",
-  "public/sw.js": "48aabbd0317dde28ef35cdc0eb67564384ba9841",
+  "public/sw.js": "84612883523f44153885ad77bfadce89a55b7440",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
   "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
   "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
@@ -216,7 +216,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='4b70119a0476d51f9f9b930f4ed492ea2510996e';
+const approvedWorkerBlob='de06b2909552ad998864c5091eacc1af33bc5916';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

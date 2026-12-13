@@ -99,6 +99,19 @@ self.addEventListener('fetch', event => {
           }
           return fresh;
         }
+        // A normal Google photo request can offer the same provider-versioned
+        // JPEG to its requesting page. Older unproven hits stay display-only.
+        const googleProof = fresh.headers.get('x-hn-google-thumb');
+        if (imageMatch[1] === 'thumbnail' && req.destination === 'image' &&
+            url.searchParams.get('hnRetain') === '1' && event.clientId &&
+            url.searchParams.has('v') && googleProof && googleProof.length <= 2048 &&
+            fresh.status === 200 && fresh.headers.get('content-type') === 'image/jpeg' &&
+            ['HIT','MISS'].includes(fresh.headers.get('x-hn-thumbnail-cache')) &&
+            /^\d+$/.test(fresh.headers.get('content-length') || '') &&
+            Number(fresh.headers.get('content-length')) >= 4 &&
+            Number(fresh.headers.get('content-length')) <= 131072) {
+          event.waitUntil(offerDrimeImage(event.clientId, req.url, fresh.clone(), googleProof).catch(() => {}));
+        }
         // Authentication/permission failures must never be bypassed by cache.
         if (fresh.ok || fresh.status === 401 || fresh.status === 403 || fresh.status === 404) return fresh;
         const fallback = await offlinePhotoMatch(url, imageMatch[1]);
@@ -173,7 +186,7 @@ async function offlinePhotoMatch(url, kind) {
 
 // Send at most 128 KiB to the originating page, never other tabs. The page
 // independently rechecks live authorization, identity, SHA and offline opt-in.
-async function offerDrimeImage(clientId, url, response) {
+async function offerDrimeImage(clientId, url, response, googleProof) {
   const size = Number(response.headers.get('content-length'));
   const reader = response.body?.getReader();
   if (!reader) return;
@@ -191,5 +204,5 @@ async function offerDrimeImage(clientId, url, response) {
   if (offset !== size || bytes[0] !== 255 || bytes[1] !== 216 ||
       bytes[size - 2] !== 255 || bytes[size - 1] !== 217) return;
   const client = await self.clients.get(clientId);
-  if (client) client.postMessage({ type: 'hn-drime-image', url, blob: new Blob([bytes], {type:'image/jpeg'}) });
+  if (client) client.postMessage({ type: googleProof ? 'hn-google-thumbnail' : 'hn-drime-image', url, ...(googleProof ? {proof:googleProof} : {}), blob: new Blob([bytes], {type:'image/jpeg'}) });
 }

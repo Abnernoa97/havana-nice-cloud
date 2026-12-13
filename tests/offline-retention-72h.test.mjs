@@ -317,3 +317,22 @@ test('offline manifest callback only runs after committed opt-in snapshot, never
   assert.equal(callbacks,1);assert.equal(lab.requests.length,0);
  }finally{restoreGlobals();}
 });
+
+
+test('Google provider-versioned JPEG shares existing durable thumbnail store with no requests; identity, opt-in and revocation stay exact',async()=>{
+ const lab=newLab();lab.install();
+ try{
+  const engine=await import(engineUrl+'#google-retain');
+  const item={...photo('google-fixture'),remoteId:'remote-fixture',storageProvider:'google-drive',driveModifiedAt:'2026-11-04T00:00:00Z'};
+  const proof=engine.googleThumbnailProof(item),blob=new Blob([new Uint8Array([255,216,1,2,255,217])],{type:'image/jpeg'});
+  assert.ok(proof);assert.equal(engine.googleThumbnailProof({...item,trashedAt:'now'}),null);assert.equal(engine.googleThumbnailProof({...item,driveModifiedAt:undefined}),null);
+  const offer=(record=item,googleProof=proof,value=blob,epoch=0)=>({item:record,googleProof,blob:value,epoch,current:()=>true});
+  await engine.changeOfflineSettings({enabled:true});await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-google-fixture"');
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer(item,'wrong')]),0);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer({...item,accountId:'different'})]),0);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer(item,proof,new Blob(['bad-jpeg'],{type:'image/jpeg'}))]),0);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),1);assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),0);
+  lab.travel(365*24);const fresh=await import(engineUrl+'#google-restart');assert.equal((await fresh.offlineProgress([item])).thumbnailsReady,1);assert.equal(lab.requests.length,0);
+  await engine.clearOfflinePhotoCopies();assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),0);assert.equal(lab.dbStores.files.size,0);
+ }finally{restoreGlobals();}
+});

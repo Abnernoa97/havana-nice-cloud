@@ -331,3 +331,19 @@ test('native image handoff reuses the one private response only for its requesti
  await state.request(path.replace('&hnRetain=1',''),{clientId:'page-two',destination:'image'});
  assert.equal(state.messages.length,1);
 });
+
+
+test('Google retention offers only a provider-versioned normal JPEG to the requesting page, without extra fetch or writes',async()=>{
+ const bytes=new Uint8Array([255,216,1,2,255,217]);
+ const path=thumb+'?v=2026-11-03T10%3A00%3A00Z&hnRetain=1',proof='exact-provider-proof';
+ const headers={'content-type':'image/jpeg','content-length':String(bytes.length),'x-hn-google-thumb':proof,'x-hn-thumbnail-cache':'HIT'};
+ const state=harness({network:async()=>new Response(bytes,{headers})});
+ const result=await state.request(path,{clientId:'page-one',destination:'image'});
+ assert.deepEqual(new Uint8Array(await result.arrayBuffer()),bytes);assert.equal(state.calls.length,1);assert.equal(state.messages.length,1);
+ assert.equal(state.messages[0].id,'page-one');assert.equal(state.messages[0].message.type,'hn-google-thumbnail');assert.equal(state.messages[0].message.proof,proof);assert.equal(state.messages[0].message.url,origin+path);assert.deepEqual(state.touches,[]);
+ for(const changes of [{'x-hn-google-thumb':''},{'x-hn-thumbnail-cache':'LEGACY-ORIGINAL'},{'content-length':'131073'},{'content-type':'text/html'}]){
+  const s=harness({network:async()=>new Response(bytes,{headers:{...headers,...changes}})});await s.request(path,{clientId:'page',destination:'image'});assert.equal(s.messages.length,0);
+ }
+ await state.request(path.replace('&hnRetain=1',''),{clientId:'page-two',destination:'image'});assert.equal(state.messages.length,1);
+ await state.request(path,{clientId:'page-two',destination:'image',headers:{'x-hn-offline-sync':'1'}});assert.equal(state.messages.length,1);
+});

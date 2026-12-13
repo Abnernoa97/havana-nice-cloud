@@ -692,7 +692,17 @@ export async function reusableDrimeOfflinePreview(item:OfflineMedia,receipt:Stor
     return new Response(blob,{headers:{'content-type':'image/jpeg','content-length':String(blob.size)}});
   }catch{return null;}
 }
-type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;busyRetries?:number};
+/** Google retention proof is issued only by the authenticated thumbnail route
+ * after its existing provider metadata response confirms the catalog revision.
+ * No extra request or SQL read. Missing/legacy proof is display-only. */
+export function googleThumbnailProof(item:RetainedDrimePhoto):string|null {
+  if ((item.storageProvider!==undefined&&item.storageProvider!=='google-drive')||
+      item.key.startsWith('drime:')||item.accountId==='drime:primary'||!item.accountId||
+      !item.remoteId||!item.driveModifiedAt||!item.mimeType.startsWith('image/')||
+      item.trashedAt||item.driveTrashed) return null;
+  return encodeURIComponent(JSON.stringify([item.key,item.accountId,item.remoteId,item.driveModifiedAt]));
+}
+type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;busyRetries?:number;googleProof?:string};
 // Wait for the existing local writer rather than dropping already verified
 // bytes after two short busy retries. Cross-tab contention retains its prior
 // bounded retry path. Never create another writer or perform a download.
@@ -722,7 +732,7 @@ function scheduleDrimeRetention(): void {
     // same bounded queue and bytes; never retry network, quota or invalidation.
     void retainVerifiedDrimeThumbnails(batch, () => {
       for (const candidate of batch) {
-        const identity = drimeCopyIdentity(candidate.item);
+        const identity = candidate.googleProof ? googleThumbnailProof(candidate.item) : drimeCopyIdentity(candidate.item);
         if (!identity || candidate.epoch !== copyEpoch || !candidate.current() ||
             (candidate.busyRetries ?? 0) >= 2 || retentionPending.has(identity) ||
             retentionPending.size >= 16) continue;
@@ -740,6 +750,14 @@ export function offerVerifiedDrimeThumbnail(item:RetainedDrimePhoto,blob:Blob,cu
     retentionPending.set(identity,{item,blob,current,epoch:copyEpoch});
   scheduleDrimeRetention();
 }
+/** Share the existing bounded queue and physical writer. Do not download. */
+export function offerVerifiedGoogleThumbnail(item:RetainedDrimePhoto,blob:Blob,proof:string,current:()=>boolean):void {
+  const identity=googleThumbnailProof(item);
+  if(!identity||identity!==proof||!current()||blob.type!=='image/jpeg'||
+     blob.size<4||blob.size>131072||retentionPending.size>=16)return;
+  if(!retentionPending.has(identity))retentionPending.set(identity,{item,blob,current,epoch:copyEpoch,googleProof:proof});
+  scheduleDrimeRetention();
+}
 export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void): Promise<number> {
   if (!batch.length) return 0;
   if (writes) { onBusy?.(); return 0; }
@@ -755,13 +773,13 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
     const cache = await caches.open(CACHE);
     let bytes = inventory.all.reduce((sum,entry)=>sum+accountedOfflineReceiptBytes(entry,cachedUrls,location.href),0);
     let saved = 0;
-    for (const {item,blob,current,epoch} of batch.slice(0,16)) {
+    for (const {item,blob,current,epoch,googleProof} of batch.slice(0,16)) {
       const stillCurrent = () => epoch === copyEpoch && current();
       if (!stillCurrent()) continue;
       const expected = records.get(item.key);
-      const identity = drimeCopyIdentity(item);
-      if (!expected || !identity || drimeCopyIdentity(expected) !== identity ||
-          blob.type !== 'image/jpeg' || blob.size !== item.drimeThumbnail!.size) continue;
+      const identity = googleProof ? googleThumbnailProof(item) : drimeCopyIdentity(item);
+      if (!expected || !identity || (googleProof ? googleProof!==identity||googleThumbnailProof(expected)!==identity : drimeCopyIdentity(expected)!==identity) ||
+          blob.type !== 'image/jpeg' || (googleProof ? blob.size<4||blob.size>131072 : blob.size !== item.drimeThumbnail!.size)) continue;
       const id = idFor(item,'thumbnail'), url = offlinePhotoUrl(item,'thumbnail');
       const old = entries.get(id);
       if (isPreparedOfflineReceipt(item,'thumbnail',old,cachedUrls,location.href)) continue;
@@ -769,8 +787,11 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
       if (bytes-priorBytes+blob.size > settings.maxBytes) continue;
       const body = new Uint8Array(await blob.arrayBuffer());
       if (body[0]!==255 || body[1]!==216 || body.at(-2)!==255 || body.at(-1)!==217) continue;
-      const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
-      if (sha !== item.drimeThumbnail!.sha256 || !stillCurrent()) continue;
+      if (!googleProof) {
+        const sha = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
+        if (sha !== item.drimeThumbnail!.sha256) continue;
+      }
+      if (!stillCurrent()) continue;
       const capacity = await getOriginWriteCapacity(blob.size);
       if (capacity.reason === 'origin-quota' || !stillCurrent()) continue;
       const previous = old?.url === url ? await cache.match(url) : undefined;

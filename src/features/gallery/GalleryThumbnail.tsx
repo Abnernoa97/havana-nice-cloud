@@ -1,5 +1,7 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { googleThumbnailProof, offerVerifiedGoogleThumbnail } from '../offline/engine';
+import { drimeSessionThumbnailMemory } from '../../services/drime-thumbnail-memory';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
@@ -202,7 +204,26 @@ export default function GalleryThumbnail({
     if(useHd)setUnavailableHd(fallbackKey);
     else if(unavailableHd!==fallbackKey)setHdFallback(fallbackKey);
   },[useHd,fallbackKey,unavailableHd,drimeRemote.httpStatus]);
-  const src = activeDirectFallback || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
+  const srcBase = activeDirectFallback || (isDrime && candidateSrc && !candidateSrc.startsWith('blob:') ? drimeRemote.url || undefined : candidateSrc);
+  const googleProof=!isDrime&&localMode==='online'&&fileSessionConfirmed&&navigator.onLine!==false&&authenticatedItem&&
+    !isVideo&&!useOriginal&&srcBase===remoteSrc&&googleThumbnailProof(item)===googleThumbnailProof(authenticatedItem)
+    ? googleThumbnailProof(item) : null;
+  const src=googleProof&&srcBase?srcBase+'&hnRetain=1':srcBase;
+  // Keep the native <img> as the sole request owner. Only the originating
+  // page may adopt its verified response; no second fetch or new cache.
+  useLayoutEffect(()=>{
+    if(!googleProof||!src||!authenticatedItem||!navigator.serviceWorker)return;
+    const generation=drimeSessionThumbnailMemory.generation,url=new URL(src,location.href).href;
+    let active=true;
+    const receive=(event:MessageEvent)=>{
+      const data=event.data;
+      if(!active||generation!==drimeSessionThumbnailMemory.generation||data?.type!=='hn-google-thumbnail'||
+         data.url!==url||data.proof!==googleProof||!(data.blob instanceof Blob))return;
+      offerVerifiedGoogleThumbnail(authenticatedItem,data.blob,googleProof,()=>generation===drimeSessionThumbnailMemory.generation);
+    };
+    navigator.serviceWorker.addEventListener('message',receive);
+    return()=>{active=false;navigator.serviceWorker.removeEventListener('message',receive);};
+  },[googleProof,src]);
 
   // Keep the same already decoded native image element if a catalog update
   // temporarily withdraws its next source. No second image, fetch or cache.

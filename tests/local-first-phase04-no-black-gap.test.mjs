@@ -212,11 +212,11 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/features/offline/engine.ts','utf8');
  const start=source.indexOf('const retentionPending ='),end=source.indexOf('export async function retainVerifiedDrimeThumbnails',start);
  assert.ok(start>=0&&end>start);
- const js=stripTypeScriptTypes(source.slice(start,end).replace('export function offerVerifiedDrimeThumbnail','function offerVerifiedDrimeThumbnail'),{mode:'strip'});
- const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','pendingOfflineWriter','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
+ const js=stripTypeScriptTypes(source.slice(start,end).replace(/export function /g,'function '),{mode:'strip'});
+ const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','pendingOfflineWriter','googleThumbnailProof','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
  function fixture(busy,writer=()=>null){
   const timers=[],calls=[];
-  const api=factory((fn,ms)=>{assert.equal(ms,1500);timers.push(fn);return timers.length;},async(batch,onBusy)=>{calls.push(batch.map(x=>x.item.key));if(busy(calls.length))onBusy();return 0;},item=>item.key,writer);
+  const api=factory((fn,ms)=>{assert.equal(ms,1500);timers.push(fn);return timers.length;},async(batch,onBusy)=>{calls.push(batch.map(x=>x.item.key));if(busy(calls.length))onBusy();return 0;},item=>item.key,writer,item=>item.key);
   const blob=new Blob(['JPEG'],{type:'image/jpeg'});
   return {...api,timers,calls,add:(key,current=()=>true)=>api.offer({key,drimeThumbnail:{size:blob.size}},blob,current),tick:()=>timers.shift()?.()};
  }
