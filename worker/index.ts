@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -491,8 +491,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return {refreshToken:account.refreshToken};
   }
 
-  // Folder deletions in this gallery do not delete the Drive folder. Retain
-  // Drive IDs so subsequent imports cannot undo the user's organization.
+  // Preserve hidden Drive folder IDs across imports.
   async markDriveFoldersHidden(folders: FolderRecord[]): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
@@ -521,12 +520,15 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return cutoff;
   }
 
+  private async writeFolderCatalog(writes:Record<string,FolderRecord>|string[]){
+    await writeFolderStructure(this.ctx.storage,CATALOG_REVISION_KEY,writes,this.env?.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1');
+    this.auditPoint('shared','catalog-revision','writeKeys');this.notifyCatalogChanged();
+  }
   async registerFolder(record: FolderRecord): Promise<void> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
-      await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
-      await this.catalogChanged();
+      await this.writeFolderCatalog({[FOLDER_PREFIX+record.key]:record});
     } finally { endCatalogMutation(); }
   }
 
@@ -534,8 +536,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     const endCatalogMutation = this.catalogRevisionJournal.beginUntrackedMutation();
     try {
       this.driveRunCache.clear();
-      await this.ctx.storage.put(`${FOLDER_PREFIX}${record.key}`, record);
-      await this.catalogChanged();
+      await this.writeFolderCatalog({[FOLDER_PREFIX+record.key]:record});
     } finally { endCatalogMutation(); }
   }
 
@@ -545,8 +546,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.driveRunCache.clear();
       if (!records.length) return;
       const writes = projectFolderStorageWrites(records, FOLDER_PREFIX);
-      await this.ctx.storage.put(writes);
-      await this.catalogChanged();
+      await this.writeFolderCatalog(writes);
     } finally { endCatalogMutation(); }
   }
 
@@ -556,12 +556,11 @@ export class GoogleAccountStore extends DurableObject<Env> {
       this.driveRunCache.clear();
       const storageKeys = projectFolderStorageDeleteKeys(keys, FOLDER_PREFIX);
       if (!storageKeys.length) return;
-      await this.ctx.storage.delete(storageKeys);
-      await this.catalogChanged();
+      await this.writeFolderCatalog(storageKeys);
     } finally { endCatalogMutation(); }
   }
 
-  // Upload admission needs one folder, not the complete catalog.
+  // Point folder admission.
   async getFolder(key: string): Promise<FolderRecord | null> {
     this.auditPoint('shared','folder-by-id','readKeys');
     const record = await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + key);
@@ -890,7 +889,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     return transition;
   }
 
-  /** A late native upload must not recreate a deleted album or disappear from the catalog. */
+  /** Late native uploads never recreate deleted albums. */
   async registerNativeMediaRecoverable(record: MediaRecord): Promise<MediaRecord> {
     if (record.folderKey && !await this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + record.folderKey)) {
       const existing = await this.getMediaByRemoteId(record.accountId, record.remoteId);
@@ -1808,9 +1807,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
     } finally { endCatalogMutation(); }
   }
 
-  // A duplicate review from either phone may only trash a copy while its
-  // chosen surviving original is still present and directly hash-matched.
-  // One transaction serializes competing reviews across devices.
+  // Atomic duplicate review preserves one verified surviving original.
   async trashExactDuplicateCopies(keys:string[],keepKey:string,trashedAt:string):Promise<MediaRecord[]> {
     const end=this.catalogRevisionJournal.beginUntrackedMutation();
     try {

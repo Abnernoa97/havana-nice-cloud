@@ -158,3 +158,17 @@ export function canRecoverCatalogHistory(value:unknown):boolean{
 // canRecover is ONLY a durable-barrier prerequisite. Recovery also requires
 // no live writer, a fresh verified complete snapshot, a new revision, and
 // transactionally rechecking all guards. Never use it as a snapshot proof.
+
+/** CAT02C3B1: structural changes cannot be represented by media/account delta. */
+export async function writeAtomicStructureRevision(tx:CatalogHistoryTransaction,revisionKey:string,newRevision:string):Promise<void>{
+ if(!validBarrierRevisionKey(revisionKey)||!revision(newRevision))throw Error('invalid_catalog_structure_revision');
+ const from=await tx.get<string>(revisionKey)??'legacy';
+ if(from===newRevision)throw Error('invalid_catalog_structure_revision');
+ const prior=parseHistory(await tx.get<unknown>(CATALOG_HISTORY_KEY),from);
+ await tx.put({[revisionKey]:newRevision,[CATALOG_HISTORY_KEY]:emptyHistory(newRevision,!prior||prior.blocked)});
+}
+export async function writeFolderStructure(storage:DurableObjectStorage,revisionKey:string,writes:Record<string,unknown>|string[],enabled:boolean):Promise<void>{
+ const mutate=async(tx:Pick<DurableObjectTransaction,'put'|'delete'>)=>{if(Array.isArray(writes))await tx.delete(writes);else await tx.put(writes);};
+ if(enabled)await storage.transaction(async tx=>{await mutate(tx);await writeAtomicStructureRevision(tx,revisionKey,crypto.randomUUID());});
+ else{await mutate(storage);await storage.put(revisionKey,crypto.randomUUID());}
+}

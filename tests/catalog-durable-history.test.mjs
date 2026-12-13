@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -162,4 +162,27 @@ test('CAT02C3A failed admission cannot begin mutation; interrupted writer remain
  // Simulated interruption after partial metadata write; never call finish.
  disk=restart(disk);assert.equal(mutations,1);assert.equal(disk.revision,'r2');
  assert.equal(canRecoverCatalogHistory(disk[CATALOG_BARRIER_KEY]),false);assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+});
+
+
+test('CAT02C3B1 atomic structure change rotates continuity without clearing durable blocks',async()=>{
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),folder:{name:'old'}};
+ async function transaction(fn){const copy=restart(disk);const result=await fn({get:async k=>copy[k],put:async entries=>Object.assign(copy,restart(entries))});disk=copy;return result;}
+ await transaction(tx=>writeTrackedCatalogRevision(tx,'revision','r0','r1',change('one')));
+ const before=restart(disk);
+ await assert.rejects(transaction(async tx=>{await tx.put({folder:{name:'new'}});await writeAtomicStructureRevision(tx,'revision','r2');throw Error('rollback');}),/rollback/);assert.deepEqual(disk,before);
+ await transaction(async tx=>{await tx.put({folder:{name:'new'}});await writeAtomicStructureRevision(tx,'revision','r2');});
+ assert.equal(disk.folder.name,'new');assert.equal(disk.revision,'r2');assert.deepEqual(disk[CATALOG_HISTORY_KEY],emptyHistory('r2'));assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r0','r2'),null);
+ await transaction(tx=>writeTrackedCatalogRevision(tx,'revision','r2','r3',change('two')));assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],'r2','r3'),change('two'));
+ disk[CATALOG_HISTORY_KEY]=blockHistory('r3');await transaction(tx=>writeAtomicStructureRevision(tx,'revision','r4'));assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ delete disk[CATALOG_HISTORY_KEY];await transaction(tx=>writeAtomicStructureRevision(tx,'revision','r5'));assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+});
+
+test('CAT02C3B1 actual folder adapter gate off has no extra reads and gate on rolls back both writes',async()=>{
+ let disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0'),folder:{name:'old'}},reads=0,transactions=0,fail=false;
+ const port=target=>({get:async k=>{reads++;return target[k];},put:async(k,v)=>{if(typeof k==='string')target[k]=v;else{if(fail&&CATALOG_HISTORY_KEY in k)throw Error('history failed');Object.assign(target,restart(k));}},delete:async keys=>{for(const k of keys)delete target[k];}});
+ const storage={...port(disk),transaction:async fn=>{transactions++;const copy=restart(disk);await fn(port(copy));for(const k of Object.keys(disk))delete disk[k];Object.assign(disk,copy);}};
+ await writeFolderStructure(storage,'revision',{folder:{name:'new'}},false);assert.equal(disk.folder.name,'new');assert.equal(reads,0);assert.equal(transactions,0);assert.equal(disk[CATALOG_HISTORY_KEY].head,'r0');
+ const before=restart(disk);fail=true;await assert.rejects(writeFolderStructure(storage,'revision',['folder'],true),/history failed/);assert.deepEqual(disk,before);
+ fail=false;await writeFolderStructure(storage,'revision',['folder'],true);assert.equal(disk.folder,undefined);assert.equal(disk[CATALOG_HISTORY_KEY].head,disk.revision);assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
 });
