@@ -435,7 +435,10 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const source=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(source,/if \(!prepareLocal \|\| !canReadLocal \|\| \(isDrime && sessionUrl\)\) return;/);
  const mem=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
- assert.match(mem,/maxBytes=32\*1024\*1024,private readonly maxEntries=1024,private readonly ttl=60\*60_000/);
+ assert.match(mem,/maxBytes=32\*1024\*1024,private readonly maxEntries=1024,private readonly displayTtl=60\*60_000/);
+ assert.match(mem,/proof\.key\.startsWith\('display:'\)\?\{expires:now\+this\.displayTtl\}:\{\}/,'only HD retains age expiry; thumbnail entries do not expire');
+ assert.match(mem,/e\.expires!==undefined&&e\.expires<=now/);
+ assert.match(mem,/while\(this\.bytes>this\.maxBytes\|\|this\.entries\.size>this\.maxEntries\)/);
  console.log('PASS Drime warm viewer avoids redundant local reads and retains bounded session bytes');
 }
 
