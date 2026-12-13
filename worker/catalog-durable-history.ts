@@ -319,3 +319,23 @@ export async function prepareDurableSnapshotHead(tx:CatalogHistoryTransaction,re
  const next=crypto.randomUUID();
  return await recoverDurableCatalogHead(tx,revisionKey,expected,next,'recover',stable)?next:null;
 }
+
+/** CAT02D3B: full-snapshot handshake. Caller has already validated all rows.
+ * No signed proof during pre-arm; no recovery from cached data. The final
+ * point read prevents a race during asynchronous signing or initialization.
+ * Null means the caller must not return the previous snapshot. A healthy
+ * legacy fallback may return without a durable certificate.
+ */
+export async function certifyDurableFullSnapshot(storage:DurableObjectStorage,revisionKey:string,expected:string,fresh:boolean,mode:'arm'|'enabled',secret:string,stable:()=>boolean):Promise<{revision:string;snapshotProof:string|null}|null>{
+ if(!validProofContext('havana-cloud',secret)||!stable())return null;
+ let head=expected;
+ let snapshotProof:string|null=null;
+ if(mode==='arm'){
+  if(fresh)await storage.transaction(tx=>armDurableCatalog(tx,revisionKey,expected,stable));
+ }else{
+  const prepared=await storage.transaction(tx=>prepareDurableSnapshotHead(tx,revisionKey,expected,fresh,stable));
+  if(prepared){head=prepared;snapshotProof=await issueDurableSnapshotProof(head,'havana-cloud',secret);}
+ }
+ if((await storage.get<string>(revisionKey)??'legacy')!==head||!stable())return null;
+ return {revision:head,snapshotProof};
+}

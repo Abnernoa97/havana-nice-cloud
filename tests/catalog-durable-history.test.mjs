@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,recoverDurableCatalogHead,issueDurableSnapshotProof,verifyDurableSnapshotProof,collectDurableCertifiedChange,armDurableCatalog,prepareDurableSnapshotHead,certifyDurableFullSnapshot}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -323,4 +323,19 @@ test('CAT02D3A pre-arm remains blocked across legacy writes; only fresh stable s
  assert.equal(await head(next,false),next);assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],'r2',next),null);
  disk[CATALOG_BARRIER_KEY]={version:1,active:['pending']};assert.equal(await head(next,true),null);
  delete disk[CATALOG_BARRIER_KEY];assert.equal(await arm(),false);assert.equal(await head(next,true),null);
+});
+
+
+test('CAT02D3B full snapshot arm, signed recovery, cache reuse and post-sign revision race',async()=>{
+ let disk={revision:'r0'},stable=true,race=false,transactions=0;
+ const storage={get:async k=>{if(race){disk.revision='racing';race=false;}return disk[k];},transaction:async fn=>{transactions++;const copy=restart(disk);const result=await fn({get:async k=>copy[k],put:async entries=>Object.assign(copy,restart(entries))});disk=copy;return result;}};
+ const secret='synthetic-high-entropy-test-only-123456789',cert=(r,f,m)=>certifyDurableFullSnapshot(storage,'revision',r,f,m,secret,()=>stable);
+ assert.deepEqual(await cert('r0',true,'arm'),{revision:'r0',snapshotProof:null});
+ assert.equal(disk[CATALOG_HISTORY_KEY].blocked,true);
+ assert.deepEqual(await cert('r0',false,'enabled'),{revision:'r0',snapshotProof:null});
+ const result=await cert('r0',true,'enabled');assert.ok(result.snapshotProof);assert.notEqual(result.revision,'r0');
+ assert.equal(await verifyDurableSnapshotProof(result.snapshotProof,result.revision,'havana-cloud',secret),true);
+ assert.deepEqual(await cert(result.revision,false,'enabled'),result);
+ race=true;assert.equal(await cert(result.revision,false,'enabled'),null);
+ stable=false;assert.equal(await cert('racing',true,'enabled'),null);
 });

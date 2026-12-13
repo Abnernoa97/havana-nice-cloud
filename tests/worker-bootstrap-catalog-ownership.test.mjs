@@ -360,7 +360,7 @@ test('internal delta reads only certified changed keys, rejects missing folders 
  assert.match(reader,/if \(folders.get\(FOLDER_PREFIX \+ key\)\?.key !== key\) return null/);
  assert.match(reader,/accountUpserts: projectPublicGoogleAccounts\(publicAccounts\)/);
  assert.match(reader,/await this.getCatalogRevision\(\) !== result.revision/);
- assert.equal((reader.match(/isQuiescent\(generation\)/g)||[]).length,5);
+ assert.equal((reader.match(/isQuiescent\(generation\)/g)||[]).length,6);
  assert.doesNotMatch(reader,/\.list\(|\.put\(|\.delete\(|notifyCatalogChanged/);
  assert.equal((w.match(/readCatalogDelta\(/g)||[]).length,2);
 });
@@ -436,7 +436,9 @@ test('internal snapshot checks revision, mutation generation and shape before mi
  assert.ok(s.indexOf('await this.getCatalogRevision() !== revision')>s.indexOf('await this.listMedia('));
  assert.match(s,/hasReadableCatalogShape\(\{ google: \{\}, accounts, folders, items \}\)/);
  assert.match(s,/certifySnapshot\(revision, generation\)/);
- assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,5);
+ assert.equal((s.match(/isQuiescent\(generation\)/g)||[]).length,6);
+ assert.match(s,/certifyDurableFullSnapshot\(this.ctx.storage,CATALOG_REVISION_KEY,revision,!cached,this.historyEnabled\(\)\?'enabled':'arm',secret/);
+ assert.match(s,/if\(!durable\)return null/);
  assert.match(s,/const readStamp = this\.drimeReadCatalog\.stamp/);
  assert.match(s,/if\(snapshotProof&&!cached\)\{\s*this\.certifiedSnapshotReads\.rememberVerified\(cacheKey,snapshot\);\s*this\.drimeReadCatalog\.seed\(snapshot\.items,this\.catalogRevisionJournal\.drimeGeneration,readStamp,\(\)=>this\.catalogRevisionJournal\.isQuiescent\(generation\)\)/);
  assert.ok(s.indexOf('this.drimeReadCatalog.seed(')>s.indexOf('certifySnapshot(revision, generation)'));

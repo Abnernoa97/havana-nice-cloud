@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys,verifyDurableSnapshotProof,collectDurableCertifiedChange,issueDurableSnapshotProof,certifyDurableFullSnapshot} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -139,6 +139,7 @@ interface Env {
   CATALOG_DELTA_ENABLED?: string;
   CATALOG_DURABLE_HISTORY_WRITE_ENABLED?:string;
   CATALOG_DURABLE_PROOF_SECRET?:string;
+  CATALOG_DURABLE_ARM_ENABLED?:string;
   NATIVE_GOOGLE_DIRECT_INDEX_ENABLED?: string;
 }
 
@@ -191,8 +192,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   }
   private readonly drimeReadAdmission = new DrimeReadAdmission();
   private readonly drimeThumbnailMemory = new DrimeThumbnailMemory();
-  // One admission owner for both verified derivative sizes. Originals use
-  // the existing independent media path; Google routes never enter here.
   private async readDrimeDerivative(media:MediaRecord,display:boolean):Promise<Response>{
     return this.drimeThumbnailMemory.read(media,async()=>{
       const retry=this.drimeReadAdmission.admit('thumbnail');
@@ -231,7 +230,6 @@ export class GoogleAccountStore extends DurableObject<Env> {
   private readonly trashSnapshot = new TrashSnapshotCache<MediaRecord>();
   private readonly certifiedSnapshotReads = new CatalogReadCoalescer<{ accounts: PublicGoogleAccount[]; folders: FolderRecord[]; items: MediaRecord[] } | null>(8_000_000,true);
 
-  /** Certify snapshots only for the same stable revision and mutation generation. */
   async readCertifiedCatalogSnapshot() {
     const readStamp = this.drimeReadCatalog.stamp;
     const generation = this.catalogRevisionJournal.generation;
@@ -254,6 +252,12 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if(snapshotProof&&!cached){
       this.certifiedSnapshotReads.rememberVerified(cacheKey,snapshot);
       this.drimeReadCatalog.seed(snapshot.items,this.catalogRevisionJournal.drimeGeneration,readStamp,()=>this.catalogRevisionJournal.isQuiescent(generation));
+    }
+    const secret=this.env?.CATALOG_DURABLE_PROOF_SECRET;
+    if(snapshotProof&&secret&&(this.historyEnabled()||this.env.CATALOG_DURABLE_ARM_ENABLED==='1')){
+      const durable=await certifyDurableFullSnapshot(this.ctx.storage,CATALOG_REVISION_KEY,revision,!cached,this.historyEnabled()?'enabled':'arm',secret,()=>this.catalogRevisionJournal.isQuiescent(generation));
+      if(!durable)return null;
+      if(durable.snapshotProof){this.certifiedSnapshotReads.rememberVerified(JSON.stringify([generation,durable.revision]),snapshot);return {...snapshot,revision:durable.revision,snapshotProof:durable.snapshotProof};}
     }
     return snapshotProof ? { revision, snapshotProof, ...snapshot } : null;
   }
@@ -313,10 +317,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     if (await this.getCatalogRevision() !== result.revision ||
         !this.catalogRevisionJournal.isQuiescent(generation)) return null;
     const nextProof = signed&&secret?await issueDurableSnapshotProof(result.revision,'havana-cloud',secret):this.catalogRevisionJournal.certifySnapshot(result.revision, generation);
+    if(signed&&(await this.getCatalogRevision()!==result.revision||!this.catalogRevisionJournal.isQuiescent(generation)))return null;
     return nextProof ? { ...result, snapshotProof: nextProof } : null;
   }
 
-  // Existing authenticated HTTP 304 only; no catalog or storage access.
   async renewCatalogProof(revision:string,proof:string):Promise<boolean>{
     return this.catalogRevisionJournal.renewSnapshot(revision,proof);
   }
@@ -365,13 +369,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
     super(ctx, env);
   }
 
-  // A single Durable Object key allows an inexpensive unchanged response.
   async getCatalogRevision(): Promise<string> {
     this.auditPoint('shared','catalog-revision','readKeys');
     return await this.ctx.storage.get<string>(CATALOG_REVISION_KEY) ?? 'legacy';
   }
-  // Notify only after a committed catalog revision. No file metadata or
-  // credentials travel on this socket; every data read still uses HTTP auth.
   private notifyCatalogChanged(): void {
     for(const ws of this.ctx.getWebSockets('catalog')){
       try{
@@ -1167,12 +1168,9 @@ export class GoogleAccountStore extends DurableObject<Env> {
     this.auditScan('shared',auditOperation,mediaEntries,false,true);
     if (!knownFolders) this.auditScan('shared',auditOperation+'-folders',folderEntries);
     const records = Array.from(mediaEntries.values()).map((value) => value as MediaRecord);
-    // Absence proof uses complete unfiltered rows, including trash.
     this.legacyMediaAbsence.rememberCompleteScan(absenceGeneration, records);
     const { visible, repairRecords } = projectVisibleCatalogMedia(records, validFolderKeys);
-    // Repair requires fresh reads of both namespaces.
     if (knownFolders && repairRecords.length) return this.listMedia(auditOperation);
-    // Storage remains owned by this Durable Object.
     const repairEntries = projectCatalogRepairEntries(repairRecords, MEDIA_PREFIX);
 
     // Keep bounded 100-row repair batches.
@@ -2861,7 +2859,6 @@ export default {
     if (url.pathname === '/api/bootstrap' && request.method === 'GET') {
       const store = googleStore(env);
       let etag = '';
-      // Report only safe storage failure stages.
       let stage = 'accounts';
       let recoveredSnapshotProof: string | null = null;
       let accounts: PublicGoogleAccount[];
@@ -2878,7 +2875,6 @@ export default {
           }
           return new Response(null, { status: 304, headers: { etag, 'cache-control': 'no-store' } });
         }
-        // Continuity proof is not authorization.
         if (env.CATALOG_DELTA_ENABLED === '1' &&
             request.headers.get('x-hn-catalog-delta') === '1') {
           stage = 'catalog';
@@ -2913,7 +2909,6 @@ export default {
               'x-hn-catalog-snapshot-proof': snapshot.snapshotProof },
           });
         }
-        // Legacy callers share the attested snapshot.
         const legacySnapshot = await store.readCertifiedCatalogSnapshot();
         if (legacySnapshot && legacySnapshot.revision === revision) {
           ({ accounts, folders, items } = legacySnapshot);
