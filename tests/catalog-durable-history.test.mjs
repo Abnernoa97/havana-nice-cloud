@@ -7,7 +7,7 @@ import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 const source=readFileSync(new URL('../worker/catalog-durable-history.ts',import.meta.url),'utf8');
-const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
+const {HISTORY_LIMITS,emptyHistory,parseHistory,appendHistory,blockHistory,resetHistoryAfterRecovery,collectHistory,CATALOG_HISTORY_KEY,writeTrackedCatalogRevision,CATALOG_BARRIER_KEY,parseCatalogBarrier,beginDurableCatalogMutation,finishDurableCatalogMutation,canRecoverCatalogHistory,writeAtomicStructureRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));
 const change=(key='photo')=>({media:[key],accounts:[]});
 const restart=value=>JSON.parse(JSON.stringify(value));
 
@@ -235,4 +235,20 @@ test('CAT02C3B4 structural account and hidden folder writes retain credentials p
  const before=restart(disk);fail=true;await assert.rejects(writeFolderStructure(storage,'revision',{'hidden:a:remote':true},true),/revision failed/);assert.deepEqual(disk,before);
  fail=false;await writeFolderStructure(storage,'revision',{'hidden:a:remote':true},true);assert.equal(disk['hidden:a:remote'],true);assert.deepEqual(disk['folder:keep'],{key:'keep'});assert.equal(notices,2);
  const count=reads;await writeFolderStructure(storage,'revision',{'account:b':{id:'b'}},false);assert.equal(reads,count);assert.equal(notices,2);
+});
+
+
+test('CAT02C4A sync page delta is bounded and rejects structural or malformed writes',()=>{
+ assert.deepEqual(projectSyncHistoryKeys({'media:a':{key:'a'},'media:b':{key:'b'}},'media:'),['a','b']);
+ for(const writes of [{},{'folder:a':{key:'a'}},{'media:a':{key:'a'},'parent:a':'root'},{'media:a':{key:'b'}},{'media:':{key:''}},{'media:a':null},Object.fromEntries(Array.from({length:129},(_,i)=>['media:'+i,{key:String(i)}]))])assert.equal(projectSyncHistoryKeys(writes,'media:'),null);
+});
+test('CAT02C4A media page and index commit with history or roll back; structure resets continuity',async()=>{
+ const disk={revision:'r0',[CATALOG_HISTORY_KEY]:emptyHistory('r0')};let fail=false,transactions=0;
+ const storage={transaction:async fn=>{transactions++;const copy=restart(disk);await fn({get:async k=>copy[k],put:async(k,v)=>{if(typeof k==='string')copy[k]=v;else{if(fail&&CATALOG_HISTORY_KEY in k)throw Error('history failed');Object.assign(copy,restart(k));}}});Object.assign(disk,copy);}};
+ const writes={'media:a':{key:'a'},'media:b':{key:'b'}};
+ const page=()=>commitTrackedMediaChange(storage,'revision',projectSyncHistoryKeys(writes,'media:'),async tx=>{await tx.put(writes);await tx.put({'index:a':'a','index:b':'b'});});
+ fail=true;await assert.rejects(page(),/history failed/);assert.equal(disk['media:a'],undefined);assert.equal(disk['index:a'],undefined);assert.equal(disk.revision,'r0');
+ fail=false;await page();assert.deepEqual(collectHistory(disk[CATALOG_HISTORY_KEY],'r0',disk.revision),{media:['a','b'],accounts:[]});assert.equal(disk['index:a'],'a');
+ const prior=disk.revision,structural={'folder:x':{key:'x'},'media:c':{key:'c'}};
+ await commitTrackedMediaChange(storage,'revision',projectSyncHistoryKeys(structural,'media:'),tx=>tx.put(structural));assert.equal(collectHistory(disk[CATALOG_HISTORY_KEY],prior,disk.revision),null);assert.equal(disk['folder:x'].key,'x');assert.equal(transactions,3);
 });

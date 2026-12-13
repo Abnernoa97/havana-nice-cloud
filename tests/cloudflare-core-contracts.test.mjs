@@ -136,7 +136,9 @@ test('Drive sync preserves manually organized folders, photos and authoritative 
     'projectDriveAccountRootFolder(',
     'projectSyncedDriveFolder(',
     'manuallyPlaced',
-    'if (wroteRoot || wroteEntries) await this.catalogChanged()',
+    'if(!this.historyEnabled()){if (wroteRoot || wroteEntries) await this.catalogChanged();}',
+    'if(this.historyEnabled())await this.writeFolderCatalog({[FOLDER_PREFIX+accountFolderKey]:accountFolder})',
+    'if(this.historyEnabled())await this.atomicMediaRevision(tx,projectSyncHistoryKeys(pendingWrites,MEDIA_PREFIX))',
   ]) assert(sync.includes(fragment), 'missing sync safety: ' + fragment);
   const syncPolicy = readFileSync('worker/drive-sync-projections.ts', 'utf8');
   for (const fragment of [

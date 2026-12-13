@@ -71,7 +71,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/providers/drime/NativeDrimePartPreparation.kt": "c4237bd4b202ae071ee2a19e46d3fc73afe67ec1",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePartPreparationTest.kt": "186b3f5550cc41b73f37946a84203e44916afd0a",
   "worker/catalog-revision-journal.ts": "9c7d96b262c5ea78072534e5ed308c11fce0ea92",
-  "worker/catalog-durable-history.ts": "671efb3af9a412864a250a7a7a5823b3cf4baa51",
+  "worker/catalog-durable-history.ts": "03fae9ca51ca6005e484c8b99f717303faad1331",
   "android/app/src/test/java/com/havananice/cloud/NativeGoogleQuotaBatchTest.kt": "88db1088f975271bb8979db3537a7492222f1b16",
   "android/app/src/main/java/com/havananice/cloud/providers/google/NativeGoogleQuotaBatch.kt": "d8c5d9ff1c76571f2b357ff16ba4a90cf96be8df",
   "worker/catalog-read-coalescer.ts": "8b0ec0bec7e78bbbfcedacd7fc3ef018ee5f1412",
@@ -217,7 +217,7 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='b41a5e0af079f00af92ce47071eea5776eb322c0';
+const approvedWorkerBlob='199109bcfacb21fab271a33d6325bc3e27d72b2f';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -275,7 +275,11 @@ for (const symbol of [
   assert.match(worker,new RegExp('\\b'+symbol+'\\('));
 }
 assert.match(worker, /this\.driveRunCache\.getOrLoad\(account\.id, runId/);
-assert.match(worker, /if \(wroteRoot \|\| wroteEntries\) await this\.catalogChanged\(\)/);
+assert.match(worker, /if\(!this.historyEnabled\(\)\)\{if \(wroteRoot \|\| wroteEntries\) await this\.catalogChanged\(\);\}/);
+const syncOwner=worker.slice(worker.indexOf('  async syncDriveBatch('),worker.indexOf('  async finishDriveSync('));
+assert.match(syncOwner,/if\(this.historyEnabled\(\)\)await this.writeFolderCatalog\(\{\[FOLDER_PREFIX\+accountFolderKey\]:accountFolder\}\)/);
+assert.match(syncOwner,/commitTrackedMediaChange\(this.ctx.storage,CATALOG_REVISION_KEY,projectSyncHistoryKeys\(pendingWrites,MEDIA_PREFIX\),tx=>tx.put\(pendingWrites\)\)/);
+assert.match(syncOwner,/await tx.put\(pendingWrites\);\s*if \(Object.keys\(indexWrites\).length\) await tx.put\(indexWrites\);\s*if\(this.historyEnabled\(\)\)await this.atomicMediaRevision\(tx,projectSyncHistoryKeys\(pendingWrites,MEDIA_PREFIX\)\)/);
 // Ten pure cleanup policies for final Drive reconciliation; existing DO
 // still owns all writes, reads, deletion precedence and catalog revision.
 for (const symbol of [

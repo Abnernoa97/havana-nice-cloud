@@ -206,3 +206,18 @@ export async function applyTrackedMediaProjection<T extends {key:string}>(storag
 export async function commitTrackedMediaChange(storage:DurableObjectStorage,revisionKey:string,keys:string[]|null,mutate:(tx:DurableObjectTransaction)=>Promise<unknown>):Promise<void>{
  await storage.transaction(async tx=>{await mutate(tx);await writeAtomicMediaRevision(tx,revisionKey,true,keys);});
 }
+
+/** CAT02C4A: only exact, bounded media-only sync pages are incremental.
+ * Folder/parent changes, malformed keys and larger batches rotate the chain. */
+export function projectSyncHistoryKeys(writes:Record<string,unknown>,mediaPrefix:string):string[]|null{
+ const entries=Object.entries(writes);
+ if(!entries.length||entries.length>HISTORY_LIMITS.keysPerTransition)return null;
+ const keys:string[]=[];
+ for(const [storageKey,value] of entries){
+  if(!storageKey.startsWith(mediaPrefix)||!value||typeof value!=='object')return null;
+  const id=storageKey.slice(mediaPrefix.length);
+  if(!key(id)||(value as {key?:unknown}).key!==id)return null;
+  keys.push(id);
+ }
+ return keys;
+}

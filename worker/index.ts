@@ -37,7 +37,7 @@ import { projectVisibleCatalogMedia, projectTrashedCatalogMedia, projectCatalogR
 import { LegacyMediaAbsenceCache } from './legacy-media-lookup';
 import { CatalogReadCoalescer, TrashSnapshotCache } from './catalog-read-coalescer';
 import { CatalogRevisionJournal } from './catalog-revision-journal';
-import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange} from './catalog-durable-history';
+import {writeTrackedCatalogRevision,writeFolderStructure,writeAtomicMediaRevision,applyTrackedMediaProjection,commitTrackedMediaChange,projectSyncHistoryKeys} from './catalog-durable-history';
 
 interface StoredGoogleAccount {
   id: string;
@@ -1867,8 +1867,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const allowAutoImport = (file: DriveSyncFile) => allowDriveAutoImport(file.createdTime, autoCutoff);
       // Reuse only the same account/run snapshot.
       const snapshot = await this.driveRunCache.getOrLoad(account.id, runId, async () => {
-        // The page only resolves canonical Drive folder keys for this account.
-        // Keep the historical media scan until account index coverage is proven.
+        // Retain legacy scan until account index coverage is proven.
         const [folderEntries, rootFolder, mediaEntries] = await Promise.all([
           this.ctx.storage.list({ prefix: FOLDER_PREFIX + driveFolderKey(account.id, '') }),
           this.ctx.storage.get<FolderRecord>(FOLDER_PREFIX + accountFolderKey),
@@ -1898,14 +1897,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       const accountFolder: FolderRecord = projectDriveAccountRootFolder(
         account, rootRemoteId, runId, now, previousAccountFolder,
       );
-      // An imported Drive root intentionally removed in HAVANA NICE CLOUD
-      // must not reappear just because background sync runs again.
+      // Never resurrect an intentionally hidden root.
       const allowAccountRoot = !hiddenFolderIds.has(rootRemoteId) &&
         (!auto || Boolean(previousAccountFolder));
       let wroteRoot = false;
       if (allowAccountRoot && JSON.stringify(previousAccountFolder) !== JSON.stringify(accountFolder)) {
         try {
-          await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
+          if(this.historyEnabled())await this.writeFolderCatalog({[FOLDER_PREFIX+accountFolderKey]:accountFolder});
+          else await this.ctx.storage.put(`${FOLDER_PREFIX}${accountFolderKey}`, accountFolder);
           this.auditPoint('drive','sync-root','writeKeys');
         } catch (error) {
           this.driveRunCache.clear();
@@ -1929,8 +1928,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
         );
 
         if (file.mimeType === 'application/vnd.google-apps.folder') {
-          // Preserve the actual Drive parent relationship even for a hidden
-          // folder. Final reconciliation resolves out-of-order page results.
+          // Retain hidden parent links for final reconciliation.
           pendingWrites[`${DRIVE_FOLDER_PARENT_PREFIX}${account.id}:${file.id}`] = parentRemoteId;
           if (hiddenFolderIds.has(file.id) || hiddenFolderIds.has(parentRemoteId)) {
             hiddenFolderIds.add(file.id);
@@ -1945,8 +1943,7 @@ export class GoogleAccountStore extends DurableObject<Env> {
             file, account.id, parentKey, runId, now, existingFolder,
           );
 
-          // Replayed pages need no identical record write; a new run marker
-          // is still required for final stale-record reconciliation.
+          // Keep the new run marker for final reconciliation.
           if (JSON.stringify(existingFolder) !== JSON.stringify(record)) {
             pendingWrites[`${FOLDER_PREFIX}${record.key}`] = record;
             existingFoldersByKey.set(record.key, record);
@@ -1963,13 +1960,10 @@ export class GoogleAccountStore extends DurableObject<Env> {
         const oldRemoteParentId = existing?.driveParentId ?? rootRemoteId;
         const oldDriveFolderKey = driveParentFolderKey(account.id, rootRemoteId, oldRemoteParentId);
         const manuallyPlaced = isManuallyPlacedDriveMedia(existing, oldDriveFolderKey);
-        // A photo explicitly moved to a different HAVANA NICE CLOUD album
-        // stays there even if its physical Drive parent is now hidden.
+        // Preserve manual album placement even under a hidden Drive parent.
         if (hiddenFolderIds.has(parentRemoteId) && !manuallyPlaced) continue;
         if (auto && !existing) {
-          // The pre-existing catalog is the source of truth for old files.
-          // Only newly created Drive files in already visible folders may be
-          // automatically imported; old discarded folders stay discarded.
+          // Auto-import only new files in visible folders.
           if (!allowAutoImport(file) || !existingFoldersByKey.has(parentKey)) continue;
         }
         const safeSize = safeDriveMediaSize(file.size);
@@ -2005,12 +1999,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
       try {
         if (wroteEntries) await this.withLegacyMediaMutation(async () => {
           if (!newMedia.length) {
-            await this.ctx.storage.put(pendingWrites);
+            if(this.historyEnabled()){
+              await commitTrackedMediaChange(this.ctx.storage,CATALOG_REVISION_KEY,projectSyncHistoryKeys(pendingWrites,MEDIA_PREFIX),tx=>tx.put(pendingWrites));
+              this.notifyCatalogChanged();
+            }else await this.ctx.storage.put(pendingWrites);
             this.auditPoint('drive','sync-page','writeKeys',Object.keys(pendingWrites).length);
             return;
           }
-          // Only genuinely new imports get a new persistent index. Existing
-          // historical pointers are not overwritten or silently reconciled.
+          // New imports only; never overwrite historical pointers.
           await this.ctx.storage.transaction(async tx => {
             const indexKeys = [...new Set(newMedia.map(record =>
               remoteMediaIndexKey(record.accountId, record.remoteId)))];
@@ -2039,12 +2035,14 @@ export class GoogleAccountStore extends DurableObject<Env> {
             }
             await tx.put(pendingWrites);
             if (Object.keys(indexWrites).length) await tx.put(indexWrites);
+            if(this.historyEnabled())await this.atomicMediaRevision(tx,projectSyncHistoryKeys(pendingWrites,MEDIA_PREFIX));
             this.auditPoint('drive','sync-page-transaction','writeKeys',Object.keys(pendingWrites).length+Object.keys(indexWrites).length);
           });
+          if(this.historyEnabled())this.notifyCatalogChanged();
         });
-        if (wroteRoot || wroteEntries) await this.catalogChanged();
+        if(!this.historyEnabled()){if (wroteRoot || wroteEntries) await this.catalogChanged();}
       } catch (error) {
-        // Snapshot may contain unsaved in-memory mutations. Never reuse it.
+        // Discard potentially unsaved snapshot.
         this.driveRunCache.clear();
         throw error;
       }
