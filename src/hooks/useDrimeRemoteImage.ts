@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { recordParity, type ParitySource } from '../services/gallery-parity-metrics';
+import { recordParity, recordDrimeThumbnailFetch, type ParitySource } from '../services/gallery-parity-metrics';
 import { drimeSessionThumbnailMemory as memory, type DrimeThumbnailProof } from '../services/drime-thumbnail-memory';
 import { offerVerifiedDrimeThumbnail, googleRetentionProof, subscribeThumbnailRetention } from '../features/offline/engine';
 import type { MediaRecord } from '../services/media-types';
@@ -151,6 +151,8 @@ function schedule() {
       // accept the service worker's unverified fallback for a local miss.
       const revalidate=!!job.memoryProof&&!job.networkOnly&&job.priority<3;
       const response=await fetch(job.src,{credentials:'same-origin',signal:attempt.signal,cache:revalidate?'no-cache':'no-store',headers:{...(job.networkOnly?{'x-hn-offline-sync':'1'}:revalidate?{'x-hn-drime-revalidate':'1'}:{}),...(job.snapshotHint?{'x-hn-drime-snapshot':job.snapshotHint}:{})}});
+      const thumbnailFetch=/\/thumbnail(?:\?|$)/.test(job.src);
+      const headersAt=thumbnailFetch?performance.now():0;
       if(job.signal.aborted||job.generation!==memory.generation){
         if(response.body)await response.body.cancel().catch(()=>{});
         job.finish({url:null,status:'idle'});return;
@@ -226,12 +228,14 @@ function schedule() {
       let size=0;const parts:Uint8Array<ArrayBuffer>[]=[];
       try {for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>job.maxBytes)break;parts.push(new Uint8Array(value));}}finally{await reader.cancel().catch(()=>{});}
       const blob=new Blob(parts,{type:response.headers.get('content-type')||'image/jpeg'});
+      const bodyAt=thumbnailFetch?performance.now():0;
       if(job.generation!==memory.generation){job.finish({url:null,status:'idle'});return;}
       if(attempt.signal.aborted||!blob.size||size>job.maxBytes||(length>0&&length!==size)){job.finish({url:null,status:'error'});return;}
       const cacheResult=response.headers.get('x-hn-drime-memory');
       const edge=response.headers.get('x-hn-drime-edge');
       const source:ParitySource=edge==='HIT'?'edge-hit':edge==='MISS'?'edge-miss':'network-or-cache';
       recordParity('drime','drime-body',source,performance.now()-started);
+      if(thumbnailFetch)recordDrimeThumbnailFetch(source,started,headersAt,bodyAt);
       if(job.memoryProof&&['HIT','MISS','COALESCED'].includes(cacheResult||'')){
         memory.put(job.memoryProof,blob,job.generation);
         if(job.retainItem)offerVerifiedDrimeThumbnail(job.retainItem,blob,()=>job.generation===memory.generation);

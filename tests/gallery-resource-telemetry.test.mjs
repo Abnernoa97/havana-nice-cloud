@@ -154,3 +154,24 @@ assert(!JSON.stringify(p2).includes('private-hd'));
  assert.match(grid,/if\(isDrime&&sessionThumb&&src===sessionUrl\)recordParity\('drime','thumbnail-session-memory','local',elapsed\)/);
  console.log('PASS GAL02B1 optional phase and verified memory metrics, no network or storage changes');
 }
+
+
+// GAL04B: explicit fetch phases are distinct from native img ResourceTiming.
+// Invalid, reversed or nonfinite clocks never add a partial sample.
+{
+ const get=(metric,source)=>timing.readParityMetrics().find(x=>x.category==='drime / '+metric+' / '+source);
+ timing.recordDrimeThumbnailFetch('edge-hit',100,900,1100);
+ assert.equal(get('drime-thumbnail-fetch-headers','edge-hit').p50,800);
+ assert.equal(get('drime-thumbnail-fetch-body','edge-hit').p50,200);
+ for(const args of [[-1,20,30],[100,99,200],[100,200,199],[NaN,20,30],[100,Infinity,200]])
+   timing.recordDrimeThumbnailFetch('edge-hit',...args);
+ assert.equal(get('drime-thumbnail-fetch-headers','edge-hit').count,1);
+ assert.equal(get('drime-thumbnail-fetch-body','edge-hit').count,1);
+ timing.recordDrimeThumbnailFetch('edge-miss',100,110,110);
+ assert.equal(get('drime-thumbnail-fetch-body','edge-miss').p50,0);
+ const hook=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
+ assert.ok(hook.indexOf('const headersAt=')>hook.indexOf('const response=await fetch('));
+ assert.ok(hook.indexOf('const bodyAt=')>hook.indexOf('const blob=new Blob(parts'));
+ assert.ok(hook.indexOf('if(thumbnailFetch)recordDrimeThumbnailFetch')>hook.indexOf('if(attempt.signal.aborted||!blob.size'));
+ console.log('PASS GAL04B successful explicit thumbnail fetch phases only');
+}

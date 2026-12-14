@@ -2,10 +2,10 @@
  * Time to decoded DOM layer is not a physical display/pixel measurement.
  * Percentiles use the most recent 128 samples per controlled category. */
 export type ParityProvider='google'|'drime'|'shared';
-export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'thumbnail-before-request'|'thumbnail-response-wait'|'thumbnail-response-body'|'thumbnail-session-memory'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
+export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'thumbnail-before-request'|'thumbnail-response-wait'|'thumbnail-response-body'|'thumbnail-session-memory'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-thumbnail-fetch-headers'|'drime-thumbnail-fetch-body'|'drime-queue'|'drime-body'|'video-frame';
 export type ParitySource='network-or-cache'|'browser-cache-indicated'|'service-worker-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
 // Typed callers supply only fixed categories. Guard untyped runtime input as well.
-const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|thumbnail-before-request|thumbnail-response-wait|thumbnail-response-body|thumbnail-session-memory|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|service-worker-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
+const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|thumbnail-before-request|thumbnail-response-wait|thumbnail-response-body|thumbnail-session-memory|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-thumbnail-fetch-headers|drime-thumbnail-fetch-body|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|service-worker-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
 type Bucket={count:number;recent:number[]};
 const buckets=new Map<string,Bucket>();
 export function parityProvider(item:{storageProvider?:string;accountId:string}):ParityProvider{
@@ -17,6 +17,14 @@ export function recordParity(provider:ParityProvider,metric:ParityMetric,source:
  let b=buckets.get(key);
  if(!b){b={count:0,recent:[]};buckets.set(key,b);}
  b.count++;b.recent.push(Math.min(300000,Math.round(ms)));if(b.recent.length>128)b.recent.shift();
+}
+/** Successful explicit Drime thumbnail fetch only: wall time to headers and
+ * body read/assembly. Not ResourceTiming, provider processing or pixel time.
+ * No URL, storage, requests, observers or cache ownership added. */
+export function recordDrimeThumbnailFetch(source:ParitySource,started:number,headersAt:number,bodyAt:number):void{
+ if(![started,headersAt,bodyAt].every(Number.isFinite)||started<0||headersAt<started||bodyAt<headersAt)return;
+ recordParity('drime','drime-thumbnail-fetch-headers',source,headersAt-started);
+ recordParity('drime','drime-thumbnail-fetch-body',source,bodyAt-headersAt);
 }
 export function readParityMetrics(){
  return [...buckets.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([category,b])=>{
