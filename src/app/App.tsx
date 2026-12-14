@@ -36,8 +36,8 @@ import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFold
 import GalleryThumbnail, { GalleryFileSession } from '../features/gallery/GalleryThumbnail';
 
 import GalleryCollection from '../features/gallery/GalleryCollection';
-import MoveMediaSheet from '../features/gallery/MoveMediaSheet';
-import FolderActionSheet from '../features/gallery/FolderActionSheet';
+const MoveMediaSheet = lazy(() => import('../features/gallery/MoveMediaSheet'));
+const FolderActionSheet = lazy(() => import('../features/gallery/FolderActionSheet'));
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
 import CloudStatus from '../components/common/CloudStatus';
 import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
@@ -3954,15 +3954,14 @@ export default function App() {
       )}
 
       {showMoveMedia && selectedMediaKeys.length > 0 && (
-        <MoveMediaSheet
+        <Suspense fallback={null}><MoveMediaSheet
           folders={folders}
           selectedCount={selectedMediaKeys.length}
           currentFolderKey={currentFolderKey}
           movingMedia={movingMedia}
-          folderDisplayPath={folderDisplayPath}
           onMove={moveSelectedMedia}
           onClose={() => closeHistoryLayer('hnMoveMedia', () => setShowMoveMedia(false))}
-        />
+        /></Suspense>
       )}
 
       {folderAction && (() => {
@@ -3970,7 +3969,7 @@ export default function App() {
         const blockedTargets = getFolderDescendantKeys(folderAction.key, folders);
         blockedTargets.add(folderAction.key);
         return (
-          <FolderActionSheet
+          <Suspense fallback={null}><FolderActionSheet
             folderAction={folderAction}
             folderActionMode={folderActionMode}
             folderBusy={false}
@@ -3985,7 +3984,7 @@ export default function App() {
             moveFolderAction={moveFolderAction}
             deleteFolderAction={deleteFolderAction}
             onClose={() => closeHistoryLayer('hnFolderActionKey', () => setFolderAction(null))}
-          />
+          /></Suspense>
         );
       })()}
 

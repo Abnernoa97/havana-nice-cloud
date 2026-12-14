@@ -627,17 +627,6 @@ export default function AudioLibraryScreen({
         <MoveMediaSheet folders={folders} selectedCount={selectedAudioKeys.length}
           currentFolderKey={currentFolderKey} movingMedia={movingAudio}
           title="Mover audio a carpeta" rootLabel="AUDIO · RAÍZ"
-          folderDisplayPath={folder => {
-            const parts = [folder.name];
-            let parent = folders.find(entry => entry.key === folder.parentKey);
-            const seen = new Set<string>([folder.key]);
-            while (parent && !seen.has(parent.key)) {
-              parts.unshift(parent.name);
-              seen.add(parent.key);
-              parent = folders.find(entry => entry.key === parent?.parentKey);
-            }
-            return ['AUDIO', ...parts].join(' / ');
-          }}
           onMove={key => { void moveSelectedAudio(key); }}
           onClose={() => { if (!movingAudio) setMoveSelectionOpen(false); }} />
       )}

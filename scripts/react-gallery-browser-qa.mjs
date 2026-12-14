@@ -174,6 +174,22 @@ const harness=String.raw`(function(){
      await waitUntil(()=>document.querySelector('.gallerySelectionHeader strong')?.textContent.trim()==='1','video deselected');
      check('Deselect leaves original photo selected',document.querySelector('[data-media-key="qa-photo"].selected')!==null&&
        !document.querySelector('[data-media-key="qa-video"].selected'));
+     const mediaMoves=()=>performance.getEntriesByType('resource').filter(x=>x.name.endsWith('/api/media/move')).length;
+     const movesBefore=mediaMoves();
+     document.querySelector('.galleryMoveAction').click();
+     await waitFor('.moveDestinationPicker');
+     const qaDestination=[...document.querySelectorAll('.moveDestinationList button')].find(b=>b.textContent.includes('QA Album'));
+     check('Gallery MOVE root lists available albums',Boolean(qaDestination));
+     qaDestination.click();
+     await waitUntil(()=>document.querySelector('.moveDestinationFooter small')?.textContent==='QA Album','gallery destination opened');
+     check('Gallery current location cannot be confirmed',
+       [...document.querySelectorAll('.moveDestinationButtons button')].find(b=>b.textContent==='Mover aquí').disabled);
+     document.querySelector('.moveDestinationBack').click();
+     await waitUntil(()=>document.querySelector('.moveDestinationFooter small')?.textContent==='Álbumes','gallery MOVE back to root');
+     [...document.querySelectorAll('.moveDestinationButtons button')].find(b=>b.textContent==='Cancelar').click();
+     await waitUntil(()=>!document.querySelector('.moveDestinationPicker'),'gallery MOVE cancelled');
+     check('Browsing and canceling gallery MOVE preserves selection without mutation',
+       mediaMoves()===movesBefore && document.querySelector('.gallerySelectionHeader strong')?.textContent.trim()==='1');
      document.querySelector('button[aria-label="Cancelar selección"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySelectionHeader'),'selection canceled');
      check('Selection cancel returns normal gallery',document.querySelectorAll('[data-media-key].selected').length===0);
@@ -397,10 +413,26 @@ const harness=String.raw`(function(){
      menuButton().click();
      await waitFor('.hnAudioFolderActionList');
      findButton('.hnAudioFolderActionList button','MOVER A OTRA CARPETA').click();
-     await waitFor('.hnAudioFolderDestinations');
-     findButton('.hnAudioFolderDestinations button','Archivo').click();
+     await waitFor('.moveDestinationPicker');
+     const audioUpdates=()=>performance.getEntriesByType('resource').filter(x=>x.name.endsWith('/api/audio/folders/update')).length;
+     const updatesBeforeMove=audioUpdates();
+     check('AUDIO destination excludes the source folder',
+       !findButton('.moveDestinationList button','Repertorio Nuevo'));
+     findButton('.moveDestinationList button','Archivo').click();
+     await waitUntil(()=>document.querySelector('.moveDestinationFooter small')?.textContent==='Archivo','AUDIO destination opened');
+     check('Opening AUDIO destination does not submit a move',audioUpdates()===updatesBeforeMove &&
+       Boolean(document.querySelector('.hnAudioFolderSheet')));
+     check('Empty AUDIO destination accepts nesting',document.querySelector('.moveDestinationEmpty')?.textContent==='No hay subcarpetas');
+     document.querySelector('.moveDestinationBack').click();
+     await waitUntil(()=>Boolean(findButton('.moveDestinationList button','Archivo')),'AUDIO destination back to root');
+     check('Current AUDIO root cannot be confirmed',
+       findButton('.moveDestinationButtons button','Mover aquí').disabled);
+     findButton('.moveDestinationList button','Archivo').click();
+     await waitUntil(()=>document.querySelector('.moveDestinationFooter small')?.textContent==='Archivo','AUDIO destination reopened');
+     findButton('.moveDestinationButtons button','Mover aquí').click();
      await waitUntil(()=>!document.querySelector('.hnAudioFolderSheet'),
        'AUDIO folder move confirmed from inside');
+     check('One explicit confirmation sends exactly one AUDIO folder update',audioUpdates()===updatesBeforeMove+1);
      check('Folder reparenting preserves open MP3 content until navigating',
        document.querySelector('.hnAudioLibraryContent h1')?.textContent==='Repertorio Nuevo' &&
        Boolean(document.querySelector('.hnAudioLibraryRecordButton')));

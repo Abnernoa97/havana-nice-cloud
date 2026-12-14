@@ -3,15 +3,14 @@ import type { MoveDestinationFolder } from '../../components/common/move-destina
 import { compareFolderDisplayOrder } from './catalog';
 
 /** Shared visual-gallery/AUDIO selection-move sheet. Storage actions stay separate. */
-export default function MoveMediaSheet<TFolder extends MoveDestinationFolder>({
+export default function MoveMediaSheet({
   folders, selectedCount, currentFolderKey, movingMedia, onMove, onClose,
   title = 'Mover a álbum', rootLabel = 'Álbumes',
 }: {
-  folders: TFolder[];
+  folders: MoveDestinationFolder[];
   selectedCount: number;
   currentFolderKey: string | null;
   movingMedia: boolean;
-  folderDisplayPath: (folder: TFolder) => string;
   onMove: (folderKey: string | null) => void | Promise<void>;
   onClose: () => void;
   title?: string;
