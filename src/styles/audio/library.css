@@ -367,8 +367,7 @@ body.hnAudioDragging {
 .hnAudioFolderSheetHeader > div { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 5px; }
 .hnAudioFolderSheetHeader strong { overflow-wrap: anywhere; font-size: 18px; }
 .hnAudioFolderSheetHeader small { overflow-wrap: anywhere; color: #83909d; font-size: 11px; }
-.hnAudioFolderSheetHeader > button,
-.hnAudioFolderSheetSubhead > button {
+.hnAudioFolderSheetHeader > button {
   width: 44px;
   height: 44px;
   border: 0;
@@ -423,21 +422,7 @@ body.hnAudioDragging {
 .hnAudioFolderSheetButtons button:last-child { background: #285879; color: #fff; }
 .hnAudioFolderSheetButtons button.hnAudioFolderDanger:last-child { background: #a43c3c; color: #fff; }
 .hnAudioFolderSheet button:disabled { opacity: .48; cursor: default; }
-.hnAudioFolderSheetSubhead,
 .hnAudioCoverPickerHeading { display: flex; align-items: center; gap: 10px; }
-.hnAudioFolderSheetSubhead strong { font-size: 14px; }
-.hnAudioFolderDestinations { display: flex; flex-direction: column; gap: 4px; max-height: 50vh; overflow-y: auto; margin-top: 12px; }
-.hnAudioFolderDestinations > button {
-  min-height: 48px;
-  border: 0;
-  border-bottom: 1px solid #eaf0f4;
-  background: transparent;
-  color: #285879;
-  text-align: left;
-  font: inherit;
-  font-size: 12px;
-  cursor: pointer;
-}
 .hnAudioFolderDelete strong { font-size: 16px; }
 .hnAudioFolderDelete p { font-size: 13px; color: #637588; line-height: 1.6; }
 .hnAudioFolderActionError { padding: 10px; border-radius: 10px; background: #ffeded; color: #913232; font-size: 12px; }

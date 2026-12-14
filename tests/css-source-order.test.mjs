@@ -47,6 +47,22 @@ function readHistoricalP1(path) {
     assert.equal(body.split(marker).length,2,'One MOVE destination CSS owner');
     body=body.split(marker)[0];
   }
+  // Restore only the exact retired MOVE styles for the frozen legacy digest.
+  for(const edit of [
+  {
+    "path": "src/styles/gallery/multi-select.css",
+    "anchor": "@media (max-width: 600px) {",
+    "removed": ".moveProgress {\n  padding: 10px 20px 0;\n  color: #17639b;\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: .08em;\n  text-align: center;\n}\n\n"
+  },
+  {
+    "path": "src/styles/gallery/folder-action-sheet.css",
+    "anchor": "@media (max-width: 600px) {",
+    "removed": ".folderMoveTitle {\n  display: grid;\n  grid-template-columns: 42px minmax(0, 1fr);\n  align-items: center;\n  gap: 6px;\n  padding: 0 18px 8px;\n}\n\n.folderMoveTitle > button {\n  width: 38px;\n  height: 38px;\n  padding: 0;\n  border: 0;\n  border-radius: 50%;\n  background: transparent;\n  color: #17639b;\n  font-size: 31px;\n  line-height: 1;\n}\n\n.folderMoveTitle strong,\n.folderMoveTitle small {\n  display: block;\n}\n\n.folderMoveTitle strong {\n  font-size: 18px;\n  font-weight: 600;\n}\n\n.folderMoveTitle small {\n  margin-top: 2px;\n  color: #8c949c;\n  font-size: 11px;\n}\n\n.folderMoveTargets {\n  max-height: min(52dvh, 430px);\n  overflow-y: auto;\n  overscroll-behavior: contain;\n  padding: 0 10px 6px;\n}\n\n.folderMoveTargets > button {\n  width: 100%;\n  min-height: 60px;\n  display: grid;\n  grid-template-columns: 42px minmax(0, 1fr);\n  align-items: center;\n  gap: 12px;\n  padding: 7px 12px;\n  border: 0;\n  border-radius: 16px;\n  background: transparent;\n  color: #26313a;\n  text-align: left;\n  font: inherit;\n}\n\n.folderMoveTargets > button:active:not(:disabled) {\n  background: #f0f3f6;\n}\n\n.folderMoveTargets > button:disabled {\n  opacity: .4;\n}\n\n.folderMoveTargets > button.current {\n  background: #f4f7fa;\n}\n\n.folderMoveTargets > button > span:last-child {\n  min-width: 0;\n}\n\n.folderMoveTargets b,\n.folderMoveTargets small {\n  display: block;\n  overflow: hidden;\n  text-overflow: ellipsis;\n  white-space: nowrap;\n}\n\n.folderMoveTargets b {\n  font-size: 15px;\n  font-weight: 500;\n}\n\n.folderMoveTargets small {\n  margin-top: 2px;\n  color: #929aa2;\n  font-size: 11px;\n}\n\n.folderActionProgress {\n  padding: 10px 20px 0;\n  color: #17639b;\n  font-size: 11px;\n  font-weight: 600;\n  letter-spacing: .08em;\n  text-align: center;\n}\n\n"
+  }
+]) if(path===edit.path){
+    assert.equal(body.split(edit.anchor).length,2,'One historical MOVE anchor: '+path);
+    body=body.replace(edit.anchor,edit.removed+edit.anchor);
+  }
   for(const [file,before,after] of p1HistoricalCssEdits) if(file===path){
     assert.equal(body.split(after).length,2,'P1 historical anchor '+path);
     body=body.replace(after,before);

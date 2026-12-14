@@ -64,6 +64,7 @@ export default function MoveDestinationPicker<T extends MoveDestinationFolder>({
           const count = index.children.get(folder.key)?.length ?? 0;
           return (
             <button type="button" key={folder.key} disabled={disabled}
+              className={folder.key === currentParent ? 'current' : ''}
               onClick={() => go(folder.key)} aria-label={'Abrir ' + folder.name}>
               <span className="moveFolderIcon" aria-hidden="true" />
               <span>
