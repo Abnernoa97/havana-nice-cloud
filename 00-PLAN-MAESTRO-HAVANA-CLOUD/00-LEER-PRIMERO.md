@@ -62,6 +62,14 @@ Drime y Google Drive independientes. Mantener motores de subida/descarga, geomet
 - [Acta CSS 60/60](43-ACTA-CIERRE-OPERATIVO-CSS-60-CON-EXCEPCIONES.md): aceptación operativa con excepciones; 8 solapamientos y 66 diferencias de valor P1 no se eliminan sin equivalencia calculada.
 - Preservar miniaturas, HD, navegación rápida, portadas, vistas independientes, contadores verificados y accesibilidad. No reintroducir conversión del original de video ni falsos ceros. Separar evidencia de PDF legacy, HEVC y latencia de original no confirmada.
 
+### GAL01–02 · Rendimiento percibido, 14 dic 2026
+
+GAL01 físico: informe del propietario 21:28:12 UTC. Drime 3088/3088 localizadores directos, 3087 con miniatura registrada. Miniatura visible origen desconocido P50/P95 Drime 525/8852 ms (128 recientes de 230), Google 159/308 (63); Google local 19/73 (36); Drime capa foto 0/76 (8). Drime original 9553 ms una muestra. 848 errores miniaturas acumulados sin separación proveedor/ventana. Catálogo 609 intentos, 172 304, 404 delta, 33 completos; contadores de fallo no necesariamente misma ventana. SQL cuenta 812295/30680. No inferir causa exacta ni tiempo a píxel.
+
+GAL02A: tres bootstrap completos 10404/10405/10406 registros confirmados por traza previa; los registros lógicos no son filas facturadas. Código Drime usa memoria 32 MiB/1024, retención física existente 16 candidatos y 1.5 s, revalidación autenticada de derivados, lectura local 250 ms. El tiempo desde asignación de src incluye posible espera lazy, transferSize=0 no demuestra disco local con SW. No cambiar caché, límites o transportes sin separar fases.
+
+GAL02B1 candidato: ampliar solamente métricas locales existentes (antes de solicitud, espera respuesta, cuerpo y JPEG de memoria) con campos opcionales de Resource Timing y origen SW indicado; mantener categorías históricas y buffers acotados. Sin nuevos observadores, peticiones, persistencia, SQL, Worker, SW, motores o política visual. No es aún mejora de latencia; QA y publicación controlada pendientes. GAL02B2 optimización de reutilización solo si datos físicos la justifican. Modularización M02–06 pospuesta por decisión del propietario; seguridad y estabilidad por encima de limpieza.
+
 ## 05 · Seguridad y protocolos
 
 [04 — protocolo de cambios](04-PROTOCOLO-DE-CAMBIOS.md) · [64 — firma Android](64-PROTECCION-FIRMA-ANDROID.md) · [69 — integridad Drime](69-CONTRATO-INTEGRIDAD-ORIGINALES-DRIME.md).

@@ -299,7 +299,12 @@ export default function GalleryThumbnail({
           const generation=sessionThumb.generation;
           retainDecodedDrimeThumbnail(authenticatedItem,sessionThumb.blob,generation);
         }
-        if(visualStart.current&&visualStart.current.src===src){recordParity(parityProvider(item),'thumbnail-visible',src===localUrl?'local':'unknown',performance.now()-visualStart.current.at);visualStart.current=null;}
+        if(visualStart.current&&visualStart.current.src===src){
+          const elapsed=performance.now()-visualStart.current.at;
+          recordParity(parityProvider(item),'thumbnail-visible',src===localUrl?'local':'unknown',elapsed);
+          if(isDrime&&sessionThumb&&src===sessionUrl)recordParity('drime','thumbnail-session-memory','local',elapsed);
+          visualStart.current=null;
+        }
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
       onError={()=>{

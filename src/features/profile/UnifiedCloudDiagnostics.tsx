@@ -154,6 +154,8 @@ function makeReport(diagnostic:DiagnosticsSnapshot, historical:CloudActivity, of
     'PARIDAD GOOGLE / DRIME — SESIÓN ACTUAL (hasta 128 muestras recientes por grupo)',
     ...readParityMetrics().map(r=>r.category+': '+r.count+' observaciones; n='+r.samples+'; P50 '+r.p50+' ms; P95 '+r.p95+' ms; max '+r.max+' ms'),
     'Tiempo de capa decodificada/recursos, no medición física de píxeles ni filas SQL. Datos solo en memoria.',
+    'thumbnail-visible puede incluir espera del cargador diferido. browser-cache-indicated (transferSize=0) no prueba acceso a disco local; service-worker-indicated solo señala participación del SW.',
+    'thumbnail-before-request / response-wait / response-body: fases opcionales de Resource Timing; no separan servidor, proveedor y SW. thumbnail-session-memory: capa cargada desde JPEG verificado en memoria. No se crean nuevas peticiones.',
     '',
     'MEDIA3 ANDROID — TRANSICIÓN A PRIMER FOTOGRAMA (sesión del proceso)',
     nativeFrames,

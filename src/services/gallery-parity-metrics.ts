@@ -2,10 +2,10 @@
  * Time to decoded DOM layer is not a physical display/pixel measurement.
  * Percentiles use the most recent 128 samples per controlled category. */
 export type ParityProvider='google'|'drime'|'shared';
-export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
-export type ParitySource='network-or-cache'|'browser-cache-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
+export type ParityMetric='catalog-resource'|'thumbnail-resource'|'preview-resource'|'display-resource'|'original-resource'|'thumbnail-visible'|'thumbnail-local-wait'|'thumbnail-before-request'|'thumbnail-response-wait'|'thumbnail-response-body'|'thumbnail-session-memory'|'upload-observed-to-thumbnail'|'photo-layer-ready'|'original-layer-ready'|'drime-queue'|'drime-body'|'video-frame';
+export type ParitySource='network-or-cache'|'browser-cache-indicated'|'service-worker-indicated'|'local'|'edge-hit'|'edge-miss'|'rate-local'|'rate-provider'|'error'|'aborted'|'unknown';
 // Typed callers supply only fixed categories. Guard untyped runtime input as well.
-const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
+const allowed=/^(google|drime|shared) \/ (catalog-resource|thumbnail-resource|preview-resource|display-resource|original-resource|thumbnail-visible|thumbnail-local-wait|thumbnail-before-request|thumbnail-response-wait|thumbnail-response-body|thumbnail-session-memory|upload-observed-to-thumbnail|photo-layer-ready|original-layer-ready|drime-queue|drime-body|video-frame) \/ (network-or-cache|browser-cache-indicated|service-worker-indicated|local|edge-hit|edge-miss|rate-local|rate-provider|error|aborted|unknown)$/;
 type Bucket={count:number;recent:number[]};
 const buckets=new Map<string,Bucket>();
 export function parityProvider(item:{storageProvider?:string;accountId:string}):ParityProvider{
@@ -26,7 +26,7 @@ export function readParityMetrics(){
 }
 /** One URL parse supplies both passive resource counters. A malformed encoded
  * media key can still count as a resource, but never as a provider timing. */
-export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'initiatorType'|'duration'|'transferSize'|'decodedBodySize'>,origin:string):string|undefined{
+export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'initiatorType'|'duration'|'transferSize'|'decodedBodySize'>&Partial<Pick<PerformanceResourceTiming,'startTime'|'requestStart'|'responseStart'|'responseEnd'|'workerStart'>>,origin:string):string|undefined{
  try{
   const url=new URL(entry.name);if(url.origin!==origin)return;
   if(url.pathname==='/api/bootstrap'&&entry.initiatorType==='fetch'){
@@ -37,7 +37,20 @@ export function parityResource(entry:Pick<PerformanceResourceTiming,'name'|'init
   try{
    const provider=decodeURIComponent(match[1]).startsWith('drime:')?'drime':'google';
    const metric=match[2]==='thumbnail'?'thumbnail-resource':match[2]==='preview'?'preview-resource':match[2]==='display'?'display-resource':'original-resource';
-   recordParity(provider,metric,entry.transferSize===0&&entry.decodedBodySize>0?'browser-cache-indicated':'network-or-cache',entry.duration);
+   const source=entry.transferSize===0&&entry.decodedBodySize>0?'browser-cache-indicated':'network-or-cache';
+   recordParity(provider,metric,source,entry.duration);
+   // Optional same-origin browser timing, NOT a server or disk-cache trace.
+   // Preserve the historical metric and skip missing/redacted phase fields.
+   if(metric==='thumbnail-resource'){
+    const {startTime,requestStart,responseStart,responseEnd,workerStart}=entry;
+    const phaseSource=typeof workerStart==='number'&&workerStart>0?'service-worker-indicated':source;
+    if(typeof startTime==='number'&&startTime>=0&&typeof requestStart==='number'&&requestStart>0&&requestStart>=startTime&&requestStart-startTime<=entry.duration)
+     recordParity(provider,'thumbnail-before-request',phaseSource,requestStart-startTime);
+    if(typeof requestStart==='number'&&requestStart>0&&typeof responseStart==='number'&&responseStart>=requestStart&&responseStart-requestStart<=entry.duration)
+     recordParity(provider,'thumbnail-response-wait',phaseSource,responseStart-requestStart);
+    if(typeof responseStart==='number'&&responseStart>0&&typeof responseEnd==='number'&&responseEnd>=responseStart&&responseEnd-responseStart<=entry.duration)
+     recordParity(provider,'thumbnail-response-body',phaseSource,responseEnd-responseStart);
+   }
   }catch{/* malformed key: preserve only the anonymous resource count */}
   return match[2];
  }catch{/* Optional observation only. */}

@@ -125,3 +125,32 @@ assert(!JSON.stringify(p2).includes('private-hd'));
   assert(!JSON.stringify(after).includes('%ZZ'));
  }finally{globalThis.URL=RealURL;}
 }
+
+
+// GAL02B1: reuse the existing passive observer; preserve baseline categories,
+// split only available resource phases, and never infer physical disk hits.
+{
+ const origin='https://havana-cloud.test';
+ const image={name:origin+'/api/media/drime%3Aphase-fixture/thumbnail',initiatorType:'img',duration:9000,transferSize:0,decodedBodySize:100,startTime:100,requestStart:8100,responseStart:8900,responseEnd:9100,workerStart:101};
+ timing.parityResource(image,origin);
+ const result=()=>timing.readParityMetrics();
+ const get=(metric,source)=>result().find(x=>x.category==='drime / '+metric+' / '+source);
+ assert.equal(get('thumbnail-resource','browser-cache-indicated').p50,9000);
+ assert.equal(get('thumbnail-before-request','service-worker-indicated').p50,8000);
+ assert.equal(get('thumbnail-response-wait','service-worker-indicated').p50,800);
+ assert.equal(get('thumbnail-response-body','service-worker-indicated').p50,200);
+ const prior=get('thumbnail-before-request','service-worker-indicated').count;
+ for(const patch of [{requestStart:0,responseStart:0,responseEnd:0},{requestStart:99,responseStart:0,responseEnd:0},{requestStart:NaN,responseStart:0,responseEnd:0},{requestStart:10000,responseStart:0,responseEnd:0},{name:'https://outside.test/api/media/drime%3Aphase-fixture/thumbnail'},{name:origin+'/api/media/drime%3Aphase-fixture/preview'}])
+   timing.parityResource({...image,...patch},origin);
+ assert.equal(get('thumbnail-before-request','service-worker-indicated').count,prior);
+ assert.equal(get('thumbnail-response-wait','service-worker-indicated').count,1);
+ assert.equal(get('thumbnail-response-body','service-worker-indicated').count,1);
+ timing.parityResource({...image,workerStart:0},origin);
+ assert.equal(get('thumbnail-before-request','browser-cache-indicated').p50,8000);
+ timing.recordParity('drime','thumbnail-session-memory','local',12);
+ assert.equal(get('thumbnail-session-memory','local').p50,12);
+ assert(!JSON.stringify(result()).includes('phase-fixture'));
+ const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ assert.match(grid,/if\(isDrime&&sessionThumb&&src===sessionUrl\)recordParity\('drime','thumbnail-session-memory','local',elapsed\)/);
+ console.log('PASS GAL02B1 optional phase and verified memory metrics, no network or storage changes');
+}
