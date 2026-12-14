@@ -137,7 +137,7 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
 
 test('Plan 71 cache-first: verified session derivative precedes local lookup and remote queue; no R2 migration UI or binding',()=>{
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8'),v=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
- assert.match(g,/useDrimeSessionImage\(proof,isDrime\)/);
+ assert.match(g,/useDrimeSessionImage\(proof,isDrime && \(priority \|\| nearby \|\| ready\)\)/);
  assert.match(v,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
  const hook=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(hook,/const blob=memory.get\(\{key,size\}\)/);
@@ -964,4 +964,22 @@ test('GEN01 shared flight remains invalidatable between consumer continuations',
  assert.deepEqual(await follower,{record:null,unavailable:true,scope:'item'});
  const fresh={...item,remoteHash:'new'};
  assert.deepEqual((await cache.read(item.key,1,()=>true,async()=>fresh,()=>false,1001)).record,fresh);
+});
+
+
+test('GAL02C session thumbnail lookup follows the existing gallery visibility gate without dropping painted tiles',()=>{
+ const grid=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
+ const match=grid.match(/useDrimeSessionImage\(proof,(isDrime && \(priority \|\| nearby \|\| ready\))\)/);
+ assert.ok(match);
+ const eligible=new Function('isDrime','priority','nearby','ready','return '+match[1]);
+ assert.equal(eligible(true,false,false,false),false);
+ assert.equal(eligible(true,false,true,false),true);
+ assert.equal(eligible(true,true,false,false),true);
+ assert.equal(eligible(true,false,false,true),true,'painted tile remains enabled outside the viewport');
+ assert.equal(eligible(false,true,true,true),false);
+ const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
+ assert.match(viewer,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
+ assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
+ assert.match(grid,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
+ assert.match(grid,/if \(!canReadLocal \|\| sessionUrl\) return/);
 });

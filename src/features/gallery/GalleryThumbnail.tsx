@@ -87,7 +87,11 @@ export default function GalleryThumbnail({
   // Historical files with a verified HD but no small sidecar need not wait
   // for the vendor thumbnail to fail. A real HD 404 restores the old route.
   const useHd=!!fallbackKey&&unavailableHd!==fallbackKey&&(hdFallback===fallbackKey||!item.drimeThumbnail);
-  const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime);
+  // Match the existing remote visibility gate: a cold, far-offscreen tile
+  // must not reserve a blob URL or perform its sole memory lookup too early.
+  // On approach it can reuse bytes delivered by another mounted surface.
+  // A decoded tile keeps its existing URL while it remains mounted.
+  const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime && (priority || nearby || ready));
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
   });
