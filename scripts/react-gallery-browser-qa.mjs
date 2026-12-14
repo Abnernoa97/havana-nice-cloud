@@ -313,6 +313,25 @@ const harness=String.raw`(function(){
      const mountedAfter=document.querySelectorAll('[data-media-key^="qa-bulk-"]').length;
      check('Virtual scroll replaces visible tiles without mounting entire album',
        mountedAfter>0 && mountedAfter<180);
+     // GAL03C: close the viewer from a genuinely scrolled virtualized album.
+     // Check existing DOM identity and position, not a guessed physical KPI.
+     const visibleBulk=()=>[...document.querySelectorAll('[data-media-key^="qa-bulk-"] .galleryThumbImage.is-ready')].find(img=>{
+       const rect=img.getBoundingClientRect();
+       return rect.top>=100&&rect.bottom<=window.innerHeight;
+     });
+     await waitUntil(()=>Boolean(visibleBulk()),'scrolled album has a decoded visible thumbnail');
+     const bulkImage=visibleBulk(),bulkTile=bulkImage.closest('[data-media-key]');
+     const bulkSource=bulkImage.getAttribute('src'),bulkScroll=window.scrollY;
+     check('GAL03C album is genuinely scrolled',bulkScroll>0);
+     bulkTile.querySelector('.mediaOpenButton').click();
+     await waitFor('.mediaCarousel');
+     await waitUntil(()=>Boolean(document.querySelector('.viewerImageDisplay.is-ready')),'scrolled album photo decoded');
+     check('GAL03C opening viewer retains the gallery tile',bulkImage.isConnected&&bulkTile.querySelector('.galleryThumbImage')===bulkImage);
+     document.querySelector('button[aria-label="Volver"]').click();
+     await waitUntil(()=>!document.querySelector('.mediaCarousel'),'scrolled album viewer closes');
+     await sleep(150);
+     check('GAL03C viewer close retains scrolled position',Math.abs(window.scrollY-bulkScroll)<=2);
+     check('GAL03C viewer close retains decoded thumbnail and DOM node',bulkImage.isConnected&&bulkTile.querySelector('.galleryThumbImage.is-ready')===bulkImage&&bulkImage.getAttribute('src')===bulkSource);
      window.scrollTo(0,0);
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitFor('[data-folder-key="qa-large"]');
