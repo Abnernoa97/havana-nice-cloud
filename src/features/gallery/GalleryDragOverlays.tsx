@@ -53,6 +53,7 @@ export default function GalleryDragOverlays({
           visual={folderDragVisual}
           folder={folder}
           coverCount={covers.length}
+          mediaCount={albumCoverIndex.directCounts.get(folder.key) ?? 0}
           nestedCount={albumCoverIndex.childCounts.get(folder.key) ?? 0}
           ghostRef={folderGhostRef}
           cloneCover={cloneFolderCover}

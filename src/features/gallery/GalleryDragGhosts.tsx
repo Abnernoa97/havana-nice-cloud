@@ -37,11 +37,11 @@ export function MediaDragGhost({
 
 /** Folder preview clones the already rendered cover; no new cache read or thumbnail mount. */
 export function FolderDragGhost({
-  visual, folder, coverCount, nestedCount, cloneCover, ghostRef,
+  visual, folder, coverCount, mediaCount, nestedCount, cloneCover, ghostRef,
 }: {
   visual: FolderVisual;
   folder: FolderRecord;
-  coverCount: number; nestedCount: number;
+  coverCount: number; mediaCount: number; nestedCount: number;
   cloneCover: (node: HTMLSpanElement | null) => void;
   ghostRef: Ref<HTMLDivElement>;
 }) {
@@ -59,7 +59,7 @@ export function FolderDragGhost({
       <span ref={cloneCover} className={'folderPreview albumCover albumCover-' + Math.max(1, coverCount)} />
       <span className="tileMeta albumMeta listInfoPanel">
         <b>{folder.name}</b>
-        <small>{String(coverCount + nestedCount)}</small>
+        <small>{String(mediaCount + nestedCount)}</small>
       </span>
     </div>
   );

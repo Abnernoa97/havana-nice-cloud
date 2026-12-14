@@ -69,7 +69,7 @@ test('one home composition delegates isolated effect/state lifecycles to actual 
   assert.match(video,/document\.addEventListener\('visibilitychange', pauseWhenHidden\)/);
   assert.match(video,/document\.removeEventListener\('visibilitychange', pauseWhenHidden\)/);
   assert.doesNotMatch(main,/const pauseWhenHidden =/);
-  assert.match(main,/useDragTouchGuard\(folderDragRef, mediaDragRef\)/);
+  assert.match(main,/useDragTouchGuard\(folderDragRef, mediaDragRef, folderLongPressStartRef,/);
   assert.match(drag,/passive: false/);
   assert.match(drag,/capture: true/);
   assert.match(drag,/document\.removeEventListener\('touchmove', preventNativeScrollWhileDragging, true\)/);

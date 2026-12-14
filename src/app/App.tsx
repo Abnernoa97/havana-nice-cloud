@@ -490,7 +490,14 @@ export default function App() {
   }, []);
 
   // Preserve the one document-level drag scroll guard in its gallery owner.
-  useDragTouchGuard(folderDragRef, mediaDragRef);
+  useDragTouchGuard(folderDragRef, mediaDragRef, folderLongPressStartRef, {
+    finish: (event) => {
+      const drag = folderDragRef.current;
+      if (drag) finishFolderPointer(drag.folder, event);
+    },
+    move: trackFolderLongPress,
+    cancel: cancelFolderPointer,
+  });
 
   const trashCatalogRevisionRef=useRef<string|null>(null);
   const loadTrashItems = useCallback(async () => {
@@ -1858,10 +1865,16 @@ export default function App() {
     suppressMediaClickRef.current = null;
 
     clearFolderLongPress();
+    if (folderDragRef.current) resetFolderDrag();
     suppressFolderClickRef.current = null;
     setFolderAction(null);
     setFolderActionMode('details');
   }, [currentFolderKey]);
+
+  // No gesture can outlive a change of screen.
+  useEffect(() => {
+    if (folderDragRef.current || folderLongPressStartRef.current) cancelFolderPointer();
+  }, [viewerIndex, showStorageInfo, showAudioLibrary, showBooks, showAiPanel, showDuplicates, auth?.authenticated]);
 
   useEffect(() => {
     // Opening the profile/SQL monitor must never scan the media catalog.
@@ -2421,30 +2434,24 @@ export default function App() {
     copyFolderCoverToGhost(node, folderDragRef.current?.element);
   }
 
-  function resetFolderDrag(restoreOrder = false) {
+  function resetFolderDrag() {
     clearFolderLongPress();
     clearFolderGroupHover();
 
     const drag = folderDragRef.current;
-    if (drag) {
-      releaseDragPointer(drag);
-    }
+    folderDragRef.current = null;
+    if (drag) releaseDragPointer(drag);
 
     if (folderDragFrameRef.current !== null) {
       window.cancelAnimationFrame(folderDragFrameRef.current);
       folderDragFrameRef.current = null;
     }
     folderDragPendingPointRef.current = null;
-    folderDragRef.current = null;
     folderDragOrderRef.current = null;
     folderDragLastReorderPreviewAtRef.current = null;
     setFolderDragVisual(null);
     setFolderDragOrder(null);
     document.body.classList.remove('hnFolderDragging');
-
-    if (restoreOrder) {
-      setFolders((current) => [...current]);
-    }
   }
 
   function openFolderAction(folder: FolderRecord) {
@@ -2452,8 +2459,8 @@ export default function App() {
   }
 
   function beginFolderLongPress(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
-    if (selectedMediaKeys.length > 0) return;
-
+    if (selectedMediaKeys.length > 0 || !event.isPrimary || event.button !== 0) return;
+    suppressFolderClickRef.current = null;
     clearFolderLongPress();
     folderLongPressStartRef.current = { key: folder.key, ...dragPointerStart(event) };
 
@@ -2554,12 +2561,12 @@ export default function App() {
     });
   }
 
-  function trackFolderLongPress(event: ReactPointerEvent<HTMLButtonElement>) {
+  function trackFolderLongPress(event: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'preventDefault'>) {
     const drag = folderDragRef.current;
 
     if (!drag) {
       const start = folderLongPressStartRef.current;
-      if (!start) return;
+      if (!start || start.pointerId !== event.pointerId) return;
 
       if (pointerMovedBeyond(start, event, 20)) {
         clearFolderLongPress();
@@ -2647,14 +2654,14 @@ export default function App() {
     }
   }
 
-  function finishFolderPointer(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
-    clearFolderLongPress();
-
+  function finishFolderPointer(folder: FolderRecord, event: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'preventDefault'>) {
     const drag = folderDragRef.current;
-    if (!drag || drag.key !== folder.key) return;
-
+    if (!drag || drag.key !== folder.key || drag.pointerId !== event.pointerId) {
+      if (folderLongPressStartRef.current?.pointerId === event.pointerId) clearFolderLongPress();
+      return;
+    }
     event.preventDefault();
-    const moved = drag.moved;
+    const moved = drag.moved || pointerMovedBeyond({ x: drag.startX, y: drag.startY }, event, 6);
     const hit = moved ? document.elementFromPoint(event.clientX, event.clientY) : null;
     const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
     const targetKey = tile?.dataset.folderKey;
@@ -2666,12 +2673,10 @@ export default function App() {
     const groupTargetKey = centerDrop && targetKey === drag.groupTargetKey ? drag.groupTargetKey : null;
 
     // Final drop must be exact even if the most recent preview was throttled.
-    if (moved && !groupTargetKey) {
-      if (targetKey && targetKey !== drag.key) {
-        reorderFolderDragAround(targetKey, event.clientX, event.clientY, true);
-      }
-    }
-    const orderedKeys = folderDragOrderRef.current;
+    const edgeDrop = moved && !groupTargetKey && !centerDrop && targetKey &&
+      targetKey !== drag.key && folderDragOrderRef.current?.includes(targetKey);
+    if (edgeDrop) reorderFolderDragAround(targetKey, event.clientX, event.clientY, true);
+    const orderedKeys = edgeDrop ? folderDragOrderRef.current : null;
     resetFolderDrag();
 
     if (!moved) {
@@ -2689,13 +2694,13 @@ export default function App() {
     }
   }
 
-  function cancelFolderPointer() {
+  function cancelFolderPointer(event?: { pointerId: number }) {
+    const active = folderDragRef.current ?? folderLongPressStartRef.current;
+    if (event && active?.pointerId !== event.pointerId) return;
     if (folderDragRef.current) {
       suppressFolderClickRef.current = folderDragRef.current.key;
-      resetFolderDrag(true);
-      return;
-    }
-    clearFolderLongPress();
+      resetFolderDrag();
+    } else clearFolderLongPress();
   }
 
   function leaveFolderPointer() {
@@ -3704,6 +3709,7 @@ export default function App() {
   }
 
   async function openGalleryMedia(item: MediaRecord) {
+    if (folderDragRef.current) cancelFolderPointer();
     const isVideo = item.mimeType.startsWith('video/');
 
                   if (suppressMediaClickRef.current === item.key) {
@@ -3927,6 +3933,7 @@ export default function App() {
         bottomSpacer={galleryBottomSpacer}
         onFolderActions={(folder) => { if (!folderDragRef.current) openFolderAction(folder); }}
         onFolderOpen={(folder) => {
+          if (folderDragRef.current) return;
           if (suppressFolderClickRef.current === folder.key) {
             suppressFolderClickRef.current = null;
             return;

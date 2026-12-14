@@ -72,3 +72,21 @@ test('runtime only changes drag rendering, not server mutation or offline policy
   const ghostCSS=style.slice(style.indexOf('.folderDragGhost {'),style.indexOf('.folderDragGhost .albumCover {'));
   assert.doesNotMatch(ghostCSS, /filter:\s*drop-shadow/);
 });
+
+test('MOVE07 terminal cleanup is local and idempotent',()=>{
+  const app=readFileSync('src/app/App.tsx','utf8');
+  const guard=readFileSync('src/features/gallery/useDragTouchGuard.ts','utf8');
+  const reset=app.slice(app.indexOf('function resetFolderDrag()'),app.indexOf('function openFolderAction('));
+  assert.ok(reset.indexOf('folderDragRef.current = null') < reset.indexOf('releaseDragPointer(drag)'));
+  for(const name of ['clearFolderLongPress','clearFolderGroupHover','cancelAnimationFrame','setFolderDragVisual(null)','setFolderDragOrder(null)', "classList.remove('hnFolderDragging')"])assert.ok(reset.includes(name),name);
+  assert.doesNotMatch(reset+guard,/postCloudMutation\(|\bfetch\(|loadPrivateData\(|setFolders\(|indexedDB|localStorage/);
+  for(const event of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','touchend','touchcancel','click','blur','visibilitychange']){
+    assert.ok(guard.includes("addEventListener('"+event+"'"));
+    assert.ok(guard.includes("removeEventListener('"+event+"'"));
+  }
+  assert.match(guard,/active\(\)\?\.pointerId !== event\.pointerId/);
+  assert.match(guard,/latest\.current\.finish\(event\)/);
+  assert.match(guard,/if \(active\(\) === gesture\) cancel\(\)/);
+  assert.match(app,/const orderedKeys = edgeDrop \? folderDragOrderRef\.current : null/);
+  assert.match(readFileSync('src/features/gallery/GalleryDragGhosts.tsx','utf8'),/String\(mediaCount \+ nestedCount\)/);
+});

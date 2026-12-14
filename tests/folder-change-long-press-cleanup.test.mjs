@@ -12,6 +12,7 @@ test('switching gallery folders reuses the two existing timer-cleanup owners', (
   const fragment = app.slice(start, end);
   assert.match(fragment, /clearMediaLongPress\(\);/);
   assert.match(fragment, /clearFolderLongPress\(\);/);
+  assert.match(fragment, /if \(folderDragRef\.current\) resetFolderDrag\(\);/);
   assert.match(fragment, /suppressMediaClickRef\.current = null;/);
   assert.match(fragment, /suppressFolderClickRef\.current = null;/);
   assert.match(fragment, /setFolderAction\(null\)/);

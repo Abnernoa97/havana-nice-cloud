@@ -16,6 +16,10 @@ const timestamp='2026-01-15T12:00:00.000Z';
 const account={id:'qa-account',email:'synthetic@browser.invalid',displayName:'Synthetic QA',quotaLimit:1000000,quotaUsage:20000,connectedAt:timestamp,fullDriveAccess:false};
 const folder={key:'qa-folder',name:'QA Album',parentKey:null,createdAt:timestamp};
 const largeFolder={key:'qa-large',name:'QA Long Scroll',parentKey:null,createdAt:timestamp};
+const dragSource={key:'qa-drag-source',name:'AA Move source',parentKey:null,createdAt:timestamp};
+const dragTarget={key:'qa-drag-target',name:'AB Move target',parentKey:null,createdAt:timestamp};
+const dragChild={key:'qa-drag-child',name:'Move child',parentKey:dragSource.key,createdAt:timestamp};
+let syntheticDragParent=null;
 const syntheticLargeCount=640;
 const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
  key:'qa-bulk-'+String(index).padStart(4,'0'),
@@ -55,8 +59,8 @@ const items=[
 ];
 const catalog={
   google:{configured:true,connected:true,accountsCount:1},
-  accounts:[account],folders:[folder,largeFolder,...parityFolders],items:[...items,...largeItems,...parityItems],
-  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:2+parityFolders.length,items:items.length+syntheticLargeCount+parityItems.length},
+  accounts:[account],folders:[folder,largeFolder,...parityFolders,dragSource,dragTarget,dragChild],items:[...items,...largeItems,...parityItems],
+  catalogIntegrity:{consistent:true,revision:'synthetic-browser-2026',accounts:1,folders:5+parityFolders.length,items:items.length+syntheticLargeCount+parityItems.length},
 };
 const svg='<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect width="24" height="24" fill="#ddd"/></svg>';
 const failures=[];
@@ -231,6 +235,62 @@ const harness=String.raw`(function(){
        !document.querySelector('.galleryHeader button[aria-label="Volver a la carpeta anterior"]'));
      check('Book is available without replacing the active Albums tab',
        [...document.querySelectorAll('.galleryHeader .hnLibraryTabs button')].some(button=>button.textContent.trim()==='Book'));
+     // MOVE07 terminal events on a synthetic folder pair, never real files.
+     const dragPoint=(type,x,y)=>new PointerEvent(type,{
+       bubbles:true,cancelable:true,pointerType:'touch',isPrimary:true,
+       pointerId:71,button:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y,
+     });
+     const sourceTile=()=>document.querySelector('[data-folder-key="qa-drag-source"]');
+     const targetTile=()=>document.querySelector('[data-folder-key="qa-drag-target"]');
+     const middle=tile=>{const r=tile.querySelector('.albumCover').getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2];};
+     const startDrag=async()=>{
+       const source=sourceTile();
+       const [x,y]=middle(source);
+       source.dispatchEvent(dragPoint('pointerdown',x,y));
+       await waitFor('.folderDragGhost');
+       return [x,y];
+     };
+     const cleanDrag=()=>!document.querySelector('.folderDragGhost')&&!document.body.classList.contains('hnFolderDragging');
+     const folderWrites=()=>performance.getEntriesByType('resource').filter(x=>/\/api\/folders\/(update|reorder|group)$/.test(x.name)).length;
+     const beforeDragWrites=folderWrites();
+     let dragOrigin=await startDrag();
+     document.body.dispatchEvent(dragPoint('lostpointercapture',...dragOrigin));
+     await waitUntil(cleanDrag,'lost capture cleans folder gesture');
+     check('Folder lost capture removes ghost and scroll guard',cleanDrag());
+     dragOrigin=await startDrag();
+     document.body.dispatchEvent(dragPoint('pointercancel',...dragOrigin));
+     await waitUntil(cleanDrag,'pointer cancel cleans folder gesture');
+     check('Folder cancel outside tile removes ghost without mutation',folderWrites()===beforeDragWrites);
+     dragOrigin=await startDrag();
+     document.body.dispatchEvent(dragPoint('pointermove',1,2));
+     document.body.dispatchEvent(dragPoint('pointerup',1,2));
+     await waitUntil(cleanDrag,'release outside tile cleans folder gesture');
+     check('Folder release outside tile discards preview',folderWrites()===beforeDragWrites);
+     await startDrag();
+     document.querySelector('[data-folder-key="qa-folder"]').click();
+     check('Unfinished drag cannot open another folder by click',!document.querySelector('.insideAlbumCollection'));
+     window.dispatchEvent(new Event('blur'));
+     await waitUntil(cleanDrag,'window blur cleans folder gesture');
+     check('Window blur removes active folder ghost',cleanDrag());
+     dragOrigin=await startDrag();
+     const dragDestination=middle(targetTile());
+     document.body.dispatchEvent(dragPoint('pointermove',...dragDestination));
+     await waitUntil(()=>Boolean(targetTile()?.classList.contains('folderGroupTarget')),'center hover confirms target');
+     document.body.dispatchEvent(dragPoint('pointerup',...dragDestination));
+     await waitUntil(()=>cleanDrag()&&!sourceTile(),'confirmed drop removes source from root');
+     await waitUntil(()=>folderWrites()===beforeDragWrites+1,'one folder update completes');
+     check('Center drop outside source tile commits one update and clears ghost',cleanDrag());
+     targetTile().click();
+     await waitFor('[data-folder-key="qa-drag-source"]');
+     check('Folder nested directly under empty dragDestination',Boolean(sourceTile()));
+     sourceTile().click();
+     await waitFor('[data-folder-key="qa-drag-child"]');
+     check('Folder move preserves its descendants',Boolean(document.querySelector('[data-folder-key="qa-drag-child"]')));
+     document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
+     await waitFor('[data-folder-key="qa-drag-source"]');
+     document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
+     await waitFor('[data-folder-key="qa-large"]');
+     check('Folder drag does not survive navigation',cleanDrag());
      // Large virtualized album: exercise real layout + scroll in the compiled
      // React app. All 640 photos are synthetic; no real private data is read.
      const largeAlbum=await waitFor('[data-folder-key="qa-large"]');
@@ -492,6 +552,22 @@ const server=createServer((req,res)=>{
   const path=new URL(req.url||'/', 'http://127.0.0.1').pathname;
   if(req.method!=='GET' && req.method!=='HEAD'){
     mutationAttempts.push({method:req.method,path});
+    if(req.method==='POST' && path==='/api/folders/update'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk.toString();});
+      req.on('end',()=>{
+        try{
+          const data=JSON.parse(body);
+          if(data.key!==dragSource.key || data.parentKey!==dragTarget.key || syntheticDragParent!==null){
+            res.writeHead(400,{'content-type':'application/json'});res.end('{"error":"invalid_synthetic_folder_move"}');return;
+          }
+          syntheticDragParent=dragTarget.key;
+          res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+          res.end(JSON.stringify({folder:{...dragSource,parentKey:syntheticDragParent,manualParent:true,sortOrder:0}}));
+        }catch{res.writeHead(400);res.end('invalid synthetic folder move');}
+      });
+      return;
+    }
     if(req.method==='POST' && path==='/api/audio/move'){
       let body='';
       req.on('data',chunk=>{body+=chunk.toString();});
@@ -569,7 +645,7 @@ const server=createServer((req,res)=>{
   }
   if(path==='/api/bootstrap'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
-    res.end(JSON.stringify(catalog));return;
+    res.end(JSON.stringify({...catalog,folders:catalog.folders.map(f=>f.key===dragSource.key?{...f,parentKey:syntheticDragParent}:f)}));return;
   }
   if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
     res.writeHead(404,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_missing"}');return;
@@ -613,6 +689,7 @@ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0
 try{
  const port=server.address().port;
  for(const [name,width,height] of [['mobile-sized Chrome',390,844],['desktop-sized Chrome',1280,900]]){
+   syntheticDragParent=null;
    syntheticAudioFolderKey=null;
    syntheticAudioFolderParent=null;
    syntheticAudioFolderName=audioFolder.name;
@@ -649,8 +726,10 @@ try{
  // refuses *all* writes, so no real account or file can be mutated.
  assert.deepEqual(failures,[],'All compiled JS/CSS assets must resolve');
  assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'||
-   ['/api/audio/move','/api/audio/folders/update','/api/audio/folders/delete'].includes(x.path)),
+   ['/api/folders/update','/api/audio/move','/api/audio/folders/update','/api/audio/folders/delete'].includes(x.path)),
    'Synthetic QA must never mutate real data: '+JSON.stringify(mutationAttempts));
+ assert.equal(mutationAttempts.filter(x=>x.path==='/api/folders/update').length,2,
+   'Each viewport commits exactly one folder move, with no mutation on cancellation');
  assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/move').length,2,
    'Both viewport runs must perform one local synthetic AUDIO move');
  assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/folders/update').length,6,
