@@ -10,7 +10,10 @@ const offline = readFileSync(new URL('../src/features/offline/engine.ts', import
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
  assert.match(main, /readVersion === privateDataReadVersionRef\.current/);
- assert.equal(((main + drive + folderActions).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 9, 'catalog revision guards remain shared across App, the album actions and the one Drive coordinator');
+ assert.equal(((main + drive + folderActions).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 10, 'catalog revision guards remain shared across App, the album actions and the one Drive coordinator, including the protected folder drop');
+ const drop = main.slice(main.indexOf('async function groupDraggedFolders('),main.indexOf('function finishFolderPointer('));
+ assert.match(drop, /privateDataReadVersionRef\.current \+= 1;\s*setFolders\(/, 'folder drop invalidates earlier catalog reads before optimistic move');
+ assert.match(drop, /postCloudMutation\('\/api\/folders\/update'/, 'folder drop retains the existing authenticated move endpoint');
  assert.match(folderActions, /privateDataReadVersionRef\.current \+= 1;[\s\S]*?setFolders\(/, 'album move invalidates earlier catalog reads before optimistic write');
  const denial = main.slice(main.indexOf('useOnlineSessionVerification(auth?.authenticated'),main.indexOf('const {',main.indexOf('useOnlineSessionVerification(auth?.authenticated')));
  assert.match(denial,/privateDataReadVersionRef\.current \+= 1;\s*liveCatalogRef\.current = null; catalogProofRef\.current = null;/, 'session denial invalidates pending reads and volatile certificate before clearing catalog');
