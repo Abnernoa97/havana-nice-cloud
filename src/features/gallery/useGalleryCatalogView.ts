@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord } from '../../services/media-types';
 import {
-  selectCurrentFolder, selectChildFolders, selectFolderMedia,
+  selectCurrentFolder, selectChildFolders,
   selectGallerySearchResults, buildAlbumCoverIndex,
 } from './catalog';
 
@@ -27,13 +27,13 @@ export default function useGalleryCatalogView({
     () => selectChildFolders(folders, currentFolderKey),
     [folders, currentFolderKey],
   );
-  const visibleMedia = useMemo(
-    () => selectFolderMedia(mediaItems, currentFolderKey),
-    [mediaItems, currentFolderKey],
-  );
   const albumCoverIndex = useMemo(
     () => buildAlbumCoverIndex(folders, mediaItems),
     [folders, mediaItems],
+  );
+  const visibleMedia = useMemo(
+    () => albumCoverIndex.mediaByFolder.get(currentFolderKey) ?? [],
+    [albumCoverIndex, currentFolderKey],
   );
   const { normalizedSearch, shownFolders, shownMedia } = useMemo(
     () => selectGallerySearchResults(childFolders, visibleMedia, gallerySearch, folderDragOrder),

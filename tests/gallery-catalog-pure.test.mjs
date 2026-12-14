@@ -297,3 +297,41 @@ test('shared MOVE module stays independent of gallery and audio feature internal
   assert.doesNotMatch(helper,/\bfetch\(|indexedDB|localStorage|window\./);
   assert.deepEqual(buildMoveDestinationIndex([{key:'z',name:'Z'},{key:'a',name:'A'}]).children.get(null).map(f=>f.key),['a','z']);
 });
+
+
+test('GAL03A existing cover traversal also indexes ordered media without a new scan per folder',()=>{
+ const folders=[{key:'a',parentKey:null},{key:'b',parentKey:'a'}];
+ const records=[
+  {key:'root',folderKey:null,uploadedAt:'2026-12-01'},
+  {key:'first',folderKey:'a',uploadedAt:'2026-12-01'},
+  {key:'legacy',uploadedAt:'2026-12-02'},
+  {key:'second',folderKey:'a',uploadedAt:'2026-12-03'},
+  {key:'orphan',folderKey:'missing',uploadedAt:'2026-12-04'},
+  {key:'empty-string',folderKey:'',uploadedAt:'2026-12-05'},
+  {key:'first',folderKey:'a',uploadedAt:'2026-12-06'},
+ ];
+ const index=buildAlbumCoverIndex(folders,records);
+ for(const key of [null,'a','b','missing','','absent']){
+  const actual=index.mediaByFolder.get(key)??[],expected=selectFolderMedia(records,key);
+  assert.deepEqual(actual,expected);
+  actual.forEach((item,i)=>assert.equal(item,expected[i]));
+ }
+ assert.deepEqual(index.directCovers.get('a').map(x=>x.uploadedAt),['2026-12-06','2026-12-03','2026-12-01']);
+ assert.equal(index.directCounts.get('a'),3);
+ const moved=records.map(item=>item===records[1]?{...item,folderKey:'b'}:item);
+ const next=buildAlbumCoverIndex(folders,moved);
+ assert.deepEqual(next.mediaByFolder.get('a'),[records[3],records[6]]);
+ assert.equal(next.mediaByFolder.get('b')[0],moved[1]);
+ assert.equal(index.mediaByFolder.get('a')[0],records[1],'prior view remains unchanged');
+ assert.equal(buildAlbumCoverIndex([],[]).mediaByFolder.size,0);
+ let visits=0;
+ const large=Array.from({length:10406},(_,i)=>({key:'m'+i,uploadedAt:'2026-12-01',get folderKey(){visits++;return 'f'+(i%128)}}));
+ const largeIndex=buildAlbumCoverIndex([],large);
+ const before=visits;
+ for(let i=0;i<128;i++)assert.ok(largeIndex.mediaByFolder.get('f'+i).length);
+ assert.equal(visits,before,'subsequent folder navigation requires no catalog record access');
+ assert.equal([...largeIndex.mediaByFolder.values()].reduce((n,items)=>n+items.length,0),10406);
+ const hook=readFileSync(new URL('../src/features/gallery/useGalleryCatalogView.ts',import.meta.url),'utf8');
+ assert.match(hook,/albumCoverIndex\.mediaByFolder\.get\(currentFolderKey\)/);
+ assert.doesNotMatch(hook,/selectFolderMedia\(/);
+});

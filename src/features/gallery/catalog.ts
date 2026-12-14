@@ -96,6 +96,7 @@ export function buildAlbumCoverIndex(folders: FolderRecord[], mediaItems: MediaR
     const directCovers = new Map<string, MediaRecord[]>();
     const descendantCovers = new Map<string, MediaRecord[]>();
     const directCounts = new Map<string, number>();
+    const mediaByFolder = new Map<string | null, MediaRecord[]>();
     const childCounts = new Map<string, number>();
 
     for (const folder of folders) {
@@ -119,6 +120,12 @@ export function buildAlbumCoverIndex(folders: FolderRecord[], mediaItems: MediaR
     };
 
     for (const item of mediaItems) {
+      // Keep the exact original filter order and record identities, including
+      // root items and orphan folder keys. No second catalog traversal.
+      const folderKey = item.folderKey ?? null;
+      const members = mediaByFolder.get(folderKey);
+      if (members) members.push(item);
+      else mediaByFolder.set(folderKey, [item]);
       if (!item.folderKey) continue;
       directCounts.set(item.folderKey, (directCounts.get(item.folderKey) ?? 0) + 1);
       addCover(directCovers, item.folderKey, item);
@@ -134,7 +141,7 @@ export function buildAlbumCoverIndex(folders: FolderRecord[], mediaItems: MediaR
       }
     }
 
-    return { directCovers, descendantCovers, directCounts, childCounts };
+    return { directCovers, descendantCovers, directCounts, childCounts, mediaByFolder };
 }
 
 
