@@ -12,6 +12,7 @@ import {
   browserLocalCachePorts,
   LOCAL_FIRST_MAX_IMAGE_BYTES,
   readVerifiedLocalPhoto,
+  createLocalPhotoSnapshotLookup,
   type LocalCacheReadPorts,
   type LocalPhotoAccess,
   type LocalPhotoKind,
@@ -81,6 +82,7 @@ export async function setPhotoRepairWifi(enabled: boolean): Promise<void> {
 const normalPorts: LocalCacheReadPorts = {
   readSettings: async () => (await manifestRead()).settings,
   readSnapshot: async () => (await manifestRead()).snapshot,
+  findSnapshotItem: createLocalPhotoSnapshotLookup(),
   readReceipt: id => browserLocalCachePorts.readReceipt(id),
   matchPhoto: async (...args) => {
     if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {

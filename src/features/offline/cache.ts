@@ -54,8 +54,34 @@ export interface LocalPhotoSnapshot {
 export interface LocalCacheReadPorts {
   readSettings(): Promise<LocalPhotoSettings | undefined>;
   readSnapshot(): Promise<LocalPhotoSnapshot | undefined>;
+  findSnapshotItem?(snapshot: LocalPhotoSnapshot | undefined, key: string): LocalPhotoRecord | undefined;
   readReceipt(id: string): Promise<LocalPhotoReceipt | undefined>;
   matchPhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind, bytes?: number, authenticated?: boolean, autoWifi?: boolean): Promise<Response | undefined>;
+}
+
+/** For the existing immutable, coalesced gallery manifest only. An index
+ * belongs to one snapshot object and array, never to a catalog revision string.
+ * Preserve Array.find's first-match rule; malformed arrays take the old path.
+ * Weak ownership does not extend the lifetime of a snapshot or cache bytes. */
+export function createLocalPhotoSnapshotLookup() {
+  const indexes = new WeakMap<LocalPhotoSnapshot, {items: LocalPhotoRecord[]; size: number; byKey: Map<string, LocalPhotoRecord> | null}>();
+  return (snapshot: LocalPhotoSnapshot | undefined, key: string): LocalPhotoRecord | undefined => {
+    const items = snapshot?.data?.items;
+    if (!snapshot || !Array.isArray(items) || items.length < 128) return items?.find(x => x.key === key);
+    let index = indexes.get(snapshot);
+    if (!index || index.items !== items || index.size !== items.length) {
+      const byKey = new Map<string, LocalPhotoRecord>();
+      let valid = true;
+      for (const item of items) {
+        const itemKey = item?.key;
+        if (typeof itemKey !== 'string') { valid = false; break; }
+        if (!byKey.has(itemKey)) byKey.set(itemKey, item);
+      }
+      index = {items, size: items.length, byKey: valid ? byKey : null};
+      indexes.set(snapshot, index);
+    }
+    return index.byKey ? index.byKey.get(key) : items.find(x => x.key === key);
+  };
 }
 
 export type LocalPhotoLookup =
@@ -121,7 +147,9 @@ export async function readVerifiedLocalPhoto(
     // catalog supplies its account binding without changing/migrating legacy
     // receipts. Require this match in BOTH modes before trusting cached bytes.
     const snapshot = await ports.readSnapshot();
-    const verified = snapshot?.data?.items?.find(x => x.key === item.key);
+    const verified = ports.findSnapshotItem
+      ? ports.findSnapshotItem(snapshot, item.key)
+      : snapshot?.data?.items?.find(x => x.key === item.key);
     if (!verified || !isVisiblePhoto(verified) || !sameLocalPhotoVersion(item, verified)) {
       return { status: 'unauthorized' };
     }

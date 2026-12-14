@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {
   LOCAL_FIRST_DB,LOCAL_FIRST_CACHE,LOCAL_FIRST_MAX_IMAGE_BYTES,
   localPhotoVersion,localPhotoUrl,localPhotoReceiptId,sameLocalPhotoVersion,
-  readVerifiedLocalPhoto,
+  readVerifiedLocalPhoto,createLocalPhotoSnapshotLookup,
 } from '../src/local-first-cache-test-build.mjs';
 
 // Synthetic ports, not Google Drive, Cloudflare, IndexedDB or real CacheStorage.
@@ -162,3 +162,45 @@ settings={enabled:true};
 nativeBusy=true;
 const fallback=await lookup(image,'thumbnail',authenticated(image),nativePorts);
 assert.equal(fallback.status,'hit');assert.equal(await fallback.response.text(),'IMAGE');assert.equal(webReads,1);
+
+
+// GAL02B2: exercise the production index and the unchanged security gate.
+// Count key accesses instead of claiming a device latency or using real data.
+{
+ const find=createLocalPhotoSnapshotLookup();
+ let visits=0;
+ const records=Array.from({length:10406},(_,i)=>({...image,get key(){visits++;return 'qa-'+i;}}));
+ const large={data:{items:records}};
+ for(let i=0;i<128;i++){const position=Math.floor(i*10405/127);assert.equal(find(large,'qa-'+position),records[position]);}
+ assert.equal(visits,10406,'one construction, no subsequent per-record scans');
+ assert.equal(find(large,'absent'),undefined);assert.equal(visits,10406);
+ const first={...image,accountId:'wrong-account'},second={...image};
+ const make=(a,b)=>({data:{items:[a,b,...records.slice(0,128)]},etag:'same-opaque-tag'});
+ const duplicate=make(first,second);
+ assert.equal(find(duplicate,image.key),first,'preserve first match even if unauthorized');
+ const indexedPorts={...ports,findSnapshotItem:find,readSnapshot:async()=>duplicate};
+ const before={...reads};
+ assert.equal((await lookup(image,'thumbnail',authenticated(image),indexedPorts)).status,'unauthorized');
+ assert.equal(reads.receipt,before.receipt);assert.equal(reads.cache,before.cache);
+ assert.equal((await lookup(image,'thumbnail',offline,indexedPorts)).status,'unauthorized');
+ const valid=make(second,first);
+ const good={...indexedPorts,readSnapshot:async()=>valid};
+ assert.equal((await lookup(image,'thumbnail',authenticated(image),good)).status,'hit');
+ assert.equal((await lookup(image,'thumbnail',offline,good)).status,'hit');
+ const trashedSnapshot=make({...image,trashedAt:'today'},second);
+ assert.equal((await lookup(image,'thumbnail',authenticated(image),{...good,readSnapshot:async()=>trashedSnapshot})).status,'unauthorized');
+ const changedSnapshot=make({...image,driveModifiedAt:'changed'},second);
+ assert.equal((await lookup(image,'thumbnail',authenticated(image),{...good,readSnapshot:async()=>changedSnapshot})).status,'unauthorized');
+ settings={enabled:false};
+ assert.equal((await lookup(image,'thumbnail',offline,good)).status,'not-prepared');
+ settings={enabled:true};
+ const malformed={data:{items:[null,...valid.data.items]}};
+ assert.throws(()=>find(malformed,image.key));
+ assert.equal((await lookup(image,'thumbnail',authenticated(image),{...good,readSnapshot:async()=>malformed})).status,'unavailable');
+ assert.equal(find(undefined,image.key),undefined);
+ assert.equal(find({data:{items:[second]}},image.key),second);
+ valid.data.items=[first,...records.slice(0,128)];
+ assert.equal(find(valid,image.key),first,'array replacement invalidates index');
+ assert.equal(networkCalls,0);assert.equal(writes,0);
+ console.log('PASS GAL02B2 one local manifest index; exact first match, authorization, invalidation and read-only contract');
+}
