@@ -332,6 +332,18 @@ const harness=String.raw`(function(){
      await sleep(150);
      check('GAL03C viewer close retains scrolled position',Math.abs(window.scrollY-bulkScroll)<=2);
      check('GAL03C viewer close retains decoded thumbnail and DOM node',bulkImage.isConnected&&bulkTile.querySelector('.galleryThumbImage.is-ready')===bulkImage&&bulkImage.getAttribute('src')===bulkSource);
+     // GAL03D: repeat the same open/close from the preserved tile, this time
+     // using browser history (popstate), not the viewer's close button.
+     // This is Chromium history coverage, not a physical iOS edge gesture.
+     bulkTile.querySelector('.mediaOpenButton').click();
+     await waitFor('.mediaCarousel');
+     await waitUntil(()=>Boolean(document.querySelector('.viewerImageDisplay.is-ready')),'GAL03D reopened photo decoded');
+     check('GAL03D repeat open retains the original decoded gallery tile',bulkImage.isConnected&&bulkTile.querySelector('.galleryThumbImage.is-ready')===bulkImage&&bulkImage.getAttribute('src')===bulkSource);
+     history.back();
+     await waitUntil(()=>!document.querySelector('.mediaCarousel'),'GAL03D browser history closes viewer');
+     await sleep(150);
+     check('GAL03D browser back stays in the same scrolled album',Boolean(document.querySelector('.insideAlbumCollection'))&&Math.abs(window.scrollY-bulkScroll)<=2);
+     check('GAL03D browser back retains decoded thumbnail identity and URL',bulkImage.isConnected&&bulkTile.querySelector('.galleryThumbImage.is-ready')===bulkImage&&bulkImage.getAttribute('src')===bulkSource);
      window.scrollTo(0,0);
      document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();
      await waitFor('[data-folder-key="qa-large"]');
