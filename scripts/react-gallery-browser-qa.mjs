@@ -399,6 +399,21 @@ const harness=String.raw`(function(){
          }
        }
        document.querySelector('button[aria-label="Volver"]').click();await waitUntil(()=>!document.querySelector('.mediaCarousel'),'parity viewer closes');
+       // GAL04A: compare repeated opens on the same decoded tile for both
+       // providers, in the largest paired synthetic album. No physical KPI.
+       if(count===500){
+         const readyTile=ready.closest('[data-media-key]');
+         const readySource=ready.getAttribute('src');
+         check('GAL04A '+provider+' retains decoded tile after close',ready.isConnected&&readyTile.querySelector('.galleryThumbImage.is-ready')===ready);
+         const reopened=performance.now();
+         readyTile.querySelector('.mediaOpenButton').click();
+         await waitFor('.mediaCarousel');
+         await waitUntil(()=>Boolean(document.querySelector('.viewerImageDisplay.is-ready')),provider+' 500 reopened preview decoded');
+         timingsMs[provider+'-500-reopen']=round(performance.now()-reopened);
+         document.querySelector('button[aria-label="Volver"]').click();
+         await waitUntil(()=>!document.querySelector('.mediaCarousel'),provider+' 500 repeated preview closes');
+         check('GAL04A '+provider+' repeated open retains same decoded tile and URL',ready.isConnected&&readyTile.querySelector('.galleryThumbImage.is-ready')===ready&&ready.getAttribute('src')===readySource);
+       }
        document.querySelector('button[aria-label="Volver a la carpeta anterior"]').click();await waitFor('[data-folder-key="'+folderKey+'"]');
        check('Paired synthetic '+provider+' '+count+' album and preview',Boolean(tile));
      }
@@ -681,7 +696,7 @@ const server=createServer((req,res)=>{
   if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
     res.writeHead(404,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_missing"}');return;
   }
-  if(/^\/api\/media\/drime%3Aqa-parity-drime-30-[^/]+\/(display|content)$/.test(path)){
+  if(/^\/api\/media\/drime%3Aqa-parity-drime-(?:30|100|500)-[^/]+\/(display|content)$/.test(path)){
      if(path.endsWith('/content'))parityOriginalRequests.push(path);
      const body=path.endsWith('/display')?parityHd:parityOriginal;
      res.writeHead(200,{'content-type':'image/jpeg','content-length':String(body.length),'cache-control':'no-store','x-hn-drime-memory':'HIT'});res.end(body);return;
@@ -737,11 +752,12 @@ try{
    assert.ok(ok,name+': '+marker[1].slice(0,6000));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
    assert.equal(parityOriginalRequests.length,1,name+': exact synthetic server original HTTP count '+JSON.stringify(parityOriginalRequests));
+   assert.match(parityOriginalRequests[0],/qa-parity-drime-30-/,name+': only intentional zoom in the 30-photo album requests an original');
    console.log('DRIME C15 ORIGINAL HTTP COUNT: '+JSON.stringify({viewport:name,requests:parityOriginalRequests.length,synthetic:true}));
    // Count every named assertion in this exact harness. Never invent a
    // larger minimum than the assertions actually executed.
    assert.ok(checks.checks>=29,name+': insufficient interactions ('+checks.checks+')');
-   for(const key of ['albumOpen','photoViewerOpen','videoViewerOpen','largeAlbumOpen','largeGalleryScroll']) {
+   for(const key of ['albumOpen','photoViewerOpen','videoViewerOpen','largeAlbumOpen','largeGalleryScroll','google-500-reopen','drime-500-reopen']) {
      assert.ok(Number.isFinite(checks.timingsMs[key]) && checks.timingsMs[key]>=0,
        name+': missing synthetic '+key+' timing');
    }
