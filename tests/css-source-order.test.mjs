@@ -41,6 +41,12 @@ const p1HistoricalCssEdits = [
 ];
 function readHistoricalP1(path) {
   let body=read(path);
+  // Historical digest predates MOVE01–06; only strip the appended owner rules.
+  if(path==='src/styles/gallery/multi-select.css'){
+    const marker="\n/* MOVE01–06 · local hierarchical destination navigator */\n";
+    assert.equal(body.split(marker).length,2,'One MOVE destination CSS owner');
+    body=body.split(marker)[0];
+  }
   for(const [file,before,after] of p1HistoricalCssEdits) if(file===path){
     assert.equal(body.split(after).length,2,'P1 historical anchor '+path);
     body=body.replace(after,before);

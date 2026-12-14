@@ -4,11 +4,11 @@ import test from 'node:test';
 
 const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
 
-test('grouping files and grouping folders share ONE new-folder rename presentation', () => {
+test('media grouping preserves ONE rename presentation; folder drop no longer creates a wrapper', () => {
   const begin = app.indexOf('function presentNewGroupedFolder(folder: FolderRecord)');
   assert.ok(begin >= 0, 'one grouped-folder presenter exists');
   assert.equal((app.match(/function presentNewGroupedFolder\(/g) || []).length, 1);
-  assert.equal((app.match(/presentNewGroupedFolder\(data\.folder\);/g) || []).length, 2);
+  assert.equal((app.match(/presentNewGroupedFolder\(data\.folder\);/g) || []).length, 1);
   const fragment = app.slice(begin,begin+145);
   assert.match(fragment,/presentFolderAction\(folder, 'rename'\)/);
   assert.equal((app.match(/function presentFolderAction\(/g)||[]).length,1);
@@ -28,8 +28,12 @@ test('grouping files and grouping folders share ONE new-folder rename presentati
 
 test('distinct backend routes, record updates and error handling remain untouched', () => {
   assert.match(app, /postCloudMutation\('\/api\/media\/group'/);
-  assert.match(app, /postCloudMutation\('\/api\/folders\/group'/);
+  assert.doesNotMatch(app, /postCloudMutation\('\/api\/folders\/group'/);
+  const drop=app.slice(app.indexOf('async function groupDraggedFolders'),app.indexOf('function finishFolderPointer'));
+  assert.match(drop,/postCloudMutation\('\/api\/folders\/update'/);
+  assert.match(drop,/getFolderDescendantKeys\(sourceKey, folders\)\.has\(targetKey\)/);
+  assert.doesNotMatch(drop,/targetAlreadyContainsSomething|presentNewGroupedFolder/);
   assert.match(app, /setMediaItems\(\(current\) => current\.map\(\(item\) => movedByKey/);
   assert.match(app, /void loadPrivateData\(\)/);
-  assert.equal((app.match(/flashGalleryMessage\('Carpeta creada · ponle un nombre\.'\)/g) || []).length, 2);
+  assert.equal((app.match(/flashGalleryMessage\('Carpeta creada · ponle un nombre\.'\)/g) || []).length, 1);
 });

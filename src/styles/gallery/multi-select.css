@@ -280,3 +280,87 @@
 }
 
 
+
+/* MOVE01–06 · local hierarchical destination navigator */
+.moveDestinationPicker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  color: #26313a;
+}
+.folderActionSheet:has(.moveDestinationPicker),
+.moveSheet:has(.moveDestinationPicker),
+.hnAudioFolderSheet:has(.moveDestinationPicker) {
+  max-height: 90dvh;
+  overflow-y: auto;
+}
+.moveDestinationHeading {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 16px 8px;
+}
+.moveDestinationBack {
+  flex: 0 0 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: #eef3f7;
+  color: #17639b;
+  font: inherit;
+  font-size: 26px;
+}
+.moveDestinationLocation { min-width: 0; }
+.moveDestinationLocation strong { display: block; font-size: 16px; }
+.moveDestinationLocation small { display: block; color: #788592; font-size: 12px; }
+.moveDestinationTrail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 16px 8px;
+  max-height: 100px;
+  overflow: auto;
+}
+.moveDestinationTrail > button {
+  min-height: 32px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  border: 0;
+  background: transparent;
+  color: #17639b;
+  font: inherit;
+  font-size: 12px;
+  text-align: left;
+}
+.moveDestinationTrail > button[aria-current] { font-weight: 700; color: #26313a; }
+.moveDestinationList.moveTargets { max-height: min(38dvh, 360px); min-height: 64px; }
+.moveDestinationList.moveTargets > button { grid-template-columns: 42px minmax(0, 1fr) 20px; }
+.moveDestinationList > button > span:nth-child(2) { min-width: 0; }
+.moveDestinationChevron { color: #81909c; font-size: 24px; text-align: right; }
+.moveDestinationEmpty { padding: 16px; color: #657889; font-size: 13px; text-align: center; }
+.moveDestinationFooter {
+  padding: 8px 18px 4px;
+  background: #fff;
+  border-top: 1px solid #edf0f2;
+}
+.moveDestinationFooter > small {
+  display: block;
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+  color: #687987;
+  font-size: 12px;
+  text-align: center;
+}
+.moveDestinationButtons { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.moveDestinationButtons > button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 16px;
+  background: #eef3f7;
+  color: #285879;
+  font: inherit;
+  font-weight: 600;
+}
+.moveDestinationButtons > button:last-child { background: #17639b; color: #fff; }
+.moveDestinationPicker button:disabled { opacity: .45; }

@@ -1,3 +1,4 @@
+import MoveDestinationPicker from './MoveDestinationPicker';
 import type { FolderRecord } from '../../services/folder-types';
 import { formatFileSize } from '../../services/media-utilities';
 
@@ -131,52 +132,10 @@ export default function FolderActionSheet({
 
               {folderActionMode === 'move' && (
                 <div className="folderMovePanel">
-                  <div className="folderMoveTitle">
-                    <button
-                      onClick={() => setFolderActionMode('details')}
-                      disabled={folderBusy}
-                      aria-label="Volver"
-                    >
-                      ‹
-                    </button>
-                    <div>
-                      <strong>Mover álbum</strong>
-                      <small>Elige una nueva ubicación</small>
-                    </div>
-                  </div>
-
-                  <div className="folderMoveTargets">
-                    <button
-                      className={folderAction.parentKey === null ? 'current' : ''}
-                      disabled={folderBusy || folderAction.parentKey === null}
-                      onClick={() => void moveFolderAction(null)}
-                    >
-                      <span className="moveFolderIcon" aria-hidden="true" />
-                      <span>
-                        <b>Álbumes</b>
-                        <small>Raíz</small>
-                      </span>
-                    </button>
-
-                    {folders
-                      .filter((target) => !blockedTargets.has(target.key))
-                      .map((target) => (
-                        <button
-                          key={target.key}
-                          className={folderAction.parentKey === target.key ? 'current' : ''}
-                          disabled={folderBusy || folderAction.parentKey === target.key}
-                          onClick={() => void moveFolderAction(target.key)}
-                        >
-                          <span className="moveFolderIcon" aria-hidden="true" />
-                          <span>
-                            <b>{target.name}</b>
-                            <small>{folderDisplayPath(target)}</small>
-                          </span>
-                        </button>
-                      ))}
-                  </div>
-
-                  {folderBusy && <div className="folderActionProgress">MOVIENDO…</div>}
+                  <MoveDestinationPicker key={folderAction.key} folders={folders}
+                    currentParent={folderAction.parentKey} blocked={blockedTargets}
+                    busy={folderBusy} onConfirm={moveFolderAction}
+                    onCancel={() => setFolderActionMode('details')} />
                 </div>
               )}
 

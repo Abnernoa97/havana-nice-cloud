@@ -254,14 +254,15 @@ test('the media move and folder action sheets have unique JSX owners without dup
   assert.doesNotMatch(main,/className="folderActionBackdrop"/);
   assert.match(move,/className="moveSheetBackdrop"/);
   assert.match(move,/className="moveSheet"/);
-  assert.match(move,/className="moveTargets"/);
+  const picker=read('src/features/gallery/MoveDestinationPicker.tsx');
+  assert.match(picker,/className="moveTargets moveDestinationList"/);
   assert.match(move,/selectedCount/);
-  assert.match(move,/onMove\(folder\.key\)/);
+  assert.match(move,/onConfirm=\{onMove\}/);
   assert.match(folder,/className="folderActionBackdrop"/);
   for(const mode of ['details','rename','move','delete']) assert.ok(folder.includes("folderActionMode === '"+mode+"'"));
-  assert.match(folder,/blockedTargets\.has\(target\.key\)/);
+  assert.match(folder,/blocked=\{blockedTargets\}/);
   assert.match(folder,/renameFolderAction\(\)/);
-  assert.match(folder,/moveFolderAction\(target\.key\)/);
+  assert.match(folder,/onConfirm=\{moveFolderAction\}/);
   assert.match(folder,/deleteFolderAction\(\)/);
   assert.match(folder,/autoFocus/);
   assert.doesNotMatch(move+folder,/\bfetch\(|history\.|addEventListener\(|serviceWorker\.register\(/);
@@ -514,16 +515,16 @@ test('canonical HTTP mutation transport owns all ten album, media and trash JSON
   const trashTransport=read('src/features/trash/runTrashMutations.ts');
   const folderActions=read('src/features/gallery/folder-actions.ts');
   const albumAndMedia=main+folderActions;
-  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,6);
+  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,5);
   assert.equal((folderActions.match(/\bpostCloudMutation\(/g) || []).length,2);
-  assert.equal((albumAndMedia.match(/\bpostCloudMutation\(/g) || []).length,8);
+  assert.equal((albumAndMedia.match(/\bpostCloudMutation\(/g) || []).length,7);
   assert.equal((trashTransport.match(/\bpostCloudMutation\(/g) || []).length,2);
-  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,10);
+  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,9);
   for(const [route,count] of Object.entries({
     '/api/media/move':2,
     '/api/media/group':1,
     '/api/folders/update':3,
-    '/api/folders/group':1,
+    '/api/folders/group':0,
     '/api/folders/reorder':1,
     '/api/trash/restore':1,
     '/api/trash/delete':1,

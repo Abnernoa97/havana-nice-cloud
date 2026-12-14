@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../src/gallery-catalog-pure-test-build.mjs';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords, buildMoveDestinationIndex, moveDestinationTrail, canConfirmMoveDestination } from '../src/gallery-catalog-pure-test-build.mjs';
 
 test('unchanged catalog uses the identical list and record references', () => {
   const previous = [{ key: 'a', name: 'A', size: 100 }, { key: 'b', name: 'B', size: 200 }];
@@ -235,4 +235,55 @@ test('P4 folder order preserves exact legacy comparator including absent and non
  const rows=values.flatMap(sortOrder=>['Álbum','Zebra','A'].map(name=>({name,sortOrder})));
  for(const a of rows)for(const b of rows)assert.equal(compareFolderDisplayOrder(a,b),legacy(a,b));
  assert.deepEqual([...rows].sort(compareFolderDisplayOrder),[...rows].sort(legacy));
+});
+
+test('MOVE destination index shows only direct children in existing order', () => {
+  const folders = [
+    {key:'family',name:'Familia',parentKey:null,sortOrder:2},
+    {key:'hn',name:'Havana Nice',parentKey:null,sortOrder:0},
+    {key:'project',name:'Proyectos',sortOrder:1},
+    {key:'weddings',name:'Bodas',parentKey:'hn'},
+    {key:'dec',name:'Diciembre',parentKey:'weddings'},
+    {key:'empty',name:'Vacía',parentKey:'family'},
+  ];
+  const i = buildMoveDestinationIndex(folders);
+  assert.deepEqual(i.children.get(null).map(f=>f.key),['hn','project','family']);
+  assert.deepEqual(i.children.get('hn').map(f=>f.key),['weddings']);
+  assert.deepEqual(i.children.get('empty'),[]);
+  assert.deepEqual(moveDestinationTrail(i.byKey,'dec').map(f=>f.key),['hn','weddings','dec']);
+  assert.equal(canConfirmMoveDestination(i.byKey,'empty','hn'),true);
+  assert.equal(canConfirmMoveDestination(i.byKey,'hn','hn'),false);
+  assert.equal(canConfirmMoveDestination(i.byKey,null,null),false);
+  assert.equal(canConfirmMoveDestination(i.byKey,null,'hn'),true);
+  assert.equal(folders[0].key,'family');
+});
+test('MOVE rejects source, descendants, cycles, orphans and a removed destination', () => {
+  const folders = [
+    {key:'src',name:'Source',parentKey:null},
+    {key:'child',name:'Child',parentKey:'src'},
+    {key:'grand',name:'Grand',parentKey:'child'},
+    {key:'cycle1',name:'Cycle 1',parentKey:'cycle2'},
+    {key:'cycle2',name:'Cycle 2',parentKey:'cycle1'},
+    {key:'orphan',name:'Orphan',parentKey:'missing'},
+    {key:'safe',name:'Safe',parentKey:null},
+    {key:'safe',name:'Duplicate',parentKey:'safe'},
+  ];
+  const i=buildMoveDestinationIndex(folders,new Set(['src']));
+  assert.deepEqual([...i.byKey.keys()],['safe']);
+  for(const key of ['src','child','grand','cycle1','cycle2','orphan','missing'])
+    assert.equal(canConfirmMoveDestination(i.byKey,key,null),false);
+  assert.equal(moveDestinationTrail(i.byKey,'missing'),null);
+  assert.equal(canConfirmMoveDestination(i.byKey,'safe',null),true);
+  const refreshed=buildMoveDestinationIndex([]);
+  assert.equal(canConfirmMoveDestination(refreshed.byKey,'safe',null),false);
+});
+test('MOVE picker and each caller navigate without transport or storage, only explicit confirmation delegates',()=>{
+  const picker=readFileSync('src/features/gallery/MoveDestinationPicker.tsx','utf8');
+  const callers=['src/features/gallery/FolderActionSheet.tsx','src/features/gallery/MoveMediaSheet.tsx','src/features/audio/AudioFolderActions.tsx'].map(p=>readFileSync(p,'utf8'));
+  assert.doesNotMatch(picker,/\bfetch\(|postCloudMutation\(|localStorage|indexedDB|setTimeout|setInterval|history\./);
+  assert.match(picker,/onClick=\{\(\) => go\(folder\.key\)\}/);
+  assert.equal((picker.match(/await onConfirm\(destination\)/g)||[]).length,1);
+  assert.match(picker,/submitLock\.current \|\| !canMove/);
+  assert.match(picker,/Mover aquí/);
+  for(const s of callers)assert.equal((s.match(/<MoveDestinationPicker\b/g)||[]).length,1);
 });

@@ -98,7 +98,7 @@ import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/galler
 import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond, copyFolderCoverToGhost } from '../features/gallery/drag-runtime';
 import GalleryDragOverlays from '../features/gallery/GalleryDragOverlays';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto, selectPendingVisualScan, wouldRemoveAllSimilarReviewItems } from '../features/ai/review-pure';
 import { buildAiReviewProjection, type AiReviewDetailState } from '../features/ai/review-projection';
@@ -2260,7 +2260,7 @@ export default function App() {
     }
   }
 
-  // Both media grouping and folder grouping must open the same rename UI.
+  // Media grouping retains the existing rename UI; folder moves never create a wrapper.
   // Keep backend mutations and their error/rollback paths separate.
   function presentFolderAction(folder: FolderRecord, mode: 'rename' | 'details') {
     setFolderAction(folder);
@@ -2607,87 +2607,42 @@ export default function App() {
 
   async function groupDraggedFolders(sourceKey: string, targetKey: string) {
     if (denyOfflineWrite()) return;
-    const targetAlreadyContainsSomething =
-      folders.some((folder) => folder.parentKey === targetKey) ||
-      mediaItems.some((item) => item.folderKey === targetKey);
-
-    // Existing container = move directly inside it. No wrapper, no rename prompt.
-    if (targetAlreadyContainsSomething) {
-      const original = folders.find((folder) => folder.key === sourceKey);
-      if (!original) {
-        flashGalleryMessage('No se pudo mover la carpeta.');
-        return;
-      }
-
-      const optimistic = buildOptimisticFolderMove(original, targetKey, folders);
-
-      setFolders((current) => replaceFolderByKey(current, sourceKey, optimistic));
-      setShowGalleryMenu(false);
-      setShowGallerySearch(false);
-      setActionMedia(null);
-      flashGalleryMessage('Moviendo carpeta…');
-
-      try {
-        const response = await postCloudMutation('/api/folders/update', {
-            key: sourceKey,
-            parentKey: targetKey,
-          });
-
-        const data = await response.json().catch(() => ({})) as {
-          folder?: FolderRecord;
-          error?: string;
-        };
-
-        if (!response.ok || !data.folder) {
-          throw new Error(data.error || 'folder_move_failed');
-        }
-
-        setFolders((current) => current.map((folder) => (
-          folder.key === data.folder?.key ? data.folder : folder
-        )));
-        flashGalleryMessage('Carpeta movida.');
-        void loadPrivateData();
-      } catch {
-        setFolders((current) => replaceFolderByKey(current, original.key, original));
-        flashGalleryMessage('No se pudo mover la carpeta.');
-        void loadPrivateData();
-      }
+    const original = folders.find((folder) => folder.key === sourceKey);
+    const target = folders.find((folder) => folder.key === targetKey);
+    if (!original || !target || sourceKey === targetKey ||
+        original.parentKey === targetKey || getFolderDescendantKeys(sourceKey, folders).has(targetKey)) {
+      flashGalleryMessage('Elige otra carpeta de destino.');
       return;
     }
 
-    // Two loose folders = create one wrapper once, then ask for its name.
-    try {
-      const response = await postCloudMutation('/api/folders/group', {
-          sourceKey,
-          targetKey,
-          orderedKeys: folderDragOrderRef.current ?? childFolders.map((folder) => folder.key),
-      });
+    // A deliberate center drop always moves inside the target, even if empty.
+    // Edge drops still use the existing sibling reorder path.
+    const optimistic = buildOptimisticFolderMove(original, targetKey, folders);
+    privateDataReadVersionRef.current += 1;
+    setFolders((current) => replaceFolderByKey(current, sourceKey, optimistic));
+    setShowGalleryMenu(false);
+    setShowGallerySearch(false);
+    setActionMedia(null);
+    flashGalleryMessage('Moviendo carpeta…');
 
+    try {
+      const response = await postCloudMutation('/api/folders/update', {
+        key: sourceKey,
+        parentKey: targetKey,
+      });
       const data = await response.json().catch(() => ({})) as {
         folder?: FolderRecord;
-        children?: FolderRecord[];
         error?: string;
       };
-
-      if (!response.ok || !data.folder) {
-        throw new Error(data.error || 'folder_group_failed');
-      }
-
-      if (data.children?.length) {
-        setFolders((current) => mergeGroupedFolderRecords(current, data.folder as FolderRecord, data.children as FolderRecord[]));
-      } else {
-        setFolders((current) => (
-          current.some((folder) => folder.key === data.folder?.key)
-            ? current
-            : [...current, data.folder as FolderRecord]
-        ));
-      }
-
-      presentNewGroupedFolder(data.folder);
-      flashGalleryMessage('Carpeta creada · ponle un nombre.');
+      if (!response.ok || !data.folder) throw new Error(data.error || 'folder_move_failed');
+      setFolders((current) => current.map((folder) => (
+        folder.key === data.folder?.key ? data.folder : folder
+      )));
+      flashGalleryMessage('Carpeta movida.');
       void loadPrivateData();
     } catch {
-      flashGalleryMessage('No se pudieron agrupar las carpetas.');
+      setFolders((current) => replaceFolderByKey(current, original.key, original));
+      flashGalleryMessage('No se pudo mover la carpeta.');
       void loadPrivateData();
     }
   }
@@ -2699,13 +2654,19 @@ export default function App() {
     if (!drag || drag.key !== folder.key) return;
 
     event.preventDefault();
-    const groupTargetKey = drag.groupTargetKey;
     const moved = drag.moved;
+    const hit = moved ? document.elementFromPoint(event.clientX, event.clientY) : null;
+    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+    const targetKey = tile?.dataset.folderKey;
+    const cover = tile?.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
+    const centerDrop = cover && event.clientX > cover.left + cover.width * 0.22 &&
+      event.clientX < cover.right - cover.width * 0.22 &&
+      event.clientY > cover.top + cover.height * 0.18 &&
+      event.clientY < cover.bottom - cover.height * 0.18;
+    const groupTargetKey = centerDrop && targetKey === drag.groupTargetKey ? drag.groupTargetKey : null;
 
     // Final drop must be exact even if the most recent preview was throttled.
     if (moved && !groupTargetKey) {
-      const hit = document.elementFromPoint(event.clientX, event.clientY);
-      const targetKey = (hit?.closest?.('[data-folder-key]') as HTMLElement | null)?.dataset.folderKey;
       if (targetKey && targetKey !== drag.key) {
         reorderFolderDragAround(targetKey, event.clientX, event.clientY, true);
       }

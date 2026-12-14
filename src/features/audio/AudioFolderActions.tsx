@@ -3,6 +3,7 @@ import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord } from '../../services/media-types';
 import type { AudioFolder, AudioFolderChanges } from './audio-folders';
 import AudioCoverPicker from './AudioCoverPicker';
+import MoveDestinationPicker from '../gallery/MoveDestinationPicker';
 
 type Mode = 'details' | 'rename' | 'move' | 'delete' | 'cover';
 
@@ -103,21 +104,10 @@ export default function AudioFolderActions({
 
         {mode === 'move' && (
           <div className="hnAudioFolderMove">
-            <div className="hnAudioFolderSheetSubhead">
-              <button type="button" disabled={busy} onClick={() => show('details')} aria-label="Volver">‹</button>
-              <strong>Elegir nueva ubicación</strong>
-            </div>
-            <div className="hnAudioFolderDestinations">
-              <button type="button" disabled={busy || (folder.parentKey ?? null) === null}
-                onClick={() => onSave({ parentKey: null })}>▣ &nbsp; AUDIO / RAÍZ</button>
-              {folders.filter(entry => !blocked.has(entry.key)).map(entry => (
-                <button type="button" key={entry.key}
-                  disabled={busy || (folder.parentKey ?? null) === entry.key}
-                  onClick={() => onSave({ parentKey: entry.key })}>
-                  ▣ &nbsp; {displayPath(entry.key)}
-                </button>
-              ))}
-            </div>
+            <MoveDestinationPicker key={folder.key} folders={folders}
+              currentParent={folder.parentKey ?? null} blocked={blocked} rootLabel="AUDIO · RAÍZ"
+              busy={busy} onConfirm={parentKey => onSave({ parentKey })}
+              onCancel={() => show('details')} />
           </div>
         )}
 
