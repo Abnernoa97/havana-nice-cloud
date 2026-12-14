@@ -1,25 +1,26 @@
 import { useMemo, useRef, useState } from 'react';
-import { buildMoveDestinationIndex, moveDestinationTrail, canConfirmMoveDestination, type MoveDestinationFolder } from './catalog';
+import { buildMoveDestinationIndex, moveDestinationTrail, canConfirmMoveDestination, type MoveDestinationFolder } from './move-destination';
 
 const EMPTY_BLOCKED: ReadonlySet<string> = new Set();
 
 /** Shared local destination navigator. Browsing never calls the mutation owner. */
 export default function MoveDestinationPicker<T extends MoveDestinationFolder>({
   folders, currentParent, blocked = EMPTY_BLOCKED, rootLabel = 'Álbumes',
-  busy, onConfirm, onCancel,
+  busy, onConfirm, onCancel, compare,
 }: {
   folders: readonly T[];
   currentParent: string | null;
   blocked?: ReadonlySet<string>;
   rootLabel?: string;
   busy: boolean;
+  compare?: (a: T, b: T) => number;
   onConfirm: (key: string | null) => void | Promise<void>;
   onCancel: () => void;
 }) {
   const [destination, setDestination] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const submitLock = useRef(false);
-  const index = useMemo(() => buildMoveDestinationIndex(folders, blocked), [folders, blocked]);
+  const index = useMemo(() => buildMoveDestinationIndex(folders, blocked, compare), [folders, blocked, compare]);
   const trail = moveDestinationTrail(index.byKey, destination);
   const current = destination === null ? null : index.byKey.get(destination);
   const children = trail === null ? [] : index.children.get(destination) ?? [];

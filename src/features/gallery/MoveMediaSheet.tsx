@@ -1,5 +1,6 @@
-import MoveDestinationPicker from './MoveDestinationPicker';
-import type { MoveDestinationFolder } from './catalog';
+import MoveDestinationPicker from '../../components/common/MoveDestinationPicker';
+import type { MoveDestinationFolder } from '../../components/common/move-destination';
+import { compareFolderDisplayOrder } from './catalog';
 
 /** Shared visual-gallery/AUDIO selection-move sheet. Storage actions stay separate. */
 export default function MoveMediaSheet<TFolder extends MoveDestinationFolder>({
@@ -42,7 +43,7 @@ export default function MoveMediaSheet<TFolder extends MoveDestinationFolder>({
               </button>
             </div>
 
-            <MoveDestinationPicker folders={folders} currentParent={currentFolderKey}
+            <MoveDestinationPicker folders={folders} currentParent={currentFolderKey} compare={compareFolderDisplayOrder}
               busy={movingMedia} rootLabel={rootLabel} onConfirm={onMove} onCancel={onClose} />
           </div>
         </div>

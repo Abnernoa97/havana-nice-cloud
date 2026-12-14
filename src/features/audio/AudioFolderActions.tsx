@@ -3,7 +3,7 @@ import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord } from '../../services/media-types';
 import type { AudioFolder, AudioFolderChanges } from './audio-folders';
 import AudioCoverPicker from './AudioCoverPicker';
-import MoveDestinationPicker from '../gallery/MoveDestinationPicker';
+import MoveDestinationPicker from '../../components/common/MoveDestinationPicker';
 
 type Mode = 'details' | 'rename' | 'move' | 'delete' | 'cover';
 

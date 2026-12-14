@@ -1,4 +1,5 @@
-import MoveDestinationPicker from './MoveDestinationPicker';
+import MoveDestinationPicker from '../../components/common/MoveDestinationPicker';
+import { compareFolderDisplayOrder } from './catalog';
 import type { FolderRecord } from '../../services/folder-types';
 import { formatFileSize } from '../../services/media-utilities';
 
@@ -133,7 +134,7 @@ export default function FolderActionSheet({
               {folderActionMode === 'move' && (
                 <div className="folderMovePanel">
                   <MoveDestinationPicker key={folderAction.key} folders={folders}
-                    currentParent={folderAction.parentKey} blocked={blockedTargets}
+                    currentParent={folderAction.parentKey} blocked={blockedTargets} compare={compareFolderDisplayOrder}
                     busy={folderBusy} onConfirm={moveFolderAction}
                     onCancel={() => setFolderActionMode('details')} />
                 </div>

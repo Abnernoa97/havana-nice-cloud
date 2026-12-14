@@ -1,7 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords, buildMoveDestinationIndex, moveDestinationTrail, canConfirmMoveDestination } from '../src/gallery-catalog-pure-test-build.mjs';
+import { stripTypeScriptTypes } from 'node:module';
+import { retainUnchangedCatalogRecords, compareFolderDisplayOrder, getFolderDescendantKeys, getFolderStats, buildAlbumCoverIndex, selectCurrentFolder, selectChildFolders, selectFolderMedia, selectGallerySearchResults, updateFolderSortOrder, buildOptimisticFolderMove, mergeGroupedFolderRecords } from '../src/gallery-catalog-pure-test-build.mjs';
+const {buildMoveDestinationIndex, moveDestinationTrail, canConfirmMoveDestination}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(readFileSync(new URL('../src/components/common/move-destination.ts', import.meta.url),'utf8'),{mode:'strip'})).toString('base64'));
 
 test('unchanged catalog uses the identical list and record references', () => {
   const previous = [{ key: 'a', name: 'A', size: 100 }, { key: 'b', name: 'B', size: 200 }];
@@ -246,7 +248,7 @@ test('MOVE destination index shows only direct children in existing order', () =
     {key:'dec',name:'Diciembre',parentKey:'weddings'},
     {key:'empty',name:'Vacía',parentKey:'family'},
   ];
-  const i = buildMoveDestinationIndex(folders);
+  const i = buildMoveDestinationIndex(folders, new Set(), compareFolderDisplayOrder);
   assert.deepEqual(i.children.get(null).map(f=>f.key),['hn','project','family']);
   assert.deepEqual(i.children.get('hn').map(f=>f.key),['weddings']);
   assert.deepEqual(i.children.get('empty'),[]);
@@ -278,7 +280,7 @@ test('MOVE rejects source, descendants, cycles, orphans and a removed destinatio
   assert.equal(canConfirmMoveDestination(refreshed.byKey,'safe',null),false);
 });
 test('MOVE picker and each caller navigate without transport or storage, only explicit confirmation delegates',()=>{
-  const picker=readFileSync('src/features/gallery/MoveDestinationPicker.tsx','utf8');
+  const picker=readFileSync('src/components/common/MoveDestinationPicker.tsx','utf8');
   const callers=['src/features/gallery/FolderActionSheet.tsx','src/features/gallery/MoveMediaSheet.tsx','src/features/audio/AudioFolderActions.tsx'].map(p=>readFileSync(p,'utf8'));
   assert.doesNotMatch(picker,/\bfetch\(|postCloudMutation\(|localStorage|indexedDB|setTimeout|setInterval|history\./);
   assert.match(picker,/onClick=\{\(\) => go\(folder\.key\)\}/);
@@ -286,4 +288,12 @@ test('MOVE picker and each caller navigate without transport or storage, only ex
   assert.match(picker,/submitLock\.current \|\| !canMove/);
   assert.match(picker,/Mover aquí/);
   for(const s of callers)assert.equal((s.match(/<MoveDestinationPicker\b/g)||[]).length,1);
+});
+
+test('shared MOVE module stays independent of gallery and audio feature internals',()=>{
+  const helper=readFileSync('src/components/common/move-destination.ts','utf8');
+  const picker=readFileSync('src/components/common/MoveDestinationPicker.tsx','utf8');
+  assert.doesNotMatch(helper+picker,/from ['"][^'"]*features\//);
+  assert.doesNotMatch(helper,/\bfetch\(|indexedDB|localStorage|window\./);
+  assert.deepEqual(buildMoveDestinationIndex([{key:'z',name:'Z'},{key:'a',name:'A'}]).children.get(null).map(f=>f.key),['a','z']);
 });

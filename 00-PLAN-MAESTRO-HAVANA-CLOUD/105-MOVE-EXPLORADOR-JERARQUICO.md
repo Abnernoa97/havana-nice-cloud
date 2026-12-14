@@ -8,3 +8,6 @@
 
 ### MOVE06A · corrección de QA
 Run 49204992058: suite extendida success; suite principal detenida en P1 G por selectores CSS huérfanos del selector plano. Se retiran las reglas de folderMoveTitle, folderMoveTargets, folderActionProgress, moveProgress, hnAudioFolderSheetSubhead y hnAudioFolderDestinations; se conserva la reconstrucción exacta del CSS histórico exclusivamente en pruebas, sin relajar auditoría P1 G. Se usa el estado visual current para la ubicación actual del nuevo selector. No se toca servidor, Android, almacenamiento ni transferencia. Requiere nuevo run completo; no promover durante cargas.
+
+### MOVE06B–C · validación de arquitectura
+Run 49205882160: CSS aprobado, suite extendida aprobada; regresión esperaba 9 guardas de lectura, ahora 10 con protección explícita del drop. Test verifica la décima antes del movimiento optimista. Run 49206037033: TypeScript y regresión aprobados, auditoría React rechazó dependencia interna AUDIO → Galería. Se mueve el explorador y su proyección pura a components/common; Galería conserva su comparador mediante callback y AUDIO puede usar orden alfabético. No se amplía la lista de excepciones ni se toca la auditoría. Candidato solamente; producción no autorizada durante subidas.

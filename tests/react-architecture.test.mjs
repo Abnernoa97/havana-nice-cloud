@@ -254,7 +254,7 @@ test('the media move and folder action sheets have unique JSX owners without dup
   assert.doesNotMatch(main,/className="folderActionBackdrop"/);
   assert.match(move,/className="moveSheetBackdrop"/);
   assert.match(move,/className="moveSheet"/);
-  const picker=read('src/features/gallery/MoveDestinationPicker.tsx');
+  const picker=read('src/components/common/MoveDestinationPicker.tsx');
   assert.match(picker,/className="moveTargets moveDestinationList"/);
   assert.match(move,/selectedCount/);
   assert.match(move,/onConfirm=\{onMove\}/);
