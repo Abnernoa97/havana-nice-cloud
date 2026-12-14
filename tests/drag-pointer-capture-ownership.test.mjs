@@ -84,7 +84,10 @@ test('one shared pointer threshold keeps strict 6px drag and 12px/20px cancel se
   assert.equal(pointerMovedBeyond(start,{clientX:23,clientY:20},12),true);
   assert.equal(pointerMovedBeyond(start,{clientX:30,clientY:20},20),false);
   assert.equal(pointerMovedBeyond(start,{clientX:31,clientY:20},20),true);
-  assert.equal((app.match(/pointerMovedBeyond\(/g)||[]).length,5);
+  assert.equal((app.match(/pointerMovedBeyond\(/g)||[]).length,6);
+  const finish=app.slice(app.indexOf('function finishFolderPointer('),app.indexOf('function cancelFolderPointer('));
+  assert.match(finish,/const moved = drag\.moved \|\| pointerMovedBeyond\(\{ x: drag\.startX, y: drag\.startY \}, event, 6\);/,
+    'release uses the actual final coordinates even if pointermove was missed');
 });
 
 test('folder drag ghost clones existing DOM only, with no network or new thumbnails',async()=>{
