@@ -43,6 +43,10 @@ export default function GalleryCollection({
   // The same exact keys control the existing selected/dragging class names.
   const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
   const draggingKeySet = useMemo(() => new Set(draggingKeys), [draggingKeys]);
+  // One formatter per collection render, preserving the current device zone.
+  const dateFormatter = media.length > 1 ? new Intl.DateTimeFormat('es-MX', {
+    day: '2-digit', month: 'short', year: 'numeric',
+  }) : undefined;
   return (
     <GalleryGrid {...grid}>
       <GalleryAlbumList {...albums} onActions={onFolderActions} onOpen={onFolderOpen} />
@@ -59,6 +63,7 @@ export default function GalleryCollection({
           localMode={localMode}
           authenticatedItem={authenticatedCatalog?.get(item.key)}
           duration={videoDurations[item.key]}
+          dateFormatter={dateFormatter}
           onPointerDown={(event) => onMediaPointerDown(item.key, event)}
           onPointerMove={onMediaPointerMove}
           onPointerUp={(event) => onMediaPointerUp(item.key, event)}
