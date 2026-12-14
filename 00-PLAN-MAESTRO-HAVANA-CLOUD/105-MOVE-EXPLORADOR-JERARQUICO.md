@@ -1,5 +1,5 @@
-# MOVE01–06 · organización de carpetas y archivos
-13 dic 2026. Propietario autoriza preparar mientras sube a la nube; NO PROMOVER A PRODUCCIÓN durante transferencias. Worker 1561 sigue activo hasta confirmación y QA. Android 1.1.51 sin APK nuevo.
+# MOVE01–07 · organización de carpetas y archivos
+Registro inicial histórico, 13 dic 2026. Propietario autoriza preparar mientras sube a la nube; NO PROMOVER A PRODUCCIÓN durante transferencias. Worker 1561 sigue activo hasta confirmación y QA. Android 1.1.51 sin APK nuevo.
 
 - MOVE01–03: selector compartido de destinos, raíz y descendientes directos, orden existente, ruta navegable, volver, vacíos, confirmar «Mover aquí», cancelar, exclusión de carpeta fuente/descendientes/ciclos/huérfanos, bloqueo doble confirmación. Solo estado y catálogo en memoria, sin nuevos fetch, SQL, OPFS, temporizadores o miniaturas.
 - MOVE04: mismas vistas para carpetas y selección de fotos/videos, carpetas AUDIO y selección de audios. Se mantienen callbacks, autenticación y transporte propios.
@@ -20,3 +20,7 @@ Run 49206639668: TypeScript, regresiones, auditorías de arquitectura y fuentes,
 
 ### MOVE07 · ciclo de arrastre físico
 14 dic 06:21 UTC: ghost de Día 3 encima de inicio y visor. El scroll guard dependía de un ref activo y el cambio de carpeta solo cancelaba el temporizador. Dos eventos folder-mutation agregados no prueban éxito. Corrección en dueño existente useDragTouchGuard: pointerup global, pérdida de captura, cancelación, touchend de respaldo, blur/visibilidad y click residual; reset libera captura tras anular ref, cancela frame/hover y elimina estado visual/clase sin clonar catálogo ni red. Cambios de pantalla cancelan; drop fuera o centro sin hover confirmado no persiste orden provisional. Ghost muestra recuento real, no portadas. Chromium prueba cancelación, pérdida de captura, release fuera, blur y anidado directo preservando descendientes. Worker, Android, motores y endpoint de movimiento intactos. Pendiente QA y despliegue controlado.
+
+
+### MOVE07A · QA y publicación verificada
+CI [49227526082](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49227526082) ambos jobs success; 478 pruebas extendidas, 87 interacciones Chromium móvil y 87 escritorio, JS gzip 140271/141435 bytes. Build 93b0a01b-cf25-4c26-8edb-4e83d0c440e8 success fuente 401ca372136eca89f486c8483ff2cdf176cd0bce; diferencia a 42cf4326e81f0bc0e47180f04047fc6fa212c62e únicamente prueba de umbral final. 22 bindings y script_runtime iguales. Autorización «Adelante» y preflight 5 min 10 eventos auditados sin ruta upload (no acredita cola local vacía). Publicación 14 dic 06:33:08.921 UTC, deployment 6b13d5f4-89d3-43bd-ac41-a62971fbde77 Worker 1566, versión 21688f55-46fe-4b6e-b579-2d97d36c9a6a, 100%; reversión 1565. Baseline 289504 lecturas /21677 escrituras. Reconfirmado 100% a 21:11:47 UTC. Sin APK, cambios motores/backend ni mutación de archivos por herramientas. Pendiente aceptación física del nuevo gesto, no certificar que la incidencia esté resuelta en el teléfono. Ver [Plan Maestro único](00-LEER-PRIMERO.md).

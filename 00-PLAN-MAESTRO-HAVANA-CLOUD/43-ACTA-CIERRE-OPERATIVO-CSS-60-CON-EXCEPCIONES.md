@@ -1,3 +1,5 @@
+> **ACTA HISTÓRICA CSS — corte 14 dic 2026.** Cierre operativo con excepciones; no equivale a aceptación física de la versión 1566. Estado vigente y prioridades: [Plan Maestro único](00-LEER-PRIMERO.md). Lo que sigue conserva evidencia de su fecha original; no reactivar acciones, límites, versiones o compuertas históricas por rutina.
+
 # HAVANA CLOUD — Acta de cierre operativo CSS 60/60 (con excepciones)
 
 **Fecha de aceptación física comunicada:** 5 de noviembre de 2026, 19:35 UTC (13:35, CDMX).  

@@ -1,3 +1,5 @@
+> **CONTRATO DE FIRMA Y REGISTRO HISTÓRICO — corte 14 dic 2026.** Manifiesto actual aprobado 1.1.51 code53; conservar signer y previous. La mención de cuota agotada y configuración sin ejecutar corresponde al registro original. La higiene completa del historial no está certificada. Estado vigente y prioridades: [Plan Maestro único](00-LEER-PRIMERO.md). Lo que sigue conserva evidencia de su fecha original; no reactivar acciones, límites, versiones o compuertas históricas por rutina.
+
 # Protección de firma Android — preparación previa a una posible publicación
 
 - Se conserva la clave original de firma; no se rota ni se genera otra.

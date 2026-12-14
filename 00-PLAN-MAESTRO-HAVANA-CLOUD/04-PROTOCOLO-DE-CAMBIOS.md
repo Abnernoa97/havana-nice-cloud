@@ -1,7 +1,9 @@
-<!-- CORTE DE CONCILIACION 2026-11-05 -->
-> **CORTE ACTUAL VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota prevalece sobre los estados históricos que figuran debajo. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+> **PROTOCOLO VIGENTE Y EVIDENCIA HISTÓRICA — corte 14 dic 2026.** Aplicar seguridad, autorización, QA, preflight de transferencias, rollback y conservación de datos; los números antiguos y reglas de ramas de noviembre no son estado actual. main protected=false según consulta 14 dic; no asumir rulesets ni ampliar permisos. Estado vigente y prioridades: [Plan Maestro único](00-LEER-PRIMERO.md). Lo que sigue conserva evidencia de su fecha original; no reactivar acciones, límites, versiones o compuertas históricas por rutina.
 
-## Compuerta de seguridad vigente · 2026-11-05
+<!-- CORTE DE CONCILIACION 2026-11-05 -->
+> **CORTE HISTÓRICO VERIFICADO · 5 de noviembre de 2026 · NO MODIFICA LA APLICACIÓN.** Esta nota describía el corte de noviembre; el índice maestro vigente prevalece. El código productivo continúa en **Cloudflare Worker 638**, rollback **623**; los cambios de esta conciliación son exclusivamente documentación de GitHub.
+
+## Compuerta de seguridad histórica · 2026-11-05
 
 **Diagnóstico GitHub:** rama `main` **NO protegida por regla de branch protection** (`protected=false`). La conexión GitHub actual **no expone escritura de reglas de protección**; por tanto NO afirmar que este control está implementado. La protección real debe habilitarse con permisos adecuados de administración mediante GitHub Settings → Branches / Rulesets, de manera compatible con la publicación controlada.
 
@@ -13,11 +15,11 @@
 
 # 04 · PROTOCOLO INNEGOCIABLE DE CAMBIOS, LIMPIEZA Y RELEASE
 
-**ESTADO ACTUAL PRIORITARIO — 2026-11-03:** Cloudflare Workers Builds de `havana-nice-cloud` ya no hace `wrangler deploy` por cada push a `main`; el comando actual es **`npx wrangler versions upload`**. Se conserva `npm run build`, la conexión de GitHub y el Worker activo **427**. El bloque histórico sobre riesgo de autodespliegue (más abajo) describe la configuración anterior. **La aprobación de QA y la promoción manual continúan siendo obligatorias.** Ver [acta actual](08-AUDITORIA-RELEASES-Y-AUTODEPLOY-20261103.md).
+**ESTADO ACTUAL PRIORITARIO — 2026-11-03:** Cloudflare Workers Builds de `havana-nice-cloud` ya no hace `wrangler deploy` por cada push a `main`; el comando actual es **`npx wrangler versions upload`**. Se conserva `npm run build`, la conexión de GitHub y el Worker activo **427**. El bloque histórico sobre riesgo de autodespliegue (más abajo) describe la configuración anterior. **La aprobación de QA y la promoción manual continúan siendo obligatorias.** Ver [acta actual](https://github.com/Abnernoa97/havana-nice-cloud/blob/237c6f7554e8abe2868fd862780a484a747a6187/00-PLAN-MAESTRO-HAVANA-CLOUD/08-AUDITORIA-RELEASES-Y-AUTODEPLOY-20261103.md).
 
 **CONTROL VIGENTE:** publicar en lotes pequeños; cada cambio ejecutable debe pasar CI y verificación física posterior cuando afecte PWA. CI #43 ya existe pero todavía no es obligatoria por GitHub. Un cambio exclusivamente documental debe comprobar que Cloudflare no desplegó otra versión. Sin borrado irreversible de fotos, caché, credenciales ni repositorios.
 
-Este protocolo aplica a **todas** las fases del [tablero](01-TABLERO-MAESTRO.md). El objetivo no es borrar mucho: es **demostrar que se eliminó complejidad sin pérdida, regresiones, reinstalaciones ni riesgo de datos**.
+Este protocolo aplica a **todas** las fases del [tablero](https://github.com/Abnernoa97/havana-nice-cloud/blob/237c6f7554e8abe2868fd862780a484a747a6187/00-PLAN-MAESTRO-HAVANA-CLOUD/01-TABLERO-MAESTRO.md). El objetivo no es borrar mucho: es **demostrar que se eliminó complejidad sin pérdida, regresiones, reinstalaciones ni riesgo de datos**.
 
 ## Semáforo de intervención
 
@@ -64,7 +66,7 @@ Este protocolo aplica a **todas** las fases del [tablero](01-TABLERO-MAESTRO.md)
 **DESPUÉS**
 - Registrar `commit`, PR, resultado de pruebas y dispositivos, rendimiento y cambios observables.
 - Confirmar que no se modificaron datos/media/caché del usuario y que `main` sigue protegida.
-- Actualizar [tablero](01-TABLERO-MAESTRO.md) `[x]` solo con criterio satisfecho.
+- Actualizar [tablero](https://github.com/Abnernoa97/havana-nice-cloud/blob/237c6f7554e8abe2868fd862780a484a747a6187/00-PLAN-MAESTRO-HAVANA-CLOUD/01-TABLERO-MAESTRO.md) `[x]` solo con criterio satisfecho.
 - Documentar deuda residual y el próximo paso; solo entonces evaluar retirar referencia antigua.
 
 ## Antes de eliminar ramas o PR

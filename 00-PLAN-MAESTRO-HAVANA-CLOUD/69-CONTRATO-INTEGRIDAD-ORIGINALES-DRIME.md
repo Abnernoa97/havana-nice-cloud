@@ -1,3 +1,5 @@
+> **CONTRATO VIGENTE DE INTEGRIDAD — corte 14 dic 2026.** Conservar el requisito de bytes originales; la evidencia y límites concretos corresponden a su revisión. Estado vigente y prioridades: [Plan Maestro único](00-LEER-PRIMERO.md). Lo que sigue conserva evidencia de su fecha original; no reactivar acciones, límites, versiones o compuertas históricas por rutina.
+
 # HAVANA CLOUD — Contrato de integridad de originales Drime
 Fecha: 5 diciembre 2026, hora de México. Auditoría de fuentes oficiales y código del commit 1e92740f1ec44afb4c72304494274e8492aaee44. Aplica a Android y PWA; preserva la independencia de Google Drive y Drime.
 

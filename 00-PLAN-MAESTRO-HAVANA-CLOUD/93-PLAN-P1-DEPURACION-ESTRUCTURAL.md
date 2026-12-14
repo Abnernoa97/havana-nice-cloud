@@ -1,3 +1,5 @@
+> **ACTA HISTÓRICA P1 — corte 14 dic 2026.** P1 A–G cerró automatizado; no reejecutar como orden actual. Estado vigente y prioridades: [Plan Maestro único](00-LEER-PRIMERO.md). Lo que sigue conserva evidencia de su fecha original; no reactivar acciones, límites, versiones o compuertas históricas por rutina.
+
 # P1 — Depuración estructural de HAVANA CLOUD
 
 Inicio: 12 diciembre 2026, México. Alcance exclusivo P1 autorizado: código retirado, contradicciones, duplicados, organización y pruebas. No P2–P7, no cambios de protocolo, rendimiento, miniaturas, HD, caché, límites, datos, backend ni despliegues. Producción APK 1.1.47 build49 se mantiene. Lote físico 9 GB observado; no interferir con el dispositivo.

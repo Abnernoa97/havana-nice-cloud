@@ -1,3 +1,5 @@
+> **ACTA HISTÓRICA P7 — corte 14 dic 2026.** Cierre y publicación coordinada de su fecha; el encabezado de candidato no describe producción actual. Estado vigente y prioridades: [Plan Maestro único](00-LEER-PRIMERO.md). Lo que sigue conserva evidencia de su fecha original; no reactivar acciones, límites, versiones o compuertas históricas por rutina.
+
 # P7 — Auditoría integral y candidato final (NO RELEASE / NO DEPLOY)
 12 diciembre 2026 01:25 MX. Fuente auditada ae3d92ed7270f64370aa6faa5ff20d79765cced3. Último APK publicado comprobado por API de GitHub android-current: 1.1.47 build49 (manifest publicado), 5562297 bytes, SHA256 7acf1315a2d9950ffba585f729c04ce4f9df8135c29393bb246828644ab291c3. Previous conservado, no tocar tag ni assets.
 
