@@ -82,3 +82,14 @@ console.log('Unified telemetry passed 304/200/401/503/network, action events, pr
   cleanup();
  }finally{globalThis.Headers=RealHeaders;}
 }
+
+// GAL04C: copied diagnostic report must describe scope, sample gaps and
+// distinct fetch phases without inventing causal provider or disk latency.
+{
+ const {readFileSync}=await import('node:fs');
+ const report=readFileSync('src/features/profile/UnifiedCloudDiagnostics.tsx','utf8');
+ for(const label of ['drime-queue','drime-thumbnail-fetch-headers','drime-thumbnail-fetch-body','thumbnail-visible','edge-hit / edge-miss','solo a miniaturas exitosas','No sumar P50/P95','Categoría ausente = sin observaciones'])
+   assert.ok(report.includes(label),label);
+ assert.match(report,/\.\.\.readParityMetrics\(\)\.map/);
+ console.log('PASS GAL04C report explains independent session samples and fetch phase scope');
+}
