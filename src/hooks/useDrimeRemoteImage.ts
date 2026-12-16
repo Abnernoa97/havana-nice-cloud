@@ -5,6 +5,8 @@ import { offerVerifiedDrimeThumbnail, googleRetentionProof, subscribeThumbnailRe
 import type { MediaRecord } from '../services/media-types';
 import { drimeCachedSnapshotHint } from '../../integrations/drime/edge-thumbnail';
 
+export { offerGeneratedDrimePreview } from '../features/offline/engine';
+
 export function retainDecodedDrimeThumbnail(item:MediaRecord,blob:Blob,generation:number):void{
   offerVerifiedDrimeThumbnail(item,blob,()=>generation===memory.generation);
 }

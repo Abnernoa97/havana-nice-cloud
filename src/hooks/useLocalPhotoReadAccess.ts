@@ -5,6 +5,8 @@ import {
 } from '../features/offline/thumbnails';
 import type { LocalThumbnailPermission, MediaRecord } from '../services/media-types';
 
+export { readLocalGeneratedDrimePreview } from '../features/offline/thumbnails';
+
 type LocalPhotoKind = 'preview' | 'thumbnail';
 
 /**

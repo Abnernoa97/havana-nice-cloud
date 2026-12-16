@@ -1,13 +1,11 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, useGoogleThumbnailRetention } from '../../hooks/useDrimeRemoteImage';
+import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, useGoogleThumbnailRetention, offerGeneratedDrimePreview } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeSessionThumbnailMemory, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
-import { offerGeneratedDrimePreview } from '../../features/offline/engine';
-import { readLocalGeneratedDrimePreview } from '../../features/offline/thumbnails';
-import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
+import { useLocalPhotoReadAccess, readLocalGeneratedDrimePreview } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import type { MediaRecord, LocalThumbnailPermission } from '../../services/media-types';
