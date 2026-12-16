@@ -2,7 +2,7 @@ import { mediaSourceUrl } from '../../services/original-media-url';
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, useGoogleThumbnailRetention } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
+import { DRIME_LOCAL_READ_GRACE_MS, drimeSessionThumbnailMemory, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
@@ -66,7 +66,8 @@ export default function GalleryThumbnail({
     authenticatedItem?.driveModifiedAt || authenticatedItem?.uploadedAt || '1',
     authenticatedItem?.trashedAt || '',
     item.trashedAt || '',
-    ...(isDrime ? [item.remoteId,item.remoteHash,item.size,item.drimeThumbnail?.sha256,item.drimeDisplayPreview?.sha256,
+    ...(isDrime ? [item.remoteId,item.remoteHash,item.size,item.drimeThumbnail?.remoteId,item.drimeThumbnail?.remoteHash,item.drimeThumbnail?.size,item.drimeThumbnail?.sha256,
+      item.drimeDisplayPreview?.remoteId,item.drimeDisplayPreview?.remoteHash,item.drimeDisplayPreview?.size,item.drimeDisplayPreview?.sha256,
       authenticatedItem?.drimeThumbnail?.sha256,authenticatedItem?.drimeDisplayPreview?.sha256] : []),
   ].join('|');
   useEffect(() => {
@@ -184,17 +185,18 @@ export default function GalleryThumbnail({
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
   const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
+  const recoveredRoute=!!continuityKey&&!!drimeSessionThumbnailMemory.gridProof(continuityKey,identity);
   // Only a missing/failed direct derivative, never a verified local hit.
   // A newly attached JPEG changes identity and immediately cancels recovery.
   const repairKey=canReadDirect && normalCandidateSrc===remoteSrc && (nearby||priority||ready) &&
-    (failedPreview===identity || (!item.drimeThumbnail && (!item.drimeDisplayPreview || unavailableHd===fallbackKey)))
+    (recoveredRoute || failedPreview===identity || (!item.drimeThumbnail && (!item.drimeDisplayPreview || unavailableHd===fallbackKey)))
     ? continuityKey : '';
   useEffect(()=>{
     const node=imageRef.current;
     if(!repairKey||!node)return;
     const controller=new AbortController();
     void import('../../services/drime-grid-recovery').then(m=>
-      m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}))
+      m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}),identity)
     ).catch(()=>{if(!controller.signal.aborted)recordDiagnosticAction('thumbnailError');});
     return ()=>{controller.abort();setRepaired(undefined);};
   },[repairKey,identity]);

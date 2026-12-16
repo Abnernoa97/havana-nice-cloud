@@ -668,12 +668,14 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
   assert.match(v,/\}, \[originalIdentity\]\);/);
   const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
   const expr=g.match(/const repairKey=([\s\S]*?);/)[1];
-  const choose=new Function('canReadDirect','normalCandidateSrc','remoteSrc','nearby','priority','ready','failedPreview','identity','item','unavailableHd','fallbackKey','continuityKey','return '+expr);
-  const run=({auth=true,src='/thumb',near=true,failed='',item={},live='live',unavailable=''}={})=>choose(auth,src,'/thumb',near,false,false,failed,'id',item,unavailable,'hd',live);
+  const choose=new Function('canReadDirect','normalCandidateSrc','remoteSrc','nearby','priority','ready','failedPreview','identity','item','unavailableHd','fallbackKey','continuityKey','recoveredRoute','return '+expr);
+  const run=({auth=true,src='/thumb',near=true,failed='',item={},live='live',unavailable='',recovered=false}={})=>choose(auth,src,'/thumb',near,false,false,failed,'id',item,unavailable,'hd',live,recovered);
   assert.equal(run(),'live');
   assert.equal(run({item:{mimeType:'video/mp4'}}),'live');
   for(const args of [{auth:false},{near:false},{live:''},{src:'blob:session'},{src:'blob:device'},{src:null},{item:{drimeThumbnail:{}}},{item:{drimeDisplayPreview:{}}},{item:{drimeThumbnail:{}},failed:'old'}])assert.equal(run(args),'');
   assert.equal(run({item:{drimeThumbnail:{}},failed:'id'}),'live');
+  assert.equal(run({item:{drimeThumbnail:{}},recovered:true}),'live');
+  for(const args of [{auth:false},{near:false},{live:''},{src:'blob:session'},{src:'blob:device'}])assert.equal(run({...args,recovered:true}),'');
   assert.equal(run({item:{drimeDisplayPreview:{}},unavailable:'hd'}),'live');
   assert.doesNotMatch(g,/setDirectFallbackIdentity|setVendorFallbackIdentity|mediaSourceUrl\(item,'content'/);
   assert.match(g,/const candidateSrc=repairKey\?undefined:normalCandidateSrc/);
@@ -758,6 +760,7 @@ test('Drime grid keeps flowing responses past 20s, aborts idle ones and never re
  // the Chromium gallery suite exercises real JPEG and video decoding.
  code=code.slice(0,code.indexOf('async function decode('))+'async function decode(blob){return blob;}\n'+code.slice(code.indexOf('type Outcome'));
  const {watchGridPreview}=await import(moduleUrl('const window=globalThis,document=new EventTarget(),navigator={onLine:true};\n'+code));
+ const {drimeSessionThumbnailMemory:repairedMemory}=await import(memory);
  const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:8,uploadedAt:'2026-12-15T00:00:00Z'};
  const saved=globalThis.fetch, controllers=[];
  const tick=async ms=>{t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve));};
@@ -771,7 +774,7 @@ test('Drime grid keeps flowing responses past 20s, aborts idle ones and never re
  };
  const start=k=>{
    const c=new AbortController();controllers.push(c);
-   watchGridPreview(k,{...item,key:'drime:'+k},{isConnected:true},c.signal,()=>completed++);
+   watchGridPreview(k,{...item,key:'drime:'+k},{isConnected:true},c.signal,()=>completed++,'route:'+k);
    return c;
  };
  try{
@@ -780,7 +783,8 @@ test('Drime grid keeps flowing responses past 20s, aborts idle ones and never re
      await tick(9000);assert.equal(signal.aborted,false);stream.enqueue(new Uint8Array(2));await tick(0);
    }
    stream.close();await tick(0);
-   assert.equal(completed,1);first.abort();start('slow');await tick(300);
+   assert.equal(completed,1);assert.ok(repairedMemory.gridProof('slow','route:slow'));
+   assert.equal(repairedMemory.gridProof('slow','route:new'),null);first.abort();start('slow');await tick(300);
    assert.equal(completed,2);assert.equal(reads,1);
    start('stalled');await tick(250);stream.enqueue(new Uint8Array(1));await tick(0);
    await tick(20001);assert.equal(signal.aborted,true);await tick(3000);
@@ -852,6 +856,13 @@ test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixe
  const {DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
  const mem=new DrimeSessionThumbnailMemory(),proof={key:'grid:id',size:4},gen=mem.generation;
  mem.put(proof,blob,gen);assert.equal(mem.get(mem.gridProof('id')),blob);
+ assert.equal(mem.gridProof('id','route-a'),null);
+ mem.markGridRoute('id','route-a',blob,gen);
+ assert.deepEqual(mem.gridProof('id','route-a'),proof);
+ assert.equal(mem.gridProof('id','route-b'),null);
+ mem.markGridRoute('id','route-b',new Blob([data.subarray(0,4)],{type:'image/jpeg'}),gen);
+ assert.equal(mem.gridProof('id','route-b'),null);
+ mem.put(proof,blob,gen);assert.equal(mem.gridProof('id','route-a'),null);
  assert.equal(mem.gridProof('other'),null);assert.equal(mem.get({key:'id',size:4}),null);
  mem.clear();mem.put(proof,blob,gen);assert.equal(mem.gridProof('id'),null);
 });

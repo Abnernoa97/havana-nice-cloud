@@ -18,7 +18,7 @@ export function drimeThumbnailProof(item:MediaRecord, live:MediaRecord|undefined
 }
 // Verified thumbnails never expire by age. Physical storage and session
 // authorization have separate owners; HD keeps its existing policy.
-type Entry={blob:Blob;expires?:number};
+type Entry={blob:Blob;expires?:number;gridRoute?:string};
 export class DrimeSessionThumbnailMemory{
   private entries=new Map<string,Entry>();
   private bytes=0;
@@ -26,10 +26,17 @@ export class DrimeSessionThumbnailMemory{
   constructor(private readonly maxBytes=32*1024*1024,private readonly maxEntries=1024,private readonly displayTtl=60*60_000){}
   // Display-only recovery bytes use a disjoint key. No offline receipt
   // or provider derivative is ever inferred from these pixels.
-  gridProof(identity:string):DrimeThumbnailProof|null {
+  gridProof(identity:string,route?:string):DrimeThumbnailProof|null {
     const key='grid:'+identity;
     const e=identity&&this.entries.get(key);
-    return e?{key,size:e.blob.size}:null;
+    return e&&(route===undefined||e.gridRoute===route)?{key,size:e.blob.size}:null;
+  }
+  // A repaired display image may bypass a repeated failed route only for the
+  // exact same original, derivative and session. No additional bytes/store.
+  markGridRoute(identity:string,route:string,blob:Blob,generation:number):void {
+    if(!identity||!route||generation!==this.generation)return;
+    const entry=this.entries.get('grid:'+identity);
+    if(entry?.blob===blob)entry.gridRoute=route;
   }
   get(proof:DrimeThumbnailProof,now=Date.now()):Blob|null{
     const e=this.entries.get(proof.key);if(!e)return null;

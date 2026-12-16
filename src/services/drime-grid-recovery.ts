@@ -134,7 +134,7 @@ async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:numbe
 /** Each tile owns its URL. Recheck the shared session after waiting so
  * a second album cover never has to download the same repaired image. */
 export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageElement,
-    lifetime:AbortSignal,receive:(url:string)=>void) {
+    lifetime:AbortSignal,receive:(url:string)=>void,route?:string) {
   if (lifetime.aborted || !key) return;
   const generation=memory.generation;
   let controller:AbortController|undefined, timer:number|undefined, url:string|undefined;
@@ -147,6 +147,7 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     const proof=memory.gridProof(key);
     const image=proof&&memory.get(proof);
     if (image) {
+      if (route) memory.markGridRoute(key,route,image,generation);
       url=URL.createObjectURL(image);
       stop();
       observer?.disconnect();
