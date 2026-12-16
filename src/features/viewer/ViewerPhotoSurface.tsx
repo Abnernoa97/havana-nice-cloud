@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 're
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
-import { DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey } from '../../services/drime-thumbnail-memory';
+import { drimeSessionThumbnailMemory as memory, DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { usePhotoGestures } from './usePhotoGestures';
@@ -61,6 +61,9 @@ export default function ViewerPhotoSurface({
   // The online proof is shared with cache-first thumbnails. For snapshots
   // saved offline, the existing consent and receipt verification still applies.
   const verifiedDerivative=drimeThumbnailProof(item,authenticatedItem,localMode);
+  const repairKey=isDrime&&prepareLocal&&!offlineMode
+    ?drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false):'';
+  const {url:repairedUrl}=useDrimeSessionImage(memory.gridProof(repairKey),!!repairKey);
   const derivativeKey=verifiedDerivative?.key||'';
   const originalIdentity = [
     item.key, item.accountId, item.mimeType,
@@ -175,7 +178,7 @@ export default function ViewerPhotoSurface({
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
   const canPrepareDrime=Boolean(isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
-  const remotePreview=isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
+  const remotePreview=repairedUrl&&!item.drimeThumbnail&&!item.drimeDisplayPreview ? undefined : isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
   // Drime's ordinary preview and thumbnail carry the same small JPEG. A
   // verified local thumbnail can paint immediately without a second download.
   const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail?.identity===previewIdentity?localThumbnail.url:undefined;
@@ -264,7 +267,7 @@ export default function ViewerPhotoSurface({
   const placeholderSrc = !prepareLocal || localMode === 'pending' ? undefined
     : canReadLocal && localThumbnail?.identity === previewIdentity && localThumbnail.url
       ? localThumbnail.url
-      : sessionUrl || (!isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined);
+      : sessionUrl || repairedUrl || (!isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined);
 
   // Drime preview and thumbnail reference the same verified derivative.
   // If that derivative fails, repeating it cannot guarantee a usable photo.
@@ -417,6 +420,10 @@ export default function ViewerPhotoSurface({
               if (node.isConnected && node.currentSrc === source && node.complete && node.naturalWidth) {
                 const src=node.getAttribute('src');
                 setDecodedOriginal(src);
+                if(repairKey&&!repairedUrl&&(!item.drimeThumbnail||displayFailed)&&src===originalUrl&&isActive){
+                  const generation=memory.generation;
+                  void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(repairKey,node,originalUrl,generation)).catch(()=>{});
+                }
                 if(continuity&&src===originalUrl&&node.naturalWidth*node.naturalHeight<=16_000_000)setRetainedOriginal({proof:continuity,src});
                 setImageError(false);
                 schedulePaint();

@@ -52,10 +52,16 @@ let syntheticAudioFolderParent=null;
 let syntheticAudioFolderName=audioFolder.name;
 let syntheticAudioCoverKey=null;
 let syntheticAudioFolderDeleted=false;
+// Solid green, two 48x48 VP9 frames, generated locally for the missing-poster case.
+const repairVideo=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHPEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggG57AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBUAAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAJiWgDgkLCBMLqBMJqBAlWwhFW5gQESVMNn1HNz0WPAi2PFiAAAAAAAAAABZ8icRaOHRU5DT0RFUkSHj0xhdmMgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMDgwMDAwMDAwAB9DtnXI54EAo66BAACAgkmDQgAC8AL2ADgkHBhKAAAwYAAAHN///DmIAAR////7im3////+IiAAo5OBACgAhgBAkpwAUAAAAyAAAFRwHFO7a5G7j7OBALeK94EB8YIBbPCBAw==','base64');
+const repairRanges=[];
 const items=[
  {key:'qa-drime-photo',remoteId:'900001',accountId:'drime:primary',accountEmail:'Drime Cloud',storageProvider:'drime',name:'QA-DRIME-RECOVERY.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-video',remoteId:'qa-video-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-VIDEO.mp4',size:2048,mimeType:'video/mp4',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
+ ...[parityOriginal,repairVideo].map((bytes,i)=>({key:'drime:qa-grid-'+i,remoteId:String(900002+i),remoteHash:'fixture'+i,
+  accountId:'drime:primary',accountEmail:'Drime Cloud',storageProvider:'drime',name:i?'QA-GRID.webm':'QA-GRID.jpg',
+  size:bytes.length,mimeType:i?'video/webm':'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:'2020-01-01T00:00:00Z'})),
 ];
 const catalog={
   google:{configured:true,connected:true,accountsCount:1},
@@ -153,6 +159,12 @@ const harness=String.raw`(function(){
      await waitFor('.insideAlbumCollection');
      timingsMs.albumOpen=round(performance.now()-albumOpenStarted);
      check('Album opens both synthetic records',Boolean(document.querySelector('[data-media-key="qa-photo"]'))&&Boolean(document.querySelector('[data-media-key="qa-video"]')));
+     const recovered=()=>[0,1].every(i=>{
+       const img=document.querySelector('[data-media-key="drime:qa-grid-'+i+'"] img.galleryThumbImage.is-ready');
+       return img && img.src.startsWith('blob:') && img.complete && img.naturalWidth>0;
+     });
+     await waitUntil(recovered,'visible missing Drime JPEG and video poster decoded from bounded ranges');
+     check('Missing Drime tiles recover actual pixels after HTTP 404',recovered());
      // Verify search filters actual media cards, not just input visibility.
      document.querySelector('button[aria-label="Buscar"]').click();
      const mediaSearch=await waitFor('.gallerySearchBar input');
@@ -162,6 +174,7 @@ const harness=String.raw`(function(){
        !document.querySelector('[data-media-key="qa-photo"]'));
      document.querySelector('button[aria-label="Borrar búsqueda"]').click();
      await waitFor('[data-media-key="qa-photo"]');
+     await waitUntil(recovered,'repaired pixels restored after remount without another original read');
      check('Clearing media search restores both tiles',Boolean(document.querySelector('[data-media-key="qa-video"]')));
      document.querySelector('button[aria-label="Buscar"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySearchBar'),'media search closes');
@@ -693,6 +706,19 @@ const server=createServer((req,res)=>{
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
     res.end(JSON.stringify({...catalog,folders:catalog.folders.map(f=>f.key===dragSource.key?{...f,parentKey:syntheticDragParent}:f)}));return;
   }
+  const grid=path.match(/^\/api\/media\/drime%3Aqa-grid-([01])\/(thumbnail|preview|content)$/);
+  if(grid){
+    const video=grid[1]==='1',body=video?repairVideo:parityOriginal;
+    if(grid[2]!=='content'){
+      res.writeHead(404,{'content-type':'application/json','x-hn-drime-upstream-status':'404','cache-control':'no-store'});
+      res.end('{"error":"drime_thumbnail_provider_failed"}');return;
+    }
+    if(req.headers.range!=='bytes=0-'+(body.length-1)){res.writeHead(416);res.end();return;}
+    repairRanges.push(grid[1]);
+    res.writeHead(206,{'content-type':video?'video/webm':'image/jpeg','content-length':String(body.length),
+     'content-range':'bytes 0-'+(body.length-1)+'/'+body.length,'cache-control':'no-store'});
+    res.end(body);return;
+  }
   if(/^\/api\/media\/qa-drime-photo\/(thumbnail|preview)$/.test(path)){
     res.writeHead(404,{'content-type':'application/json','cache-control':'no-store'});res.end('{"error":"synthetic_derivative_missing"}');return;
   }
@@ -742,6 +768,7 @@ try{
    syntheticAudioCoverKey=null;
    syntheticAudioFolderDeleted=false;
    parityOriginalRequests.length=0;
+   repairRanges.length=0;
    const screenshotPath=process.env.HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS==='1'
      ? join(root,'artifacts/react-gallery-browser-qa',width===390?'mobile-react-390.png':'desktop-react-1280.png')
      : null;
@@ -751,6 +778,7 @@ try{
    const ok=marker[0].startsWith('PASS ');
    assert.ok(ok,name+': '+marker[1].slice(0,6000));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
+   assert.deepEqual(repairRanges.sort(),['0','1'],name+': one bounded read per missing item across remounts');
    assert.equal(parityOriginalRequests.length,1,name+': exact synthetic server original HTTP count '+JSON.stringify(parityOriginalRequests));
    assert.match(parityOriginalRequests[0],/qa-parity-drime-30-/,name+': only intentional zoom in the 30-photo album requests an original');
    console.log('DRIME C15 ORIGINAL HTTP COUNT: '+JSON.stringify({viewport:name,requests:parityOriginalRequests.length,synthetic:true}));

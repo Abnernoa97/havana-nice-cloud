@@ -667,43 +667,94 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
   assert.match(v,/const requestOriginalNow=loadOriginal\|\|directPrimary/);
   assert.match(v,/\}, \[originalIdentity\]\);/);
   const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
-  const original=g.match(/const directFallbackSrc=([\s\S]*?);/)[1];
-  const choose=new Function('isDrime','isVideo','canReadDirect','directFallbackIdentity','identity','nearby','item','mediaSourceUrl','return '+original);
-  const call=(drime=true,video=false,authorized=true,visible=true,item={},key='a')=>choose(drime,video,authorized,key,'a',visible,item,()=>url);
-  assert.equal(call(),url);
-  assert.equal(call(true,true),undefined);assert.equal(call(true,false,false),undefined);assert.equal(call(true,false,true,false),undefined);
-  for(const item of [{drimeThumbnail:{}},{drimeDisplayPreview:{}},{trashedAt:'now'},{driveTrashed:true}])assert.equal(call(true,false,true,true,item),undefined);
-  assert.equal(call(true,false,true,true,{},'b'),undefined);
+  const expr=g.match(/const repairKey=([\s\S]*?);/)[1];
+  const choose=new Function('canReadDirect','normalCandidateSrc','remoteSrc','nearby','priority','ready','failedPreview','identity','item','unavailableHd','fallbackKey','continuityKey','return '+expr);
+  const run=({auth=true,src='/thumb',near=true,failed='',item={},live='live',unavailable=''}={})=>choose(auth,src,'/thumb',near,false,false,failed,'id',item,unavailable,'hd',live);
+  assert.equal(run(),'live');
+  assert.equal(run({item:{mimeType:'video/mp4'}}),'live');
+  for(const args of [{auth:false},{near:false},{live:''},{src:'blob:session'},{src:'blob:device'},{src:null},{item:{drimeThumbnail:{}}},{item:{drimeDisplayPreview:{}}},{item:{drimeThumbnail:{}},failed:'old'}])assert.equal(run(args),'');
+  assert.equal(run({item:{drimeThumbnail:{}},failed:'id'}),'live');
+  assert.equal(run({item:{drimeDisplayPreview:{}},unavailable:'hd'}),'live');
+  assert.doesNotMatch(g,/setDirectFallbackIdentity|setVendorFallbackIdentity|mediaSourceUrl\(item,'content'/);
+  assert.match(g,/const candidateSrc=repairKey\?undefined:normalCandidateSrc/);
+  assert.match(g,/const src=useGoogleThumbnailRetention\(item,authenticatedItem,srcBase,localMode==='online'&&fileSessionConfirmed&&!useOriginal&&srcBase===remoteSrc\)/);
+  assert.match(readFileSync('src/features/offline/engine.ts','utf8'),/item\.storageProvider!=='google-drive'/);
+  assert.match(readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8'),/url=proof&&src\?src\+'&hnRetain=1':src/);
  });
 
- test('a failed stored thumbnail gets one separate bounded vendor URL without inheriting receipt proof',()=>{
-  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
-  const expr=g.match(/const vendorFallbackSrc=([\s\S]*?);/)[1];
-  const choose=new Function('isDrime','canReadDirect','vendorFallbackIdentity','identity','nearby','item','thumbnailBase','revision','return '+expr);
-  const base='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=h&drimeSize=10';
-  const run=(drime=true,auth=true,key='a',near=true,item={drimeThumbnail:{}})=>choose(drime,auth,key,'a',near,item,base,'v1');
-  assert.equal(run(),base+'&v=v1&retry=vendor');
-  assert.equal(run(false),undefined);assert.equal(run(true,false),undefined);assert.equal(run(true,true,'b'),undefined);assert.equal(run(true,true,'a',false),undefined);
-  for(const item of [{},{drimeThumbnail:{},trashedAt:'now'},{drimeThumbnail:{},driveTrashed:true}])assert.equal(run(true,true,'a',true,item),undefined);
-  assert.match(g,/activeVendorFallback\?null:useHd\?hdProof:proof/);
-  assert.match(g,/activeVendorFallback\?undefined:item/);
-  assert.match(g,/if\(activeDirectFallback\|\|activeVendorFallback\)\{[^}]*return;\}/);
-  assert.match(g,/setVendorFallbackIdentity\(identity\);return;/);
- });
+test('Drime grid retries a stored derivative separately, samples only on missing vendor images and never on denials or throttling',async()=>{
+ const recovery=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ const {recover}=await import(moduleUrl("import {mediaSourceUrl} from '"+originalMediaUrl+"';import {drimeCachedSnapshotHint} from '"+edgeUrl+"';\n"+
+   'const readGridSample=()=>{throw Error("sample")};\n'+recovery.slice(recovery.indexOf('type Outcome'),recovery.indexOf('/** Each tile'))+'\nexport {recover};'));
+ const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:10,uploadedAt:'2026-12-15T00:00:00Z'};
+ const saved=globalThis.fetch,signal=new AbortController().signal;
+ let calls=[],status=404,headers={};
+ globalThis.fetch=async url=>{calls.push(url);return new Response(null,{status,headers})};
+ try {
+  for(const change of [{trashedAt:'now'},{driveTrashed:true},{accountId:'other'},{remoteHash:''},{storageProvider:'google-drive'}])assert.deepEqual(await recover({...item,...change},signal),{});
+  assert.deepEqual(calls,[]);
+  for(status of [400,401,403,409,415,429,503,504]) {
+   calls=[];const result=await recover(item,signal);assert.equal(calls.length,1);
+   assert.equal(!!result.wait,[429,503,504].includes(status));
+  }
+  status=502;headers={'x-hn-drime-upstream-status':'403'};assert.deepEqual(await recover(item,signal),{});
+  status=404;headers={'x-hn-drime-upstream-status':'404'};calls=[];
+  await assert.rejects(recover({...item,drimeThumbnail:{remoteId:'234',remoteHash:'thumb',size:100,sha256:'a'.repeat(64)}},signal),/sample/);
+  assert.equal(calls.length,2);assert.match(calls[0],/drimeImage=/);assert.doesNotMatch(calls[1],/drimeImage=/);assert.match(calls[1],/retry=vendor/);
+  assert.match(recovery,/key:'grid:'\+key/);
+  assert.doesNotMatch(recovery,/offerVerifiedDrimeThumbnail|localStorage|indexedDB|\.play\(/);
+ } finally {globalThis.fetch=saved;}
+});
 
- test('verified local session and device pixels take precedence over stale Drime remote fallback',()=>{
- const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
- const begin=g.indexOf('  const localCandidateReady='),end=g.indexOf('  const drimeRemote =',begin);
- assert.ok(begin>=0&&end>begin);
- const choose=new Function('normalCandidateSrc','sessionUrl','localUrl','vendorFallbackSrc','directFallbackSrc',g.slice(begin,end)+';return {candidateSrc,activeVendorFallback,activeDirectFallback};');
- for(const [normal,session,local] of [['blob:session','blob:session',undefined],['blob:device',undefined,'blob:device']]){
- assert.deepEqual(choose(normal,session,local,'/vendor','/content'),{candidateSrc:normal,activeVendorFallback:undefined,activeDirectFallback:undefined});}
- for(const normal of [undefined,'/thumb','blob:unrelated'])assert.deepEqual(choose(normal,'blob:other','blob:device','/vendor','/content'),{candidateSrc:'/vendor',activeVendorFallback:'/vendor',activeDirectFallback:'/content'});
- assert.match(g,/const srcBase = activeDirectFallback \|\|/);
- assert.match(g,/const src=useGoogleThumbnailRetention\(item,authenticatedItem,srcBase,localMode==='online'&&fileSessionConfirmed&&!useOriginal&&srcBase===remoteSrc\)/);
- assert.match(readFileSync('src/features/offline/engine.ts','utf8'),/item\.storageProvider!=='google-drive'/);
- assert.match(readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8'),/url=proof&&src\?src\+'&hnRetain=1':src/);
- });
+test('Drime grid bounds MP4 tail reads, checks original size, status, MIME and ranges, and rejects unrelated paths',async()=>{
+ const {readGridSample}=await load('src/services/drime-grid-media.ts');
+ const saved=globalThis.fetch,signal=new AbortController().signal;
+ const bytes=Buffer.alloc(3*1024*1024+8),size=bytes.length,tail=size-8,prefix=1536*1024;
+ bytes.writeUInt32BE(8,0);bytes.write('ftyp',4);bytes.writeUInt32BE(tail-8,8);bytes.write('mdat',12);
+ bytes.writeUInt32BE(8,tail);bytes.write('moov',tail+4);
+ const url='/api/media/drime%3Aqa/content?drimeId=123&drimeHash=hash&drimeSize='+size;
+ const source={mime:'video/mp4',url,size};
+ let calls=[],status=206,override={};
+ globalThis.fetch=async(u,init)=>{
+  assert.equal(u,url);assert.equal(init.mode,'same-origin');assert.equal(init.redirect,'error');
+  const range=init.headers.Range;calls.push(range);
+  const [,a,b]=range.match(/^bytes=(\d+)-(\d+)$/).map(Number);
+  return new Response(bytes.subarray(a,b+1),{status,headers:{'content-type':source.mime,'content-range':'bytes '+a+'-'+b+'/'+size,...override}});
+ };
+ try {
+  for(const bad of [{url:'/api/media/google/content'},{size:1},{size:size+1},{mime:'text/html'},{url:'https://other.example'+url}])assert.equal(await readGridSample({...source,...bad},signal),undefined);
+  assert.deepEqual(calls,[]);
+  const sample=await readGridSample(source,signal);
+  assert.deepEqual(calls,['bytes=0-'+(prefix-1),'bytes='+tail+'-'+(size-1)]);
+  const small=Buffer.from(await sample.arrayBuffer());assert.equal(small.length,prefix+8);
+  assert.equal(small.readUInt32BE(8),prefix-8);assert.equal(small.toString('ascii',prefix+4),'moov');assert.equal(bytes.readUInt32BE(8),tail-8);
+  for(status of [200,401,403,409,416,429])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
+  status=206;
+  for(override of [{'content-range':'bytes 0-1/2'},{'content-type':'text/html'},{'content-length':'3'}])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
+  await assert.rejects(readGridSample(source,AbortSignal.abort()),/invalid_slice/);
+ } finally {globalThis.fetch=saved;}
+});
+
+test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixels separate from offline receipts and other sessions',async()=>{
+ const {embeddedJpeg}=await load('src/services/drime-grid-media.ts');
+ const data=Buffer.alloc(60);
+ data.writeUInt16BE(0xffd8,0);data.writeUInt16BE(0xffe1,2);data.writeUInt16BE(56,4);data.write('Exif',6);
+ const t=data.subarray(12);
+ t.write('II');t.writeUInt16LE(42,2);t.writeUInt32LE(8,4);t.writeUInt32LE(14,10);t.writeUInt16LE(2,14);
+ for(const [p,id,value] of [[16,0x201,44],[28,0x202,4]]){
+  t.writeUInt16LE(id,p);t.writeUInt16LE(4,p+2);t.writeUInt32LE(1,p+4);t.writeUInt32LE(value,p+8);
+ }
+ t.writeUInt32BE(0xffd8ffd9,44);
+ const blob=embeddedJpeg(data);assert.equal(blob.size,4);assert.equal(blob.type,'image/jpeg');
+ for(const [p,n] of [[24,48],[36,100],[4,0xffffffff],[10,0xffffffff]]){
+  const bad=Buffer.from(data);bad.writeUInt32LE(n,12+p);assert.equal(embeddedJpeg(bad),undefined);
+ }
+ const {DrimeSessionThumbnailMemory}=await load('src/services/drime-thumbnail-memory.ts');
+ const mem=new DrimeSessionThumbnailMemory(),proof={key:'grid:id',size:4},gen=mem.generation;
+ mem.put(proof,blob,gen);assert.equal(mem.get(mem.gridProof('id')),blob);
+ assert.equal(mem.gridProof('other'),null);assert.equal(mem.get({key:'id',size:4}),null);
+ mem.clear();mem.put(proof,blob,gen);assert.equal(mem.gridProof('id'),null);
+});
 
 test('C5 retains a decoded native image during a derivative-only catalog gap without crossing identity or authorization',async()=>{
  const source=moduleUrl(readFileSync('src/services/original-media-url.ts','utf8'));
