@@ -168,10 +168,11 @@ const harness=String.raw`(function(){
      check('Missing Drime tiles recover actual pixels after HTTP 404',recovered());
      document.querySelector('[data-media-key="drime:qa-grid-0"] .mediaOpenButton').click();
      await waitUntil(()=>{
-       const preview=document.querySelector('.viewerImagePreview[src^="blob:"]');
-       const original=document.querySelector('.viewerImageFull[alt="QA-GRID.jpg"]');
+       const slide=document.querySelector('.mediaViewerSlide[aria-label="QA-GRID.jpg"]');
+       const preview=slide?.querySelector('.viewerImagePreview[src^="blob:"]');
+       const original=slide?.querySelector('.viewerImageFull[alt="QA-GRID.jpg"]');
        return preview && preview.naturalWidth>0 && original && !original.classList.contains('is-ready') &&
-         !document.body.textContent.includes('Cargando fotografía');
+         !slide.querySelector('.viewerImageError[role="status"]');
      },'repaired preview paints before a deliberately delayed original');
      await waitUntil(()=>Boolean(document.querySelector('.viewerImageFull.is-ready[alt="QA-GRID.jpg"]')),'original replaces the repaired preview');
      check('Recovered photo opens with an immediate preview and a full resolution image',document.querySelector('.viewerImageFull.is-ready[alt="QA-GRID.jpg"]').naturalWidth>0);
@@ -599,7 +600,11 @@ const harness=String.raw`(function(){
      check('Deleting open AUDIO folder preserves the playable MP3 and parent navigation',
        document.querySelector('.hnAudioLibraryRecordButton').textContent.includes('QA-MAMBO.mp3') &&
        !document.querySelector('.hnAudioFolderOptions'));
-   } catch(e){failure=String(e?.stack||e);}
+   } catch(e){
+     failure=String(e?.stack||e);
+     const slide=document.querySelector('.mediaViewerSlide[aria-label="QA-GRID.jpg"]');
+     if(slide)failure+=JSON.stringify([...slide.querySelectorAll('img, [role="status"]')].map(el=>[el.className,el.naturalWidth,el.src?.startsWith('blob:'),el.textContent]));
+   }
    const result=document.createElement('pre');
    result.id='qa-gallery-browser-result';
    // The long JSON result is machine-readable only. Keeping this <pre> visible
