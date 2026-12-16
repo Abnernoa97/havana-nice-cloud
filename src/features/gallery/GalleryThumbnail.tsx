@@ -196,7 +196,8 @@ export default function GalleryThumbnail({
     if(!repairKey||!node)return;
     const controller=new AbortController();
     void import('../../services/drime-grid-recovery').then(m=>
-      m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}),identity)
+      m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}),identity,
+        proof&&authenticatedItem ? (blob,generation)=>retainDecodedDrimeThumbnail(authenticatedItem,blob,generation) : undefined)
     ).catch(()=>{if(!controller.signal.aborted)recordDiagnosticAction('thumbnailError');});
     return ()=>{controller.abort();setRepaired(undefined);};
   },[repairKey,identity]);

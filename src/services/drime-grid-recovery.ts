@@ -90,7 +90,7 @@ async function decode(blob:Blob,signal:AbortSignal) {
   }
 }
 
-type Outcome = {image?:Blob; missing?:boolean; wait?:number; limited?:boolean};
+type Outcome = {image?:Blob; storedCandidate?:Blob; missing?:boolean; wait?:number; limited?:boolean};
 async function checkThumbnail(url:string,signal:AbortSignal,progress:(bytes:number)=>void):Promise<Outcome> {
   const r=await fetch(url,{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal});
   const length=Number(r.headers.get('content-length'));
@@ -123,8 +123,17 @@ async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:numbe
   // A native <img> error carries no status. Recheck its exact descriptor
   // before consulting the vendor. A denial or a timeout is never a 404.
   let result=await checkThumbnail(hint?url+'&drimeImage='+encodeURIComponent(hint)+'&retry=grid':url,signal,progress);
+  // Preserve only the bytes from the exact private sidecar route. The
+  // existing offline writer still verifies the descriptor, size, SHA-256,
+  // consent and quota before any physical write. Re-encoded pixels are not it.
+  const storedCandidate=hint&&item.mimeType.startsWith('image/')&&
+    result.image?.type==='image/jpeg'&&result.image.size===item.drimeThumbnail?.size
+    ? result.image : undefined;
   if (hint && result.missing) result=await checkThumbnail(url+'&retry=vendor',signal,progress);
-  if (result.image) return {image:await decode(result.image,signal)??undefined};
+  if (result.image) {
+    const image=await decode(result.image,signal)??undefined;
+    return {image,...(image&&storedCandidate?{storedCandidate}:{})};
+  }
   if (!result.missing) return result;
   signal.throwIfAborted();
   const source={url:mediaSourceUrl(item,'content',true),size:item.size,mime:item.mimeType,progress};
@@ -134,7 +143,8 @@ async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:numbe
 /** Each tile owns its URL. Recheck the shared session after waiting so
  * a second album cover never has to download the same repaired image. */
 export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageElement,
-    lifetime:AbortSignal,receive:(url:string)=>void,route?:string) {
+    lifetime:AbortSignal,receive:(url:string)=>void,route?:string,
+    retainStored?:(blob:Blob,generation:number)=>void) {
   if (lifetime.aborted || !key) return;
   const generation=memory.generation;
   let controller:AbortController|undefined, timer:number|undefined, url:string|undefined;
@@ -180,7 +190,14 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
       const result=await recover(item,own.signal,progress);
       if (result.limited && result.wait) pausedUntil=Math.max(pausedUntil,Date.now()+result.wait);
       if (!eligible() || own.signal.aborted) return;
-      if (result.image) publish(key,result.image,generation);
+      if (result.image) {
+        publish(key,result.image,generation);
+        // The tile already has decoded pixels. Only the authenticated caller
+        // can offer the original sidecar bytes to the existing private writer.
+        if (result.storedCandidate && generation===memory.generation) {
+          try {retainStored?.(result.storedCandidate,generation);} catch { /* Display is independent of storage. */ }
+        }
+      }
       else if (result.wait && attempts++<1) retry(result.wait);
     } catch (error) {
       if (error instanceof GridRateLimit && !error.local) pausedUntil=Math.max(pausedUntil,Date.now()+error.wait);

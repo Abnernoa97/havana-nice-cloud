@@ -687,8 +687,8 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
 test('Drime grid retries a stored derivative separately, samples only on missing vendor images and never on denials or throttling',async()=>{
  const recovery=readFileSync('src/services/drime-grid-recovery.ts','utf8');
  const sampleUrl=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
- const {recover}=await import(moduleUrl("import {GridRateLimit} from '"+sampleUrl+"';import {mediaSourceUrl} from '"+originalMediaUrl+"';import {drimeCachedSnapshotHint} from '"+edgeUrl+"';\n"+
-   'const decode=()=>{};const readGridSample=()=>{throw Error("sample")};\n'+recovery.slice(recovery.indexOf('type Outcome'),recovery.indexOf('/** Each tile'))+'\nexport {recover};'));
+ const {recover}=await import(moduleUrl("import {GridRateLimit,readGridBytes} from '"+sampleUrl+"';import {mediaSourceUrl} from '"+originalMediaUrl+"';import {drimeCachedSnapshotHint} from '"+edgeUrl+"';\n"+
+   'const decode=async()=>new Blob([new Uint8Array([255,216,255,217])],{type:"image/jpeg"});const readGridSample=()=>{throw Error("sample")};\n'+recovery.slice(recovery.indexOf('type Outcome'),recovery.indexOf('/** Each tile'))+'\nexport {recover};'));
  const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:10,uploadedAt:'2026-12-15T00:00:00Z'};
  const saved=globalThis.fetch,signal=new AbortController().signal;
  let calls=[],status=404,headers={};
@@ -707,6 +707,17 @@ test('Drime grid retries a stored derivative separately, samples only on missing
   status=404;headers={'x-hn-drime-upstream-status':'404'};calls=[];
   await assert.rejects(recover({...item,drimeThumbnail:{remoteId:'234',remoteHash:'thumb',size:100,sha256:'a'.repeat(64)}},signal),/sample/);
   assert.equal(calls.length,2);assert.match(calls[0],/drimeImage=/);assert.doesNotMatch(calls[1],/drimeImage=/);assert.match(calls[1],/retry=vendor/);
+  const official=new Blob([new Uint8Array([255,216,1,2,255,217])],{type:'image/jpeg'});
+  const linked={...item,drimeThumbnail:{remoteId:'234',remoteHash:'thumb',size:official.size,sha256:'a'.repeat(64)}};
+  const response=()=>new Response(official,{headers:{'content-type':'image/jpeg','content-length':String(official.size)}});
+  calls=[];globalThis.fetch=async url=>{calls.push(url);return response();};
+  let out=await recover(linked,signal);assert.equal(calls.length,1);assert.match(calls[0],/drimeImage=/);
+  assert.equal(out.image.size,4);assert.deepEqual(await out.storedCandidate.arrayBuffer(),await official.arrayBuffer());
+  out=await recover({...linked,mimeType:'video/mp4'},signal);assert.equal(out.storedCandidate,undefined);
+  out=await recover({...linked,drimeThumbnail:{...linked.drimeThumbnail,size:5}},signal);assert.equal(out.storedCandidate,undefined);
+  out=await recover(item,signal);assert.equal(out.storedCandidate,undefined);
+  calls=[];globalThis.fetch=async url=>{calls.push(url);return url.includes('drimeImage=')?new Response(null,{status:404}):response();};
+  out=await recover(linked,signal);assert.equal(calls.length,2);assert.ok(out.image);assert.equal(out.storedCandidate,undefined);
   assert.match(recovery,/key:'grid:'\+key/);
   assert.doesNotMatch(recovery,/offerVerifiedDrimeThumbnail|localStorage|indexedDB|\.play\(/);
  } finally {globalThis.fetch=saved;}
@@ -837,6 +848,34 @@ test('Drime grid isolates local deferrals and honors global vendor cooldown acro
    }finally{controllers.forEach(c=>c.abort());await tick(0);}
   }
  }finally{globalThis.fetch=saved;t.mock.timers.reset();}
+});
+
+test('Drime grid hands the existing writer only original private JPEG bytes after successful decode',async t=>{
+ const sample=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const memory=moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(originalMediaUrl)));
+ let code=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ for(const [path,uri] of [['./drime-thumbnail-memory',memory],['./original-media-url',originalMediaUrl],['./drime-grid-media',sample],['../../integrations/drime/edge-thumbnail',edgeUrl]])code=code.replace("'"+path+"'",JSON.stringify(uri));
+ code=code.slice(0,code.indexOf('async function decode('))+'async function decode(blob){return new Blob([new Uint8Array([255,216,255,217])],{type:"image/jpeg"});}\n'+code.slice(code.indexOf('type Outcome'));
+ const {watchGridPreview}=await import(moduleUrl('const window=globalThis,document=new EventTarget(),navigator={onLine:true};\n'+code));
+ const {drimeSessionThumbnailMemory:mem}=await import(memory);
+ const official=new Blob([new Uint8Array([255,216,1,2,255,217])],{type:'image/jpeg'});
+ const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:8,uploadedAt:'2026-12-15T00:00:00Z',drimeThumbnail:{remoteId:'234',remoteHash:'thumb',size:official.size,sha256:'a'.repeat(64)}};
+ const saved=globalThis.fetch,controllers=[],received=[],retained=[],calls=[];
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
+ try{
+  globalThis.fetch=async url=>{calls.push(url);return new Response(official,{headers:{'content-type':'image/jpeg','content-length':String(official.size)}});};
+  const start=(key,record)=>{
+   const c=new AbortController();controllers.push(c);
+   watchGridPreview(key,record,{isConnected:true},c.signal,url=>received.push(url),key,(blob,generation)=>retained.push({blob,generation}));
+  };
+  start('exact',item);t.mock.timers.tick(250);for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
+  assert.equal(calls.length,1);assert.equal(received.length,1);assert.equal(retained.length,1);
+  assert.equal(retained[0].generation,mem.generation);
+  assert.deepEqual(await retained[0].blob.arrayBuffer(),await official.arrayBuffer());
+  assert.equal(mem.get(mem.gridProof('exact')).size,4);
+  start('legacy',{...item,drimeThumbnail:undefined});t.mock.timers.tick(250);for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));
+  assert.equal(calls.length,2);assert.equal(received.length,2);assert.equal(retained.length,1);
+ }finally{controllers.forEach(c=>c.abort());globalThis.fetch=saved;t.mock.timers.reset();}
 });
 
 test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixels separate from offline receipts and other sessions',async()=>{
