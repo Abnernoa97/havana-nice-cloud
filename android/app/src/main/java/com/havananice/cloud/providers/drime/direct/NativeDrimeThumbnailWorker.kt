@@ -15,9 +15,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.launch
+import java.util.concurrent.locks.ReentrantLock
 
 /** Uses the existing private thumbnail encoder and receipt protocol.
  * No original upload, no master mutation, no replacement of the upload work.
@@ -37,18 +35,16 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             storageProvider = "drime", drimeSha256 = hash, drimeDirectV2 = true)
         if (!eligible(item)) return@withContext Result.failure()
         if (done(applicationContext, id)) return@withContext Result.success()
-        queue.run(mime.startsWith("video/")) {
-            if (isStopped) return@run Result.retry()
-            if (done(applicationContext, id)) return@run Result.success()
-            process(item, hash)
+        // Independent of the original queue: a completed item must become visible
+        // while subsequent originals are transferring. Only one thumbnail lane.
+        if (!lane.tryLock()) {
+            NativeDrimeUploadTiming.measure("sidecarBusy") { Unit }
+            return@withContext Result.retry()
         }
-    }
-
-    private fun process(item: QueueItem, hash: String): Result {
-        val id = item.id
-        return try {
+        try {
+            if (done(applicationContext, id)) return@withContext Result.success()
             val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
-                ?.takeIf { it.isNotBlank() } ?: return Result.retry()
+                ?: return@withContext Result.retry()
             // On recovery first look for the exact prior sidecar receipt.
             // A retained DONE item may have lost only its local receipt (process death,
             // previous WorkManager history pruned). Recover the remote proof first.
@@ -59,7 +55,7 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             else "new"
             if (recovered in setOf("attached", "already")) {
                 recordDone(applicationContext, id)
-                return Result.success()
+                return@withContext Result.success()
             }
             // A pending recovery is not evidence that a derivative is absent.
             // Do not rehash the entire local video or regenerate a JPEG while
@@ -67,36 +63,33 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             // Legacy cores use rejected for no prior intent; the normal
             // authenticated creation path still verifies the full source hash.
             if (recovered == "pending") {
-                return if (runAttemptCount >= 8) Result.failure() else Result.retry()
+                return@withContext if (runAttemptCount >= 8) Result.failure() else Result.retry()
             }
             // A changed source cannot be used for a thumbnail of the confirmed master.
             if (NativeDrimeUploadTiming.measure("sidecarHash") {
                     NativeDrimeSource(applicationContext, item) { isStopped }.checksum()
                 } != hash)
-                return Result.failure()
-            if (isStopped) return Result.retry()
+                return@withContext Result.failure()
+            if (isStopped) return@withContext Result.retry()
             when (NativeDrimeUploadTiming.measure("sidecarAttach") {
                 NativeDrimeDirectApi.tryThumbnail(applicationContext, item, cookie)
             }) {
                 "attached", "already" -> { recordDone(applicationContext, id); Result.success() }
-                // Retry transient decoder failures while the private source
-                // is still available. The next attempt checks the receipt first.
-                "unavailable" -> if (runAttemptCount < 2) Result.retry() else Result.failure()
-                "rejected" -> Result.failure()
+                "unavailable", "rejected" -> Result.failure()
                 else -> if (runAttemptCount >= 8) Result.failure() else Result.retry()
             }
         } catch (e: CancellationException) { throw e }
         catch (_: UploadSourceUnavailable) { Result.failure() }
         catch (_: Exception) { if (runAttemptCount >= 8) Result.failure() else Result.retry() }
+        finally { lane.unlock() }
     }
 
     companion object {
-        private val queue = NativeDrimeThumbnailQueue()
-        private val recovering = AtomicBoolean(false)
+        private val lane = ReentrantLock()
         private const val PREFS = "hn_drime_thumbnail_receipts"
         private fun done(context: Context, id: String) =
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(id, false)
-        internal fun recordDone(context: Context, id: String) {
+        private fun recordDone(context: Context, id: String) {
             context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean(id, true).apply()
         }
         internal fun eligible(item: QueueItem) = item.state == "DONE" &&
@@ -120,19 +113,9 @@ class NativeDrimeThumbnailWorker(context: Context, params: WorkerParameters) :
             }
         }
 
-        // Foreground recovery only inspects the retained local queue. A burst
-        // of Activity resumes must not schedule the same batch on the UI thread.
+        // Migration for the completed items still retained by the existing local queue.
         internal fun recoverCompleted(context: Context) {
-            if (!recovering.compareAndSet(false, true)) return
-            val app = context.applicationContext
-            CoroutineScope(Dispatchers.IO).launch {
-                try {
-                    val retained = runCatching { UploadStore.readAll(app) }.getOrNull() ?: return@launch
-                    for (item in retained) enqueue(app, item, recoverReceiptFirst = true)
-                } finally {
-                    recovering.set(false)
-                }
-            }
+            UploadStore.readAll(context).filter(::eligible).forEach { enqueue(context, it, recoverReceiptFirst = true) }
         }
     }
 }

@@ -29,8 +29,6 @@ class NativeDrimeDerivativeRecoveryWorker(context: Context, params: WorkerParame
         val cookie = CookieManager.getInstance().getCookie(AppConfig.BASE_URL)
         val status = if (cookie.isNullOrBlank()) "pending" else
             NativeDrimeDirectApi.recoverDerivative(applicationContext, id, kind, cookie)
-        if (kind == "thumbnail" && status in setOf("attached", "already"))
-            NativeDrimeThumbnailWorker.recordDone(applicationContext, id)
         if (status in setOf("attached", "already", "rejected")) Result.success()
         else if (runAttemptCount >= 3) Result.failure()
         else Result.retry()
