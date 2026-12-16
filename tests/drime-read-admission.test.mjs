@@ -699,6 +699,8 @@ test('Drime grid retries a stored derivative separately, samples only on missing
    assert.equal(!!result.wait,[429,503,504].includes(status));
    if(status===429)assert.deepEqual(result,{limited:true,wait:60000});
   }
+  status=429;headers={'retry-after':'47','x-hn-drime-admission':'local'};calls=[];
+  assert.deepEqual(await recover(item,signal),{limited:false,wait:47000});assert.equal(calls.length,1);
   status=502;headers={'x-hn-drime-upstream-status':'403'};assert.deepEqual(await recover(item,signal),{});
   status=404;headers={'x-hn-drime-upstream-status':'404'};calls=[];
   await assert.rejects(recover({...item,drimeThumbnail:{remoteId:'234',remoteHash:'thumb',size:100,sha256:'a'.repeat(64)}},signal),/sample/);
@@ -739,7 +741,8 @@ test('Drime grid bounds MP4 tail reads, checks original size, status, MIME and r
   const small=Buffer.from(await sample.arrayBuffer());assert.equal(small.length,prefix+8);
   assert.equal(small.readUInt32BE(8),prefix-8);assert.equal(small.toString('ascii',prefix+4),'moov');assert.equal(bytes.readUInt32BE(8),tail-8);
   for(status of [200,401,403,409,416])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
-  status=429;override={'retry-after':'47'};await assert.rejects(readGridSample(source,signal),{message:'grid_rate_limit',wait:47000});
+  status=429;override={'retry-after':'47'};await assert.rejects(readGridSample(source,signal),{message:'grid_rate_limit',wait:47000,local:false});
+  override={'retry-after':'47','x-hn-drime-admission':'local'};await assert.rejects(readGridSample(source,signal),{message:'grid_rate_limit',wait:47000,local:true});
   status=206;
   for(override of [{'content-range':'bytes 0-1/2'},{'content-type':'text/html'},{'content-length':'3'}])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
   await assert.rejects(readGridSample(source,AbortSignal.abort()),/invalid_slice/);
@@ -785,6 +788,51 @@ test('Drime grid keeps flowing responses past 20s, aborts idle ones and never re
    const gone=start('gone');await tick(250);gone.abort();await tick(0);
    assert.equal(signal.aborted,true);await tick(30000);assert.equal(reads,3);
  }finally{controllers.forEach(c=>c.abort());globalThis.fetch=saved;t.mock.timers.reset();}
+});
+
+test('Drime grid isolates local deferrals and honors global vendor cooldown across visible tiles',async t=>{
+ const sample=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const memory=moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(originalMediaUrl)));
+ let code=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ for(const [path,uri] of [['./drime-thumbnail-memory',memory],['./original-media-url',originalMediaUrl],['./drime-grid-media',sample],['../../integrations/drime/edge-thumbnail',edgeUrl]])code=code.replace("'"+path+"'",JSON.stringify(uri));
+ const saved=globalThis.fetch;
+ const tick=async ms=>{t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve));};
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
+ try{
+  for(const local of [true,false])for(const ranged of [false,true]){
+   const {watchGridPreview,doc}=await import(moduleUrl('const window=globalThis,document=new EventTarget(),navigator={onLine:true};export const doc=document;\n'+code+'\n// scenario '+local+ranged));
+   const calls=[],controllers=[];
+   let deferred=false;
+   globalThis.fetch=async url=>{
+    const id=new URL(url,'https://test.invalid').searchParams.get('drimeId');
+    const range=url.includes('/content?');
+    calls.push({id,range,t:Date.now()});
+    if(id==='123'&&!deferred){
+     if(ranged&&!range)return new Response(null,{status:404});
+     deferred=true;
+     return new Response(null,{status:429,headers:{'retry-after':'2',...(local?{'x-hn-drime-admission':'local'}:{})}});
+    }
+    return new Response(null,{status:403});
+   };
+   const watch=id=>{
+    const c=new AbortController();controllers.push(c);
+    watchGridPreview('proof'+id,{key:'drime:'+id,accountId:'drime:primary',storageProvider:'drime',remoteId:id,remoteHash:'hash',mimeType:'image/jpeg',size:8,uploadedAt:'2026-12-15T00:00:00Z'},{isConnected:true},c.signal,()=>assert.fail('unexpected pixels'));
+   };
+   try{
+    watch('123');watch('456');await tick(250);
+    const first=calls[0].t;
+    assert.equal(calls.some(c=>c.id==='456'),local);
+    doc.hidden=true;doc.dispatchEvent(new Event('visibilitychange'));await tick(200);
+    doc.hidden=false;doc.dispatchEvent(new Event('visibilitychange'));await tick(250);
+    assert.equal(calls.filter(c=>c.id==='123'&&!c.range).length,1);
+    await tick(1900);await tick(250);
+    assert.equal(calls.filter(c=>c.id==='123'&&!c.range).length,2);
+    assert.ok(calls.filter(c=>c.id==='123'&&!c.range)[1].t-first>=2000);
+    assert.ok(calls.some(c=>c.id==='456'));
+    assert.equal(calls.filter(c=>c.range).length,ranged?1:0);
+   }finally{controllers.forEach(c=>c.abort());await tick(0);}
+  }
+ }finally{globalThis.fetch=saved;t.mock.timers.reset();}
 });
 
 test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixels separate from offline receipts and other sessions',async()=>{

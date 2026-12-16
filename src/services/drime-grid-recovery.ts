@@ -104,7 +104,10 @@ async function checkThumbnail(url:string,signal:AbortSignal,progress:(bytes:numb
   const upstream=r.headers.get('x-hn-drime-upstream-status');
   if (upstream==='401' || upstream==='403') return {};
   if (r.status===404 && (!upstream || upstream==='404')) return {missing:true};
-  if (r.status===429) return {limited:true,wait:new GridRateLimit(r).wait};
+  if (r.status===429) {
+    const limit=new GridRateLimit(r);
+    return {limited:!limit.local,wait:limit.wait};
+  }
   if (r.status===408 || r.status>=500) {
     const seconds=Number(r.headers.get('retry-after') || 2);
     if (Number.isFinite(seconds) && seconds>=0 && seconds<=3600) return {wait:1000*Math.max(1,seconds)};
@@ -135,7 +138,7 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
   if (lifetime.aborted || !key) return;
   const generation=memory.generation;
   let controller:AbortController|undefined, timer:number|undefined, url:string|undefined;
-  let visible=false, attempts=0;
+  let visible=false, attempts=0, retryNotBefore=0;
   let observer:IntersectionObserver|undefined;
   const group=listeners.get(key)??new Set<()=>void>();
   const valid=()=>!lifetime.aborted && generation===memory.generation && node.isConnected && navigator.onLine!==false;
@@ -153,7 +156,11 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
   const eligible=()=>valid() && visible && !document.hidden && !url;
   const schedule=(ms:number)=>{
     window.clearTimeout(timer);
-    if (eligible()) timer=window.setTimeout(()=>{if (eligible()) {waiting.add(run);drain();}},ms);
+    if (eligible()) timer=window.setTimeout(()=>{if (eligible()) {waiting.add(run);drain();}},Math.max(ms,retryNotBefore-Date.now()));
+  };
+  const retry=(ms:number)=>{
+    retryNotBefore=Date.now()+ms;
+    schedule(ms);
   };
   const run=async()=>{
     read();
@@ -170,17 +177,17 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     progress(0);
     try {
       const result=await recover(item,own.signal,progress);
-      if (result.limited && result.wait) pausedUntil=Date.now()+result.wait;
+      if (result.limited && result.wait) pausedUntil=Math.max(pausedUntil,Date.now()+result.wait);
       if (!eligible() || own.signal.aborted) return;
       if (result.image) publish(key,result.image,generation);
-      else if (result.wait && attempts++<1) schedule(result.wait);
+      else if (result.wait && attempts++<1) retry(result.wait);
     } catch (error) {
-      if (error instanceof GridRateLimit) pausedUntil=Date.now()+error.wait;
+      if (error instanceof GridRateLimit && !error.local) pausedUntil=Math.max(pausedUntil,Date.now()+error.wait);
       if (controller!==own || !eligible() || attempts++>=1) return;
       // A decode failure or a mismatched range cannot improve by downloading
       // the same bytes twice. Retry only transport failures and timeouts.
-      if (error instanceof GridRateLimit) schedule(error.wait);
-      else if (!received && (own.signal.aborted || error instanceof TypeError)) schedule(2500);
+      if (error instanceof GridRateLimit) retry(error.wait);
+      else if (!received && (own.signal.aborted || error instanceof TypeError)) retry(2500);
     } finally {
       window.clearTimeout(timeout);
       if (controller===own) controller=undefined;

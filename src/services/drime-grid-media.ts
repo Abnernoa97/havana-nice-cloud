@@ -10,8 +10,10 @@ const PHOTO_LIMIT = 32 * 1024 * KiB;
 
 export class GridRateLimit extends Error {
   readonly wait:number;
+  readonly local:boolean;
   constructor(response:Response) {
     super('grid_rate_limit');
+    this.local=response.headers.get('x-hn-drime-admission')==='local';
     const seconds=Number(response.headers.get('retry-after')||60);
     this.wait=1000*(Number.isFinite(seconds)?Math.min(3600,Math.max(1,seconds)):60);
   }
