@@ -55,6 +55,7 @@ let syntheticAudioFolderDeleted=false;
 // Solid green, two 48x48 VP9 frames, generated locally for the missing-poster case.
 const repairVideo=Buffer.from('GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAHPEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHGTbuMU6uEElTDZ1OsggETTbuMU6uEHFO7a1OsggG57AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmoCrXsYMPQkBNgIRMYXZmV0GETGF2ZkSJiEBUAAAAAAAAFlSua8iuAQAAAAAAAD/XgQFzxYgAAAAAAAAAAZyBACK1nIN1bmSIgQCGhVZfVlA5g4EBI+ODhAJiWgDgkLCBMLqBMJqBAlWwhFW5gQESVMNn1HNz0WPAi2PFiAAAAAAAAAABZ8icRaOHRU5DT0RFUkSHj0xhdmMgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDAuMDgwMDAwMDAwAB9DtnXI54EAo66BAACAgkmDQgAC8AL2ADgkHBhKAAAwYAAAHN///DmIAAR////7im3////+IiAAo5OBACgAhgBAkpwAUAAAAyAAAFRwHFO7a5G7j7OBALeK94EB8YIBbPCBAw==','base64');
 const repairRanges=[];
+let repairPhotoOpens=0;
 const items=[
  {key:'qa-drime-photo',remoteId:'900001',accountId:'drime:primary',accountEmail:'Drime Cloud',storageProvider:'drime',name:'QA-DRIME-RECOVERY.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
  {key:'qa-photo',remoteId:'qa-photo-id',accountId:account.id,accountEmail:account.email,name:'QA-SAMPLE-PHOTO.jpg',size:1024,mimeType:'image/jpeg',eventName:'QA',folderKey:folder.key,uploadedAt:timestamp},
@@ -165,6 +166,17 @@ const harness=String.raw`(function(){
      });
      await waitUntil(recovered,'visible missing Drime JPEG and video poster decoded from bounded ranges');
      check('Missing Drime tiles recover actual pixels after HTTP 404',recovered());
+     document.querySelector('[data-media-key="drime:qa-grid-0"] .mediaOpenButton').click();
+     await waitUntil(()=>{
+       const preview=document.querySelector('.viewerImagePreview[src^="blob:"]');
+       const original=document.querySelector('.viewerImageFull[alt="QA-GRID.jpg"]');
+       return preview && preview.naturalWidth>0 && original && !original.classList.contains('is-ready') &&
+         !document.body.textContent.includes('Cargando fotografía');
+     },'repaired preview paints before a deliberately delayed original');
+     await waitUntil(()=>Boolean(document.querySelector('.viewerImageFull.is-ready[alt="QA-GRID.jpg"]')),'original replaces the repaired preview');
+     check('Recovered photo opens with an immediate preview and a full resolution image',document.querySelector('.viewerImageFull.is-ready[alt="QA-GRID.jpg"]').naturalWidth>0);
+     document.querySelector('button[aria-label="Volver"]').click();
+     await waitUntil(()=>!document.querySelector('.mediaCarousel')&&recovered(),'repaired photos and posters on viewer return');
      // Verify search filters actual media cards, not just input visibility.
      document.querySelector('button[aria-label="Buscar"]').click();
      const mediaSearch=await waitFor('.gallerySearchBar input');
@@ -713,6 +725,14 @@ const server=createServer((req,res)=>{
       res.writeHead(404,{'content-type':'application/json','x-hn-drime-upstream-status':'404','cache-control':'no-store'});
       res.end('{"error":"drime_thumbnail_provider_failed"}');return;
     }
+    if(!video&&!req.headers.range){
+      repairPhotoOpens++;
+      setTimeout(()=>{
+        res.writeHead(200,{'content-type':'image/jpeg','content-length':String(body.length),'cache-control':'no-store'});
+        res.end(body);
+      },1300);
+      return;
+    }
     if(req.headers.range!=='bytes=0-'+(body.length-1)){res.writeHead(416);res.end();return;}
     repairRanges.push(grid[1]);
     res.writeHead(206,{'content-type':video?'video/webm':'image/jpeg','content-length':String(body.length),
@@ -769,6 +789,7 @@ try{
    syntheticAudioFolderDeleted=false;
    parityOriginalRequests.length=0;
    repairRanges.length=0;
+   repairPhotoOpens=0;
    const screenshotPath=process.env.HNC_CAPTURE_REACT_GALLERY_SCREENSHOTS==='1'
      ? join(root,'artifacts/react-gallery-browser-qa',width===390?'mobile-react-390.png':'desktop-react-1280.png')
      : null;
@@ -778,6 +799,7 @@ try{
    const ok=marker[0].startsWith('PASS ');
    assert.ok(ok,name+': '+marker[1].slice(0,6000));
    const checks=JSON.parse(marker[1].replace(/&quot;/g,'"').replace(/&amp;/g,'&'));
+   assert.equal(repairPhotoOpens,1,name+': only the active photo loads one original');
    assert.deepEqual(repairRanges.sort(),['0','1'],name+': one bounded read per missing item across remounts');
    assert.equal(parityOriginalRequests.length,1,name+': exact synthetic server original HTTP count '+JSON.stringify(parityOriginalRequests));
    assert.match(parityOriginalRequests[0],/qa-parity-drime-30-/,name+': only intentional zoom in the 30-photo album requests an original');

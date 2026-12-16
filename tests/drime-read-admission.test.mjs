@@ -684,7 +684,8 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
 
 test('Drime grid retries a stored derivative separately, samples only on missing vendor images and never on denials or throttling',async()=>{
  const recovery=readFileSync('src/services/drime-grid-recovery.ts','utf8');
- const {recover}=await import(moduleUrl("import {mediaSourceUrl} from '"+originalMediaUrl+"';import {drimeCachedSnapshotHint} from '"+edgeUrl+"';\n"+
+ const sampleUrl=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const {recover}=await import(moduleUrl("import {GridRateLimit} from '"+sampleUrl+"';import {mediaSourceUrl} from '"+originalMediaUrl+"';import {drimeCachedSnapshotHint} from '"+edgeUrl+"';\n"+
    'const readGridSample=()=>{throw Error("sample")};\n'+recovery.slice(recovery.indexOf('type Outcome'),recovery.indexOf('/** Each tile'))+'\nexport {recover};'));
  const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:10,uploadedAt:'2026-12-15T00:00:00Z'};
  const saved=globalThis.fetch,signal=new AbortController().signal;
@@ -696,6 +697,7 @@ test('Drime grid retries a stored derivative separately, samples only on missing
   for(status of [400,401,403,409,415,429,503,504]) {
    calls=[];const result=await recover(item,signal);assert.equal(calls.length,1);
    assert.equal(!!result.wait,[429,503,504].includes(status));
+   if(status===429)assert.deepEqual(result,{limited:true,wait:60000});
   }
   status=502;headers={'x-hn-drime-upstream-status':'403'};assert.deepEqual(await recover(item,signal),{});
   status=404;headers={'x-hn-drime-upstream-status':'404'};calls=[];
@@ -728,7 +730,8 @@ test('Drime grid bounds MP4 tail reads, checks original size, status, MIME and r
   assert.deepEqual(calls,['bytes=0-'+(prefix-1),'bytes='+tail+'-'+(size-1)]);
   const small=Buffer.from(await sample.arrayBuffer());assert.equal(small.length,prefix+8);
   assert.equal(small.readUInt32BE(8),prefix-8);assert.equal(small.toString('ascii',prefix+4),'moov');assert.equal(bytes.readUInt32BE(8),tail-8);
-  for(status of [200,401,403,409,416,429])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
+  for(status of [200,401,403,409,416])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
+  status=429;override={'retry-after':'47'};await assert.rejects(readGridSample(source,signal),{message:'grid_rate_limit',wait:47000});
   status=206;
   for(override of [{'content-range':'bytes 0-1/2'},{'content-type':'text/html'},{'content-length':'3'}])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
   await assert.rejects(readGridSample(source,AbortSignal.abort()),/invalid_slice/);

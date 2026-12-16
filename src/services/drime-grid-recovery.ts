@@ -1,17 +1,24 @@
 import { drimeSessionThumbnailMemory as memory } from './drime-thumbnail-memory';
 import { mediaSourceUrl } from './original-media-url';
 import type { MediaRecord } from './media-types';
-import { readGridSample } from './drime-grid-media';
+import { GridRateLimit, readGridSample } from './drime-grid-media';
 import { drimeCachedSnapshotHint } from '../../integrations/drime/edge-thumbnail';
 
 // Run only for a missing/failed Drime tile. Ordinary authenticated thumbnails,
 // Google Drive, offline receipts and the original viewer bypass this queue.
 const waiting=new Set<()=>Promise<void>>();
-let busy=false;
+let busy=false, pausedUntil=0;
+let wake:number|undefined;
 function drain() {
   if (busy) return;
   const next=waiting.values().next().value;
   if (!next) return;
+  const pause=pausedUntil-Date.now();
+  if (pause>0) {
+    window.clearTimeout(wake);
+    wake=window.setTimeout(drain,pause);
+    return;
+  }
   waiting.delete(next);
   busy=true;
   void next().catch(()=>{}).finally(()=>{busy=false;drain();});
@@ -83,7 +90,7 @@ async function decode(blob:Blob,signal:AbortSignal) {
   }
 }
 
-type Outcome = {image?:Blob; missing?:boolean; wait?:number};
+type Outcome = {image?:Blob; missing?:boolean; wait?:number; limited?:boolean};
 async function checkThumbnail(url:string,signal:AbortSignal):Promise<Outcome> {
   const r=await fetch(url,{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal});
   const length=Number(r.headers.get('content-length'));
@@ -97,8 +104,9 @@ async function checkThumbnail(url:string,signal:AbortSignal):Promise<Outcome> {
   const upstream=r.headers.get('x-hn-drime-upstream-status');
   if (upstream==='401' || upstream==='403') return {};
   if (r.status===404 && (!upstream || upstream==='404')) return {missing:true};
-  if (r.status===429 || r.status===408 || r.status>=500) {
-    const seconds=Number(r.headers.get('retry-after') || (r.status===429 ? 60 : 2));
+  if (r.status===429) return {limited:true,wait:new GridRateLimit(r).wait};
+  if (r.status===408 || r.status>=500) {
+    const seconds=Number(r.headers.get('retry-after') || 2);
     if (Number.isFinite(seconds) && seconds>=0 && seconds<=3600) return {wait:1000*Math.max(1,seconds)};
   }
   return {};
@@ -155,11 +163,17 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     const timeout=window.setTimeout(()=>own.abort(),20000);
     try {
       const result=await recover(item,own.signal);
+      if (result.limited && result.wait) pausedUntil=Date.now()+result.wait;
       if (!eligible() || own.signal.aborted) return;
       if (result.image) publish(key,result.image,generation);
       else if (result.wait && attempts++<1) schedule(result.wait);
-    } catch {
-      if (controller===own && eligible() && attempts++<1) schedule(2500);
+    } catch (error) {
+      if (error instanceof GridRateLimit) pausedUntil=Date.now()+error.wait;
+      if (controller!==own || !eligible() || attempts++>=1) return;
+      // A decode failure or a mismatched range cannot improve by downloading
+      // the same bytes twice. Retry only transport failures and timeouts.
+      if (error instanceof GridRateLimit) schedule(error.wait);
+      else if (own.signal.aborted || error instanceof TypeError) schedule(2500);
     } finally {
       window.clearTimeout(timeout);
       if (controller===own) controller=undefined;

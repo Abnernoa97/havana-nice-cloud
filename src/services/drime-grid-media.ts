@@ -5,7 +5,16 @@ const KiB = 1024;
 const PHOTO_PREFIX = 96 * KiB;
 const VIDEO_PREFIX = 1536 * KiB;
 const VIDEO_METADATA = 1024 * KiB;
-export const PHOTO_LIMIT = 32 * 1024 * KiB;
+const PHOTO_LIMIT = 32 * 1024 * KiB;
+
+export class GridRateLimit extends Error {
+  readonly wait:number;
+  constructor(response:Response) {
+    super('grid_rate_limit');
+    const seconds=Number(response.headers.get('retry-after')||60);
+    this.wait=1000*(Number.isFinite(seconds)?Math.min(3600,Math.max(1,seconds)):60);
+  }
+}
 
 type Source = {url:string; size:number; mime:string};
 type Bytes = Uint8Array<ArrayBuffer>;
@@ -25,6 +34,7 @@ async function slice(source:Source, start:number, end:number, signal:AbortSignal
       response.headers.get('content-range')!=='bytes '+start+'-'+(end-1)+'/'+source.size ||
       (declared!==null && Number(declared)!==length)) {
     await body?.cancel().catch(()=>{});
+    if (response.status===429) throw new GridRateLimit(response);
     throw Error('unexpected_slice');
   }
   const bytes=new Uint8Array(length);
