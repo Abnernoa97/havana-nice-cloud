@@ -4,14 +4,17 @@
 
 ## 00 · Estado operativo y autoridad
 
+**Actualización operativa 16 dic 2026, 11:06 México (17:06:50 UTC).** PWA **1588**, 100% de tráfico verificado en Cloudflare; anterior **1581** disponible para reversión de código/activos. SHA funcional `64601c5815300fc0a5699583124f2fdee43a9613`, [CI 49853887984](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49853887984) ambos jobs success; build Cloudflare 9f594c02-f162-4e5a-a4e1-9e58a1c029a2, deployment ef69358e-5fb1-4f6a-94b1-4bff945bf23f. Cambios de galería/caché de miniaturas Drime y pruebas; mismo ETag Worker, runtime y 22 bindings. Preflight 0 eventos de transferencia coincidentes en últimos 5 min (no demuestra ausencia absoluta de transferencias directas); propietario autorizó continuar. Entrada privada abre en navegador sin sesión. Pendiente aceptación física de las miniaturas reales, comparación de reapertura y SQL observado; no borrar caché ni reinstalar. Android sin nueva APK.
+
+
 Único tablero vigente. Los demás capítulos son contratos, procedimientos y evidencia, no planes paralelos. Una versión o tarea antigua nunca prevalece sobre este índice. No confundir publicación, CI y aceptación física.
 
 | Referencia | Estado |
 |---|---|
-| Producción web/backend | Worker **1566**, 100% verificado 14 dic 21:11:47 UTC |
-| Reversión inmediata | Worker 1565; revertir código/activos no revierte datos |
+| Producción web/backend | Worker **1588**, 100% verificado 16 dic 17:06:50 UTC |
+| Reversión inmediata | Worker 1581; revertir código/activos no revierte datos |
 | Android | Manifiesto de lote aprobado 1.1.51, versionCode 53, non-debug, package com.havananice.cloud; no afirmar versión instalada en cada dispositivo |
-| Calidad del último código | [CI 49227526082](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49227526082), ambos jobs success |
+| Calidad del último código funcional | [CI 49853887984](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49853887984), ambos jobs success |
 | MOVE07 | Publicado 06:33:08 UTC; aceptación física pendiente |
 | SQL | 811964 lecturas / 30542 escrituras acumuladas de cuenta UTC 14 dic al 21:11:47; 16.24% / 30.54% de cuotas 5M / 100k. No coste aislado de cada operación |
 | Repositorio | main, protected=false en API GitHub al corte; no presumir reglas administrativas adicionales |
