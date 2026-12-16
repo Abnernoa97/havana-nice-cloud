@@ -171,7 +171,7 @@ assert.match(grid,/const candidateSrc=repairKey\?undefined:normalCandidateSrc/);
 assert.match(grid,/const repairKey=canReadDirect && normalCandidateSrc===remoteSrc/);
 assert.match(grid,/const srcBase = repairKey \? \(repaired\?\.id===identity\?repaired.url:undefined\)/);
 const repair=readFileSync('src/services/drime-grid-recovery.ts','utf8');
-assert.match(repair,/if \(hint && result.missing\) result=await checkThumbnail\(url\+'&retry=vendor',signal\)/);
+assert.match(repair,/if \(hint && result.missing\) result=await checkThumbnail\(url\+'&retry=vendor',signal,progress\)/);
 assert.match(repair,/if \(!result.missing\) return result;/);
 assert.doesNotMatch(repair,/retainDecodedDrimeThumbnail|offerVerifiedDrimeThumbnail|readLocalPhoto/);
 assert.match(repair,/key:'grid:'\+key/);

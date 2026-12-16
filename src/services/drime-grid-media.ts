@@ -3,6 +3,7 @@
 // bytes for another size. No storage, provider credentials or writes.
 const KiB = 1024;
 const PHOTO_PREFIX = 96 * KiB;
+const FIRST_FRAME = 256 * KiB;
 const VIDEO_PREFIX = 1536 * KiB;
 const VIDEO_METADATA = 1024 * KiB;
 const PHOTO_LIMIT = 32 * 1024 * KiB;
@@ -16,7 +17,7 @@ export class GridRateLimit extends Error {
   }
 }
 
-type Source = {url:string; size:number; mime:string};
+type Source = {url:string; size:number; mime:string; progress?:(bytes:number)=>void};
 type Bytes = Uint8Array<ArrayBuffer>;
 
 async function slice(source:Source, start:number, end:number, signal:AbortSignal):Promise<Bytes> {
@@ -37,6 +38,13 @@ async function slice(source:Source, start:number, end:number, signal:AbortSignal
     if (response.status===429) throw new GridRateLimit(response);
     throw Error('unexpected_slice');
   }
+  return readGridBytes(body,length,signal,source.progress);
+}
+
+// Use the same bounded reader for provider JPEGs and ranges. The gallery's
+// timeout measures inactivity, irrespective of the number of bytes requested.
+export async function readGridBytes(body:ReadableStream<Uint8Array>,length:number,signal:AbortSignal,
+    progress?:(bytes:number)=>void):Promise<Bytes>{
   const bytes=new Uint8Array(length);
   const reader=body.getReader();
   try {
@@ -47,6 +55,7 @@ async function slice(source:Source, start:number, end:number, signal:AbortSignal
       if (offset+value.length>length || signal.aborted) throw Error('oversized_slice');
       bytes.set(value,offset);
       offset+=value.length;
+      if (value.length) progress?.(value.length);
     }
     if (offset!==length) throw Error('incomplete_slice');
     return bytes;
@@ -106,23 +115,29 @@ function box(bytes:Bytes,pos:number) {
   return {type,size,big};
 }
 
-async function videoSample(source:Source, first:Bytes, signal:AbortSignal):Promise<Blob> {
-  const make=(parts:BlobPart[])=>new Blob(parts,{type:source.mime});
-  if (first.length===source.size || !/^(video\/mp4|video\/quicktime|video\/3gpp)$/.test(source.mime)) return make([first]);
-  for (let pos=0;pos<first.length;) {
+type Decoder=(sample:Blob,signal:AbortSignal)=>Promise<Blob|null>;
+
+// A failed short decode may need more bytes. Reuse the index and prefix,
+// requesting only the remaining interval within the existing budget.
+async function videoSample(source:Source,signal:AbortSignal,decode:Decoder) {
+  const end=Math.min(source.size,VIDEO_PREFIX);
+  const first=await slice(source,0,Math.min(end,FIRST_FRAME),signal);
+  let index:Bytes|undefined, mdat=0, extended=false;
+  const mp4=/^video\/(mp4|quicktime|3gpp)$/.test(source.mime);
+  for (let pos=0;mp4 && pos<first.length;) {
     const entry=box(first,pos);
     if (!entry || entry.type==='moov') break;
     const tail=pos+entry.size;
-    if (entry.type==='mdat' && tail>first.length && tail<source.size) {
-      const index=await slice(source,tail,Math.min(source.size,tail+VIDEO_METADATA),signal);
-      for (let at=0;at<index.length;) {
-        const atom=box(index,at);
-        if (!atom || at+atom.size>index.length) break;
+    if (entry.type==='mdat' && tail>end && tail<source.size) {
+      const bytes=await slice(source,tail,Math.min(source.size,tail+VIDEO_METADATA),signal);
+      for (let at=0;at<bytes.length;) {
+        const atom=box(bytes,at);
+        if (!atom || at+atom.size>bytes.length) break;
         if (atom.type==='moov') {
-          const head=new DataView(first.buffer,first.byteOffset+pos);
-          if (entry.big) head.setBigUint64(8,BigInt(first.length-pos));
-          else head.setUint32(0,first.length-pos);
-          return make([first,index.subarray(at,at+atom.size)]);
+          mdat=pos;
+          extended=entry.big;
+          index=bytes.subarray(at,at+atom.size);
+          break;
         }
         at+=atom.size;
       }
@@ -130,25 +145,43 @@ async function videoSample(source:Source, first:Bytes, signal:AbortSignal):Promi
     }
     pos=tail;
   }
-  return make([first]);
+  const frame=(rest?:Bytes)=>{
+    const parts:BlobPart[]=rest?[first,rest]:[first];
+    if (index) {
+      const head=new DataView(first.buffer,first.byteOffset+mdat);
+      const size=first.length+(rest?.length||0)-mdat;
+      if (extended) head.setBigUint64(8,BigInt(size));
+      else head.setUint32(0,size);
+      parts.push(index);
+    }
+    return decode(new Blob(parts,{type:source.mime}),signal);
+  };
+  if (first.length===end) return frame();
+  try {
+    const image=await frame();
+    if (image) return image;
+  } catch (error) {
+    if (!(error instanceof Error && error.message==='preview_decode')) throw error;
+  }
+  signal.throwIfAborted();
+  return frame(await slice(source,first.length,end,signal));
 }
 
-export async function readGridSample(source:Source,signal:AbortSignal):Promise<Blob|undefined> {
+export async function readGridSample(source:Source,signal:AbortSignal,decode:Decoder):Promise<Blob|null|undefined> {
   const {mime,size,url}=source;
   if (!/^\/api\/media\/drime%3A[^/?#]+\/content\?drimeId=\d+&drimeHash=[A-Za-z0-9_-]+&drimeSize=\d+$/i.test(url) ||
       !Number.isSafeInteger(size) || size<4 || !url.endsWith('drimeSize='+size)) return;
   if (/^video\/(mp4|webm|quicktime|3gpp|x-matroska)$/.test(mime)) {
-    const first=await slice(source,0,Math.min(size,VIDEO_PREFIX),signal);
-    return videoSample(source,first,signal);
+    return videoSample(source,signal,decode);
   }
   if (!/^image\/(jpeg|png|webp|avif|heic|heif|gif|bmp)$/.test(mime)) return;
   if (mime==='image/jpeg' && size>PHOTO_PREFIX) {
     const first=await slice(source,0,PHOTO_PREFIX,signal);
     const preview=embeddedJpeg(first);
-    if (preview) return preview;
+    if (preview) return decode(preview,signal);
     if (size>PHOTO_LIMIT) return;
     const rest=await slice(source,first.length,size,signal);
-    return new Blob([first,rest],{type:mime});
+    return decode(new Blob([first,rest],{type:mime}),signal);
   }
-  if (size<=PHOTO_LIMIT) return new Blob([await slice(source,0,size,signal)],{type:mime});
+  if (size<=PHOTO_LIMIT) return decode(new Blob([await slice(source,0,size,signal)],{type:mime}),signal);
 }

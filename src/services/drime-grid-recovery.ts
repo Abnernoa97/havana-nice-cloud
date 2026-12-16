@@ -1,7 +1,7 @@
 import { drimeSessionThumbnailMemory as memory } from './drime-thumbnail-memory';
 import { mediaSourceUrl } from './original-media-url';
 import type { MediaRecord } from './media-types';
-import { GridRateLimit, readGridSample } from './drime-grid-media';
+import { GridRateLimit, readGridBytes, readGridSample } from './drime-grid-media';
 import { drimeCachedSnapshotHint } from '../../integrations/drime/edge-thumbnail';
 
 // Run only for a missing/failed Drime tile. Ordinary authenticated thumbnails,
@@ -91,14 +91,14 @@ async function decode(blob:Blob,signal:AbortSignal) {
 }
 
 type Outcome = {image?:Blob; missing?:boolean; wait?:number; limited?:boolean};
-async function checkThumbnail(url:string,signal:AbortSignal):Promise<Outcome> {
+async function checkThumbnail(url:string,signal:AbortSignal,progress:(bytes:number)=>void):Promise<Outcome> {
   const r=await fetch(url,{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal});
   const length=Number(r.headers.get('content-length'));
-  if (r.status===200 && length>0 && length<=1048576 &&
-      /^image\/(?:jpeg|webp|png|avif|gif)$/.test(r.headers.get('content-type')||'')) {
-    const image=await r.blob();
-    if (image.size===length) return {image};
-    return {};
+  const type=r.headers.get('content-type')||'';
+  if (r.status===200 && r.body && Number.isSafeInteger(length) && length>0 && length<=1048576 &&
+      /^image\/(?:jpeg|webp|png|avif|gif)$/.test(type)) {
+    const bytes=await readGridBytes(r.body,length,signal,progress);
+    return {image:new Blob([bytes],{type})};
   }
   await r.body?.cancel().catch(()=>{});
   const upstream=r.headers.get('x-hn-drime-upstream-status');
@@ -112,20 +112,20 @@ async function checkThumbnail(url:string,signal:AbortSignal):Promise<Outcome> {
   return {};
 }
 
-async function recover(item:MediaRecord,signal:AbortSignal):Promise<Outcome> {
+async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:number)=>void):Promise<Outcome> {
   const base=mediaSourceUrl(item,'thumbnail',true);
   if (!base.includes('?drimeId=') || item.trashedAt || item.driveTrashed) return {};
   const url=base+'&v='+encodeURIComponent(item.driveModifiedAt||item.uploadedAt||'1');
   const hint=drimeCachedSnapshotHint(item);
   // A native <img> error carries no status. Recheck its exact descriptor
   // before consulting the vendor. A denial or a timeout is never a 404.
-  let result=await checkThumbnail(hint?url+'&drimeImage='+encodeURIComponent(hint)+'&retry=grid':url,signal);
-  if (hint && result.missing) result=await checkThumbnail(url+'&retry=vendor',signal);
+  let result=await checkThumbnail(hint?url+'&drimeImage='+encodeURIComponent(hint)+'&retry=grid':url,signal,progress);
+  if (hint && result.missing) result=await checkThumbnail(url+'&retry=vendor',signal,progress);
   if (result.image) return {image:await decode(result.image,signal)??undefined};
   if (!result.missing) return result;
   signal.throwIfAborted();
-  const sample=await readGridSample({url:mediaSourceUrl(item,'content',true),size:item.size,mime:item.mimeType},signal);
-  return sample ? {image:await decode(sample,signal)??undefined} : {};
+  const source={url:mediaSourceUrl(item,'content',true),size:item.size,mime:item.mimeType,progress};
+  return {image:await readGridSample(source,signal,decode)??undefined};
 }
 
 /** Each tile owns its URL. Recheck the shared session after waiting so
@@ -160,9 +160,16 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     if (!eligible()) return;
     const own=new AbortController();
     controller=own;
-    const timeout=window.setTimeout(()=>own.abort(),20000);
+    // Never restart a slow, progressing download from byte zero.
+    let received=0, timeout:number|undefined;
+    const progress=(bytes:number)=>{
+      received+=bytes;
+      window.clearTimeout(timeout);
+      timeout=window.setTimeout(()=>own.abort(),20000);
+    };
+    progress(0);
     try {
-      const result=await recover(item,own.signal);
+      const result=await recover(item,own.signal,progress);
       if (result.limited && result.wait) pausedUntil=Date.now()+result.wait;
       if (!eligible() || own.signal.aborted) return;
       if (result.image) publish(key,result.image,generation);
@@ -173,7 +180,7 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
       // A decode failure or a mismatched range cannot improve by downloading
       // the same bytes twice. Retry only transport failures and timeouts.
       if (error instanceof GridRateLimit) schedule(error.wait);
-      else if (own.signal.aborted || error instanceof TypeError) schedule(2500);
+      else if (!received && (own.signal.aborted || error instanceof TypeError)) schedule(2500);
     } finally {
       window.clearTimeout(timeout);
       if (controller===own) controller=undefined;

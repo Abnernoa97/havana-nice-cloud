@@ -686,7 +686,7 @@ test('Drime grid retries a stored derivative separately, samples only on missing
  const recovery=readFileSync('src/services/drime-grid-recovery.ts','utf8');
  const sampleUrl=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
  const {recover}=await import(moduleUrl("import {GridRateLimit} from '"+sampleUrl+"';import {mediaSourceUrl} from '"+originalMediaUrl+"';import {drimeCachedSnapshotHint} from '"+edgeUrl+"';\n"+
-   'const readGridSample=()=>{throw Error("sample")};\n'+recovery.slice(recovery.indexOf('type Outcome'),recovery.indexOf('/** Each tile'))+'\nexport {recover};'));
+   'const decode=()=>{};const readGridSample=()=>{throw Error("sample")};\n'+recovery.slice(recovery.indexOf('type Outcome'),recovery.indexOf('/** Each tile'))+'\nexport {recover};'));
  const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:10,uploadedAt:'2026-12-15T00:00:00Z'};
  const saved=globalThis.fetch,signal=new AbortController().signal;
  let calls=[],status=404,headers={};
@@ -726,8 +726,16 @@ test('Drime grid bounds MP4 tail reads, checks original size, status, MIME and r
  try {
   for(const bad of [{url:'/api/media/google/content'},{size:1},{size:size+1},{mime:'text/html'},{url:'https://other.example'+url}])assert.equal(await readGridSample({...source,...bad},signal),undefined);
   assert.deepEqual(calls,[]);
-  const sample=await readGridSample(source,signal);
-  assert.deepEqual(calls,['bytes=0-'+(prefix-1),'bytes='+tail+'-'+(size-1)]);
+  const probe=256*1024;
+  const first=await readGridSample(source,signal,async blob=>blob);
+  assert.equal(first.size,probe+8);
+  assert.deepEqual(calls,['bytes=0-'+(probe-1),'bytes='+tail+'-'+(size-1)]);
+  calls=[];
+  const sample=await readGridSample(source,signal,async blob=>{
+    if(blob.size===probe+8)throw Error('preview_decode');
+    return blob;
+  });
+  assert.deepEqual(calls,['bytes=0-'+(probe-1),'bytes='+tail+'-'+(size-1),'bytes='+probe+'-'+(prefix-1)]);
   const small=Buffer.from(await sample.arrayBuffer());assert.equal(small.length,prefix+8);
   assert.equal(small.readUInt32BE(8),prefix-8);assert.equal(small.toString('ascii',prefix+4),'moov');assert.equal(bytes.readUInt32BE(8),tail-8);
   for(status of [200,401,403,409,416])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
@@ -736,6 +744,47 @@ test('Drime grid bounds MP4 tail reads, checks original size, status, MIME and r
   for(override of [{'content-range':'bytes 0-1/2'},{'content-type':'text/html'},{'content-length':'3'}])await assert.rejects(readGridSample(source,signal),/unexpected_slice/);
   await assert.rejects(readGridSample(source,AbortSignal.abort()),/invalid_slice/);
  } finally {globalThis.fetch=saved;}
+});
+
+test('Drime grid keeps flowing responses past 20s, aborts idle ones and never repeats a partial download',async t=>{
+ const sample=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const memory=moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(originalMediaUrl)));
+ let code=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ for(const [path,uri] of [['./drime-thumbnail-memory',memory],['./original-media-url',originalMediaUrl],['./drime-grid-media',sample],['../../integrations/drime/edge-thumbnail',edgeUrl]])code=code.replace("'"+path+"'",JSON.stringify(uri));
+ // Keep the production reader and queue. Only replace the DOM decoder here;
+ // the Chromium gallery suite exercises real JPEG and video decoding.
+ code=code.slice(0,code.indexOf('async function decode('))+'async function decode(blob){return blob;}\n'+code.slice(code.indexOf('type Outcome'));
+ const {watchGridPreview}=await import(moduleUrl('const window=globalThis,document=new EventTarget(),navigator={onLine:true};\n'+code));
+ const item={key:'drime:qa',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:8,uploadedAt:'2026-12-15T00:00:00Z'};
+ const saved=globalThis.fetch, controllers=[];
+ const tick=async ms=>{t.mock.timers.tick(ms);await new Promise(resolve=>setImmediate(resolve));};
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
+ let reads=0,thumbnail=0,completed=0,stream,signal;
+ globalThis.fetch=async (url,req)=>{
+   if(url.includes('/thumbnail?')){thumbnail++;return new Response(null,{status:404});}
+   signal=req.signal;reads++;
+   const body=new ReadableStream({start(c){stream=c;signal.addEventListener('abort',()=>c.error(signal.reason),{once:true});}});
+   return new Response(body,{status:206,headers:{'content-range':'bytes 0-7/8','content-type':'image/jpeg'}});
+ };
+ const start=k=>{
+   const c=new AbortController();controllers.push(c);
+   watchGridPreview(k,{...item,key:'drime:'+k},{isConnected:true},c.signal,()=>completed++);
+   return c;
+ };
+ try{
+   const first=start('slow');await tick(250);
+   for(let i=0;i<4;i++){
+     await tick(9000);assert.equal(signal.aborted,false);stream.enqueue(new Uint8Array(2));await tick(0);
+   }
+   stream.close();await tick(0);
+   assert.equal(completed,1);first.abort();start('slow');await tick(300);
+   assert.equal(completed,2);assert.equal(reads,1);
+   start('stalled');await tick(250);stream.enqueue(new Uint8Array(1));await tick(0);
+   await tick(20001);assert.equal(signal.aborted,true);await tick(3000);
+   assert.equal(reads,2);assert.equal(thumbnail,2);assert.equal(completed,2);
+   const gone=start('gone');await tick(250);gone.abort();await tick(0);
+   assert.equal(signal.aborted,true);await tick(30000);assert.equal(reads,3);
+ }finally{controllers.forEach(c=>c.abort());globalThis.fetch=saved;t.mock.timers.reset();}
 });
 
 test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixels separate from offline receipts and other sessions',async()=>{
