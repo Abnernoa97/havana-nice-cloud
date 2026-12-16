@@ -5,7 +5,8 @@ import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail,
 import { DRIME_LOCAL_READ_GRACE_MS, drimeSessionThumbnailMemory, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
-import { offerGeneratedDrimePreview, readGeneratedDrimePreview } from '../../features/offline/engine';
+import { offerGeneratedDrimePreview } from '../../features/offline/engine';
+import { readLocalGeneratedDrimePreview } from '../../features/offline/thumbnails';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
@@ -200,7 +201,7 @@ export default function GalleryThumbnail({
       m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}),identity,
         proof&&authenticatedItem ? (blob,generation)=>retainDecodedDrimeThumbnail(authenticatedItem,blob,generation) : undefined,
         localMode==='online'&&canReadLocal&&authenticatedItem&&item.mimeType.startsWith('image/')&&!item.drimeThumbnail&&!item.drimeDisplayPreview ? {
-          restore:current=>readGeneratedDrimePreview(authenticatedItem,current),
+          restore:current=>readLocalGeneratedDrimePreview(authenticatedItem,current),
           retain:(blob,generation)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>generation===drimeSessionThumbnailMemory.generation),
         } : undefined)
     ).catch(()=>{if(!controller.signal.aborted)recordDiagnosticAction('thumbnailError');});

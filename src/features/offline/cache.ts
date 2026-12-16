@@ -11,7 +11,9 @@
  * authorized opt-in snapshot saved on this same device.
  */
 
-import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl } from './engine';
+import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl, offlineCopyEpoch } from './engine';
+import { drimeGridReceipt, matchingDrimeGridReceipt } from './receipt-policy';
+import { readBoundedImageBlob, verifyPhotoSource } from './photo-source-validation';
 
 // Reuse the canonical writer's schema and identity, rather than maintaining
 // a second set of copy-pasted constants that could drift after an update.
@@ -39,6 +41,7 @@ export interface LocalPhotoReceipt {
   version: string;
   bytes: number;
   verifiedAt: string;
+  gridSha256?:string;
 }
 
 export interface LocalPhotoSettings {
@@ -220,3 +223,26 @@ export const browserLocalCachePorts: LocalCacheReadPorts = {
     return (await caches.open(LOCAL_FIRST_CACHE)).match(url);
   },
 };
+
+
+/** The generated preview reader uses only the existing private ports.
+ * It never claims an official receipt or reaches the provider. */
+export async function readGeneratedDrimePreview(item:LocalPhotoRecord,current:()=>boolean,ports:LocalCacheReadPorts=browserLocalCachePorts):Promise<Blob|null>{
+  const grid=drimeGridReceipt(item),epoch=offlineCopyEpoch();
+  const valid=()=>epoch===offlineCopyEpoch()&&current()&&navigator.onLine!==false;
+  if(!grid||!valid())return null;
+  try{
+    const receipt=await ports.readReceipt(grid.id);
+    if(!valid()||!matchingDrimeGridReceipt(item,receipt))return null;
+    if(!(await ports.readSettings())?.enabled||!valid())return null;
+    const snapshot=await ports.readSnapshot();
+    if(!valid()||!snapshot?.etag?.startsWith('"hn-catalog-'))return null;
+    const saved=ports.findSnapshotItem?ports.findSnapshotItem(snapshot,item.key):snapshot.data.items.find(record=>record.key===item.key);
+    if(!saved||drimeGridReceipt(saved)?.version!==grid.version)return null;
+    const response=await ports.matchPhoto(grid.url);
+    if(!valid()||!response?.ok||response.headers.get('content-type')!=='image/jpeg')return null;
+    const blob=await readBoundedImageBlob(response,131072);
+    if(!await verifyPhotoSource(blob,{size:receipt.bytes,sha256:receipt.gridSha256})||!valid())return null;
+    return blob;
+  }catch{return null;}
+}

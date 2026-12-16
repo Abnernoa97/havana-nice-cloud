@@ -35,6 +35,10 @@ export function drimeGridReceipt(item:GridOriginal) {
   return {id:'grid-preview:'+item.key,url:'/__hn_private_grid_preview/'+encodeURIComponent(item.key),
     version:JSON.stringify([item.accountId,item.remoteId,item.remoteHash,item.size,item.mimeType,versionFor(item),item.sha256Checksum||''])};
 }
+export function gridRetentionIdentity(item:GridOriginal):string|null {
+  const receipt=drimeGridReceipt(item);
+  return receipt?JSON.stringify([receipt.id,receipt.version]):null;
+}
 export function matchingDrimeGridReceipt(item:GridOriginal,entry:StoredEntry|undefined):entry is StoredEntry & {gridSha256:string} {
   const expected=drimeGridReceipt(item);
   return !!expected&&!!entry&&entry.id===expected.id&&entry.url===expected.url&&entry.version===expected.version&&

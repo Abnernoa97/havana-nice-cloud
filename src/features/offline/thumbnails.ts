@@ -12,6 +12,7 @@ import {
   browserLocalCachePorts,
   LOCAL_FIRST_MAX_IMAGE_BYTES,
   readVerifiedLocalPhoto,
+  readGeneratedDrimePreview,
   createLocalPhotoSnapshotLookup,
   type LocalCacheReadPorts,
   type LocalPhotoAccess,
@@ -131,4 +132,11 @@ export function readLocalThumbnailObjectUrl(
   options: { ports?: LocalCacheReadPorts; createObjectUrl?: (blob: Blob) => string } = {},
 ): Promise<ThumbnailObjectUrlResult> {
   return readLocalPhotoObjectUrl(item, 'thumbnail', access, options);
+}
+
+
+/** Coalesce settings and catalog with ordinary gallery reads; do not ask the
+ * native photo bridge to treat generated previews as official copies. */
+export function readLocalGeneratedDrimePreview(item:LocalPhotoRecord,current:()=>boolean):Promise<Blob|null>{
+  return readGeneratedDrimePreview(item,current,{...normalPorts,matchPhoto:browserLocalCachePorts.matchPhoto});
 }

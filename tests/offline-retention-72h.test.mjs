@@ -100,7 +100,8 @@ function newLab() {
   const indexedDB={
     open(name,version) {
       assert.equal(name,'hn-cloud-private-offline-v1');
-      assert.equal(version,1);
+      if(version===undefined)assert.ok(db.__initialized,'read-only open must not create the store');
+      else assert.equal(version,1);
       const req={result:db,error:null,onsuccess:null,onerror:null,onupgradeneeded:null};
       queueMicrotask(()=>{
         if(!db.__initialized){db.__initialized=true;req.onupgradeneeded?.({target:req});}
@@ -322,7 +323,15 @@ test('generated Drime display copies survive restart without claiming official p
   assert.equal(lab.dbStores.files.size,1);assert.equal(lab.dbStores.files.has(engine.idFor(item,'thumbnail')),false);
   assert.equal((await engine.offlineProgress([item])).thumbnailsReady,0);
   assert.equal((await engine.offlineProgress([item])).previewsReady,0);
-  lab.travel(365*24);const fresh=await import(engineUrl+'#grid-restart');
+  lab.travel(365*24);
+  const asUrl=source=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'transform'})).toString('base64');
+  const policy=asUrl(readFileSync(new URL('../src/features/offline/receipt-policy.ts',import.meta.url),'utf8'));
+  const validation=asUrl(readFileSync(new URL('../src/features/offline/photo-source-validation.ts',import.meta.url),'utf8'));
+  const cache=asUrl(readFileSync(new URL('../src/features/offline/cache.ts',import.meta.url),'utf8')
+   .replace("'./engine'",JSON.stringify(engineUrl+'#grid-restart'))
+   .replace("'./receipt-policy'",JSON.stringify(policy))
+   .replace("'./photo-source-validation'",JSON.stringify(validation)));
+  const fresh=await import(cache);
   assert.deepEqual(await (await fresh.readGeneratedDrimePreview(item,()=>true)).arrayBuffer(),await blob.arrayBuffer());
   assert.equal(await fresh.readGeneratedDrimePreview({...item,remoteHash:'other'},()=>true),null);
   assert.equal(await fresh.readGeneratedDrimePreview({...item,accountId:'other'},()=>true),null);
