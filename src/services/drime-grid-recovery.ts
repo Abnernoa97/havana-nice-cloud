@@ -90,7 +90,7 @@ async function decode(blob:Blob,signal:AbortSignal) {
   }
 }
 
-type Outcome = {image?:Blob; storedCandidate?:Blob; missing?:boolean; wait?:number; limited?:boolean};
+type Outcome = {image?:Blob; storedCandidate?:Blob; generated?:boolean; missing?:boolean; wait?:number; limited?:boolean};
 async function checkThumbnail(url:string,signal:AbortSignal,progress:(bytes:number)=>void):Promise<Outcome> {
   const r=await fetch(url,{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal});
   const length=Number(r.headers.get('content-length'));
@@ -137,18 +137,20 @@ async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:numbe
   if (!result.missing) return result;
   signal.throwIfAborted();
   const source={url:mediaSourceUrl(item,'content',true),size:item.size,mime:item.mimeType,progress};
-  return {image:await readGridSample(source,signal,decode)??undefined};
+  const image=await readGridSample(source,signal,decode)??undefined;
+  return {image,...(image?{generated:true}:{})};
 }
 
 /** Each tile owns its URL. Recheck the shared session after waiting so
  * a second album cover never has to download the same repaired image. */
 export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageElement,
     lifetime:AbortSignal,receive:(url:string)=>void,route?:string,
-    retainStored?:(blob:Blob,generation:number)=>void) {
+    retainStored?:(blob:Blob,generation:number)=>void,
+    local?:{restore:(current:()=>boolean)=>Promise<Blob|null>;retain:(blob:Blob,generation:number)=>void}) {
   if (lifetime.aborted || !key) return;
   const generation=memory.generation;
   let controller:AbortController|undefined, timer:number|undefined, url:string|undefined;
-  let visible=false, attempts=0, retryNotBefore=0;
+  let visible=false, attempts=0, retryNotBefore=0, triedLocal=false;
   let observer:IntersectionObserver|undefined;
   const group=listeners.get(key)??new Set<()=>void>();
   const valid=()=>!lifetime.aborted && generation===memory.generation && node.isConnected && navigator.onLine!==false;
@@ -178,6 +180,21 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     if (!eligible()) return;
     const own=new AbortController();
     controller=own;
+    if(local&&!triedLocal){
+      triedLocal=true;
+      let timer:number|undefined,reading=true;
+      // The existing private store must not stall the network recovery lane.
+      const current=()=>reading&&eligible()&&!own.signal.aborted;
+      try{
+        const cached=await Promise.race([local.restore(current),new Promise<null>(resolve=>{timer=window.setTimeout(()=>{reading=false;resolve(null);},250);})]);
+        if(cached&&current()){publish(key,cached,generation);return;}
+      }catch{/* Leave the existing network path available. */}
+      finally{
+        reading=false;window.clearTimeout(timer);
+        if(!eligible()||own.signal.aborted){if(controller===own)controller=undefined;}
+      }
+      if(!eligible()||own.signal.aborted)return;
+    }
     // Never restart a slow, progressing download from byte zero.
     let received=0, timeout:number|undefined;
     const progress=(bytes:number)=>{
@@ -194,6 +211,9 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
         publish(key,result.image,generation);
         // The tile already has decoded pixels. Only the authenticated caller
         // can offer the original sidecar bytes to the existing private writer.
+        if (result.generated && generation===memory.generation) {
+          try {local?.retain(result.image,generation);} catch { /* No impact on visible pixels. */ }
+        }
         if (result.storedCandidate && generation===memory.generation) {
           try {retainStored?.(result.storedCandidate,generation);} catch { /* Display is independent of storage. */ }
         }

@@ -307,6 +307,42 @@ test('received Drime sidecars survive restart without another request, never rep
 });
 
 
+test('generated Drime display copies survive restart without claiming official preparation or making network requests',async()=>{
+ const lab=newLab();lab.install();
+ try{
+  const engine=await import(engineUrl+'#grid-retain');
+  const item={...photo('drime:grid'),key:'drime:grid',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',size:100,mimeType:'image/jpeg'};
+  const descriptor=engine.drimeGridReceipt(item),proof=JSON.stringify([descriptor.id,descriptor.version]);
+  const blob=new Blob([new Uint8Array([255,216,1,2,255,217])],{type:'image/jpeg'});
+  const offer=(record=item,value=blob,epoch=0,current=()=>true)=>({item:record,gridProof:proof,blob:value,epoch,current});
+  await engine.changeOfflineSettings({enabled:true});await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-grid"');
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer({...item,remoteHash:'other'})]),0);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer(item,blob,0,()=>false)]),0);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),1);
+  assert.equal(lab.dbStores.files.size,1);assert.equal(lab.dbStores.files.has(engine.idFor(item,'thumbnail')),false);
+  assert.equal((await engine.offlineProgress([item])).thumbnailsReady,0);
+  assert.equal((await engine.offlineProgress([item])).previewsReady,0);
+  lab.travel(365*24);const fresh=await import(engineUrl+'#grid-restart');
+  assert.deepEqual(await (await fresh.readGeneratedDrimePreview(item,()=>true)).arrayBuffer(),await blob.arrayBuffer());
+  assert.equal(await fresh.readGeneratedDrimePreview({...item,remoteHash:'other'},()=>true),null);
+  assert.equal(await fresh.readGeneratedDrimePreview({...item,accountId:'other'},()=>true),null);
+  assert.equal(await fresh.readGeneratedDrimePreview({...item,trashedAt:'now'},()=>true),null);
+  assert.equal(await fresh.readGeneratedDrimePreview(item,()=>false),null);
+  assert.equal(await fresh.readGeneratedDrimePreview({...item,mimeType:'video/mp4'},()=>true),null);
+  const [url]=lab.photoCache.keys();const saved=lab.photoCache.get(url);
+  lab.photoCache.set(url,new Response(new Uint8Array([255,216,1,3,255,217]),{headers:{'content-type':'image/jpeg'}}));
+  assert.equal(await fresh.readGeneratedDrimePreview(item,()=>true),null);
+  lab.photoCache.set(url,saved);
+  assert.equal(engine.planOfflineReconciliation([],[...lab.dbStores.files.values()]).hold,true);
+  assert.equal(engine.planOfflineReconciliation([{...item,remoteHash:'next'}],[...lab.dbStores.files.values()]).superseded.length,1);
+  assert.deepEqual(engine.planOfflineReconciliation([item],[...lab.dbStores.files.values()],{deleted:[{...item,accountId:'other'}],savedItems:[item]}).confirmedDeleted,[]);
+  assert.equal(engine.planOfflineReconciliation([item],[...lab.dbStores.files.values()],{deleted:[item],savedItems:[item]}).confirmedDeleted.length,1);
+  await engine.clearOfflinePhotoCopies();assert.equal(lab.dbStores.files.size,0);assert.equal(await fresh.readGeneratedDrimePreview(item,()=>true),null);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),0);
+  assert.equal(lab.requests.length,0);
+ }finally{restoreGlobals();}
+});
+
 test('offline manifest callback only runs after committed opt-in snapshot, never before commit or with offline disabled',async()=>{
  const lab=newLab();lab.install();
  try{

@@ -878,6 +878,35 @@ test('Drime grid hands the existing writer only original private JPEG bytes afte
  }finally{controllers.forEach(c=>c.abort());globalThis.fetch=saved;t.mock.timers.reset();}
 });
 
+test('Drime grid restores a generated local preview before network and offers fresh samples only on a miss',async t=>{
+ const sample=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const memory=moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(originalMediaUrl)));
+ let code=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ for(const [path,uri] of [['./drime-thumbnail-memory',memory],['./original-media-url',originalMediaUrl],['./drime-grid-media',sample],['../../integrations/drime/edge-thumbnail',edgeUrl]])code=code.replace("'"+path+"'",JSON.stringify(uri));
+ code=code.slice(0,code.indexOf('async function decode('))+'async function decode(blob){return new Blob([new Uint8Array([255,216,255,217])],{type:"image/jpeg"});}\n'+code.slice(code.indexOf('type Outcome'));
+ const {watchGridPreview}=await import(moduleUrl('const window=globalThis,document=new EventTarget(),navigator={onLine:true};\n'+code+'\n// generated local'));
+ const blob=new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'});
+ const saved=globalThis.fetch, controllers=[],calls=[],received=[],retained=[];
+ const item={key:'drime:local',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:4,uploadedAt:'2026-12-15T00:00:00Z'};
+ t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
+ const tick=async ms=>{t.mock.timers.tick(ms);for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
+ try{
+  globalThis.fetch=async url=>{
+   calls.push(url);
+   return url.includes('/thumbnail?')?new Response(null,{status:404}):new Response(blob,{status:206,headers:{'content-type':'image/jpeg','content-range':'bytes 0-3/4'}});
+  };
+  const start=(key,restore)=>{
+   const c=new AbortController();controllers.push(c);
+   watchGridPreview(key,item,{isConnected:true},c.signal,url=>received.push(url),key,undefined,{restore,retain:value=>retained.push(value)});
+  };
+  start('local-hit',async current=>{assert.ok(current());return blob;});await tick(250);
+  assert.equal(received.length,1);assert.equal(retained.length,0);assert.equal(calls.length,0);
+  start('local-miss',async()=>null);await tick(250);assert.equal(received.length,2);assert.equal(retained.length,1);assert.equal(calls.length,2);
+  start('local-stalled',()=>new Promise(()=>{}));await tick(250);assert.equal(calls.length,2);
+  await tick(250);assert.equal(received.length,3);assert.equal(retained.length,2);assert.equal(calls.length,4);
+ }finally{controllers.forEach(c=>c.abort());globalThis.fetch=saved;t.mock.timers.reset();}
+});
+
 test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixels separate from offline receipts and other sessions',async()=>{
  const {embeddedJpeg}=await load('src/services/drime-grid-media.ts');
  const data=Buffer.alloc(60);
