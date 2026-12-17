@@ -555,7 +555,7 @@ test('Direct V2 registration tolerates a 12s+ provider response with a bounded 4
 test('Direct V2 timeout and missing remote hash are explicit categories, with zero repeated registration and no private diagnostic data',async()=>{
  const base={version:2,key,uploadId:'fixture',kind:'multipart',file:{filename:'PRIVATE.mp4',size:file.size,mime:file.mime,extension:'mp4',workspaceId:0,parentId:null}};
  const logs=[],calls=[];
- const transport=new DrimeTransport('secret-token');
+ const transport=new DrimeTransport('secret-token',async(url,options)=>{calls.push('name-search');assert.equal(options.method,'GET');return Response.json({current_page:1,last_page:1,data:[]});});
  transport.request=async(path,body,deadline)=>{
   calls.push(path);
   if(path==='/s3/entries'){assert.equal(deadline,45000);throw new DOMException('PRIVATE.mp4 secret-token','TimeoutError');}
@@ -564,7 +564,44 @@ test('Direct V2 timeout and missing remote hash are explicit categories, with ze
  const original=console.info;console.info=(...args)=>logs.push(args);
  try {await assert.rejects(transport.register(base,hash),{name:'TimeoutError'});assert.equal(await transport.findRegisteredMultipart(base,hash),null);}
  finally {console.info=original;}
- assert.deepEqual(calls,['/s3/entries','/file-entries/hash/check']);
- assert.deepEqual(logs.map(x=>JSON.parse(x[1]).reason),['timeout','hash_not_found']);
+ assert.deepEqual(calls,['/s3/entries','/file-entries/hash/check','name-search']);
+ assert.deepEqual(logs.map(x=>JSON.parse(x[1]).reason),['timeout','name_search_not_found']);
  assert.doesNotMatch(JSON.stringify(logs),/PRIVATE|secret-token|fixture|aaaaaa/);
+});
+
+test('Direct V2 hash miss recovers only the exact private UUID via bounded read-only name search',async()=>{
+ const base={version:2,key,uploadId:'fixture',kind:'multipart',file:{filename:'test.mp4',size:file.size,mime:file.mime,extension:'mp4',workspaceId:0}};
+ const uuid=key.split('/').pop();
+ const listing={id:9,name:base.file.filename,file_size:file.size,workspace_id:0,deleted_at:null,is_deleted:false,public:false};
+ const live={...listing,file_name:uuid,mime:file.mime,hash:'private_hash'};
+ async function run(rows,models,badIntegrity=false,last=1,session=base){
+  const calls=[],logs=[];
+  const tr=new DrimeTransport('synthetic',async(url,opts)=>{
+   const u=new URL(url);calls.push(u.pathname);
+   assert.ok(!u.pathname.endsWith('/s3/entries'));
+   if(u.pathname.endsWith('/hash/check'))return Response.json({status:'success',exists:false});
+   if(u.pathname.endsWith('/drive/file-entries')){assert.equal(opts.method,'GET');assert.equal(u.searchParams.get('query'),'name:"test.mp4"');assert.equal(u.searchParams.get('page'),'1');return Response.json({current_page:1,last_page:last,data:rows});}
+   if(u.pathname.endsWith('/model'))return Response.json({status:'success',fileEntry:models[Number(u.pathname.split('/').at(-2))]});
+   if(u.pathname.endsWith('/verify-integrity'))return Response.json({status:'success',verified:!badIntegrity,serverHash:hash});
+   assert.fail('unexpected request');
+  });
+  const original=console.info;console.info=(...args)=>logs.push(args);
+  let result;try{result=await tr.findRegisteredMultipart(session,hash);}finally{console.info=original;}
+  return {result,calls,reason:logs[0]&&JSON.parse(logs[0][1]).reason};
+ }
+ const good=await run([listing],{9:live});
+ assert.equal(good.result.remoteId,'9');assert.equal(good.result.privateEntry,true);assert.equal(good.reason,'verified');assert.equal(good.calls.length,4);
+ const missing=await run([],{});
+ assert.equal(missing.result,null);assert.equal(missing.reason,'name_search_not_found');assert.equal(missing.calls.length,2);
+ const wrong=await run([listing],{9:{...live,file_name:'other'}});
+ assert.equal(wrong.result,null);assert.equal(wrong.reason,'object_not_found');assert.equal(wrong.calls.length,3);
+ const multiple=await run([listing,{...listing,id:10}],{9:live,10:{...live,id:10}});
+ assert.equal(multiple.result,null);assert.equal(multiple.reason,'name_search_ambiguous');assert.equal(multiple.calls.length,4);
+ for(const patch of [{public:true},{deleted_at:'later'},{file_hash:'b'.repeat(64)},{workspace_id:1},{hash:''}]){
+  const bad=await run([listing],{9:{...live,...patch}});
+  assert.equal(bad.result,null);assert.ok(bad.calls.every(x=>!x.endsWith('/verify-integrity')));
+ }
+ assert.equal((await run([listing],{9:live},true)).result,null);
+ const paged=await run([listing],{9:live},false,2);assert.equal(paged.result,null);assert.equal(paged.calls.length,2);
+ const legacy=await run([listing],{9:live},false,1,{...base,version:1});assert.equal(legacy.calls.length,1);assert.equal(legacy.result,null);
 });
