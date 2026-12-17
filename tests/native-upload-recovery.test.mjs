@@ -175,6 +175,22 @@ test('foreground retry can wake only sleeping exact Direct V2 gallery queue with
  assert.match(policy,/NativeDrimeDirectUpload.eligible\(item\)/);
 });
 
+
+test('a fresh Drime batch inspects the committed WorkManager append and may wake only a sleeping chain',()=>{
+ const scheduler=read(root+'uploads/UploadScheduler.kt');
+ const fresh=scheduler.slice(scheduler.indexOf('internal fun canWakeFreshDrimeQueue'),scheduler.indexOf('internal fun canWakeBlockedChain'));
+ assert.match(fresh,/it.state == "QUEUED" && it.retryCount == 0 && it.error == null/);
+ assert.match(fresh,/NativeDrimeDirectUpload\.eligible\(it\)/);
+ const chain=scheduler.slice(scheduler.indexOf('internal fun canWakeBlockedChain'),scheduler.indexOf('private fun canWakeSleepingQueue'));
+ assert.match(chain,/states.count \{ it == WorkInfo.State.ENQUEUED \} == 1/);
+ assert.match(chain,/states.all \{ it == WorkInfo.State.ENQUEUED \|\| it == WorkInfo.State.BLOCKED \}/);
+ const wake=scheduler.slice(scheduler.indexOf('private fun wakeCapacityRetry'),scheduler.indexOf('private fun request()'));
+ assert.ok(wake.indexOf('canWakeBlockedChain')<wake.indexOf('ExistingWorkPolicy.REPLACE'));
+ const enqueue=scheduler.slice(scheduler.indexOf('fun enqueue(context: Context)'),scheduler.indexOf('fun resumeVisible'));
+ assert.match(enqueue,/ExistingWorkPolicy\.APPEND_OR_REPLACE[\s\S]*?\)\.result[\s\S]*?result\.get\(\)[\s\S]*?wakeCapacityRetry\(app, manager\)/);
+ assert.doesNotMatch(enqueue,/UploadStore\.update|cancelQueued|\.delete\(/);
+});
+
 test('new transfers use the shared Drive WorkManager scheduler and safely retire obsolete UIDT entries',()=>{
  const job=read(root+'uploads/NativeUploadJobService.kt');
  const worker=read(root+'uploads/UploadWorker.kt');

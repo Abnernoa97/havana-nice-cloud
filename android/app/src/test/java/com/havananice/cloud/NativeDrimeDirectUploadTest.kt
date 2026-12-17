@@ -1,5 +1,6 @@
 package com.havananice.cloud
 
+import androidx.work.WorkInfo
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.Rule
@@ -21,6 +22,31 @@ class NativeDrimeDirectUploadTest {
             item.copy(size=0), item.copy(size=10_000_000_001L), item.copy(category="audio")))
             assertFalse(NativeDrimeDirectUpload.eligible(excluded))
     }
+
+    @Test fun freshDrimeBatchCanEscapeCancelledPredecessorWithoutChangingReceipts() {
+        val fresh = List(4) { i -> item.copy(id="new-$i", batchId="new-batch", order=i, batchTotal=4) }
+        assertTrue(UploadScheduler.canWakeFreshDrimeQueue(fresh))
+        assertFalse(UploadScheduler.canWakeFreshDrimeQueue(emptyList()))
+        for (blocked in listOf(item.copy(state="UPLOADING"), item.copy(retryCount=1),
+            item.copy(error="pending"), item.copy(uploadedBytes=1), item.copy(sessionUrl="old"),
+            item.copy(nativeUploadKey="old"), item.copy(remoteId="old"), item.copy(finalChunkUncertain=true),
+            item.copy(storageProvider="drime", drimeDirectV2=true, drimeSha256="a".repeat(64)),
+            item.copy(storageProvider="google"), item.copy(category="audio")))
+            assertFalse(UploadScheduler.canWakeFreshDrimeQueue(fresh + blocked))
+        assertEquals(0L, fresh.sumOf { it.uploadedBytes })
+    }
+
+    @Test fun onlyOneSleepingPredecessorAndBlockedSuccessorsMayBeReplaced() {
+        val e = WorkInfo.State.ENQUEUED
+        val b = WorkInfo.State.BLOCKED
+        val r = WorkInfo.State.RUNNING
+        assertTrue(UploadScheduler.canWakeBlockedChain(listOf(e)))
+        assertTrue(UploadScheduler.canWakeBlockedChain(listOf(b, e, b)))
+        for (states in listOf(emptyList(), listOf(b), listOf(e,e), listOf(e,r),
+            listOf(r,b), listOf(e,b,r), listOf(e,WorkInfo.State.SUCCEEDED)))
+            assertFalse(UploadScheduler.canWakeBlockedChain(states))
+    }
+
     @Test fun ownerSurvivesRestartAndMissingOrCorruptProofNeverRotates() {
         val path = temp.root
         assertThrows(IOException::class.java){ DirectUploadProof(path,id).readOrCreate(false) }

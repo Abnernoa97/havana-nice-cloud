@@ -38,8 +38,24 @@ object UploadScheduler {
                  NativeDrimeDirectUpload.eligible(item))
         }
 
+    // A cancelled recovery may leave a sleeping WorkManager predecessor.
+    // A completely fresh Drime-eligible gallery batch has no remote intent
+    // to recover. It must not inherit another batch's long retry delay.
+    internal fun canWakeFreshDrimeQueue(items: List<QueueItem>): Boolean =
+        items.isNotEmpty() && items.all {
+            it.state == "QUEUED" && it.retryCount == 0 && it.error == null &&
+                NativeDrimeDirectUpload.eligible(it)
+        }
+
+    // APPEND_OR_REPLACE can leave successors BLOCKED behind one retrying
+    // predecessor. They are scheduling entries, not separate upload owners.
+    // Never replace a RUNNING job or multiple independently enqueued jobs.
+    internal fun canWakeBlockedChain(states: List<WorkInfo.State>): Boolean =
+        states.count { it == WorkInfo.State.ENQUEUED } == 1 &&
+            states.all { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.BLOCKED }
+
     private fun canWakeSleepingQueue(items: List<QueueItem>) =
-        canWakeCapacityQueue(items) || canWakeDirectQueue(items)
+        canWakeCapacityQueue(items) || canWakeDirectQueue(items) || canWakeFreshDrimeQueue(items)
 
     private fun wakeCapacityRetry(context: Context, manager: WorkManager) {
         if (!canWakeSleepingQueue(UploadStore.pending(context))) return
@@ -47,7 +63,8 @@ object UploadScheduler {
         future.addListener({
             runCatching {
                 val unfinished = future.get().filter { !it.state.isFinished }
-                val waiting = unfinished.singleOrNull() ?: return@runCatching
+                if (!canWakeBlockedChain(unfinished.map { it.state })) return@runCatching
+                val waiting = unfinished.single { it.state == WorkInfo.State.ENQUEUED }
                 // A substantial future scheduling delay is required to avoid
                 // racing a worker already about to start normally.
                 if (waiting.state != WorkInfo.State.ENQUEUED || waiting.runAttemptCount == 0 ||
@@ -72,11 +89,20 @@ object UploadScheduler {
 
     fun enqueue(context: Context) {
         // Use the same proven foreground WorkManager path as Drive.
-        WorkManager.getInstance(context).enqueueUniqueWork(
+        val app = context.applicationContext
+        val manager = WorkManager.getInstance(app)
+        val result = manager.enqueueUniqueWork(
             AppConfig.UPLOAD_WORK_NAME,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request(),
-        )
+        ).result
+        // Inspect only after the append is committed, not an earlier chain.
+        result.addListener({
+            runCatching {
+                result.get()
+                wakeCapacityRetry(app, manager)
+            }
+        }, ContextCompat.getMainExecutor(app))
     }
 
     // Called only by the visible Activity or the user's retry action.
