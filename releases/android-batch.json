@@ -2,11 +2,11 @@
   "approved": true,
   "releaseMode": "explicit-batch",
   "package": "com.havananice.cloud",
-  "version": "1.1.51",
-  "versionCode": 53,
+  "version": "1.1.52",
+  "versionCode": 54,
   "variant": "non-debug",
-  "buildRun": 49159428959,
-  "qualityRun": 49159429026,
-  "artifact": "HAVANA-CLOUD-v1.1.51-non-debug-candidate",
-  "notes": "NAT-SQL-02A only: approved owner continuation; concurrent identical video maintenance coalescing, no completed proof reuse. Original signer, upload engines, offline storage, Worker and PWA unchanged. Candidate and central QA succeeded. Preserve previous APK. Device validation and measured SQL reduction pending."
+  "buildRun": 49946341848,
+  "qualityRun": 49946341760,
+  "artifact": "HAVANA-CLOUD-v1.1.52-non-debug-candidate",
+  "notes": "Owner explicitly authorized installation update. Native scheduler only: wake fresh Drime-eligible gallery queue after cancelled sleeping predecessor with blocked successors. Preserve active transfers, existing sessions, original signer, motors, Worker and PWA. Verified candidate and central QA; physical acceptance pending."
 }
