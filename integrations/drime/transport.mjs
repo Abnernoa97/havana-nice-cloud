@@ -445,6 +445,55 @@ export class DrimeTransport {
       return {provider:'drime',remoteId:String(e.id),remoteHash:e.hash,name:m.filename,size:m.size,mimeType:m.mime};
     });
   }
+  // Recovery only after Drime reports that a content hash is absent.
+  // The search can find a registered object whose hash was not indexed.
+  // It can never prove that registration is safe to repeat.
+  async findRegistrationByExactObject(m,filename,sha256,report) {
+    const reject=reason=>{report(reason);return null;};
+    // Do not send an ambiguous search expression or expand into a folder scan.
+    if(typeof m.filename!=='string'||m.filename.length>255||/["\\\x00-\x1f]/.test(m.filename))
+      return reject('name_search_unsupported');
+    const r=await this.fetcher(API+'/drive/file-entries?workspaceId=0&pageId=search&perPage=50&page=1&query='+encodeURIComponent('name:"'+m.filename+'"'),{
+      method:'GET',headers:{Authorization:'Bearer '+this.token,Accept:'application/json'},redirect:'manual',signal:AbortSignal.timeout(8000)
+    });
+    if(!r.ok||!r.body){await r.body?.cancel().catch(()=>{});return reject('name_search_unavailable');}
+    const reader=r.body.getReader(),decoder=new TextDecoder('utf-8',{fatal:true});let text='',size=0;
+    try{
+      for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>512*1024)return reject('name_search_limit');text+=decoder.decode(value,{stream:true});}
+      text+=decoder.decode();
+    }finally{await reader.cancel().catch(()=>{});}
+    let page;try{page=JSON.parse(text);}catch{return reject('name_search_shape');}
+    if(page?.current_page!==1||page.last_page!==1||!Array.isArray(page.data)||page.data.length>50)
+      return reject('name_search_limit');
+    const seen=new Set(),candidates=[];
+    for(const row of page.data){
+      if(!row||!integer(row.id)||typeof row.name!=='string'||seen.has(row.id)||
+        !row.name.toLowerCase().includes(m.filename.toLowerCase()))return reject('name_search_shape');
+      seen.add(row.id);
+      if(row.name!==m.filename||row.file_size!==m.size||row.workspace_id!==0||
+        (row.file_name!==undefined&&row.file_name!==filename))continue;
+      // Exclude explicit conflicts but allow a partial listing: the model has
+      // to supply exact private identity and live evidence.
+      if((row.public!==undefined&&row.public!==false&&row.public!==0)||
+        deletionConflict(deletionEvidence(row))||
+        (row.file_hash!=null&&row.file_hash!==sha256))continue;
+      candidates.push(row);
+    }
+    if(!candidates.length)return reject('name_search_not_found');
+    if(candidates.length>3)return reject('name_search_ambiguous');
+    const matches=(await Promise.all(candidates.map(async hit=>{
+      const model=(await this.request('/file-entries/'+hit.id+'/model?workspaceId=0',undefined,8000)).fileEntry;
+      if(!model||model.id!==hit.id||model.file_name!==filename||model.workspace_id!==0||
+        model.name!==m.filename||model.file_size!==m.size||model.mime!==m.mime||
+        !(model.public===false||model.public===0)||!confirmedLive(deletionEvidence(hit),deletionEvidence(model))||
+        (model.file_hash!=null&&model.file_hash!==sha256)||
+        typeof model.hash!=='string'||!/^[A-Za-z0-9_-]{1,512}$/.test(model.hash)||
+        (hit.hash!==undefined&&hit.hash!==model.hash))return null;
+      return {hit,model};
+    }))).filter(Boolean);
+    if(matches.length!==1)return reject(matches.length?'name_search_ambiguous':'object_not_found');
+    return matches[0];
+  }
   // Recover a lost registration reply, not a missing registration.
   // The hash lookup is read-only; its result alone is NOT identity proof.
   async findRegisteredMultipart(s,sha256,known) {
@@ -472,10 +521,16 @@ export class DrimeTransport {
       if(!hit){
         const lookup=await this.request('/file-entries/hash/check',{fileHash:sha256,workspaceId:0});
         hit=lookup.entry;
-        if(lookup.exists===false)return reject('hash_not_found');
-        if(lookup.exists!==true||!integer(hit?.id)||hit.file_hash!==sha256||hit.workspace_id!==0||hit.file_size!==m.size||hit.name!==m.filename||
-          (known!==undefined&&String(hit.id)!==known.remoteId))return reject('hash_entry_mismatch');
-        if(!model)model=(await this.request('/file-entries/'+hit.id+'/model?workspaceId=0')).fileEntry;
+        if(lookup.exists===false&&known===undefined&&s.version===2){
+          const found=await this.findRegistrationByExactObject(m,filename,sha256,report);
+          if(!found)return null;
+          ({hit,model}=found);
+        }else{
+          if(lookup.exists===false)return reject('hash_not_found');
+          if(lookup.exists!==true||!integer(hit?.id)||hit.file_hash!==sha256||hit.workspace_id!==0||hit.file_size!==m.size||hit.name!==m.filename||
+            (known!==undefined&&String(hit.id)!==known.remoteId))return reject('hash_entry_mismatch');
+          if(!model)model=(await this.request('/file-entries/'+hit.id+'/model?workspaceId=0')).fileEntry;
+        }
       }
       if(!model||model.id!==hit.id||model.file_name!==filename||model.workspace_id!==0||
         model.name!==m.filename||model.file_size!==m.size||model.mime!==m.mime||
