@@ -538,3 +538,33 @@ test('D3 combined direct thumbnail verifies one live private model before a sing
   assert.match(calls[0],/file-entries\/9\/model\?workspaceId=0$/);
  }
 });
+
+test('Direct V2 registration tolerates a 12s+ provider response with a bounded 45s deadline, legacy keeps 12s',async()=>{
+ const calls=[],logs=[];
+ const transport=new DrimeTransport('synthetic');
+ const base={key,uploadId:'fixture',kind:'multipart',file:{filename:'test.mp4',size:file.size,mime:file.mime,extension:'mp4',workspaceId:0,parentId:null}};
+ transport.request=async(path,body,deadline)=>{calls.push({path,deadline});assert.equal(body.fileHash,hash);return {fileEntry:{id:9,hash:'abc',file_size:file.size}};};
+ const original=console.info;console.info=(...args)=>logs.push(args);
+ try {
+  assert.equal((await transport.register({...base,version:2},hash)).remoteId,'9');
+  assert.equal((await transport.register(base,hash)).remoteId,'9');
+ } finally {console.info=original;}
+ assert.deepEqual(calls,[{path:'/s3/entries',deadline:45000},{path:'/s3/entries',deadline:12000}]);
+ assert.equal(logs.length,1);assert.equal(JSON.parse(logs[0][1]).reason,'receipt');
+});
+test('Direct V2 timeout and missing remote hash are explicit categories, with zero repeated registration and no private diagnostic data',async()=>{
+ const base={version:2,key,uploadId:'fixture',kind:'multipart',file:{filename:'PRIVATE.mp4',size:file.size,mime:file.mime,extension:'mp4',workspaceId:0,parentId:null}};
+ const logs=[],calls=[];
+ const transport=new DrimeTransport('secret-token');
+ transport.request=async(path,body,deadline)=>{
+  calls.push(path);
+  if(path==='/s3/entries'){assert.equal(deadline,45000);throw new DOMException('PRIVATE.mp4 secret-token','TimeoutError');}
+  assert.equal(path,'/file-entries/hash/check');return {exists:false};
+ };
+ const original=console.info;console.info=(...args)=>logs.push(args);
+ try {await assert.rejects(transport.register(base,hash),{name:'TimeoutError'});assert.equal(await transport.findRegisteredMultipart(base,hash),null);}
+ finally {console.info=original;}
+ assert.deepEqual(calls,['/s3/entries','/file-entries/hash/check']);
+ assert.deepEqual(logs.map(x=>JSON.parse(x[1]).reason),['timeout','hash_not_found']);
+ assert.doesNotMatch(JSON.stringify(logs),/PRIVATE|secret-token|fixture|aaaaaa/);
+});
