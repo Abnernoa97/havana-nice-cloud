@@ -780,7 +780,9 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
   assert.match(offline, /useOfflineStoragePersistence\(/);
   assert.match(offline, /const refreshOfflineOverview = useCallback/);
   assert.match(offline, /const \[settings, previous\] = await Promise\.all\(/);
-  assert.match(offline, /const inventory = await inventoryPromise/);
+  assert.match(offline, /let inventory = await inventoryPromise/);
+  assert.match(offline, /recoverMissingOfflinePhotoReceipts\(\(\) => readId === offlineOverviewReadRef.current\)/);
+  assert.match(offline, /inventory = await prewarmOfflineCopyInventory\(\)/);
   assert.match(offline, /loadLastVerifiedOfflineOverview\(items\)/);
   assert.doesNotMatch(offline, /offlineOverviewSource|offlineOverviewVerifiedAt/);
   assert.match(offline, /loadLastVerifiedOfflineOverview\(items\)/);

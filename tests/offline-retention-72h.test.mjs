@@ -153,6 +153,83 @@ const restoreGlobals=()=>{
   }
 };
 
+test('SO-01 restores exact orphan thumbnail receipts without network or rewriting surviving bodies',async()=>{
+  const lab=newLab();lab.install();
+  try {
+    const engine=await import(engineUrl+'#so01-orphans');
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const item={...photo('drime:orphan'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'original',size:5000,
+      drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:bytes.length,sha256:sha}};
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-orphan"');
+    const url=engine.offlinePhotoUrl(item,'thumbnail');
+    const cache=await caches.open(engine.CACHE);
+    await cache.put(url,new Response(bytes,{headers:{'content-type':'image/jpeg'}}));
+    lab.actions.length=0;
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),1);
+    assert.equal(lab.dbStores.files.size,1);
+    assert.equal((await engine.offlineProgress([item])).thumbnailsReady,1);
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),0);
+    assert.equal(lab.requests.length,0);assert.deepEqual(lab.actions,[]);
+    assert.deepEqual(new Uint8Array(await (await cache.match(url)).arrayBuffer()),bytes);
+    const fresh=await import(engineUrl+'#so01-reopen');
+    assert.equal((await fresh.offlineProgress([item])).thumbnailsReady,1);
+  } finally {restoreGlobals();}
+});
+
+test('SO-01 never adopts unproven, conflicting, corrupt or revoked cache entries',async()=>{
+  const lab=newLab();lab.install();
+  try {
+    const engine=await import(engineUrl+'#so01-denials');
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const item={...photo('drime:orphan-denial'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'original',size:5000,
+      drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:bytes.length,sha256:sha}};
+    await engine.changeOfflineSettings({enabled:true});
+    const cache=await caches.open(engine.CACHE),url=engine.offlinePhotoUrl(item,'thumbnail');
+    await cache.put(url,new Response(bytes,{headers:{'content-type':'image/jpeg'}}));
+    for(const records of [[{...item,accountId:'other'}],[{...item,trashedAt:'now'}],[{...item,driveTrashed:true}],
+      [{...item,drimeThumbnail:undefined}],[{...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'a'.repeat(64)}}],
+      [item,{...item,remoteHash:'conflict'}]]){
+      await engine.saveOfflineCatalog({...snapshot,items:records},'"hn-catalog-denial"');
+      assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),0);
+    }
+    await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-denial"');
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>false),0);
+    let release;const lock=new Promise(resolve=>release=resolve);
+    navigator.locks={request:async(name,op)=>{await lock;return op({});}};
+    let valid=true;
+    const pending=engine.recoverMissingOfflinePhotoReceipts(()=>valid);
+    await Promise.resolve();valid=false;release();assert.equal(await pending,0);
+    assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
+    assert.ok(await cache.match(url),'Unverifiable files must remain intact');
+  }finally{restoreGlobals();}
+});
+
+test('SO-01 repairs 1502 surviving thumbnails, preserves unknown files and never treats quota as physical disk space',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#so01-1502');
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const records=Array.from({length:1502},(_,i)=>({...photo('drime:survivor-'+i),storageProvider:'drime',accountId:'drime:primary',remoteId:String(i+1),remoteHash:'original-'+i,
+      drimeThumbnail:{remoteId:'9999',remoteHash:'thumb',size:bytes.length,sha256:sha}}));
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:records},'"hn-catalog-1502"');
+    const cache=await caches.open(engine.CACHE);
+    for(const item of records)await cache.put(engine.offlinePhotoUrl(item,'thumbnail'),new Response(bytes,{headers:{'content-type':'image/jpeg'}}));
+    await cache.put('/api/media/unknown/thumbnail',new Response('unknown',{headers:{'content-type':'image/jpeg'}}));
+    lab.actions.length=0;
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),1502);
+    assert.equal(lab.photoCache.size,1503);
+    assert.equal(lab.requests.length,0);assert.deepEqual(lab.actions,[]);
+    assert.equal((await engine.offlineProgress(records)).thumbnailsReady,1502);
+    await engine.changeOfflineSettings({enabled:false});
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),0);
+  }finally{restoreGlobals();}
+});
+
 test('365-day simulated retention: verified photos, private receipts, catalog and sync date survive restarts without timed eviction',async()=>{
   const lab=newLab();lab.install();
   try{

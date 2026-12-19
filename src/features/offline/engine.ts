@@ -285,6 +285,23 @@ export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> 
   return {all, cachedUrls, generation};
 }
 
+/** Restore exact missing Drime receipts under the existing writer/clear lock.
+ * No network, media writes, deletes, or inferred Google/generated receipts. */
+export async function recoverMissingOfflinePhotoReceipts(current:()=>boolean):Promise<number> {
+  const epoch=copyEpoch;
+  return serializeOfflineWrite(async()=>{
+    const valid=()=>epoch===copyEpoch&&current();
+    if(!valid())return 0;
+    const snapshot=await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();
+    if(!valid()||!snapshot?.etag?.startsWith('"hn-catalog-'))return 0;
+    const inventory=await readOfflineCopyInventory();
+    const {recoverOrphanPhotoReceipts}=await import('./orphan-receipts');
+    return recoverOrphanPhotoReceipts({items:snapshot.data.items,receipts:inventory.all,
+      cachedUrls:inventory.cachedUrls,cache:await caches.open(CACHE),baseHref:location.href,current:valid,
+      commit:async receipt=>{if(!valid())throw Error('offline_retention_cancelled');await setRecord('files',receipt);inventoryGeneration++;}});
+  });
+}
+
 export function offlineProgressFromInventory(
   items: OfflineMedia[],
   settings: OfflineSettings & {lastSyncedAt: string | null},

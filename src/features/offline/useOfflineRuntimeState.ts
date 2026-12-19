@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import useOfflineStoragePersistence from './useOfflineStoragePersistence';
 import {
   offlineSettings, offlineProgressFromInventory, readOfflineCopyInventory,
+  recoverMissingOfflinePhotoReceipts,
   loadLastVerifiedOfflineOverview, saveLastVerifiedOfflineOverview,
   type OfflineCopyInventory, type OfflineSettings, type OfflineProgress, type OfflineSyncProgress, type OfflineSnapshot,
 } from './engine';
@@ -26,6 +27,7 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   const offlineSyncTaskRef = useRef<Promise<void> | null>(null);
   const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
   const offlineOverviewReadRef = useRef(0);
+  const receiptRecoveryAttempted = useRef(false);
   // One actual inventory read per cold start. Later catalog hydration
   // reprojects the same physical receipts rather than re-scanning 6000+ keys.
   const offlineCopyInventoryRef = useRef<Promise<OfflineCopyInventory> | null>(null);
@@ -82,7 +84,19 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
       } else if (!settings.enabled) {
         setOfflineStats(null);
       }
-      const inventory = await inventoryPromise;
+      let inventory = await inventoryPromise;
+      if (readId !== offlineOverviewReadRef.current) return;
+      if (settings.enabled && !receiptRecoveryAttempted.current &&
+          inventory.cachedUrls.size > inventory.all.length) {
+        receiptRecoveryAttempted.current = true;
+        const restored = await recoverMissingOfflinePhotoReceipts(() => readId === offlineOverviewReadRef.current);
+        if (readId !== offlineOverviewReadRef.current) { receiptRecoveryAttempted.current = false; return; }
+        if (restored > 0) {
+          offlineCopyInventoryRef.current = null;
+          inventory = await prewarmOfflineCopyInventory();
+          setOfflineNote(restored + ' miniaturas reconocidas desde las copias existentes.');
+        }
+      }
       const state = offlineProgressFromInventory(items, settings, inventory);
       if (readId !== offlineOverviewReadRef.current) return;
       const verifiedAt = new Date().toISOString();
