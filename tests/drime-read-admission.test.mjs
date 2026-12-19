@@ -142,8 +142,8 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  const hook=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(hook,/const blob=memory.get\(\{key,size\}\)/);
  assert.match(hook,/return\(\)=>URL.revokeObjectURL\(url\)/);
- assert.match(g,/if \(!canReadLocal \|\| sessionUrl\) return/);
- assert.match(g,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
+ assert.match(g,/if \(!canReadLocal \|\| sessionCandidateUrl\) return/);
+ assert.match(g,/sessionCandidateUrl \|\| \(!canReadLocal \? remoteSrc/);
  assert.match(g,/rootMargin:'500px'/);
  assert.match(v,/isDrime&&\(localMode==='online'\|\|canRecoverDirect\)&&!sessionUrl\?window.setTimeout/);
  assert.match(v,/cancelled \|\| previewExpired/);
@@ -538,7 +538,7 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  const start=g.indexOf('  const canReadDirect = isDrime');
  const end=g.indexOf('  const recoveringCatalog =',start);
  assert.ok(start>=0&&end>start);
- const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionUrl','canReadLocal','localUrl',g.slice(start,end)+';return normalCandidateSrc;');
+ const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionCandidateUrl','canReadLocal','localUrl',g.slice(start,end)+';return normalCandidateSrc;');
  const direct='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
  const select=(drime=true,session=true,online=true,url=direct,mode='pending',local=undefined)=>choose(drime,session,{onLine:online},url,mode,url,undefined,true,local);
  assert.equal(select(),direct);
@@ -712,12 +712,12 @@ test('Drime grid retries a stored derivative separately, samples only on missing
   const response=()=>new Response(official,{headers:{'content-type':'image/jpeg','content-length':String(official.size)}});
   calls=[];globalThis.fetch=async url=>{calls.push(url);return response();};
   let out=await recover(linked,signal);assert.equal(calls.length,1);assert.match(calls[0],/drimeImage=/);
-  assert.equal(out.image.size,4);assert.deepEqual(await out.storedCandidate.arrayBuffer(),await official.arrayBuffer());
+  assert.equal(out.image.size,4);assert.deepEqual(await out.storedCandidate.arrayBuffer(),await official.arrayBuffer());assert.equal(out.generated,undefined);
   out=await recover({...linked,mimeType:'video/mp4'},signal);assert.equal(out.storedCandidate,undefined);
   out=await recover({...linked,drimeThumbnail:{...linked.drimeThumbnail,size:5}},signal);assert.equal(out.storedCandidate,undefined);
-  out=await recover(item,signal);assert.equal(out.storedCandidate,undefined);
+  out=await recover(item,signal);assert.equal(out.storedCandidate,undefined);assert.equal(out.generated,true,'decoded vendor pixels are eligible for private display-only retention');
   calls=[];globalThis.fetch=async url=>{calls.push(url);return url.includes('drimeImage=')?new Response(null,{status:404}):response();};
-  out=await recover(linked,signal);assert.equal(calls.length,2);assert.ok(out.image);assert.equal(out.storedCandidate,undefined);
+  out=await recover(linked,signal);assert.equal(calls.length,2);assert.ok(out.image);assert.equal(out.storedCandidate,undefined);assert.equal(out.generated,true);
   assert.match(recovery,/key:'grid:'\+key/);
   assert.doesNotMatch(recovery,/offerVerifiedDrimeThumbnail|localStorage|indexedDB|\.play\(/);
  } finally {globalThis.fetch=saved;}
@@ -904,7 +904,34 @@ test('Drime grid restores a generated local preview before network and offers fr
   start('local-miss',async()=>null);await tick(250);assert.equal(received.length,2);assert.equal(retained.length,1);assert.equal(calls.length,2);
   start('local-stalled',()=>new Promise(()=>{}));await tick(250);assert.equal(calls.length,2);
   await tick(250);assert.equal(received.length,3);assert.equal(retained.length,2);assert.equal(calls.length,4);
+  globalThis.fetch=async url=>{calls.push(url);return new Response(blob,{headers:{'content-type':'image/jpeg','content-length':String(blob.size)}});};
+  start('vendor-success',async()=>null);await tick(250);
+  assert.equal(received.length,4);assert.equal(retained.length,3);assert.equal(calls.length,5);
+  start('vendor-reopened',async()=>retained.at(-1));await tick(250);
+  assert.equal(received.length,5);assert.equal(retained.length,3);assert.equal(calls.length,5,'reopening saved vendor thumbnail must not fetch');
  }finally{controllers.forEach(c=>c.abort());globalThis.fetch=saved;t.mock.timers.reset();}
+});
+
+test('GAL-N01 viewer retains decoded photo pixels only while the original identity and session remain current',async()=>{
+ const sample=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const memory=moduleUrl(readFileSync('src/services/drime-thumbnail-memory.ts','utf8').replace("'./original-media-url'",JSON.stringify(originalMediaUrl)));
+ let code=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ for(const [path,uri] of [['./drime-thumbnail-memory',memory],['./original-media-url',originalMediaUrl],['./drime-grid-media',sample],['../../integrations/drime/edge-thumbnail',edgeUrl]])code=code.replace("'"+path+"'",JSON.stringify(uri));
+ const mock='class HTMLVideoElement{};let encodeDone;const document={createElement:()=>({getContext:()=>({drawImage(){}}),toBlob:fn=>{encodeDone=fn}})};export function completeEncode(blob){encodeDone(blob)};\n';
+ const {fromViewer,completeEncode}=await import(moduleUrl(mock+code));
+ const {drimeSessionThumbnailMemory:mem}=await import(memory);
+ const blob=new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'});
+ let src='/original',retained=[];
+ const node={complete:true,isConnected:true,naturalWidth:100,naturalHeight:100,getAttribute:()=>src};
+ const retain=(value,generation)=>retained.push({value,generation});
+ const ok=fromViewer('n01-viewer',node,src,mem.generation,retain);completeEncode(blob);await ok;
+ assert.equal(retained.length,1);assert.equal(retained[0].value,blob);
+ assert.equal(mem.get(mem.gridProof('n01-viewer')),blob);
+ const duplicate=fromViewer('n01-viewer',node,src,mem.generation,retain);await duplicate;assert.equal(retained.length,1);
+ const stale=fromViewer('n01-stale',node,src,mem.generation,retain);src='/other';completeEncode(blob);await stale;
+ assert.equal(retained.length,1);assert.equal(mem.gridProof('n01-stale'),null);
+ const revoked=fromViewer('n01-revoked',node,src,mem.generation,retain);mem.clear();completeEncode(blob);await revoked;
+ assert.equal(retained.length,1);assert.equal(mem.gridProof('n01-revoked'),null);
 });
 
 test('Drime grid follows only bounded EXIF IFD1 entries, and keeps repaired pixels separate from offline receipts and other sessions',async()=>{
@@ -949,14 +976,16 @@ test('C5 retains a decoded native image during a derivative-only catalog gap wit
  const url='/api/media/drime%3Aa/thumbnail?drimeId=1';
  const painted=key;
  assert.equal(retainPaintedNetworkSource(undefined,painted,key,url),url);
- assert.equal(retainPaintedNetworkSource('/new',painted,key,url),'/new');
+ assert.equal(retainPaintedNetworkSource('/new',painted,key,url),url);
+ assert.equal(retainPaintedNetworkSource('blob:new-local',painted,key,url),url);
+ assert.equal(retainPaintedNetworkSource('/new',painted,'other',url),'/new');
  assert.equal(retainPaintedNetworkSource(undefined,painted,'',url),undefined);
  assert.equal(retainPaintedNetworkSource(undefined,painted,'other',url),undefined);
  assert.equal(retainPaintedNetworkSource(undefined,painted,key,null),undefined);
  for(const bad of ['blob:x','https://example.com/a'])assert.equal(retainPaintedNetworkSource(undefined,key,key,bad),undefined);
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  assert.match(g,/src=\{displayedSrc\}/);
- assert.match(g,/if\(!src&&displayedSrc\)\{paintedKey.current='';setDecodedSrc\(null\);return;\}/);
+ assert.match(g,/if\(displayedSrc!==src\)\{paintedKey.current='';setDecodedSrc\(null\);return;\}/);
 });
 
 test('D4 first-render Drime original retains its request when the optional derivative arrives, with once-per-visit timing',()=>{
@@ -1114,7 +1143,7 @@ test('P2 uses a newly confirmed catalog sidecar on an older album row without re
  assert.match(g,/const item=liveDrimeDerivatives\(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
  assert.match(g,/if \(cancelled \|\| expired && !acceptLateDrimeThumbnail/);
  assert.match(g,/if \(result.status === 'hit'\) URL.revokeObjectURL\(result.url\)/);
- assert.match(g,/sessionUrl,canRecoverDirect,fileSessionConfirmed\]\)/);
+ assert.match(g,/sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed\]\)/);
 });
 
 
@@ -1210,6 +1239,7 @@ test('GAL02C session thumbnail lookup follows the existing gallery visibility ga
  const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(viewer,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
  assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
- assert.match(grid,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
- assert.match(grid,/if \(!canReadLocal \|\| sessionUrl\) return/);
+ assert.match(grid,/sessionCandidateUrl \|\| \(!canReadLocal \? remoteSrc/);
+ assert.match(grid,/if \(!canReadLocal \|\| sessionCandidateUrl\) return/);
 });
+

@@ -46,11 +46,13 @@ function encode(node:HTMLImageElement|HTMLVideoElement):Promise<Blob|null> {
 
 // A photograph already opened by the user can repair a tile beyond the
 // automatic size budget without another network request.
-export async function fromViewer(key:string,node:HTMLImageElement,src:string,generation:number) {
+export async function fromViewer(key:string,node:HTMLImageElement,src:string,generation:number,retain?:(blob:Blob,generation:number)=>void) {
   if (!key || !node.complete || !node.isConnected || node.getAttribute('src')!==src ||
       generation!==memory.generation || memory.gridProof(key)) return;
   const blob=await encode(node);
-  if (blob) publish(key,blob,generation);
+  if (!blob || !node.isConnected || node.getAttribute('src')!==src || generation!==memory.generation) return;
+  publish(key,blob,generation);
+  if (generation===memory.generation) retain?.(blob,generation);
 }
 
 async function decode(blob:Blob,signal:AbortSignal) {
@@ -132,7 +134,7 @@ async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:numbe
   if (hint && result.missing) result=await checkThumbnail(url+'&retry=vendor',signal,progress);
   if (result.image) {
     const image=await decode(result.image,signal)??undefined;
-    return {image,...(image&&storedCandidate?{storedCandidate}:{})};
+    return {image,...(image?(storedCandidate?{storedCandidate}:{generated:true}):{})};
   }
   if (!result.missing) return result;
   signal.throwIfAborted();

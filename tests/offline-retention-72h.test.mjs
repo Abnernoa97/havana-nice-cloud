@@ -381,3 +381,64 @@ test('Google provider-versioned JPEG shares existing durable thumbnail store wit
   await engine.clearOfflinePhotoCopies();assert.equal(await engine.retainVerifiedDrimeThumbnails([offer()]),0);assert.equal(lab.dbStores.files.size,0);
  }finally{restoreGlobals();}
 });
+
+
+test('GAL-N02 preserves 400 admitted photos across a busy tab, duplicate offers and one transient receipt write failure',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#gal-n02-burst');
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const blob=new Blob([bytes],{type:'image/jpeg'});
+    const records=Array.from({length:400},(_,i)=>({...photo('drime:burst-'+i),accountId:'drime:primary',storageProvider:'drime',remoteId:String(i+1),remoteHash:'remote-'+i,size:5000,drimeThumbnail:{remoteId:'999',remoteHash:'sidecar',size:bytes.length,sha256:sha}}));
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:records},'"hn-catalog-gal-n02"');
+    let unlock;
+    const gate=new Promise(resolve=>unlock=resolve);
+    let requested=0;
+    navigator.locks={request:async(name,operation)=>{
+      assert.equal(typeof operation,'function','queued retention waits for a lock rather than probing and discarding');
+      requested++;await gate;return operation({});
+    }};
+    const open=caches.open.bind(caches);
+    let fault=true;
+    caches.open=async name=>{
+      const cache=await open(name),put=cache.put.bind(cache);
+      cache.put=async(url,response)=>{
+        if(fault&&String(url).includes('burst-4/')){fault=false;throw Error('transient write failure');}
+        return put(url,response);
+      };
+      return cache;
+    };
+    for(const item of records){engine.offerVerifiedDrimeThumbnail(item,blob,()=>true);engine.offerVerifiedDrimeThumbnail(item,blob,()=>true);}
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(requested,1);assert.equal(lab.dbStores.files.size,0);
+    unlock();
+    const until=RealDate.now()+10000;
+    while(lab.dbStores.files.size<400&&RealDate.now()<until)await new Promise(resolve=>setTimeout(resolve,30));
+    assert.equal(lab.dbStores.files.size,400);
+    assert.equal(lab.photoCache.size,400);assert.equal(fault,false);assert.equal(lab.requests.length,0);
+    assert.equal(lab.actions.filter(a=>a[0]==='put').length,400);
+  }finally{restoreGlobals();}
+});
+
+test('GAL-N02 revocation while queued behind a different tab never restores old bytes',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    const engine=await import(engineUrl+'#gal-n02-revocation');
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const item={...photo('drime:revoked'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'remote-a',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'remote-b',size:bytes.length,sha256:sha}};
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-gal-revoked"');
+    let unlock;
+    let valid=true;
+    const gate=new Promise(resolve=>unlock=resolve);
+    navigator.locks={request:async(name,operation)=>{await gate;return operation({});}};
+    engine.offerVerifiedDrimeThumbnail(item,new Blob([bytes],{type:'image/jpeg'}),()=>valid);
+    await new Promise(resolve=>setTimeout(resolve,150));
+    valid=false;unlock();
+    await new Promise(resolve=>setTimeout(resolve,150));
+    assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
+  }finally{restoreGlobals();}
+});
