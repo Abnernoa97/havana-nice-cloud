@@ -4,6 +4,8 @@
 
 ## 00 · Estado operativo y autoridad
 
+**Actualización operativa 18 dic 2026, 21:29 México (19 dic 03:29:17 UTC).** PWA **1594**, 100% verificado en Cloudflare; rollback inmediato **1588**. GAL-N01/N02/N07 integrados PR #72, fuente funcional `5522958390c217f41f977725ec9e2c6e8b83731f`, CI candidato [50437232974](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/50437232974) ambos trabajos success, build `4d788e75-a62c-44c8-9990-7ba7b7951323` success, deployment `5899412f-8ac6-4f08-a86e-494b1111c6ac`. ETag Worker idéntico, runtime y 22 bindings idénticos a 1588; usuario autorizó y confirmó sin subidas, preflight cinco minutos 0 eventos de transferencia coincidentes. Cola local Drime 512, ráfaga sintética 400/400, 66/66 pruebas dirigidas, presupuesto JS intacto. Pendiente aceptación física; no borrar caché ni reinstalar. Android no publicado. Samsung S23 Ultra: se investiga posible expulsión de almacenamiento por presión de disco; persistencia ya se solicita y diagnóstico local manual existe (Perfil → Smart Offline → Más opciones → Diagnosticar copias offline y solicitar protección). No confundir cuota estimada del origen con disco físico ni declarar causa cierta sin evidencia de ese dispositivo. Contadores de recibos oficiales no incluyen grid-preview generado. Sin cambios extra en offline ni SQL para esta investigación.
+
 **Android 1.1.52 (code 54), candidato aprobado sin publicación — 16 dic 2026.** Incidencia física: lote Drime 124/125, 100% bytes, fase registering; cancelación local del anterior y nuevo lote 1/4 0%. Se verificó vulnerabilidad en `UploadScheduler.kt`: cola fresca no elegible para despertar y sucesores BLOCKED impedían detectar predecesor dormido. Corrección solo scheduler: reconocer galería fresca elegible, una raíz ENQUEUED en backoff >30 s con sucesores BLOCKED, nunca RUNNING, conservar límite de reactivación y lock único; reevaluar después del append confirmado. No cambios a motores, Worker, PWA, diarios ni SQL. SHA `c53c73062251741c7ec314b07b9e83b67274fd68`, [CI 49946341760](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49946341760), [APK no-debug 49946341848](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49946341848), ambos success con firma original. Pendiente autorización de publicación e instalación encima de 1.1.51, prueba física de nuevo lote y confirmación remota Drime; no atribuir causa exacta al proveedor sin evidencia.
 
 
@@ -14,10 +16,10 @@
 
 | Referencia | Estado |
 |---|---|
-| Producción web/backend | Worker **1588**, 100% verificado 16 dic 17:06:50 UTC |
-| Reversión inmediata | Worker 1581; revertir código/activos no revierte datos |
+| Producción web/backend | Worker **1594**, 100% verificado 19 dic 03:29:17 UTC |
+| Reversión inmediata | Worker 1588; revertir código/activos no revierte datos |
 | Android | Manifiesto de lote aprobado 1.1.51, versionCode 53, non-debug, package com.havananice.cloud; no afirmar versión instalada en cada dispositivo |
-| Calidad del último código funcional | [CI 49853887984](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/49853887984), ambos jobs success |
+| Calidad del último código funcional | [CI 50437232974](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/50437232974), ambos jobs success |
 | MOVE07 | Publicado 06:33:08 UTC; aceptación física pendiente |
 | SQL | 811964 lecturas / 30542 escrituras acumuladas de cuenta UTC 14 dic al 21:11:47; 16.24% / 30.54% de cuotas 5M / 100k. No coste aislado de cada operación |
 | Repositorio | main, protected=false en API GitHub al corte; no presumir reglas administrativas adicionales |
