@@ -321,7 +321,6 @@ export default function GalleryThumbnail({
         if (src?.startsWith('blob:') && src === localUrl) recordCloudActivity('galleryLocalThumbnailHit');
       }}
       onError={()=>{
-        if(!src&&displayedSrc){paintedKey.current='';setDecodedSrc(null);return;}
         if(displayedSrc!==src){paintedKey.current='';setDecodedSrc(null);return;}
         if(repairKey){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
         if(canReadDirect&&continuityKey&&nearby&&!useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&

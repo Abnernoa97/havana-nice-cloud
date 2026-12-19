@@ -985,7 +985,7 @@ test('C5 retains a decoded native image during a derivative-only catalog gap wit
  for(const bad of ['blob:x','https://example.com/a'])assert.equal(retainPaintedNetworkSource(undefined,key,key,bad),undefined);
  const g=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
  assert.match(g,/src=\{displayedSrc\}/);
- assert.match(g,/if\(!src&&displayedSrc\)\{paintedKey.current='';setDecodedSrc\(null\);return;\}/);
+ assert.match(g,/if\(displayedSrc!==src\)\{paintedKey.current='';setDecodedSrc\(null\);return;\}/);
 });
 
 test('D4 first-render Drime original retains its request when the optional derivative arrives, with once-per-visit timing',()=>{

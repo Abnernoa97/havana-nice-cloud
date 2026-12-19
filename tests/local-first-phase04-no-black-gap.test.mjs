@@ -217,32 +217,39 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // Run the actual opportunistic retention scheduler with a fake clock and
 // controlled existing writer. No IndexedDB, provider, or real cache activity.
 {
- const source=readFileSync('src/features/offline/engine.ts','utf8');
- const start=source.indexOf('const retentionPending ='),end=source.indexOf('export async function retainVerifiedDrimeThumbnails',start);
- assert.ok(start>=0&&end>start);
- const js=stripTypeScriptTypes(source.slice(start,end).replace(/export function /g,'function '),{mode:'strip'});
- const factory=new Function('setTimeout','retainVerifiedDrimeThumbnails','drimeCopyIdentity','pendingOfflineWriter','googleThumbnailProof','let copyEpoch=0;'+js+';return {offer:offerVerifiedDrimeThumbnail,revoke:()=>copyEpoch++,size:()=>retentionPending.size};');
- function fixture(busy,writer=()=>null){
-  const timers=[],calls=[];
-  const api=factory((fn,ms)=>{assert.equal(ms,1500);timers.push(fn);return timers.length;},async(batch,onBusy)=>{calls.push(batch.map(x=>x.item.key));if(busy(calls.length))onBusy();return 0;},item=>item.key,writer,item=>item.key);
+ const source=readFileSync('src/features/offline/thumbnail-retention-queue.ts','utf8');
+ const js=stripTypeScriptTypes(source.replace(/export (function|const|type) /g,'$1 '),{mode:'strip'});
+ const factory=new Function('setTimeout',js+';return createThumbnailRetentionQueue;');
+ const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
+ function fixture(fails,gate=Promise.resolve()){
+  const timers=[],calls=[];let epoch=0;
+  const api=factory((fn,ms)=>{assert.equal(ms,100);timers.push(fn);return timers.length;})(()=>epoch,async(batch,retry)=>{
+    await gate;
+    const live=batch.filter(x=>x.epoch===epoch&&x.current());
+    if(live.length)calls.push(live.map(x=>x.item.key));
+    if(fails(calls.length))for(const x of live)retry(x);
+    return 0;
+  });
   const blob=new Blob(['JPEG'],{type:'image/jpeg'});
-  return {...api,timers,calls,add:(key,current=()=>true)=>api.offer({key,drimeThumbnail:{size:blob.size}},blob,current),tick:()=>timers.shift()?.()};
+  return {timers,calls,add:(key,current=()=>true)=>api.offer(key,{item:{key},blob,current,epoch}),revoke:()=>epoch++,async tick(){timers.shift()?.();await settle();}};
  }
- let f=fixture(()=>true);f.add('a');f.add('a');assert.equal(f.size(),1);assert.equal(f.timers.length,1);
- f.tick();f.tick();f.tick();assert.deepEqual(f.calls,[['a'],['a'],['a']]);assert.equal(f.timers.length,0);
- f=fixture(n=>n===1);f.add('a');f.tick();f.tick();assert.equal(f.calls.length,2);assert.equal(f.timers.length,0);
- f=fixture(()=>false);f.add('a');f.tick();assert.equal(f.calls.length,1);assert.equal(f.timers.length,0);
- f=fixture(()=>true);let authorized=true;f.add('a',()=>authorized);authorized=false;f.tick();assert.equal(f.timers.length,0);
- f=fixture(()=>true);f.add('a');f.revoke();f.tick();assert.equal(f.timers.length,0);
- f=fixture(()=>true);for(let i=0;i<30;i++)f.add(String(i));assert.equal(f.size(),16);f.tick();assert.equal(f.size(),16);
+ let f=fixture(()=>true);f.add('a');f.add('a');assert.equal(f.timers.length,1);
+ await f.tick();await f.tick();await f.tick();assert.deepEqual(f.calls,[['a'],['a'],['a']]);assert.equal(f.timers.length,0);
+ f=fixture(n=>n===1);f.add('a');await f.tick();await f.tick();assert.equal(f.calls.length,2);assert.equal(f.timers.length,0);
+ f=fixture(()=>false);f.add('a');await f.tick();assert.equal(f.calls.length,1);assert.equal(f.timers.length,0);
+ f=fixture(()=>true);let authorized=true;f.add('a',()=>authorized);authorized=false;await f.tick();assert.equal(f.calls.length,0);
+ f=fixture(()=>true);f.add('a');f.revoke();await f.tick();assert.equal(f.calls.length,0);
+ f=fixture(()=>false);for(let i=0;i<30;i++)f.add(String(i));await f.tick();await f.tick();assert.deepEqual(f.calls.map(x=>x.length),[16,14]);assert.equal(f.timers.length,0);
  let release;let writer=new Promise(resolve=>{release=resolve;});
- f=fixture(()=>false,()=>writer);f.add('a');f.tick();assert.equal(f.calls.length,0);assert.equal(f.size(),1);assert.equal(f.timers.length,0);
+ f=fixture(()=>false,writer);f.add('a');await f.tick();assert.equal(f.calls.length,0);assert.equal(f.timers.length,0);
  f.add('b');assert.equal(f.timers.length,0,'one wait while local writer is busy');
- writer=null;release();await Promise.resolve();assert.equal(f.timers.length,1);f.tick();assert.deepEqual(f.calls,[['a','b']]);assert.equal(f.size(),0);
- writer=new Promise(resolve=>{release=resolve;});f=fixture(()=>false,()=>writer);f.add('revoked');f.tick();f.revoke();writer=null;release();await Promise.resolve();f.tick();assert.equal(f.calls.length,0);assert.equal(f.size(),0);
- assert.match(source,/if \(writes\) \{ onBusy\?\.\(\); return 0; \}/);
- assert.match(source,/if\(lock\)return retain\(\);onBusy\?\.\(\);return 0;/);
- assert.match(source,/if \(!settings.enabled\) return 0;/);
+ release();await settle();assert.equal(f.timers.length,1);await f.tick();assert.deepEqual(f.calls,[['a'],['b']]);
+ writer=new Promise(resolve=>{release=resolve;});f=fixture(()=>false,writer);f.add('revoked');await f.tick();f.revoke();release();await settle();assert.equal(f.calls.length,0);assert.equal(f.timers.length,0);
+ const engine=readFileSync('src/features/offline/engine.ts','utf8');
+ assert.match(engine,/if \(writes && !onRetry\) \{ onBusy\?\.\(\); return 0; \}/);
+ assert.match(engine,/if\(onRetry\)return serializeOfflineWrite\(retain\)/);
+ assert.match(engine,/if\(lock\)return retain\(\);onBusy\?\.\(\);return 0;/);
+ assert.match(engine,/if \(!settings.enabled\) return 0;/);
  console.log('PASS bounded Drime local retention retries, deduplication, revocation and queue capacity');
 }
 

@@ -27,7 +27,7 @@ export function createThumbnailRetentionQueue<T>(epoch:()=>number,write:(batch:r
             pending.delete(key);
             if(!failed.has(candidate)||!valid(candidate))continue;
             if((candidate.retries??0)<2)pending.set(key,{...candidate,retries:(candidate.retries??0)+1});
-            else console.warn('offline_thumbnail_retention_retry_exhausted');
+            else console.warn('thumbnail retention: retry exhausted');
           }
           waiting=false;schedule();
         });
@@ -42,7 +42,7 @@ export function createThumbnailRetentionQueue<T>(epoch:()=>number,write:(batch:r
       let count=0;
       for(const value of pending.values())if(!!value.googleProof===!!candidate.googleProof)count++;
       if(count>=(candidate.googleProof?16:DRIME_RETENTION_CAPACITY)){
-        console.warn('offline_thumbnail_retention_capacity');return;
+        console.warn('thumbnail retention: full');return;
       }
       pending.set(identity,candidate);schedule();
     },
