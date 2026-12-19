@@ -17,7 +17,12 @@ export function strippedOfflineEngineForLab() {
   const aliases = {"offlinePhotoUrl":"receiptPhotoUrl","idFor":"receiptIdFor","versionFor":"receiptVersionFor","accountedOfflineReceiptBytes":"receiptAccountedBytes","isPreparedOfflineReceipt":"receiptIsPrepared","offlineCatalogSignature":"receiptCatalogSignature","planOfflineReconciliation":"receiptReconciliationPlan"};
   const policyForLab = policy.replace(/\b(offlinePhotoUrl|idFor|versionFor|accountedOfflineReceiptBytes|isPreparedOfflineReceipt|offlineCatalogSignature|planOfflineReconciliation)\b/g, name => aliases[name]);
   const retentionQueue = readFileSync(new URL('../../src/features/offline/thumbnail-retention-queue.ts', import.meta.url), 'utf8');
+  const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source, {mode:'strip'})).toString('base64');
+  const orphan = readFileSync(new URL('../../src/features/offline/orphan-receipts.ts', import.meta.url), 'utf8')
+    .replace("'./receipt-policy'", JSON.stringify(moduleUrl(policy)))
+    .replace("'./photo-source-validation'", JSON.stringify(moduleUrl(validation)));
   const withoutImport = engine.replace(importMarker, '')
+    .replace("import('./orphan-receipts')", 'import(' + JSON.stringify(moduleUrl(orphan)) + ')')
     .replace(/^import .* from '\.\/thumbnail-retention-queue';$/m, '')
     .replace(/^import .* from '\.\/receipt-policy';$/m, '')
     .replace(/^import .* from '\.\/photo-source-validation';$/m, '')
