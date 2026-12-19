@@ -97,9 +97,11 @@ export default function GalleryThumbnail({
     item, localMode, authenticatedItem, identity, rejectVideo: true,
   });
 
+  const sessionCandidateUrl=isDrime&&localResult?.identity===identity&&localResult.url&&decodedSrc===localResult.url
+    ? null : sessionUrl;
   const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'thumbnail').includes('?drimeId=');
   useEffect(() => {
-    if (!canReadLocal || sessionUrl) return;
+    if (!canReadLocal || sessionCandidateUrl) return;
     if(isDrime)setLocalResult(null);
     let cancelled = false;
     let objectUrl: string | null = null;
@@ -160,7 +162,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect,fileSessionConfirmed]);
+  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
@@ -181,7 +183,7 @@ export default function GalleryThumbnail({
   // Online Drime can also fall back after the bounded local wait above.
   const canReadDirect = isDrime && fileSessionConfirmed && navigator.onLine !== false && thumbnailBase.includes('?drimeId=');
   const normalCandidateSrc = localMode === 'pending' ? (canReadDirect ? remoteSrc : undefined)
-    : sessionUrl || (!canReadLocal ? remoteSrc
+    : sessionCandidateUrl || (!canReadLocal ? remoteSrc
       : localUrl === undefined ? undefined : localUrl || remoteSrc);
   const recoveringCatalog = localMode === 'offline';
   const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
@@ -320,6 +322,7 @@ export default function GalleryThumbnail({
       }}
       onError={()=>{
         if(!src&&displayedSrc){paintedKey.current='';setDecodedSrc(null);return;}
+        if(displayedSrc!==src){paintedKey.current='';setDecodedSrc(null);return;}
         if(repairKey){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
         if(canReadDirect&&continuityKey&&nearby&&!useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&
            src&&src===drimeRemote.url&&!src.startsWith('blob:')){

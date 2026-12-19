@@ -142,8 +142,8 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  const hook=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
  assert.match(hook,/const blob=memory.get\(\{key,size\}\)/);
  assert.match(hook,/return\(\)=>URL.revokeObjectURL\(url\)/);
- assert.match(g,/if \(!canReadLocal \|\| sessionUrl\) return/);
- assert.match(g,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
+ assert.match(g,/if \(!canReadLocal \|\| sessionCandidateUrl\) return/);
+ assert.match(g,/sessionCandidateUrl \|\| \(!canReadLocal \? remoteSrc/);
  assert.match(g,/rootMargin:'500px'/);
  assert.match(v,/isDrime&&\(localMode==='online'\|\|canRecoverDirect\)&&!sessionUrl\?window.setTimeout/);
  assert.match(v,/cancelled \|\| previewExpired/);
@@ -538,7 +538,7 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  const start=g.indexOf('  const canReadDirect = isDrime');
  const end=g.indexOf('  const recoveringCatalog =',start);
  assert.ok(start>=0&&end>start);
- const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionUrl','canReadLocal','localUrl',g.slice(start,end)+';return normalCandidateSrc;');
+ const choose=new Function('isDrime','fileSessionConfirmed','navigator','thumbnailBase','localMode','remoteSrc','sessionCandidateUrl','canReadLocal','localUrl',g.slice(start,end)+';return normalCandidateSrc;');
  const direct='/api/media/drime%3A1/thumbnail?drimeId=1&drimeHash=abc&drimeSize=4';
  const select=(drime=true,session=true,online=true,url=direct,mode='pending',local=undefined)=>choose(drime,session,{onLine:online},url,mode,url,undefined,true,local);
  assert.equal(select(),direct);
@@ -976,7 +976,9 @@ test('C5 retains a decoded native image during a derivative-only catalog gap wit
  const url='/api/media/drime%3Aa/thumbnail?drimeId=1';
  const painted=key;
  assert.equal(retainPaintedNetworkSource(undefined,painted,key,url),url);
- assert.equal(retainPaintedNetworkSource('/new',painted,key,url),'/new');
+ assert.equal(retainPaintedNetworkSource('/new',painted,key,url),url);
+ assert.equal(retainPaintedNetworkSource('blob:new-local',painted,key,url),url);
+ assert.equal(retainPaintedNetworkSource('/new',painted,'other',url),'/new');
  assert.equal(retainPaintedNetworkSource(undefined,painted,'',url),undefined);
  assert.equal(retainPaintedNetworkSource(undefined,painted,'other',url),undefined);
  assert.equal(retainPaintedNetworkSource(undefined,painted,key,null),undefined);
@@ -1141,7 +1143,7 @@ test('P2 uses a newly confirmed catalog sidecar on an older album row without re
  assert.match(g,/const item=liveDrimeDerivatives\(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false\)/);
  assert.match(g,/if \(cancelled \|\| expired && !acceptLateDrimeThumbnail/);
  assert.match(g,/if \(result.status === 'hit'\) URL.revokeObjectURL\(result.url\)/);
- assert.match(g,/sessionUrl,canRecoverDirect,fileSessionConfirmed\]\)/);
+ assert.match(g,/sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed\]\)/);
 });
 
 
@@ -1237,6 +1239,7 @@ test('GAL02C session thumbnail lookup follows the existing gallery visibility ga
  const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
  assert.match(viewer,/useDrimeSessionImage\(verifiedDerivative,isDrime&&prepareLocal&&!offlineMode\)/);
  assert.match(grid,/const proof=drimeThumbnailProof\(item,authenticatedItem,localMode\)/);
- assert.match(grid,/sessionUrl \|\| \(!canReadLocal \? remoteSrc/);
- assert.match(grid,/if \(!canReadLocal \|\| sessionUrl\) return/);
+ assert.match(grid,/sessionCandidateUrl \|\| \(!canReadLocal \? remoteSrc/);
+ assert.match(grid,/if \(!canReadLocal \|\| sessionCandidateUrl\) return/);
 });
+

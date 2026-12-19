@@ -81,8 +81,10 @@ export function drimePaintContinuityKey(item:MediaRecord,live:MediaRecord|undefi
  return key&&key===exact(live)?key:'';
 }
 export function retainPaintedNetworkSource(candidate:string|undefined,paintedKey:string,key:string,decoded:string|null):string|undefined{
- if(candidate)return candidate;
- return key&&paintedKey===key&&decoded?.startsWith('/api/media/')?decoded:undefined;
+ // Once the exact original has painted, a derivative-only update must not
+ // replace its DOM source (even with another valid URL) during this visit.
+ // The next mount can use the newer verified derivative normally.
+ return key&&paintedKey===key&&decoded?.startsWith('/api/media/')?decoded:candidate;
 }
 
 

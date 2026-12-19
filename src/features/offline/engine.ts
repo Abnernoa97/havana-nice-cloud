@@ -707,9 +707,10 @@ export function googleThumbnailProof(item:RetainedDrimePhoto):string|null {
       item.trashedAt||item.driveTrashed) return null;
   return encodeURIComponent(JSON.stringify([item.key,item.accountId,item.remoteId,item.driveModifiedAt]));
 }
-type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;busyRetries?:number;googleProof?:string;gridProof?:string};
-// Wait for existing writer; bounded cross-tab retries reuse already received bytes.
-function pendingOfflineWriter(): Promise<unknown> | null { return writes ? writeTail : null; }
+type RetentionCandidate = {item:RetainedDrimePhoto;blob:Blob;current:()=>boolean;epoch:number;retries?:number;googleProof?:string;gridProof?:string};
+// Limit the physical transaction batch, not the number of visible Drime
+// JPEGs admitted in a burst. Keep the existing Google's 16-slot allowance.
+const RETENTION_BATCH=16, DRIME_RETENTION_CAPACITY=512;
 const retentionPending = new Map<string,RetentionCandidate>();
 let retentionTimer: ReturnType<typeof setTimeout> | undefined;
 let retentionWaiting = false;
@@ -717,33 +718,30 @@ function scheduleDrimeRetention(): void {
   if (retentionWaiting || retentionTimer !== undefined || !retentionPending.size) return;
   retentionTimer = setTimeout(() => {
     retentionTimer = undefined;
-    // Revoked work must never survive logout/opt-out/clear while waiting.
     for (const [identity, candidate] of retentionPending) {
       if (candidate.epoch !== copyEpoch || !candidate.current()) retentionPending.delete(identity);
     }
     if (!retentionPending.size) return;
-    const busy = pendingOfflineWriter();
-    if (busy) {
-      retentionWaiting = true;
-      const resume = () => { retentionWaiting = false; scheduleDrimeRetention(); };
-      void busy.then(resume, resume);
-      return;
-    }
-    const batch = [...retentionPending.values()];
-    retentionPending.clear();
-    // A busy writer is not a failed JPEG. Retry only that case, using the
-    // same bounded queue and bytes; never retry network, quota or invalidation.
-    void retainVerifiedDrimeThumbnails(batch, () => {
-      for (const candidate of batch) {
-        const identity = candidate.gridProof ? gridRetentionIdentity(candidate.item) : candidate.googleProof ? googleThumbnailProof(candidate.item) : drimeCopyIdentity(candidate.item);
-        if (!identity || candidate.epoch !== copyEpoch || !candidate.current() ||
-            (candidate.busyRetries ?? 0) >= 2 || retentionPending.has(identity) ||
-            retentionPending.size >= 16) continue;
-        retentionPending.set(identity,{...candidate,busyRetries:(candidate.busyRetries ?? 0)+1});
-      }
-      scheduleDrimeRetention();
-    }).catch(() => {});
-  }, 1500);
+    // Leave the batch in the queue until its writer settles. Neither a busy
+    // local writer nor a busy tab may discard admitted bytes.
+    retentionWaiting = true;
+    const batch = [...retentionPending.entries()].slice(0,RETENTION_BATCH);
+    const failed = new Set<RetentionCandidate>();
+    const retry = (candidate:RetentionCandidate) => failed.add(candidate);
+    void retainVerifiedDrimeThumbnails(batch.map(([,candidate])=>candidate),undefined,retry)
+      .catch(()=>{for(const [,candidate] of batch)retry(candidate);})
+      .finally(()=>{
+        for(const [identity,candidate] of batch){
+          if(retentionPending.get(identity)!==candidate)continue;
+          retentionPending.delete(identity);
+          if(!failed.has(candidate)||candidate.epoch!==copyEpoch||!candidate.current())continue;
+          if((candidate.retries??0)<2)retentionPending.set(identity,{...candidate,retries:(candidate.retries??0)+1});
+          else console.warn('offline_thumbnail_retention_retry_exhausted');
+        }
+        retentionWaiting=false;
+        scheduleDrimeRetention();
+      });
+  }, 100);
 }
 export function offerVerifiedDrimeThumbnail(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean):void {
   if(blob.size===item.drimeThumbnail?.size)offerBoundedPreview(item,blob,current,drimeCopyIdentity(item));
@@ -755,15 +753,23 @@ export function offerGeneratedDrimePreview(item:RetainedDrimePhoto,blob:Blob,cur
   const proof=gridRetentionIdentity(item);
   if(proof)offerBoundedPreview(item,blob,current,proof,{gridProof:proof});
 }
-// Share exactly one bounded queue for all three authorized sources.
 function offerBoundedPreview(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean,identity:string|null,proof?:Pick<RetentionCandidate,'googleProof'|'gridProof'>):void {
-  if(!identity||!current()||blob.type!=='image/jpeg'||blob.size<4||blob.size>131072||retentionPending.size>=16)return;
-  if(!retentionPending.has(identity))retentionPending.set(identity,{item,blob,current,epoch:copyEpoch,...proof});
+  if(!identity||!current()||blob.type!=='image/jpeg'||blob.size<4||blob.size>131072)return;
+  const previous=retentionPending.get(identity);
+  if(previous&&previous.epoch===copyEpoch&&previous.current())return;
+  for(const [key,candidate] of retentionPending)if(candidate.epoch!==copyEpoch||!candidate.current())retentionPending.delete(key);
+  let count=0;
+  for(const candidate of retentionPending.values())if(!!candidate.googleProof===!!proof?.googleProof)count++;
+  if(count>=(proof?.googleProof?16:DRIME_RETENTION_CAPACITY)){
+    console.warn('offline_thumbnail_retention_capacity');
+    return;
+  }
+  retentionPending.set(identity,{item,blob,current,epoch:copyEpoch,...proof});
   scheduleDrimeRetention();
 }
-export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void): Promise<number> {
+export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void, onRetry?:(candidate:RetentionCandidate)=>void): Promise<number> {
   if (!batch.length) return 0;
-  if (writes) { onBusy?.(); return 0; }
+  if (writes && !onRetry) { onBusy?.(); return 0; }
   const retain = async () => {
     const settings = await offlineSettings();
     if (!settings.enabled) return 0;
@@ -776,7 +782,9 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
     const cache = await caches.open(CACHE);
     let bytes = inventory.all.reduce((sum,entry)=>sum+accountedOfflineReceiptBytes(entry,cachedUrls,location.href),0);
     let saved = 0;
-    for (const {item,blob,current,epoch,googleProof,gridProof} of batch.slice(0,16)) {
+    for (const candidate of batch.slice(0,RETENTION_BATCH)) {
+      const {item,blob,current,epoch,googleProof,gridProof}=candidate;
+      try {
       const stillCurrent = () => epoch === copyEpoch && current();
       if (!stillCurrent()) continue;
       const expected = records.get(item.key);
@@ -812,9 +820,18 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
       if (!committed) continue;
       entries.set(id,receipt); cachedUrls.add(new URL(url,location.href).href);
       bytes += blob.size-priorBytes; saved++; inventoryGeneration++;
+      } catch(error) {
+        if(!onRetry)throw error;
+        // A single failed receipt cannot prevent the rest of this batch.
+        // Revocation and quota are not transient capacity failures.
+        if(epoch===copyEpoch&&current()&&!(error instanceof Error&&/quota|storage.*full/i.test(error.message+' '+error.name)))onRetry(candidate);
+      }
     }
     return saved;
   };
+  // Scheduled work waits its turn using the same existing writer and lock.
+  // The direct helper retains its original nonblocking contract.
+  if(onRetry)return serializeOfflineWrite(retain);
   writes++;
   const task = navigator.locks
     ? navigator.locks.request(writeLock,{ifAvailable:true},lock=>{if(lock)return retain();onBusy?.();return 0;})
