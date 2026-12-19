@@ -79,15 +79,15 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
 // time and local receipt results. No browser storage or provider requests.
 {
  const source=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
- const start=source.indexOf('    if (!canReadLocal || sessionUrl) return;');
- const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionUrl,canRecoverDirect,fileSessionConfirmed]);',start);
+ const start=source.indexOf('    if (!canReadLocal || sessionCandidateUrl) return;');
+ const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed]);',start);
  assert.ok(start>=0&&end>start);
  const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
  const memory=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
  const boundary=memory.indexOf('export function acceptLateDrimeThumbnail(');
  assert.ok(boundary>=0);
  const acceptLateDrimeThumbnail=new Function(stripTypeScriptTypes(memory.slice(boundary).replace('export function','function'),{mode:'strip'})+';return acceptLateDrimeThumbnail;')();
- const run=new Function('canReadLocal','sessionUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect','fileSessionConfirmed','navigator','performance','recordParity','acceptLateDrimeThumbnail',code);
+ const run=new Function('canReadLocal','sessionCandidateUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect','fileSessionConfirmed','navigator','performance','recordParity','acceptLateDrimeThumbnail',code);
  function fixture(mode='online',drime=true,allowed=true,sessionUrl=undefined,canRecoverDirect=false,session=true){
   const timers=new Map(),updates=[],revoked=[],metrics=[];let n=0,resolve,reject,reads=0,now=0;
   const pending=new Promise((a,b)=>{resolve=a;reject=b;});
@@ -702,3 +702,4 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.doesNotMatch(body,/clearThumbnailManifest\(/);assert.match(body,/saveOfflineCatalog\([\s\S]*?\(\) => publishThumbnailManifest/);
  console.log('PASS manifest adoption after committed local catalog, no repeated local reads, security invalidation preserved');
 }
+
