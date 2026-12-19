@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 const CloudExplanation=lazy(()=>import('../../components/common/CloudExplanation'));
 import { parityProvider, recordParity } from '../../services/gallery-parity-metrics';
-import { useDrimeRemoteImage, useDrimeSessionImage } from '../../hooks/useDrimeRemoteImage';
+import { useDrimeRemoteImage, useDrimeSessionImage, offerGeneratedDrimePreview } from '../../hooks/useDrimeRemoteImage';
 import { drimeSessionThumbnailMemory as memory, DRIME_LOCAL_READ_GRACE_MS, drimeThumbnailProof, drimePaintContinuityKey } from '../../services/drime-thumbnail-memory';
 import { useLocalPhotoReadAccess } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
@@ -422,7 +422,10 @@ export default function ViewerPhotoSurface({
                 setDecodedOriginal(src);
                 if(repairKey&&!repairedUrl&&(!item.drimeThumbnail||displayFailed)&&src===originalUrl&&isActive){
                   const generation=memory.generation;
-                  void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(repairKey,node,originalUrl,generation)).catch(()=>{});
+                  void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(repairKey,node,originalUrl,generation,
+                    localMode==='online'&&canReadLocal&&authenticatedItem
+                      ? (blob,gen)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>gen===memory.generation)
+                      : undefined)).catch(()=>{});
                 }
                 if(continuity&&src===originalUrl&&node.naturalWidth*node.naturalHeight<=16_000_000)setRetainedOriginal({proof:continuity,src});
                 setImageError(false);

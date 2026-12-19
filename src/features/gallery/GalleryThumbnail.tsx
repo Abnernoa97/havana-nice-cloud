@@ -198,7 +198,7 @@ export default function GalleryThumbnail({
     void import('../../services/drime-grid-recovery').then(m=>
       m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}),identity,
         proof&&authenticatedItem ? (blob,generation)=>retainDecodedDrimeThumbnail(authenticatedItem,blob,generation) : undefined,
-        localMode==='online'&&canReadLocal&&authenticatedItem&&item.mimeType.startsWith('image/')&&!item.drimeThumbnail&&!item.drimeDisplayPreview ? {
+        localMode==='online'&&canReadLocal&&authenticatedItem&&item.mimeType.startsWith('image/') ? {
           restore:current=>readLocalGeneratedDrimePreview(authenticatedItem,current),
           retain:(blob,generation)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>generation===drimeSessionThumbnailMemory.generation),
         } : undefined)
