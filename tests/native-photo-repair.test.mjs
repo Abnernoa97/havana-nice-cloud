@@ -59,13 +59,16 @@ test('web calls repair only for opted-in authenticated missing existing body; ol
  assert.match(read('src/app/App.tsx'),/autoWifi \? Promise\.resolve\(\) : setPhotoRepairWifi\(false\)/);
 });
 
-test('storage pressure reclaims only aged, unreferenced pilot files after inventory read',()=>{
+test('storage pressure reclaims only aged temporary writes and preserves finalized photos without receipts',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt');
  assert.match(store,/if \(fits\(\)\) return true/);
  assert.match(store,/queries\.referencedFiles\(readableDatabase\)/);
  assert.match(photoQueries,/db\.query\("photo_copies", arrayOf\("file_name"\)/);
  assert.match(store,/NativePhotoFiles\.reclaimOrphans\(root, referenced, System\.currentTimeMillis\(\)\)/);
  assert.match(files,/file\.name in referenced/);
+ assert.match(files,/if \(file\.name in referenced \|\| !tempPattern\.matches\(file\.name\)\) continue/);
+ const cleanup=files.slice(files.indexOf('fun reclaimOrphans'),files.indexOf('fun physicalBytes'));
+ assert.doesNotMatch(cleanup,/filePattern\.matches/);
  assert.match(files,/Files\.isSymbolicLink/);
  assert.match(files,/modified > now - ORPHAN_GRACE_MS/);
 });
@@ -590,3 +593,4 @@ test('NAT-SQL-02A coalesces only simultaneous video maintenance with the same se
  assert.match(flight,/finally \{[\s\S]*?active\.remove\(key\)[\s\S]*?ticket\.complete\(complete\)/);
  assert.doesNotMatch(flight,/Thread\.sleep|System\.currentTimeMillis|SharedPreferences|JSONObject/);
 });
+

@@ -44,16 +44,15 @@ internal object NativePhotoFiles {
     private val tempPattern = Regex("[a-f0-9-]{36}\\.tmp")
     private const val ORPHAN_GRACE_MS = 24L * 60 * 60 * 1000
 
-    /** Only known private files, unreferenced by a successfully read inventory.
-     * Keep fresh crash remnants for a day and never follow symbolic links.
-     * Caller serializes this with imports and receipt writes.
+    /** Only abandoned temporary writes may be reclaimed under storage pressure.
+     * A missing receipt does not prove a finalized photo is disposable: keep it
+     * available for index recovery. Caller serializes this with imports.
      */
     fun reclaimOrphans(root: File, referenced: Set<String>, now: Long): Int {
         var removed = 0
         for (file in root.listFiles() ?: return 0) {
             if (removed >= 32) break
-            if (file.name in referenced ||
-                (!filePattern.matches(file.name) && !tempPattern.matches(file.name))) continue
+            if (file.name in referenced || !tempPattern.matches(file.name)) continue
             if (!file.isFile || java.nio.file.Files.isSymbolicLink(file.toPath()) ||
                 file.canonicalFile.parentFile != root.canonicalFile) continue
             val modified = file.lastModified()
