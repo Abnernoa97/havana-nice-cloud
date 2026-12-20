@@ -723,6 +723,36 @@ test('Drime grid retries a stored derivative separately, samples only on missing
  } finally {globalThis.fetch=saved;}
 });
 
+test('Drime grid accepts bounded thumbnail streams without Content-Length and normalized image MIME, preserving exact-size guards',async()=>{
+ const source=readFileSync('src/services/drime-grid-recovery.ts','utf8');
+ const sample=moduleUrl(readFileSync('src/services/drime-grid-media.ts','utf8'));
+ const {checkThumbnail}=await import(moduleUrl('import {GridRateLimit,readGridBytes} from '+JSON.stringify(sample)+';\n'+source.slice(source.indexOf('type Outcome'),source.indexOf('async function recover('))+'\nexport {checkThumbnail};'));
+ const saved=globalThis.fetch,signal=new AbortController().signal,bytes=new Uint8Array([255,216,255,217]);
+ let cancelled=0,seen=0;
+ const response=(parts,headers,status=200)=>new Response(new ReadableStream({start(c){for(const p of parts)c.enqueue(p);c.close();},cancel(){cancelled++;}}),{status,headers});
+ const check=()=>checkThumbnail('/api/media/drime%3Aqa/thumbnail',signal,n=>seen+=n);
+ try {
+  for(const mime of ['image/jpeg','Image/JPEG; charset=binary',' image/jpeg ; foo=bar']){
+   globalThis.fetch=async()=>response([bytes.slice(0,2),bytes.slice(2)],{'content-type':mime});
+   const result=await check();assert.equal(result.image.type,'image/jpeg');assert.deepEqual(new Uint8Array(await result.image.arrayBuffer()),bytes);
+  }
+  assert.equal(seen,12);
+  globalThis.fetch=async()=>response([new Uint8Array(1048577)],{'content-type':'image/jpeg'});
+  await assert.rejects(check(),/oversized_slice/);
+  globalThis.fetch=async()=>response([],{'content-type':'image/jpeg'});
+  await assert.rejects(check(),/incomplete_slice/);
+  for(const length of ['3','5']){
+   globalThis.fetch=async()=>response([bytes],{'content-type':'image/jpeg','content-length':length});
+   await assert.rejects(check(),/oversized_slice|incomplete_slice/);
+  }
+  for(const headers of [{'content-type':'text/html'},{'content-type':'image/svg+xml'},{'content-type':'image/jpeg','content-length':'1048577'},{'content-type':'image/jpeg','content-length':'invalid'}]){
+   globalThis.fetch=async()=>response([bytes],headers);assert.deepEqual(await check(),{});
+  }
+  for(const status of [401,403]){globalThis.fetch=async()=>response([bytes],{'content-type':'image/jpeg'},status);assert.deepEqual(await check(),{});}
+  assert.ok(cancelled>=6);
+ }finally{globalThis.fetch=saved;}
+});
+
 test('Drime grid bounds MP4 tail reads, checks original size, status, MIME and ranges, and rejects unrelated paths',async()=>{
  const {readGridSample}=await load('src/services/drime-grid-media.ts');
  const saved=globalThis.fetch,signal=new AbortController().signal;

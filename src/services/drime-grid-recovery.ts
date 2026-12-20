@@ -95,11 +95,12 @@ async function decode(blob:Blob,signal:AbortSignal) {
 type Outcome = {image?:Blob; storedCandidate?:Blob; generated?:boolean; missing?:boolean; wait?:number; limited?:boolean};
 async function checkThumbnail(url:string,signal:AbortSignal,progress:(bytes:number)=>void):Promise<Outcome> {
   const r=await fetch(url,{credentials:'same-origin',mode:'same-origin',redirect:'error',cache:'no-store',signal});
-  const length=Number(r.headers.get('content-length'));
-  const type=r.headers.get('content-type')||'';
+  const declared=r.headers.get('content-length');
+  const length=declared===null?1048576:Number(declared);
+  const type=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
   if (r.status===200 && r.body && Number.isSafeInteger(length) && length>0 && length<=1048576 &&
       /^image\/(?:jpeg|webp|png|avif|gif)$/.test(type)) {
-    const bytes=await readGridBytes(r.body,length,signal,progress);
+    const bytes=await readGridBytes(r.body,length,signal,progress,declared!==null);
     return {image:new Blob([bytes],{type})};
   }
   await r.body?.cancel().catch(()=>{});

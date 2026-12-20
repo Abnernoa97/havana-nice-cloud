@@ -46,7 +46,7 @@ async function slice(source:Source, start:number, end:number, signal:AbortSignal
 // Use the same bounded reader for provider JPEGs and ranges. The gallery's
 // timeout measures inactivity, irrespective of the number of bytes requested.
 export async function readGridBytes(body:ReadableStream<Uint8Array>,length:number,signal:AbortSignal,
-    progress?:(bytes:number)=>void):Promise<Bytes>{
+    progress?:(bytes:number)=>void,exact=true):Promise<Bytes>{
   const bytes=new Uint8Array(length);
   const reader=body.getReader();
   try {
@@ -59,8 +59,9 @@ export async function readGridBytes(body:ReadableStream<Uint8Array>,length:numbe
       offset+=value.length;
       if (value.length) progress?.(value.length);
     }
-    if (offset!==length) throw Error('incomplete_slice');
-    return bytes;
+    signal.throwIfAborted();
+    if (!offset || exact && offset!==length) throw Error('incomplete_slice');
+    return offset===length?bytes:bytes.slice(0,offset);
   } finally { await reader.cancel().catch(()=>{}); }
 }
 
