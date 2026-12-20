@@ -4,6 +4,8 @@
 
 ## 00 · Estado operativo y autoridad
 
+**PWA1596 publicada tras confirmación del propietario de subidas terminadas.** Versión `2eb17338-e4c8-4363-a381-e5dc739a1de8`, deployment `4b62d4a1-f5b7-4935-847c-8318c4033d12`, tráfico 100%. Fuente y QA del PR74 descritos abajo. Rollback 1595. No APK, cambios de motor ni SQL. Corrección acotada a respuestas de miniaturas sin Content-Length/MIME parametrizado; no declarar todas las imágenes del teléfono resueltas. La nota de candidato siguiente queda como historial de la pausa anterior. Orden manual de carpetas sigue sin modificaciones en este paquete.
+
 **19 dic 2026 — candidato PWA1596 listo, NO activado.** PR [#74](https://github.com/Abnernoa97/havana-nice-cloud/pull/74), main `ca08b34d628ca53840c25ae29a394aac6387ff1c`: recuperación de miniaturas admite imágenes transmitidas sin Content-Length y normaliza MIME con parámetros, conservando límite 1 MiB y validación exacta de longitudes declaradas. 57/57 pruebas dirigidas; regresión nueva falla sobre la lógica anterior. CI [50572406833](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/50572406833) ambos trabajos success, build `55e3c35f-fdb1-4d06-a73f-d6b67f59358a` success, versión `2eb17338-e4c8-4363-a381-e5dc739a1de8`. Worker ETag/runtime/22 bindings idénticos a 1595. Preflight 20 dic 02:53 UTC encontró dos POST recientes `/api/drime/upload/direct-v2`; confirmar lote terminado antes de activar. Producción sigue 1595, rollback candidato→1595. No SQL/motor/Android/SW alterados. No atribuir todas las miniaturas ausentes a esta corrección: falta caso concreto de carpeta/proveedor y aceptación física.
 
 **Alcance GAL-N vigente:** N01/N02/N07 con correcciones publicadas y aceptación física pendiente; N03 portadas de video, N04 preview/HD, N05 retorno carpetas, N06 primer frame y N08 comparativa pendientes de completar/verificar. SO-01 no sustituye este plan. Nueva solicitud: orden libre de carpetas en pantalla Cumpleaños; el código ya tiene pulsación larga, reordenamiento en bordes, movimiento al centro y `/api/folders/reorder`. Aclaración pendiente del usuario: ordenar, mover dentro de otras, o ambos. Ningún cambio de gestos ni movimiento de datos ejecutado por esta revisión.
@@ -22,8 +24,8 @@
 
 | Referencia | Estado |
 |---|---|
-| Producción web/backend | Worker **1595**, 100% verificado 19 dic 04:08:13 UTC |
-| Reversión inmediata | Worker 1594; revertir código/activos no revierte datos |
+| Producción web/backend | Worker **1596**, 100% verificado tras confirmación de fin de subidas |
+| Reversión inmediata | Worker 1595; revertir código/activos no revierte datos |
 | Android | Manifiesto de lote aprobado 1.1.51, versionCode 53, non-debug, package com.havananice.cloud; no afirmar versión instalada en cada dispositivo |
 | Calidad del último código funcional | [CI 50441164835](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/50441164835), ambos jobs success |
 | MOVE07 | Publicado 06:33:08 UTC; aceptación física pendiente |
