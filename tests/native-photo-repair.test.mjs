@@ -559,8 +559,8 @@ test('P5 a missing local photo returns without waiting for optional repair ackno
   let resolve,reject;
   const ack=new Promise((a,b)=>{resolve=a;reject=b});
   const calls=[];
-  const run=new Function('readNativePhoto','browserLocalCachePorts','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial;'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
-   async()=>native,{matchPhoto:async()=>web},()=>calls.push('import'),()=>repair,()=>({key:'fixture'}),(request,timeout)=>{calls.push([request.op,timeout]);return ack},active,blocked,paused);
+  const run=new Function('readNativePhoto','caches','PHOTO_CACHE_NAME','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial;'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
+   async()=>native,{open:async()=>({match:async()=>web})},'hn-cloud-private-photos-v1',()=>calls.push('import'),()=>repair,()=>({key:'fixture'}),(request,timeout)=>{calls.push([request.op,timeout]);return ack},active,blocked,paused);
   return {...run,calls,resolve,reject};
  }
  const item={key:'fixture',accountId:'a',mimeType:'image/jpeg',uploadedAt:'v1'};
