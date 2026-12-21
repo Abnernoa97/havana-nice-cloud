@@ -1,5 +1,7 @@
-import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
-import { limitedImageBlob } from './engine';
+import { PHOTO_CACHE_NAME } from './receipt-policy';
+import { readBoundedImageBlob } from './photo-source-validation';
+type LocalPhotoKind = 'thumbnail' | 'preview';
+type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
 type Reply = { capacityDenied?: boolean; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
@@ -84,7 +86,7 @@ function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response
   const version = epoch;
   void (async () => {
     try {
-      const blob = await limitedImageBlob(response.clone(), bytes);
+      const blob = await readBoundedImageBlob(response.clone(), bytes);
       if (blob.size !== bytes) return;
       await importPhotoBlob(item,kind,blob,version);
     } catch { /* preserve the web copy */ } finally { active = false; }
@@ -98,7 +100,7 @@ export async function matchNativeAwarePhoto(url: string, item?: LocalPhotoRecord
     const native = await readNativePhoto(item,kind,bytes);
     if (native) return native;
   }
-  const web = await browserLocalCachePorts.matchPhoto(url);
+  const web = typeof caches === 'undefined' ? undefined : await (await caches.open(PHOTO_CACHE_NAME)).match(url);
   if (web && authenticated && item && kind && bytes) offerNativePhoto(item,kind,web,bytes);
   if (!web && authenticated && autoWifi && supportsRepair() && !blocked && !repairsPaused && !active && item && kind && bytes && bytes <= limit) {
     active = true;
