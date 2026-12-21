@@ -39,7 +39,7 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
 function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
 }
-async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
+export async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
   if (!bridge() || blocked || active || bytes > limit || bytes < 1) return;
   active = true;
   const version = epoch;
