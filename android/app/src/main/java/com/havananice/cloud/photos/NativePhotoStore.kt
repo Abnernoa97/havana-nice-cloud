@@ -172,9 +172,10 @@ internal class NativePhotoStore private constructor(context: Context) :
     @Synchronized
     fun readPilot(identity: NativePhotoIdentity, expectedBytes: Long): Pair<String, ByteArray>? {
         val saved = receipt(identity) ?: return null
-        if (saved.bytes != expectedBytes || expectedBytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return null
+        if (saved.bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES ||
+            (expectedBytes > 0 && saved.bytes != expectedBytes)) return null
         return openVerified(identity)?.use { stream -> saved.mime to stream.readBytes() }
-            ?.takeIf { it.second.size.toLong() == expectedBytes }
+            ?.takeIf { it.second.size.toLong() == saved.bytes }
     }
 
     /** Same physical capacity gate for imports and network repair preflight. */
