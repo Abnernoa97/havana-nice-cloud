@@ -52,6 +52,24 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(bytes)}});
   } catch { return; } finally { active = false; }
 }
+async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blob: Blob, version: number, signal?: AbortSignal): Promise<boolean> {
+  const data = new Uint8Array(await blob.arrayBuffer());
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  const sha = Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
+  let raw = '';
+  for (let start=0; start<data.length; start+=8192) raw += String.fromCharCode(...data.subarray(start,start+8192));
+  if (signal?.aborted || blocked || version !== epoch) return false;
+  const reply = await send({op:'import', ...identity(item,kind,blob.size), mime:blob.type.toLowerCase(),sha,data:btoa(raw)}, 3000);
+  return reply?.ok === true && !blocked && version === epoch && !signal?.aborted;
+}
+
+export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
+  if (!item.accountId || !bridge() || blocked || active || signal.aborted || blob.size < 1 || blob.size > limit) return false;
+  active = true;
+  try {
+    return await importPhotoBlob({...item,accountId:item.accountId}, kind, blob, epoch, signal);
+  } catch { return false; } finally { active = false; }
+}
 /** Copy a verified web receipt only; never download a second body. Single-flight
  * and bounded. A busy bridge simply skips this optional migration opportunity. */
 function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response: Response, bytes: number): void {
@@ -63,13 +81,7 @@ function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response
     try {
       const blob = await limitedImageBlob(response.clone(), bytes);
       if (blob.size !== bytes) return;
-      const data = new Uint8Array(await blob.arrayBuffer());
-      const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
-      const sha = Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
-      let raw = '';
-      for (let start=0; start<data.length; start+=8192) raw += String.fromCharCode(...data.subarray(start,start+8192));
-      if (blocked || version !== epoch) return;
-      await send({op:'import', ...identity(item,kind,bytes), mime:blob.type.toLowerCase(),sha,data:btoa(raw)}, 3000);
+      await importPhotoBlob(item,kind,blob,version);
     } catch { /* preserve the web copy */ } finally { active = false; }
   })();
 }

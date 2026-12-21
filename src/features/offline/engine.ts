@@ -589,6 +589,12 @@ export async function runOfflinePhotoSync(
             if (sharedCapacity.reason === 'origin-quota') {
               throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
             }
+            if ((globalThis as typeof globalThis & {HavanaNativeUploads?:{supportsConfirmedPhotoWrites?:()=>boolean}}).HavanaNativeUploads?.supportsConfirmedPhotoWrites?.()) {
+              if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
+                emitProgress('Guardado en Android pendiente', true);
+                return {completed:false,errors:errors+1};
+              }
+            }
             const stable = new Response(blob, {
               headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
             });

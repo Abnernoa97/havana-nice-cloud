@@ -149,7 +149,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt": "35f4b523c9aa67b78cfd5febccb45598efd84a79",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDownloadBridge.kt": "bd531fd8aaf559b441c16ad48f16ca26b6559853",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeMediaBridge.kt": "2e91bedfddad8bf5d669560c9be85644a5898643",
-  "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "2733e01f2a03e3bf9b3634b9aad43fe78d05b16e",
+  "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "7923546d0a3b4cb539e1f5869c31a5a75b95c333",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt": "3f33f84a958a898c8e0d7c7c15eec68e96a78971",
   "android/app/src/main/java/com/havananice/cloud/uploads/QueueItem.kt": "4b33b63567bda97f73ae271f5914f43e86e35e15",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "83d114e59047948f429844931d462c2dea16dc88",
