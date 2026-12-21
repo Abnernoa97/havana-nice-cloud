@@ -106,6 +106,24 @@ export async function readLocalPhotoObjectUrl(
     createObjectUrl?: (blob: Blob) => string;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
+  if (!options.ports && typeof window !== 'undefined' && 'HavanaNativePhotos' in window &&
+      access.mode === 'authenticated' && access.sessionConfirmed === true &&
+      item.key === access.catalogItem.key && item.accountId === access.catalogItem.accountId &&
+      item.mimeType.startsWith('image/') && !item.trashedAt &&
+      item.driveModifiedAt === access.catalogItem.driveModifiedAt &&
+      item.uploadedAt === access.catalogItem.uploadedAt) {
+    const native = await import('./native-photo-port').then(port =>
+      port.readConfirmedNativePhoto(item, kind)).catch(() => undefined);
+    if (native) {
+      try {
+        const blob = await readBoundedImageBlob(native, LOCAL_FIRST_MAX_IMAGE_BYTES);
+        if (blob.type.startsWith('image/') && blob.size > 0) {
+          const create = options.createObjectUrl ?? (value => URL.createObjectURL(value));
+          return { status: 'hit', url: create(blob) };
+        }
+      } catch { /* Fall back to the verified browser receipt. */ }
+    }
+  }
   const result = await readVerifiedLocalPhoto(item, kind, access, options.ports ?? normalPorts);
   if (result.status !== 'hit') return { status: 'miss', reason: result.status };
   try {
