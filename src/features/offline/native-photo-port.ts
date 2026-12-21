@@ -68,6 +68,10 @@ async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blo
   return reply?.ok === true;
 }
 
+export async function readConfirmedNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind): Promise<Response | undefined> {
+  return readNativePhoto(item, kind, -1);
+}
+
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
   if (!item.accountId || !bridge() || blocked || active || signal.aborted || blob.size < 1 || blob.size > limit) return false;
   active = true;
