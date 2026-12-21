@@ -87,13 +87,14 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
       let inventory = await inventoryPromise;
       if (readId !== offlineOverviewReadRef.current) return;
       if (settings.enabled && !receiptRecoveryAttempted.current &&
-          inventory.cachedUrls.size > inventory.all.length) {
+          inventory.cachedUrls.size > 0) {
         receiptRecoveryAttempted.current = true;
         const restored = await recoverMissingOfflinePhotoReceipts(() => readId === offlineOverviewReadRef.current);
         if (readId !== offlineOverviewReadRef.current) { receiptRecoveryAttempted.current = false; return; }
         if (restored > 0) {
           offlineCopyInventoryRef.current = null;
           inventory = await prewarmOfflineCopyInventory();
+          if (readId !== offlineOverviewReadRef.current) return;
           setOfflineNote(restored + ' miniaturas reconocidas desde las copias existentes.');
         }
       }
