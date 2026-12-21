@@ -590,7 +590,7 @@ export async function runOfflinePhotoSync(
               throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
             }
             if (hasConfirmedPhotoWriter()) {
-              if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
+              if (!await (await import('./native-photo-write')).saveNewNativePhoto(item, kind, blob, signal)) {
                 emitProgress('Guardado en Android pendiente', true);
                 return {completed:false,errors:errors+1};
               }
