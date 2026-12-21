@@ -42,14 +42,15 @@ function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
 }
 async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
-  if (!bridge() || blocked || active || bytes > limit || bytes < 1) return;
+  if (!bridge() || blocked || active || bytes > limit || (bytes !== -1 && bytes < 1)) return;
   active = true;
   const version = epoch;
   try {
     const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 300);
     if (blocked || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
     const raw = atob(reply.data);
-    if (raw.length !== bytes) return;
+    if (raw.length < 1 || raw.length > limit || (bytes > 0 && raw.length !== bytes) ||
+        (reply.bytes != null && reply.bytes !== raw.length)) return;
     const data = Uint8Array.from(raw, char => char.charCodeAt(0));
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(bytes)}});
   } catch { return; } finally { active = false; }
@@ -96,8 +97,8 @@ function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response
  * Native misses, disabled migration, and failures all retain the web path. */
 export async function matchNativeAwarePhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind,
     bytes?: number, authenticated?: boolean, autoWifi?: boolean): Promise<Response | undefined> {
-  if (item && kind && bytes) {
-    const native = await readNativePhoto(item,kind,bytes);
+  if (item && kind) {
+    const native = await readNativePhoto(item,kind,bytes ?? -1);
     if (native) return native;
   }
   const web = typeof caches === 'undefined' ? undefined : await (await caches.open(PHOTO_CACHE_NAME)).match(url);
