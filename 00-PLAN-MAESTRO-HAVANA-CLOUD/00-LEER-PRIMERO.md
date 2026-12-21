@@ -34,6 +34,21 @@
 
 **Orden:** DEP06 documental → aceptación física MOVE07 y cierre de pruebas SQL masivas → M01–M06 de mantenimiento estructural. No optimizar consultas marginales a costa de integridad. No reabrir trabajos cerrados por sus números antiguos. No desplegar durante subidas ni modificar originales, caché privada, sesión, cuentas o cola de transferencia sin autorización y controles.
 
+## Smart Offline nativo · SO-01–SO-05 · prioridad retomada
+Solicitud vigente del propietario: las copias nativas deben sobrevivir a la pérdida de registros WebView; ninguna falta de espacio debe eliminar copias existentes. GAL-N y orden manual de carpetas quedan pendientes mientras se trabaja este bloque.
+
+| Punto | Evidencia y siguiente criterio |
+|---|---|
+| SO-01 Recuperar sin red | Publicado en PWA1595; solo miniaturas con identidad/tamaño/SHA exactos en snapshot autorizado. No acredita las 1502 del teléfono. |
+| SO-02 Índice nativo independiente | Pendiente. NativePhotoStore ya tiene SQLite propia, pero cache.ts exige settings + snapshot + recibo IDB antes de llegar al puente. Hace falta persistir autorización/opt-in/catálogo necesario y resolver la copia desde Android sin inventar recibos ni saltar revocación. |
+| SO-03 Almacenamiento Android | Base existente filesDir + SQLite, escritura verificada antes del recibo. Pendiente cerrar importación durable (hoy oportunista, omite si puente ocupado), política de capacidad y migración sin pérdida. No usar cacheDir. |
+| SO-04 Recuperación de índice | SO-01 web parcial; recuperación nativa completa pendiente. Un archivo sin identidad verificable se conserva pero no se presenta como autorizado. El nombre UUID actual no permite reconstruir por sí solo cuenta/revisión/kind. Diseñar metadatos recuperables y commit/reconciliación con cancelación/logout. |
+| SO-05 Falta de espacio | Gate físico/reservas existente. Candidato SO-05A conserva TODOS los .photo finalizados aunque falte recibo; limpieza por presión solo de .tmp antiguos, nunca fotos. Pendiente estado visible de falta de espacio y prueba Android. |
+
+**SO-05A candidato, no publicado en APK:** la rutina anterior podía eliminar .photo sin recibo tras 24h bajo presión de espacio. No demuestra causa histórica del Samsung. Cambios solo NativePhotoFiles y pruebas: preservar .photo aun con índice vacío, conservar guardas de ruta/symlink/edad y contar sus bytes. Si no cabe una copia nueva, se rechaza la nueva sin desalojar las existentes. No cambia motor, Worker, D1, cuotas, esquema, firma, package ni versión. Preparar una actualización nativa del bloque completo; no dar por aplicado en teléfono por pasar CI.
+
+**Aceptación requerida:** reinicio sin red; recibos WebView ausentes con copia nativa válida; índice inconsistente; poco espacio; corte entre cuerpo y recibo; identidad/revisión distintas; opt-out/logout; coexistencia con cola de subida. Usar datos sintéticos primero, nunca borrar datos del usuario para simular pérdidas. SQLite del teléfono no es SQL facturado de Cloudflare. Publicación, instalación y aceptación física se registran por separado.
+
 ## 01 · Arquitectura y mantenimiento
 
 - [x] DEP01–05: 93 documentos antiguos retirados del árbol, con historia íntegra en Git; 105 archivos iniciales → 12 retenidos + capítulo MOVE = 13 antes y después de DEP06 (reducción neta 87.62%).

@@ -49,7 +49,7 @@ class NativePhotoFilesTest {
         assertArrayEquals(data, file.readBytes())
     }
 
-    @Test fun reclaimsOnlyOldUnreferencedPrivateFiles() {
+    @Test fun reclaimsOnlyOldTemporaryWritesAndPreservesUnindexedPhotos() {
         val root = temp.newFolder()
         val now = System.currentTimeMillis()
         val old = now - 48L * 60 * 60 * 1000
@@ -63,12 +63,16 @@ class NativePhotoFilesTest {
         val partial = file(".tmp", old)
         val fresh = file(".tmp", now)
         val unknown = file(".other", old)
-        assertEquals(2, NativePhotoFiles.reclaimOrphans(root, setOf(referenced.name), now))
+        assertEquals(1, NativePhotoFiles.reclaimOrphans(root, setOf(referenced.name), now))
         assertTrue(referenced.exists())
         assertTrue(fresh.exists())
         assertTrue(unknown.exists())
-        assertFalse(orphan.exists())
+        assertTrue(orphan.exists())
         assertFalse(partial.exists())
+        // An empty/recreated index must not authorize deletion on a later pass.
+        assertEquals(0, NativePhotoFiles.reclaimOrphans(root, emptySet(), now))
+        assertArrayEquals(byteArrayOf(1), referenced.readBytes())
+        assertArrayEquals(byteArrayOf(1), orphan.readBytes())
     }
 
     @Test fun capacityIncludesPendingReservationsAndFreeSpaceReserve() {
@@ -125,3 +129,4 @@ class NativePhotoFilesTest {
         assertFalse(NativePhotoFiles.validMetadata("image/jpeg", 0, sha))
     }
 }
+
