@@ -157,7 +157,12 @@ internal class NativePhotoStore private constructor(context: Context) :
             // Uncertain SQLite result: retain verified file, quota-counted.
             return false
         }
-        prior?.let { NativePhotoFiles.resolve(root, it.fileName)?.delete() }
+        // Confirm that the committed receipt resolves to the exact new durable file
+        // before acknowledging the import or retiring any previous body.
+        val committed = receipt(identity) ?: return false
+        if (committed.fileName != file.name || committed.bytes != bytes ||
+            committed.sha != sha || committed.mime != mime || verifiedFile(committed) == null) return false
+        prior?.let { if (it.fileName != file.name) NativePhotoFiles.resolve(root, it.fileName)?.delete() }
         return true
     }
 
