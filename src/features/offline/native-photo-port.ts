@@ -2,41 +2,20 @@ import { PHOTO_CACHE_NAME } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 type LocalPhotoKind = 'thumbnail' | 'preview';
 type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
-type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
-type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
+import { nativePhotoBridge as bridge, sendNativePhoto as send, type NativePhotoReply as Reply } from './native-photo-bridge';
 const limit = 1024 * 1024;
 let active = false;
 let blocked = false;
 let videoRecovered = false;
 let clearSucceeded = false;
 let repairsPaused = false;
-let serial = 0;
 let epoch = 0;
-const pending = new Map<string, (reply: Reply | null) => void>();
-function bridge(): Bridge | undefined {
-  return typeof window === 'undefined' ? undefined :
-    (window as Window & { HavanaNativePhotos?: Bridge }).HavanaNativePhotos;
-}
 function supportsRepair(): boolean {
   if (typeof window === 'undefined') return false;
   try {
     return (window as Window & { HavanaNativeUploads?: { supportsNativePhotoRepair?: () => boolean } })
       .HavanaNativeUploads?.supportsNativePhotoRepair?.() === true;
   } catch { return false; }
-}
-function send(request: Record<string, unknown>, timeout: number): Promise<Reply | null> {
-  const target = bridge();
-  if (!target) return Promise.resolve(null);
-  return new Promise(resolve => {
-    const id = 'photo-' + (++serial);
-    const finish = (reply: Reply | null) => { clearTimeout(timer); pending.delete(id); resolve(reply); };
-    const timer = setTimeout(() => finish(null), timeout);
-    pending.set(id, finish);
-    target.onmessage = event => {
-      try { const reply = JSON.parse(event.data) as Reply; pending.get(reply.id)?.(reply); } catch { /* miss */ }
-    };
-    try { target.postMessage(JSON.stringify({ ...request, id })); } catch { finish(null); }
-  });
 }
 function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
