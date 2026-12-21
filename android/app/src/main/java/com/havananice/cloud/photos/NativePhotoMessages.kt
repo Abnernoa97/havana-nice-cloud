@@ -224,7 +224,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
             val identity = NativePhotoIdentity(request.optString("accountId"), request.optString("key"),
                 request.optString("revision"), request.optString("kind"))
             val bytes = request.optLong("bytes", -1)
-            if (!identity.valid() || bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) {
+            if (!identity.valid() || (op == "read" && bytes != -1L && bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) ||
+                (op != "read" && bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES)) {
                 respond(JSONObject().put("ok", false))
                 return@addWebMessageListener
             }
@@ -238,6 +239,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         val copy = store.readPilot(identity, bytes)
                         if (copy == null) JSONObject().put("ok", false)
                         else JSONObject().put("ok", true).put("mime", copy.first)
+                            .put("bytes", copy.second.size)
                             .put("data", Base64.encodeToString(copy.second, Base64.NO_WRAP))
                     } else if (op == "repair") {
                         check(!repairsPaused)
