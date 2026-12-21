@@ -519,3 +519,38 @@ test('GAL-N02 revocation while queued behind a different tab never restores old 
     assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
   }finally{restoreGlobals();}
 });
+
+test('storage pressure pauses new saves and keeps prepared photos readable after reopening offline', async () => {
+  const lab = newLab();
+  lab.install();
+  try {
+    const engine = await import(engineUrl + '#before-pressure');
+    await engine.changeOfflineSettings({enabled: true});
+    await engine.saveOfflineCatalog(snapshot, '"before-pressure"');
+    const sync = list => engine.runOfflinePhotoSync(list, () => {}, new AbortController().signal);
+    assert.equal((await sync(items)).completed, true);
+    const saved = new Map();
+    for (const [url, response] of lab.photoCache) saved.set(url, await response.clone().text());
+    assert.equal(saved.size, 4);
+    const receipts = structuredClone([...lab.dbStores.files]);
+    const expanded = [...items, photo('new-during-pressure')];
+    await engine.saveOfflineCatalog({...snapshot, items: expanded}, '"during-pressure"');
+    navigator.storage = {estimate: async () => ({usage: 1024 ** 3, quota: 1024 ** 3})};
+    const result = await sync(expanded);
+    assert.equal(result.outOfSpace, true);
+    assert.equal(result.completed, false);
+    assert.deepEqual([...lab.dbStores.files], receipts);
+    assert.equal(lab.photoCache.size, saved.size);
+
+    navigator.onLine = false;
+    setSyntheticGlobal('fetch', () => assert.fail('offline reads must stay local'));
+    const reopened = await import(engineUrl + '#after-pressure');
+    const progress = await reopened.offlineProgress(expanded);
+    assert.equal(progress.thumbnailsReady, 2);
+    assert.equal(progress.previewsReady, 2);
+    const cache = await caches.open('hn-cloud-private-photos-v1');
+    for (const [url, bytes] of saved) assert.equal(await (await cache.match(url)).text(), bytes);
+  } finally {
+    restoreGlobals();
+  }
+});
