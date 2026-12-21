@@ -594,3 +594,24 @@ test('NAT-SQL-02A coalesces only simultaneous video maintenance with the same se
  assert.doesNotMatch(flight,/Thread\.sleep|System\.currentTimeMillis|SharedPreferences|JSONObject/);
 });
 
+
+test('native read locates a verified copy without a WebView byte receipt',async()=>{
+ const source=read('src/features/offline/native-photo-port.ts');
+ const start=source.indexOf('async function readNativePhoto(');
+ const end=source.indexOf('async function importPhotoBlob(',start);
+ assert.ok(start>=0 && end>start);
+ const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const data=Buffer.from('saved thumbnail');
+ const reply={ok:true,mime:'image/jpeg',bytes:data.length,data:data.toString('base64')};
+ const calls=[];
+ const factory=new Function('bridge','identity','send','Response','Uint8Array',
+  'let blocked=false,active=false,epoch=0; const limit=1024*1024;'+code+';return readNativePhoto');
+ const readNative=factory(()=>true,(item,kind,bytes)=>({key:item.key,kind,bytes}),
+  async request=>{calls.push(request);return reply},Response,Uint8Array);
+ const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'revision'};
+ const result=await readNative(item,'thumbnail',-1);
+ assert.equal(await result.text(),'saved thumbnail');
+ assert.equal(calls[0].bytes,-1);
+ assert.equal(await readNative(item,'thumbnail',data.length+1),undefined);
+ assert.match(read(root+'photos/NativePhotoStore.kt'),/saved.bytes !in 1L\\.\\.NativePhotoFiles.MAX_BRIDGE_BYTES/);
+});
