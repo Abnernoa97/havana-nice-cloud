@@ -10,7 +10,7 @@ import { stripTypeScriptTypes } from 'node:module';
 export function strippedOfflineEngineForLab() {
   const engine = readFileSync(new URL('../../src/features/offline/engine.ts', import.meta.url), 'utf8');
   const sharedGuard = readFileSync(new URL('../../src/services/offline-origin-capacity.ts', import.meta.url), 'utf8');
-  const importMarker = "import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';";
+  const importMarker = "import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';";
   if (!engine.includes(importMarker)) throw Error('Canonical offline capacity import changed.');
   const policy = readFileSync(new URL('../../src/features/offline/receipt-policy.ts', import.meta.url), 'utf8');
   const validation = readFileSync(new URL('../../src/features/offline/photo-source-validation.ts', import.meta.url), 'utf8');
