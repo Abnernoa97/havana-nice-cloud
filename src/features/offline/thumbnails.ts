@@ -85,6 +85,11 @@ const normalPorts: LocalCacheReadPorts = {
   readSnapshot: async () => (await manifestRead()).snapshot,
   findSnapshotItem: createLocalPhotoSnapshotLookup(),
   readReceipt: id => browserLocalCachePorts.readReceipt(id),
+  readNativeThumbnail: async (item, bytes) => {
+    if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) return undefined;
+    const port = await import('./native-photo-port');
+    return port.readNativePhoto(item, 'thumbnail', bytes);
+  },
   matchPhoto: async (...args) => {
     if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
       const port = await import('./native-photo-port').catch(() => null);

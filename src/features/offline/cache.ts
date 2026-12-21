@@ -29,6 +29,9 @@ export interface LocalPhotoRecord {
   uploadedAt: string;
   driveModifiedAt?: string | null;
   trashedAt?: string | null;
+  driveTrashed?: boolean;
+  storageProvider?: string;
+  drimeThumbnail?: { size: number; sha256: string };
 }
 
 export type LocalPhotoAccess =
@@ -59,6 +62,7 @@ export interface LocalCacheReadPorts {
   readSnapshot(): Promise<LocalPhotoSnapshot | undefined>;
   findSnapshotItem?(snapshot: LocalPhotoSnapshot | undefined, key: string): LocalPhotoRecord | undefined;
   readReceipt(id: string): Promise<LocalPhotoReceipt | undefined>;
+  readNativeThumbnail?(item: LocalPhotoRecord, bytes: number): Promise<Response | undefined>;
   matchPhoto(url: string, item?: LocalPhotoRecord, kind?: LocalPhotoKind, bytes?: number, authenticated?: boolean, autoWifi?: boolean): Promise<Response | undefined>;
 }
 
@@ -158,7 +162,22 @@ export async function readVerifiedLocalPhoto(
     }
 
     const receipt = await ports.readReceipt(localPhotoReceiptId(item, kind));
-    if (!receipt) return { status: 'not-prepared' };
+    if (!receipt) {
+      const expected = verified.drimeThumbnail;
+      const live = access.mode === 'authenticated' ? access.catalogItem : verified;
+      if (kind !== 'thumbnail' || !ports.readNativeThumbnail || !snapshot?.etag?.startsWith('"hn-catalog-') ||
+          verified.storageProvider !== 'drime' || verified.accountId !== 'drime:primary' ||
+          !verified.key.startsWith('drime:') || item.driveTrashed || live.driveTrashed || verified.driveTrashed ||
+          !expected || !Number.isSafeInteger(expected.size) || expected.size < 4 || expected.size > 131072 ||
+          !/^[a-f0-9]{64}$/.test(expected.sha256) || live.drimeThumbnail?.sha256 !== expected.sha256 ||
+          live.drimeThumbnail.size !== expected.size) return { status: 'not-prepared' };
+      const epoch = offlineCopyEpoch();
+      const native = await ports.readNativeThumbnail(verified, expected.size);
+      if (!native?.ok) return { status: 'not-prepared' };
+      const blob = await readBoundedImageBlob(native, expected.size);
+      if (!await verifyPhotoSource(blob, expected) || epoch !== offlineCopyEpoch()) return { status: 'stale' };
+      return { status: 'hit', response: new Response(blob), expectedBytes: expected.size };
+    }
     if (receipt.id !== localPhotoReceiptId(item, kind) ||
         receipt.url !== localPhotoUrl(item, kind) ||
         receipt.version !== localPhotoVersion(item) ||
