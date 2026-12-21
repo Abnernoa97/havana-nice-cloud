@@ -1,6 +1,6 @@
 import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
-import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
+import { MAX_RESPONSE, PHOTO_CACHE_NAME, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
 import { verifyPhotoSource, readBoundedImageBlob } from './photo-source-validation';
 
 /**
@@ -50,7 +50,7 @@ export async function verifyOfflinePhotoSource(blob:Blob,expected:OfflinePhotoSo
 type StoredSnapshot = { id: 'catalog'; data: OfflineSnapshot; savedAt: string; etag?: string };
 type StoredSettings = OfflineSettings & { id: 'settings'; lastSyncedAt: string | null };
 export const DATABASE = 'hn-cloud-private-offline-v1';
-export const CACHE = 'hn-cloud-private-photos-v1';
+export const CACHE = PHOTO_CACHE_NAME;
 const DEFAULT_BYTES = 2 * 1024 * 1024 * 1024;
 export { MAX_RESPONSE } from './receipt-policy';
 const DB_VERSION = 1;
