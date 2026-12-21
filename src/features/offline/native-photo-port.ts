@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 type LocalPhotoKind = 'thumbnail' | 'preview';
 type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
-type Reply = { capacityDenied?: boolean; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
+type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
