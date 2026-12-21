@@ -1,5 +1,5 @@
 import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
-import { getOriginWriteCapacity } from '../../services/offline-origin-capacity';
+import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
 import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
 import { verifyPhotoSource, readBoundedImageBlob } from './photo-source-validation';
 
@@ -589,7 +589,7 @@ export async function runOfflinePhotoSync(
             if (sharedCapacity.reason === 'origin-quota') {
               throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
             }
-            if ((globalThis as typeof globalThis & {HavanaNativeUploads?:{supportsConfirmedPhotoWrites?:()=>boolean}}).HavanaNativeUploads?.supportsConfirmedPhotoWrites?.()) {
+            if (hasConfirmedPhotoWriter()) {
               if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
                 emitProgress('Guardado en Android pendiente', true);
                 return {completed:false,errors:errors+1};
