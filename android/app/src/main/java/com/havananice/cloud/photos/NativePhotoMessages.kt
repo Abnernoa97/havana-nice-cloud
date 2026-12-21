@@ -248,9 +248,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         val mime = request.optString("mime")
                         val sha = request.optString("sha")
                         val data = Base64.decode(request.optString("data"), Base64.NO_WRAP)
+                        var capacityDenied = false
                         val ok = data.size.toLong() == bytes &&
-                            ByteArrayInputStream(data).use { store.importVerified(identity, mime, bytes, sha, it) }
-                        JSONObject().put("ok", ok)
+                            ByteArrayInputStream(data).use { store.importVerified(identity, mime, bytes, sha, it, onCapacityDenied = { capacityDenied = true }) }
+                        JSONObject().put("ok", ok).put("capacityDenied", capacityDenied)
                     }
                 }.getOrElse { JSONObject().put("ok", false) }
                 activity.runOnUiThread {

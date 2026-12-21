@@ -108,7 +108,7 @@ test('verified web import satisfies only its own repair reservation in the recei
  const store=read(root+'photos/NativePhotoStore.kt');
  assert.match(store,/val reservation = repair \?: matchingRepair\(identity, bytes\)/);
  assert.match(store,/if \(matches && reservation != null\) discardRepair\(reservation\)/);
- assert.match(store,/if \(!canFit\(bytes, reservation\)\) return false/);
+ assert.match(store,/if \(!canFit\(bytes, reservation\)\) \{\s*onCapacityDenied\(\)\s*return false/);
  assert.match(photoQueries,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\? AND bytes=\?/);
  const body=store.slice(store.indexOf('val file = NativePhotoFiles.writeVerified'),store.indexOf('fun readPilot'));
  assert.ok(body.indexOf('db.beginTransaction()')<body.indexOf('writableDatabase.insertWithOnConflict'));

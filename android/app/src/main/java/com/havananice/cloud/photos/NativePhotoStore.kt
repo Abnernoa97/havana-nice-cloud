@@ -117,7 +117,7 @@ internal class NativePhotoStore private constructor(context: Context) :
      */
     @Synchronized
     fun importVerified(identity: NativePhotoIdentity, mime: String, bytes: Long, sha: String,
-                       source: InputStream, repair: Repair? = null): Boolean {
+                       source: InputStream, repair: Repair? = null, onCapacityDenied: () -> Unit = {}): Boolean {
         if (!identity.valid() || !NativePhotoFiles.validMetadata(mime, bytes, sha)) return false
         val prior = runCatching { receipt(identity) }.getOrElse { return false }
         if (repair != null) {
@@ -136,7 +136,10 @@ internal class NativePhotoStore private constructor(context: Context) :
                 return matches
             }
         }
-        if (!canFit(bytes, reservation)) return false
+        if (!canFit(bytes, reservation)) {
+            onCapacityDenied()
+            return false
+        }
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
         val values = NativePhotoRecordValues.receipt(identity, mime, bytes, sha, file)
         try {

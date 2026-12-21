@@ -1,6 +1,6 @@
 import { browserLocalCachePorts, type LocalPhotoKind, type LocalPhotoRecord } from './cache';
 import { limitedImageBlob } from './engine';
-type Reply = { ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
+type Reply = { capacityDenied?: boolean; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -60,7 +60,9 @@ async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blo
   for (let start=0; start<data.length; start+=8192) raw += String.fromCharCode(...data.subarray(start,start+8192));
   if (signal?.aborted || blocked || version !== epoch) return false;
   const reply = await send({op:'import', ...identity(item,kind,blob.size), mime:blob.type.toLowerCase(),sha,data:btoa(raw)}, 3000);
-  return reply?.ok === true && !blocked && version === epoch && !signal?.aborted;
+  if (blocked || version !== epoch || signal?.aborted) return false;
+  if (reply?.capacityDenied === true) throw new DOMException('Sin capacidad para otra copia nativa.', 'QuotaExceededError');
+  return reply?.ok === true;
 }
 
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
@@ -68,7 +70,10 @@ export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'
   active = true;
   try {
     return await importPhotoBlob({...item,accountId:item.accountId}, kind, blob, epoch, signal);
-  } catch { return false; } finally { active = false; }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'QuotaExceededError') throw error;
+    return false;
+  } finally { active = false; }
 }
 /** Copy a verified web receipt only; never download a second body. Single-flight
  * and bounded. A busy bridge simply skips this optional migration opportunity. */
