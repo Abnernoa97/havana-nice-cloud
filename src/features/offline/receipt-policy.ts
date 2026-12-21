@@ -1,3 +1,4 @@
+export const PHOTO_CACHE_NAME = 'hn-cloud-private-photos-v1';
 export interface OfflineMedia {
   key: string;
   mimeType: string;
