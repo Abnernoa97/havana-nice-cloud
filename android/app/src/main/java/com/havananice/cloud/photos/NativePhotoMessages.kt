@@ -20,6 +20,9 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var videoRecovered = false
     @Volatile private var clearSucceeded = false
     @Volatile private var repairsPaused = false
+    private data class CatalogTransfer(val epoch: Long, val etag: String, val sha: String,
+        val expected: Int, val parts: MutableList<ByteArray> = mutableListOf())
+    @Volatile private var catalogTransfer: CatalogTransfer? = null
 
     fun attach(view: WebView) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) return
@@ -182,6 +185,64 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
+            if (op in setOf("catalog-start", "catalog-append", "catalog-commit", "catalog-info", "catalog-part")) {
+                if (blocked || busy) {
+                    respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
+                    return@addWebMessageListener
+                }
+                busy = true
+                val epoch = generation
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && !blocked && generation == epoch)
+                        val store = NativePhotoStore.get(activity)
+                        when (op) {
+                            "catalog-start" -> {
+                                val etag = request.optString("etag")
+                                val sha = request.optString("sha")
+                                val parts = request.optInt("parts", -1)
+                                check(etag.startsWith("\"hn-catalog-") && etag.length <= 256 &&
+                                    NativeOfflineFiles.validDigest(sha) && parts in 1..512)
+                                catalogTransfer = CatalogTransfer(epoch, etag, sha, parts)
+                                JSONObject().put("ok", true)
+                            }
+                            "catalog-append" -> {
+                                val transfer = checkNotNull(catalogTransfer)
+                                check(transfer.epoch == epoch && transfer.parts.size == request.optInt("part", -1) &&
+                                    transfer.parts.size < transfer.expected)
+                                val data = Base64.decode(request.getString("data"), Base64.NO_WRAP)
+                                check(data.size in 1..65536)
+                                transfer.parts.add(data)
+                                JSONObject().put("ok", true)
+                            }
+                            "catalog-commit" -> {
+                                val transfer = checkNotNull(catalogTransfer)
+                                catalogTransfer = null
+                                JSONObject().put("ok", transfer.epoch == epoch &&
+                                    transfer.parts.size == transfer.expected &&
+                                    store.savePhotoCatalog(transfer.parts, transfer.etag, transfer.sha))
+                            }
+                            "catalog-info" -> {
+                                val catalog = store.photoCatalog()
+                                if (catalog == null) JSONObject().put("ok", false)
+                                else JSONObject().put("ok", true).put("etag", catalog.etag)
+                                    .put("sha", catalog.sha).put("parts", catalog.parts)
+                            }
+                            else -> {
+                                val data = store.photoCatalogPart(request.optInt("part", -1))
+                                if (data == null) JSONObject().put("ok", false)
+                                else JSONObject().put("ok", true)
+                                    .put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+                            }
+                        }
+                    }.getOrElse { JSONObject().put("ok", false) }
+                    activity.runOnUiThread {
+                        busy = false
+                        if (epoch == generation && !blocked) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
             if (op == "repair-setting") {
                 val enabled = request.optBoolean("enabled", false)
                 repairsPaused = !enabled
@@ -203,6 +264,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 videoRecovered=false
                 clearSucceeded=false
                 generation++
+                catalogTransfer = null
                 executor.execute {
                     val ok = runCatching {
                         val store = NativePhotoStore.get(activity)
@@ -275,10 +337,11 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         }
     }
 
-    fun invalidatePage() { generation++ }
+    fun invalidatePage() { generation++; catalogTransfer = null }
     fun close() {
         closed = true
         generation++
+        catalogTransfer = null
     }
 
     companion object {

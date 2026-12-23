@@ -126,9 +126,15 @@ async function allEntries(): Promise<StoredEntry[]> {
   finally { db.close(); }
 }
 export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedAt: string | null }> {
-  const stored = await getRecord<StoredSettings>('meta', 'settings');
+  const stored = await getRecord<StoredSettings>('meta', 'settings').catch(error => {
+    if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
+    return undefined;
+  });
+  const nativeEnabled = !stored && typeof window !== 'undefined' && 'HavanaNativePhotos' in window
+    ? await import('./native-photo-port').then(port => port.hasNativePhotoCatalog()).catch(() => false)
+    : false;
   return {
-    enabled: stored?.enabled === true,
+    enabled: stored?.enabled === true || nativeEnabled,
     autoWifi: stored?.autoWifi === true,
     maxBytes: [512 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3, 10 * 1024 ** 3].includes(stored?.maxBytes || 0)
       ? stored!.maxBytes : DEFAULT_BYTES,
@@ -145,6 +151,10 @@ export async function changeOfflineSettings(partial: Partial<OfflineSettings>): 
 export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void): Promise<void> {
   return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
+  if (etag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    const saved = await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot, etag);
+    if (!saved) throw Error('native_catalog_unconfirmed');
+  }
   // The version and its corresponding data are stored in the SAME atomic IDB
   // record; it is impossible to answer 304 with an unrelated local catalog.
   await setRecord('meta', {
@@ -159,8 +169,14 @@ export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
   Promise<{ data: T; etag: string | null } | null> {
   const settings = await offlineSettings();
   if (!settings.enabled) return null;
-  const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog');
-  return snapshot ? { data: snapshot.data as T, etag: snapshot.etag ?? null } : null;
+  const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog').catch(error => {
+    if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
+    return undefined;
+  });
+  if (snapshot) return { data: snapshot.data as T, etag: snapshot.etag ?? null };
+  if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window)
+    return import('./native-photo-port').then(port => port.loadNativePhotoCatalog<T>()).catch(() => null);
+  return null;
 }
 export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {
   return (await loadOfflineCatalogVersion<T>())?.data ?? null;

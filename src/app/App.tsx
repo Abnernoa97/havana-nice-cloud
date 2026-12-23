@@ -1144,7 +1144,10 @@ export default function App() {
           data, bootstrapResponse.headers.get('etag') ?? undefined,
           () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
         ))
-        .catch(() => { /* Optional local storage. */ });
+        .catch(error => {
+          if (error instanceof Error && error.message === 'native_catalog_unconfirmed')
+            setOfflineConnectionInfo('El catálogo sin conexión de Android quedó pendiente. Reintenta Sincronizar.');
+        });
       return data.items;
     }
 

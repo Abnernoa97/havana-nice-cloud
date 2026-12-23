@@ -33,6 +33,8 @@ let manifest: {
     snapshot: Awaited<ReturnType<LocalCacheReadPorts['readSnapshot']>>;
   }>;
 } | null = null;
+let nativeManifest: Promise<Map<string,LocalPhotoRecord>|null> | null = null;
+let nativeManifestEpoch = 0;
 
 /** Read-only short-lived manifest coalescing, avoiding full IndexedDB snapshot
  * reads for every tile. No media bytes retained beyond each component's life.
@@ -55,6 +57,8 @@ function manifestRead(): Promise<{
  * its existing settings read or extending its cross-tab freshness window.
  * Unchanged receipts and image URLs are untouched. No SQL/network or bytes. */
 export function publishThumbnailManifest(snapshot: NonNullable<Awaited<ReturnType<LocalCacheReadPorts['readSnapshot']>>>): void {
+  nativeManifest = null;
+  nativeManifestEpoch++;
   const previous = manifest;
   if (!previous || Date.now() >= previous.expires) return;
   const promise = previous.promise.then(({ settings }) => ({ settings, snapshot }));
@@ -64,6 +68,8 @@ export function publishThumbnailManifest(snapshot: NonNullable<Awaited<ReturnTyp
 
 export function clearThumbnailManifest(): void {
   manifest = null; // Do NOT delete IndexedDB receipts or photo Cache Storage.
+  nativeManifest = null;
+  nativeManifestEpoch++;
 }
 
 // Explicit cleanup uses one owner; PWA without bridge retains its old behavior.
@@ -106,6 +112,34 @@ export async function readLocalPhotoObjectUrl(
     createObjectUrl?: (blob: Blob) => string;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
+  if (!options.ports && access.mode === 'offline' && access.offlineOptIn === true &&
+      typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    const port = await import('./native-photo-port').catch(() => null);
+    if (port) {
+      const epoch = nativeManifestEpoch;
+      nativeManifest ??= port.loadNativePhotoCatalog<{items:LocalPhotoRecord[]}>()
+        .then(saved => saved && Array.isArray(saved.data.items)
+          ? new Map(saved.data.items.map(record => [record.key, record])) : null)
+        .catch(() => null);
+      const saved = await nativeManifest;
+      if (epoch !== nativeManifestEpoch) return { status: 'miss', reason: 'catalog-changed' };
+      const verified = saved?.get(item.key);
+      if (verified && verified.accountId === item.accountId &&
+          verified.mimeType.startsWith('image/') && !verified.trashedAt &&
+          verified.driveModifiedAt === item.driveModifiedAt && verified.uploadedAt === item.uploadedAt) {
+        const native = await port.readConfirmedNativePhoto(item, kind);
+        if (native && epoch === nativeManifestEpoch) {
+          try {
+            const blob = await readBoundedImageBlob(native, LOCAL_FIRST_MAX_IMAGE_BYTES);
+            if (blob.type.startsWith('image/') && blob.size > 0) {
+              const create = options.createObjectUrl ?? (value => URL.createObjectURL(value));
+              return { status: 'hit', url: create(blob) };
+            }
+          } catch { /* Existing browser receipt remains available. */ }
+        }
+      }
+    }
+  }
   if (!options.ports && typeof window !== 'undefined' && 'HavanaNativePhotos' in window &&
       access.mode === 'authenticated' && access.sessionConfirmed === true &&
       item.key === access.catalogItem.key && item.accountId === access.catalogItem.accountId &&

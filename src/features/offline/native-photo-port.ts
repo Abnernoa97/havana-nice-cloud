@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 type LocalPhotoKind = 'thumbnail' | 'preview';
 type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
-type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown };
+type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -41,6 +41,64 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
 function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
 }
+
+async function catalogMessage(request: Record<string, unknown>): Promise<Reply | null> {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const reply = await send(request, 5000);
+    if (!reply?.busy) return reply;
+    await new Promise<void>(resolve => setTimeout(resolve, 100));
+  }
+  return null;
+}
+
+export async function saveNativePhotoCatalog(snapshot: unknown, etag: string): Promise<boolean> {
+  if (!bridge() || blocked || !etag.startsWith('"hn-catalog-')) return false;
+  const data = new TextEncoder().encode(JSON.stringify(snapshot));
+  const parts = Math.ceil(data.length / 65536);
+  if (parts < 1 || parts > 512) return false;
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  const sha = Array.from(hash, value => value.toString(16).padStart(2, '0')).join('');
+  if (!(await catalogMessage({op:'catalog-start', etag, sha, parts}))?.ok) return false;
+  for (let part = 0; part < parts; part++) {
+    if (blocked) return false;
+    const slice = data.subarray(part * 65536, (part + 1) * 65536);
+    let raw = '';
+    for (let start = 0; start < slice.length; start += 8192)
+      raw += String.fromCharCode(...slice.subarray(start, start + 8192));
+    if (!(await catalogMessage({op:'catalog-append', part, data:btoa(raw)}))?.ok) return false;
+  }
+  return (await catalogMessage({op:'catalog-commit'}))?.ok === true;
+}
+
+export async function loadNativePhotoCatalog<T>(): Promise<{data:T;etag:string}|null> {
+  if (!bridge() || blocked) return null;
+  const info = await catalogMessage({op:'catalog-info'});
+  if (!info?.ok || !info.etag?.startsWith('"hn-catalog-') ||
+      !/^[a-f0-9]{64}$/.test(info.sha ?? '') ||
+      !Number.isSafeInteger(info.parts) || info.parts! < 1 || info.parts! > 512) return null;
+  const chunks: Uint8Array[] = [];
+  for (let part = 0; part < info.parts!; part++) {
+    const reply = await catalogMessage({op:'catalog-part', part});
+    if (!reply?.ok || !reply.data) return null;
+    const raw = atob(reply.data);
+    if (raw.length < 1 || raw.length > 65536) return null;
+    chunks.push(Uint8Array.from(raw, char => char.charCodeAt(0)));
+  }
+  const bytes = new Uint8Array(chunks.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const sha = Array.from(hash, value => value.toString(16).padStart(2, '0')).join('');
+  if (sha !== info.sha) return null;
+  try { return {data:JSON.parse(new TextDecoder().decode(bytes)) as T,etag:info.etag}; }
+  catch { return null; }
+}
+
+export async function hasNativePhotoCatalog(): Promise<boolean> {
+  if (!bridge() || blocked) return false;
+  const info = await catalogMessage({op:'catalog-info'});
+  return info?.ok === true && info.etag?.startsWith('"hn-catalog-') === true;
+}
 async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
   if (!bridge() || blocked || active || bytes > limit || (bytes !== -1 && bytes < 1)) return;
   active = true;
@@ -52,7 +110,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     if (raw.length < 1 || raw.length > limit || (bytes > 0 && raw.length !== bytes) ||
         (reply.bytes != null && reply.bytes !== raw.length)) return;
     const data = Uint8Array.from(raw, char => char.charCodeAt(0));
-    return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(bytes)}});
+    return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(raw.length)}});
   } catch { return; } finally { active = false; }
 }
 async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blob: Blob, version: number, signal?: AbortSignal): Promise<boolean> {

@@ -28,6 +28,7 @@ internal object NativePhotoSchema {
         NativeOriginalSchema.migrateGuard(db)
         NativeOriginalSchema.migratePlayback(db)
         NativeOriginalSchema.migrateCompressed(db)
+        createPhotoCatalog(db)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -82,8 +83,26 @@ internal object NativePhotoSchema {
         db.execSQL("CREATE INDEX original_identity ON original_copies(kind,account_id,media_key,revision)")
     }
 
+    private fun createPhotoCatalog(db: SQLiteDatabase) {
+        db.execSQL("""
+            CREATE TABLE photo_catalog (
+                id INTEGER PRIMARY KEY CHECK(id=1),
+                etag TEXT NOT NULL,
+                sha256 TEXT NOT NULL CHECK(length(sha256)=64),
+                parts INTEGER NOT NULL CHECK(parts > 0),
+                saved_at INTEGER NOT NULL
+            )
+        """.trimIndent())
+        db.execSQL("""
+            CREATE TABLE photo_catalog_parts (
+                part INTEGER PRIMARY KEY NOT NULL,
+                payload BLOB NOT NULL
+            )
+        """.trimIndent())
+    }
+
     fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..8 && newVersion == 9) {
+        require(oldVersion in 1..9 && newVersion == 10) {
             "Missing native offline inventory migration $oldVersion -> $newVersion"
         }
         if (oldVersion == 1) createRepairQueue(db)
@@ -93,6 +112,7 @@ internal object NativePhotoSchema {
         if (oldVersion <= 5) NativeOriginalSchema.migrate(db)
         if (oldVersion <= 6) NativeOriginalSchema.migrateGuard(db)
         if (oldVersion <= 7) NativeOriginalSchema.migratePlayback(db)
-        NativeOriginalSchema.migrateCompressed(db)
+        if (oldVersion <= 8) NativeOriginalSchema.migrateCompressed(db)
+        createPhotoCatalog(db)
     }
 }

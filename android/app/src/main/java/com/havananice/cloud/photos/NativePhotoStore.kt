@@ -14,10 +14,63 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 9) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 10) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
     val originals = NativeOriginalInventory(this, context.applicationContext.filesDir)
     private val queries = NativePhotoQueries()
+
+    data class PhotoCatalog(val etag: String, val sha: String, val parts: Int)
+
+    @Synchronized
+    fun photoCatalog(): PhotoCatalog? = readableDatabase.query(
+        "photo_catalog", arrayOf("etag", "sha256", "parts"), "id=1", null,
+        null, null, null
+    ).use { cursor ->
+        if (!cursor.moveToFirst()) null else PhotoCatalog(
+            cursor.getString(0), cursor.getString(1), cursor.getInt(2)
+        )
+    }
+
+    @Synchronized
+    fun photoCatalogPart(part: Int): ByteArray? {
+        val catalog = photoCatalog() ?: return null
+        if (part !in 0 until catalog.parts) return null
+        return readableDatabase.query("photo_catalog_parts", arrayOf("payload"),
+            "part=?", arrayOf(part.toString()), null, null, null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getBlob(0) else null
+        }
+    }
+
+    /** A failed transaction retains the previous complete catalog and its parts. */
+    @Synchronized
+    fun savePhotoCatalog(parts: List<ByteArray>, etag: String, sha: String): Boolean {
+        if (parts.isEmpty() || parts.size > 512 || parts.any { it.isEmpty() || it.size > 65536 } ||
+            etag.length > 256 || !etag.startsWith("\"hn-catalog-") ||
+            !NativeOfflineFiles.validDigest(sha)) return false
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        parts.forEach { digest.update(it) }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual != sha) return false
+        return runCatching {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("photo_catalog_parts", null, null)
+                parts.forEachIndexed { index, part ->
+                    val values = ContentValues().apply { put("part", index); put("payload", part) }
+                    db.insertOrThrow("photo_catalog_parts", null, values)
+                }
+                val values = ContentValues().apply {
+                    put("id", 1); put("etag", etag); put("sha256", sha)
+                    put("parts", parts.size); put("saved_at", System.currentTimeMillis())
+                }
+                db.insertWithOnConflict("photo_catalog", null, values,
+                    SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            true
+        }.getOrDefault(false)
+    }
 
     override fun onCreate(db: SQLiteDatabase) = NativePhotoSchema.onCreate(db)
 
@@ -286,6 +339,8 @@ internal class NativePhotoStore private constructor(context: Context) :
         // directory other than the dedicated private pilot.
         pauseRepairs()
         writableDatabase.delete("photo_copies", null, null)
+        writableDatabase.delete("photo_catalog", null, null)
+        writableDatabase.delete("photo_catalog_parts", null, null)
         return NativePhotoFiles.clearPrivateBodies(root)
     }
 
