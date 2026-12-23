@@ -598,18 +598,17 @@ export async function runOfflinePhotoSync(
             outOfSpace = true;
           } else {
             if (signal.aborted) return { completed: false, errors };
-            // Cache Storage and OPFS consume the SAME browser-origin quota.
-            // Keep the separate user photo limit, but also protect the space
-            // reserved for video files, IndexedDB and browser operations.
-            const sharedCapacity = await getOriginWriteCapacity(blob.size);
-            if (sharedCapacity.reason === 'origin-quota') {
-              throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
-            }
+            // Android checks its own capacity before the browser quota gate.
             if (hasConfirmedPhotoWriter()) {
               if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
                 emitProgress('Guardado en Android pendiente', true);
                 return {completed:false,errors:errors+1};
               }
+            }
+            // Browser quota protects Cache Storage and OPFS, not Android.
+            const sharedCapacity = await getOriginWriteCapacity(blob.size);
+            if (sharedCapacity.reason === 'origin-quota') {
+              throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
             }
             const stable = new Response(blob, {
               headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
