@@ -7,7 +7,7 @@ import { stripTypeScriptTypes } from 'node:module';
  * Data URL modules cannot resolve relative imports; browser/Vite can.
  * No production file, user photo or persistent cache is touched.
  */
-export function strippedOfflineEngineForLab() {
+export function strippedOfflineEngineForLab(nativePortSource) {
   const engine = readFileSync(new URL('../../src/features/offline/engine.ts', import.meta.url), 'utf8');
   const sharedGuard = readFileSync(new URL('../../src/services/offline-origin-capacity.ts', import.meta.url), 'utf8');
   const importMarker = "import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';";
@@ -22,6 +22,9 @@ export function strippedOfflineEngineForLab() {
     .replace("'./receipt-policy'", JSON.stringify(moduleUrl(policy)))
     .replace("'./photo-source-validation'", JSON.stringify(moduleUrl(validation)));
   const withoutImport = engine.replace(importMarker, '')
+    .replaceAll("import('./native-photo-port')", nativePortSource
+      ? 'import(' + JSON.stringify(moduleUrl(nativePortSource)) + ')'
+      : "import('./native-photo-port')")
     .replace("import('./orphan-receipts')", 'import(' + JSON.stringify(moduleUrl(orphan)) + ')')
     .replace(/^import .* from '\.\/thumbnail-retention-queue';$/m, '')
     .replace(/^import .* from '\.\/receipt-policy';$/m, '')
