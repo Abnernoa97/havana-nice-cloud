@@ -84,3 +84,31 @@ test('simultaneous gallery tiles queue native reads instead of losing all but on
     items.map(item => item.key));
   assert.equal(peak,1);
 });
+
+test('offline gallery opens only account-bound native copies after browser receipts disappear', async () => {
+  const thumbnails = readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+  const start = thumbnails.indexOf('export async function readLocalPhotoObjectUrl(');
+  const end = thumbnails.indexOf('/** Backwards-compatible thumbnail entry point.',start);
+  const body = stripTypeScriptTypes(thumbnails.slice(start,end),{mode:'strip'})
+    .replace('export async function','async function')
+    .replaceAll("import('./native-photo-port')",'Promise.resolve(nativePort)');
+  const item = {key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const response = new Response('native bytes',{headers:{'content-type':'image/jpeg','content-length':'12'}});
+  let reads = 0;
+  const port = {
+    loadNativePhotoCatalog: async () => ({data:{items:[item]},etag:'"hn-catalog-test"'}),
+    readConfirmedNativePhoto: async () => { reads++; return response.clone(); },
+  };
+  const create = new Function('nativePort','window','readBoundedImageBlob','readVerifiedLocalPhoto',
+    'let nativeManifest=null,nativeManifestEpoch=0; const normalPorts={},LOCAL_FIRST_MAX_IMAGE_BYTES=15*1024*1024;'+
+      body+';return readLocalPhotoObjectUrl;');
+  const read = create(port,{HavanaNativePhotos:{}},async reply => reply.blob(),
+    async () => ({status:'unauthorized'}));
+  const options = {createObjectUrl:blob => 'local:'+blob.size};
+  assert.deepEqual(await read(item,'thumbnail',{mode:'offline',offlineOptIn:true},options),
+    {status:'hit',url:'local:12'});
+  assert.equal(reads,1);
+  assert.deepEqual(await read({...item,accountId:'other'},'thumbnail',
+    {mode:'offline',offlineOptIn:true},options),{status:'miss',reason:'unauthorized'});
+  assert.equal(reads,1);
+});

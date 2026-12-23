@@ -122,6 +122,7 @@ export async function readLocalPhotoObjectUrl(
           ? new Map(saved.data.items.map(record => [record.key, record])) : null)
         .catch(() => null);
       const saved = await nativeManifest;
+      if (!saved) nativeManifest = null;
       if (epoch !== nativeManifestEpoch) return { status: 'miss', reason: 'catalog-changed' };
       const verified = saved?.get(item.key);
       if (verified && verified.accountId === item.accountId &&
