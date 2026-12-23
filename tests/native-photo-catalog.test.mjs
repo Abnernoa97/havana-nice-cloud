@@ -112,3 +112,25 @@ test('offline gallery opens only account-bound native copies after browser recei
     {mode:'offline',offlineOptIn:true},options),{status:'miss',reason:'unauthorized'});
   assert.equal(reads,1);
 });
+
+test('lost WebView settings and catalog restore from opted-in Android inventory', async () => {
+  const engine = readFileSync(new URL('../src/features/offline/engine.ts',import.meta.url),'utf8');
+  const settings = engine.slice(engine.indexOf('export async function offlineSettings('),
+    engine.indexOf('export async function changeOfflineSettings('));
+  const load = engine.slice(engine.indexOf('export async function loadOfflineCatalogVersion<'),
+    engine.indexOf('export async function loadOfflineCatalog<'));
+  const code = stripTypeScriptTypes(settings+load,{mode:'strip'})
+    .replaceAll('export async function','async function')
+    .replaceAll("import('./native-photo-port')",'Promise.resolve(nativePort)');
+  const data = {folders:[],items:[{key:'saved'}],accounts:[]};
+  const nativePort = {
+    hasNativePhotoCatalog:async()=>true,
+    loadNativePhotoCatalog:async()=>({data,etag:'"hn-catalog-saved"'}),
+  };
+  const restore = new Function('nativePort','window','getRecord',
+    'const DEFAULT_BYTES=512*1024*1024;'+code+';return {offlineSettings,loadOfflineCatalogVersion};')(
+    nativePort,{HavanaNativePhotos:{}},async()=>undefined);
+  assert.equal((await restore.offlineSettings()).enabled,true);
+  assert.deepEqual(await restore.loadOfflineCatalogVersion(),
+    {data,etag:'"hn-catalog-saved"'});
+});
