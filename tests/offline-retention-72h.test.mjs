@@ -559,14 +559,21 @@ test('full WebView quota does not prevent Android from admitting a verified new 
   const lab = newLab(); lab.install();
   const oldBridge = Object.getOwnPropertyDescriptor(globalThis, 'HavanaNativeUploads');
   const oldSaves = Object.getOwnPropertyDescriptor(globalThis, '__nativePhotoSaves');
+  const oldBodies = Object.getOwnPropertyDescriptor(globalThis, '__nativePhotoBodies');
   try {
     const saved = [];
     setSyntheticGlobal('__nativePhotoSaves', saved);
+    setSyntheticGlobal('__nativePhotoBodies', new Map());
     setSyntheticGlobal('HavanaNativeUploads', {supportsConfirmedPhotoWrites: () => true});
     const code = strippedOfflineEngineForLab(`
       export async function saveNewNativePhoto(item, kind, blob) {
         globalThis.__nativePhotoSaves.push([item.key, kind, blob.size]);
+        globalThis.__nativePhotoBodies.set(item.key + ':' + kind, blob);
         return true;
+      }
+      export async function readConfirmedNativePhoto(item, kind) {
+        const body = globalThis.__nativePhotoBodies.get(item.key + ':' + kind);
+        return body && new Response(body, {headers:{'content-type':body.type}});
       }
     `);
     const engine = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
@@ -580,11 +587,17 @@ test('full WebView quota does not prevent Android from admitting a verified new 
     assert.deepEqual(saved[0].slice(0, 2), [items[0].key, 'thumbnail']);
     assert.equal(lab.photoCache.size, 0);
     assert.equal(lab.dbStores.files.size, 0);
+    const requests = lab.requests.length;
+    const retry = await engine.runOfflinePhotoSync([items[0]], () => {}, new AbortController().signal);
+    assert.equal(retry.completed, false);
+    assert.equal(lab.requests.length, requests, 'confirmed native body must avoid a second cloud fetch');
   } finally {
     restoreGlobals();
     if (oldBridge) Object.defineProperty(globalThis,'HavanaNativeUploads',oldBridge);
     else delete globalThis.HavanaNativeUploads;
     if (oldSaves) Object.defineProperty(globalThis,'__nativePhotoSaves',oldSaves);
     else delete globalThis.__nativePhotoSaves;
+    if (oldBodies) Object.defineProperty(globalThis,'__nativePhotoBodies',oldBodies);
+    else delete globalThis.__nativePhotoBodies;
   }
 });
