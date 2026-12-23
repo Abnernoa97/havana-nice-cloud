@@ -565,7 +565,9 @@ export async function runOfflinePhotoSync(
           credentials:'same-origin',signal,cache:'no-store',
           headers:{'x-hn-offline-sync':'1',...(input.hint?{'x-hn-drime-snapshot':input.hint}:{})},
         });
-        let response=reused||await fetchSource(source);
+        const native = !reused && hasConfirmedPhotoWriter()
+          ? await (await import('./native-photo-port')).readConfirmedNativePhoto(item,kind) : undefined;
+        let response=reused||native||await fetchSource(source);
         // An unavailable HD copy may fall back only to the smaller verified
         // derivative, not an original. Do not retry on permission or quota.
         if(response.status===404&&source.preferDisplay&&source.fallback){
@@ -598,14 +600,14 @@ export async function runOfflinePhotoSync(
             outOfSpace = true;
           } else {
             if (signal.aborted) return { completed: false, errors };
-            // Android checks its own capacity before the browser quota gate.
+            // Android first.
             if (hasConfirmedPhotoWriter()) {
               if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
                 emitProgress('Guardado en Android pendiente', true);
                 return {completed:false,errors:errors+1};
               }
             }
-            // Browser quota protects Cache Storage and OPFS, not Android.
+            // Browser quota only.
             const sharedCapacity = await getOriginWriteCapacity(blob.size);
             if (sharedCapacity.reason === 'origin-quota') {
               throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
