@@ -554,3 +554,37 @@ test('storage pressure pauses new saves and keeps prepared photos readable after
     restoreGlobals();
   }
 });
+
+test('full WebView quota does not prevent Android from admitting a verified new photo', async () => {
+  const lab = newLab(); lab.install();
+  const oldBridge = Object.getOwnPropertyDescriptor(globalThis, 'HavanaNativeUploads');
+  const oldSaves = Object.getOwnPropertyDescriptor(globalThis, '__nativePhotoSaves');
+  try {
+    const saved = [];
+    setSyntheticGlobal('__nativePhotoSaves', saved);
+    setSyntheticGlobal('HavanaNativeUploads', {supportsConfirmedPhotoWrites: () => true});
+    const code = strippedOfflineEngineForLab(`
+      export async function saveNewNativePhoto(item, kind, blob) {
+        globalThis.__nativePhotoSaves.push([item.key, kind, blob.size]);
+        return true;
+      }
+    `);
+    const engine = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog(snapshot, '"hn-catalog-native-quota"');
+    navigator.storage = {estimate: async () => ({usage:1024 ** 3, quota:1024 ** 3})};
+    const result = await engine.runOfflinePhotoSync([items[0]], () => {}, new AbortController().signal);
+    assert.equal(result.outOfSpace, true);
+    assert.equal(result.completed, false); // Browser receipt is still pending.
+    assert.equal(saved.length, 1);
+    assert.deepEqual(saved[0].slice(0, 2), [items[0].key, 'thumbnail']);
+    assert.equal(lab.photoCache.size, 0);
+    assert.equal(lab.dbStores.files.size, 0);
+  } finally {
+    restoreGlobals();
+    if (oldBridge) Object.defineProperty(globalThis,'HavanaNativeUploads',oldBridge);
+    else delete globalThis.HavanaNativeUploads;
+    if (oldSaves) Object.defineProperty(globalThis,'__nativePhotoSaves',oldSaves);
+    else delete globalThis.__nativePhotoSaves;
+  }
+});
