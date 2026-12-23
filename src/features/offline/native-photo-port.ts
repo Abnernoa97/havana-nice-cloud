@@ -134,8 +134,8 @@ async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blo
   return reply?.ok === true;
 }
 
-export async function readConfirmedNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind): Promise<Response | undefined> {
-  return readNativePhoto(item, kind, -1);
+export async function readConfirmedNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind): Promise<Response | undefined> {
+  return item.accountId ? readNativePhoto({...item,accountId:item.accountId}, kind, -1) : undefined;
 }
 
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
