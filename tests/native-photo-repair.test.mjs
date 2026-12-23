@@ -607,7 +607,7 @@ test('native read locates a verified copy without a WebView byte receipt',async(
  const reply={ok:true,mime:'image/jpeg',bytes:data.length,data:data.toString('base64')};
  const calls=[];
  const factory=new Function('bridge','identity','send','Response','Uint8Array',
-  'let blocked=false,active=false,epoch=0; const limit=1024*1024;'+code+';return readNativePhoto');
+  'let blocked=false,active=false,epoch=0,readTail=Promise.resolve(); const limit=1024*1024;'+code+';return readNativePhoto');
  const readNative=factory(()=>true,(item,kind,bytes)=>({key:item.key,kind,bytes}),
   async request=>{calls.push(request);return reply},Response,Uint8Array);
  const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'revision'};

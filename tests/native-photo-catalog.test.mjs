@@ -58,3 +58,29 @@ test('a multi-part native catalog survives a failed replacement and rejects corr
   lab.corrupt();
   assert.equal(await lab.loadNativePhotoCatalog(),null);
 });
+
+test('simultaneous gallery tiles queue native reads instead of losing all but one', async () => {
+  const readSource = stripTypeScriptTypes(source.slice(
+    source.indexOf('async function readNativePhoto('),
+    source.indexOf('async function importPhotoBlob('),
+  ), {mode:'strip'});
+  let inFlight = 0;
+  let peak = 0;
+  const readNative = new Function('bridge','identity','send','Response','Uint8Array',
+    'let blocked=false,active=false,epoch=0,readTail=Promise.resolve();const limit=1024*1024;'+
+      readSource+';return readNativePhoto;')(
+    () => true, (item,kind,bytes) => ({key:item.key,kind,bytes}),
+    async request => {
+      inFlight++;
+      peak = Math.max(peak,inFlight);
+      await new Promise(resolve => setTimeout(resolve, 5));
+      inFlight--;
+      return {ok:true,mime:'image/jpeg',bytes:request.key.length,
+        data:btoa(request.key)};
+    }, Response, Uint8Array);
+  const items = ['one','two','six','seven'].map(key => ({key,accountId:'account',uploadedAt:'v1'}));
+  const result = await Promise.all(items.map(item => readNative(item,'thumbnail',-1)));
+  assert.deepEqual(await Promise.all(result.map(async response => response.text())),
+    items.map(item => item.key));
+  assert.equal(peak,1);
+});

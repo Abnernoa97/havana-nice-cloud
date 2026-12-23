@@ -13,6 +13,7 @@ let repairsPaused = false;
 let serial = 0;
 let epoch = 0;
 const pending = new Map<string, (reply: Reply | null) => void>();
+let readTail: Promise<void> = Promise.resolve();
 function bridge(): Bridge | undefined {
   return typeof window === 'undefined' ? undefined :
     (window as Window & { HavanaNativePhotos?: Bridge }).HavanaNativePhotos;
@@ -100,18 +101,25 @@ export async function hasNativePhotoCatalog(): Promise<boolean> {
   return info?.ok === true && info.etag?.startsWith('"hn-catalog-') === true;
 }
 async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
-  if (!bridge() || blocked || active || bytes > limit || (bytes !== -1 && bytes < 1)) return;
+  if (!bridge() || blocked || bytes > limit || (bytes !== -1 && bytes < 1)) return;
+  const previous = readTail;
+  let release!: () => void;
+  readTail = new Promise<void>(resolve => { release = resolve; });
+  await previous;
+  for (let wait = 0; active && !blocked && wait < 15; wait++)
+    await new Promise<void>(resolve => setTimeout(resolve, 100));
+  if (blocked || active) { release(); return; }
   active = true;
   const version = epoch;
   try {
-    const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 300);
+    const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 1500);
     if (blocked || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
     const raw = atob(reply.data);
     if (raw.length < 1 || raw.length > limit || (bytes > 0 && raw.length !== bytes) ||
         (reply.bytes != null && reply.bytes !== raw.length)) return;
     const data = Uint8Array.from(raw, char => char.charCodeAt(0));
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(raw.length)}});
-  } catch { return; } finally { active = false; }
+  } catch { return; } finally { active = false; release(); }
 }
 async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blob: Blob, version: number, signal?: AbortSignal): Promise<boolean> {
   const data = new Uint8Array(await blob.arrayBuffer());
