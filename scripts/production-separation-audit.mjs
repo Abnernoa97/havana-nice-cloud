@@ -173,7 +173,7 @@ const expected={
   "public/privacy.html": "ad6f32891e79708832f609029839a378d28898c6",
   "public/sw.js": "84612883523f44153885ad77bfadce89a55b7440",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
-  "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
+  "vite.config.ts": "c6a39c0c6be91024090997381a5cac04ed37ff62",
   "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
   "worker/audio-upload-policy.ts": "afabd03bb1168b126d4113389fd85570d8d493ad",
   "worker/account-quota.ts": "9fa72a40a4f36539077d0b9772820623be500013",
