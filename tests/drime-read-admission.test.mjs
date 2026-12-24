@@ -402,16 +402,20 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
  const retained=call(base,true,true,'receipt',false,photo,{key:'m',size:4});
  assert.equal(retained.direct,true);assert.equal(retained.identity,'');
  assert.equal(new URL(retained.directUrl,'https://example.test').searchParams.get('hnRetain'),'1');
- for(const x of [call(base,true,true,'receipt',true,photo,{key:'m',size:4}),call(base,true,true,'receipt',false,photo),call(base,true,true,'receipt',false,{...photo,mimeType:'video/mp4'},{key:'m',size:4}),call(base.replace('/thumbnail','/display'),true,true,'receipt',false,photo,{key:'m',size:4})]){
+ for(const x of [call(base,true,true,'receipt',true,photo,{key:'m',size:4}),call(base,true,true,'receipt',false,photo),call(base,true,true,'receipt',false,{...photo,mimeType:'application/pdf'},{key:'m',size:4}),call(base.replace('/thumbnail','/display'),true,true,'receipt',false,photo,{key:'m',size:4})]){
   assert.equal(x.canRetainDirect,false);assert.equal(new URL(x.directUrl,'https://example.test').searchParams.has('hnRetain'),false);
  }
+ const poster=call(base,true,true,'receipt',false,{...photo,mimeType:'video/mp4'},{key:'m',size:4});
+ assert.equal(poster.canRetainDirect,true);assert.equal(new URL(poster.directUrl,'https://example.test').searchParams.get('hnRetain'),'1');
  const subscription=h.slice(end,identityStart);
  assert.match(subscription,/subscribeThumbnailRetention\(directUrl,retainItem,memory/);
  const engine=readFileSync('src/features/offline/engine.ts','utf8');
- const handoff=engine.slice(engine.indexOf('export function subscribeThumbnailRetention('));
+ const owner=engine.slice(engine.indexOf('export function subscribeThumbnailRetention('));
+ assert.match(owner,/subscribeRetentionHandoff\(src,item,memory,proof,\(\)=>copyEpoch,offerVerifiedGoogleThumbnail,offerVerifiedDrimeThumbnail,verifyPhotoSource\)/);
+ const handoff=readFileSync('src/features/offline/thumbnail-retention-handoff.ts','utf8');
  assert.match(handoff,/navigator\.serviceWorker\.addEventListener\('message',receive\)/);
- assert.match(handoff,/verifyPhotoSource\(blob,expected\)/);
- assert.match(handoff,/offerVerifiedDrimeThumbnail\(item,blob,current\)/);
+ assert.match(handoff,/verify\(blob,expected\)/);
+ assert.match(handoff,/offerDrime\(item,blob,current\)/);
  assert.doesNotMatch(subscription+handoff,/\bfetch\(/);
  assert.match(h,/if\(!identity\|\|!src\)return;/);
  assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
@@ -549,7 +553,7 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  assert.equal(select(true,true,true,direct,'offline','blob:verified'), 'blob:verified');
  assert.equal(select(true,true,true,direct,'offline',null),direct);
  assert.match(g,/\(localMode !== 'pending' \|\| canReadDirect\)/);
- assert.match(g,/useLocalPhotoReadAccess\(\{\s*item, localMode, authenticatedItem, identity, rejectVideo: true/);
+ assert.match(g,/useLocalPhotoReadAccess\(\{\s*item, localMode, authenticatedItem, identity, rejectVideo: false/);
  const app=readFileSync('src/app/App.tsx','utf8');
  assert.match(app,/<GalleryFileSession.Provider value=\{fileSessionConfirmed\}>/);
  assert.ok(app.indexOf('if (!auth || !auth.configured || !auth.authenticated)')<app.indexOf('<GalleryFileSession.Provider'));
@@ -713,7 +717,7 @@ test('Drime grid retries a stored derivative separately, samples only on missing
   calls=[];globalThis.fetch=async url=>{calls.push(url);return response();};
   let out=await recover(linked,signal);assert.equal(calls.length,1);assert.match(calls[0],/drimeImage=/);
   assert.equal(out.image.size,4);assert.deepEqual(await out.storedCandidate.arrayBuffer(),await official.arrayBuffer());assert.equal(out.generated,undefined);
-  out=await recover({...linked,mimeType:'video/mp4'},signal);assert.equal(out.storedCandidate,undefined);
+  out=await recover({...linked,mimeType:'video/mp4'},signal);assert.deepEqual(await out.storedCandidate.arrayBuffer(),await official.arrayBuffer());assert.equal(out.generated,undefined);
   out=await recover({...linked,drimeThumbnail:{...linked.drimeThumbnail,size:5}},signal);assert.equal(out.storedCandidate,undefined);
   out=await recover(item,signal);assert.equal(out.storedCandidate,undefined);assert.equal(out.generated,true,'decoded vendor pixels are eligible for private display-only retention');
   calls=[];globalThis.fetch=async url=>{calls.push(url);return url.includes('drimeImage=')?new Response(null,{status:404}):response();};
@@ -919,7 +923,7 @@ test('Drime grid restores a generated local preview before network and offers fr
  const saved=globalThis.fetch, controllers=[],calls=[],received=[],retained=[];
  const item={key:'drime:local',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'hash',mimeType:'image/jpeg',size:4,uploadedAt:'2026-12-15T00:00:00Z'};
  t.mock.timers.enable({apis:['setTimeout','Date'],now:100000});
- const tick=async ms=>{t.mock.timers.tick(ms);for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
+ const tick=async ms=>{await Promise.resolve();await Promise.resolve();t.mock.timers.tick(ms);for(let i=0;i<5;i++)await new Promise(r=>setImmediate(r));};
  try{
   globalThis.fetch=async url=>{
    calls.push(url);
@@ -932,8 +936,7 @@ test('Drime grid restores a generated local preview before network and offers fr
   start('local-hit',async current=>{assert.ok(current());return blob;});await tick(250);
   assert.equal(received.length,1);assert.equal(retained.length,0);assert.equal(calls.length,0);
   start('local-miss',async()=>null);await tick(250);assert.equal(received.length,2);assert.equal(retained.length,1);assert.equal(calls.length,2);
-  start('local-stalled',()=>new Promise(()=>{}));await tick(250);assert.equal(calls.length,2);
-  await tick(250);assert.equal(received.length,3);assert.equal(retained.length,2);assert.equal(calls.length,4);
+  start('local-stalled',()=>new Promise(()=>{}));await tick(250);assert.equal(received.length,3);assert.equal(retained.length,2);assert.equal(calls.length,4);
   globalThis.fetch=async url=>{calls.push(url);return new Response(blob,{headers:{'content-type':'image/jpeg','content-length':String(blob.size)}});};
   start('vendor-success',async()=>null);await tick(250);
   assert.equal(received.length,4);assert.equal(retained.length,3);assert.equal(calls.length,5);
@@ -1272,4 +1275,5 @@ test('GAL02C session thumbnail lookup follows the existing gallery visibility ga
  assert.match(grid,/sessionCandidateUrl \|\| \(!canReadLocal \? remoteSrc/);
  assert.match(grid,/if \(!canReadLocal \|\| sessionCandidateUrl\) return/);
 });
+
 
