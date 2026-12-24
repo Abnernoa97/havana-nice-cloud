@@ -278,9 +278,9 @@ test('progress totals and sync reuse use the one receipt validator, never inline
   const progress=source.slice(source.indexOf('export function offlineProgressFromInventory('),
     source.indexOf('/**\n * One reconciliation policy for Smart Offline Sync'));
   const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('));
-  assert.match(progress,/isPreparedOfflineReceipt\(target\.item, target\.kind, record, cachedUrls, location\.href\)/);
-  assert.match(sync,/isPreparedOfflineReceipt\(task\.item, task\.kind, receipt, cachedUrls, location\.href\)/);
-  assert.match(sync,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location\.href\)\)/);
+  assert.match(progress,/isPreparedOfflineReceipt\(target\.item,\s*target\.kind,\s*record,\s*cachedUrls,\s*location\.href\)/);
+  assert.match(sync,/isPreparedOfflineReceipt\(task\.item,\s*task\.kind,\s*receipt,\s*cachedUrls,\s*location\.href\)/);
+  assert.match(sync,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location\.href\) \|\|\s*nativeCopies\.has\(/);
   assert.equal((source.match(/export function isPreparedOfflineReceipt\(/g)||[]).length,1);
   // The second cache-key lookup snapshots a previous copy for rollback.
   // It must not be deleted merely to make the one receipt verifier test pass.
@@ -435,7 +435,7 @@ test('new Drime photo copy verifies exact JPEG digest before durable commit',asy
  assert.equal(await verifyOfflinePhotoSource(new Blob([bytes],{type:'image/png'}),{size:6,sha256:digest}),false);
  assert.equal(await verifyOfflinePhotoSource(valid,undefined),true);
  assert.ok(source.indexOf('verifyOfflinePhotoSource(blob,source.expected)')<source.indexOf('const saved = await storeOfflineCacheCopyWithRollback('));
- assert.match(source,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location.href\)\)/);
+ assert.match(source,/if \(isPreparedOfflineReceipt\(item, kind, current, cachedUrls, location.href\) \|\|\s*nativeCopies\.has\(/);
  assert.match(source,/source.preferDisplay\?null:await reuseSmall\(\)/);
  assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
 });

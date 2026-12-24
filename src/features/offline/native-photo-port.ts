@@ -44,9 +44,9 @@ function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
 }
 
-async function catalogMessage(request: Record<string, unknown>): Promise<Reply | null> {
+async function catalogMessage(request: Record<string, unknown>, timeout = 5000): Promise<Reply | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
-    const reply = await send(request, 5000);
+    const reply = await send(request, timeout);
     if (!reply?.busy) return reply;
     await new Promise<void>(resolve => setTimeout(resolve, 100));
   }
@@ -109,7 +109,7 @@ export async function loadNativePhotoInventory(): Promise<Map<string,number> | n
   const rows = new Map<string,number>();
   let after = '';
   for (let page = 0; page < 2048; page++) {
-    const reply = await catalogMessage({op:'catalog-inventory',after});
+    const reply = await catalogMessage({op:'catalog-inventory',after}, 15000);
     if (!reply?.ok || !Array.isArray(reply.rows) || reply.rows.length > 32 ||
         typeof reply.after !== 'string' || typeof reply.done !== 'boolean') throw Error('native_inventory_unconfirmed');
     for (const row of reply.rows) {
