@@ -1,0 +1,51 @@
+name: Android 1.1.53 · signed candidate delivery (NO DEPLOY)
+on:
+  push:
+    branches: [delivery/android-1.1.53-candidate]
+    paths: ['.github/workflows/android-1.1.53-candidate-delivery.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: android-1.1.53-candidate-delivery
+  cancel-in-progress: false
+jobs:
+  deliver:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Verify existing signed build, quality gate and source identity
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/51629645923" | jq -e '.conclusion == "success" and .head_sha == "edf39f836e985a95b26babc48e95495077fa87ff" and .name == "Android non-debug candidate (NO RELEASE)"'
+          gh api "repos/$REPO/actions/runs/51628389509" | jq -e '.conclusion == "success" and .head_sha == "13b23fbda1be16ac50545ca8467a6dbe4461d333" and .name == "HAVANA CLOUD · Main quality gate (NO DEPLOY)"'
+          gh api "repos/$REPO/compare/13b23fbda1be16ac50545ca8467a6dbe4461d333...edf39f836e985a95b26babc48e95495077fa87ff" | jq -e '[.files[].filename] == [".github/workflows/android-hardening-candidate.yml"]'
+      - name: Download exact candidate and verify package, signer and digest
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/candidate"
+          cd "$RUNNER_TEMP/candidate"
+          gh run download 51629645923 --repo "$REPO" --name HAVANA-CLOUD-v1.1.53-non-debug-candidate
+          mv HAVANA-CLOUD-non-debug-candidate.apk HAVANA-CLOUD-v1.1.53.apk
+          echo "bad5af87870b8053bb89a3276198cf71aceb9116fd958995c5ee183b477a5560  HAVANA-CLOUD-v1.1.53.apk" | tee SHA256SUMS.txt | sha256sum -c -
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          TOOLS="$SDK/build-tools/35.0.0"
+          "$TOOLS/apksigner" verify --print-certs HAVANA-CLOUD-v1.1.53.apk | grep -Fx 'Signer #1 certificate SHA-256 digest: c6c7520a002a3a69946c812f504da8a67296d2d14e34001b86838b8b8853fc36'
+          "$TOOLS/aapt" dump badging HAVANA-CLOUD-v1.1.53.apk > badging.txt
+          grep -F "package: name='com.havananice.cloud' versionCode='55' versionName='1.1.53'" badging.txt
+          ! grep -q application-debuggable badging.txt
+      - name: Deliver version-specific prerelease without replacing android-current
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/candidate"
+          gh release create android-1.1.53-candidate HAVANA-CLOUD-v1.1.53.apk SHA256SUMS.txt --repo "$REPO" --target edf39f836e985a95b26babc48e95495077fa87ff --prerelease --latest=false --title "HAVANA CLOUD 1.1.53 · Android candidate" --notes "Signed native application for device validation, installed over 1.1.52 using original certificate. Physical Smart Offline and integrated PWA acceptance pending. No production deployment or replacement of android-current."
+          mkdir verified
+          gh release download android-1.1.53-candidate --repo "$REPO" --pattern HAVANA-CLOUD-v1.1.53.apk --pattern SHA256SUMS.txt --dir verified
+          cmp HAVANA-CLOUD-v1.1.53.apk verified/HAVANA-CLOUD-v1.1.53.apk
+          (cd verified && sha256sum -c SHA256SUMS.txt)
