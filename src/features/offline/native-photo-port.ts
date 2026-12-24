@@ -163,7 +163,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
       }
       if (offset !== info.bytes || blocked || version !== epoch) return;
       readDone = true;
-      return new Response(new Blob(parts,{type:info.mime}),{headers:{'content-type':info.mime,'content-length':String(offset)}});
+      return new Response(new Blob(parts as BlobPart[],{type:info.mime}),{headers:{'content-type':info.mime,'content-length':String(offset)}});
     }
     const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 1500);
     if (blocked || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
