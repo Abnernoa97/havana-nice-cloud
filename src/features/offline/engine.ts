@@ -174,7 +174,7 @@ export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
     if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
     return undefined;
   });
-  if (snapshot) return { data: snapshot.data as T, etag: snapshot.etag ?? null };
+  if (snapshot && Array.isArray(snapshot.data?.items)) return { data: snapshot.data as T, etag: snapshot.etag ?? null };
   if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window)
     return import('./native-photo-port').then(port => port.loadNativePhotoCatalog<T>()).catch(() => null);
   return null;
@@ -293,16 +293,27 @@ export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> 
   const generation = inventoryGeneration;
   // Two independent local reads begin together, not one after the other.
   const [all, cachedUrls, native] = await Promise.all([
-    allEntries(),
+    allEntries().catch(error => { if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error; return []; }),
     (async () => {
       const cache = await caches.open(CACHE);
       const cachedUrls = new Set((await cache.keys()).map(request => request.url));
       return cachedUrls;
-    })(),
+    })().catch(error => { if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error; return new Set<string>(); }),
     typeof window !== 'undefined' && 'HavanaNativePhotos' in window
       ? import('./native-photo-port').then(port=>port.loadNativePhotoInventory()) : Promise.resolve(null),
   ]);
   return {all, cachedUrls, native, generation};
+}
+
+export async function recoverNativeOfflineMetadata(inventory:OfflineCopyInventory,current:()=>boolean):Promise<number>{
+  if (!inventory.native) return 0;
+  const epoch=copyEpoch;
+  return serializeOfflineWrite(async()=>{
+    if(epoch!==copyEpoch||!current())return 0;
+    const db=await openDb();
+    try { return await (await import('./native-index-recovery')).recoverNativeOfflineIndex(db,inventory.native!,()=>epoch===copyEpoch&&current()); }
+    finally { db.close(); }
+  });
 }
 
 /** Restore exact missing Drime receipts under the existing writer/clear lock.
@@ -695,6 +706,7 @@ export async function runOfflinePhotoSync(
 async function clearOfflinePhotoCopiesUnlocked(): Promise<void> {
   // A confirmed clear must never resurrect an old "last verified" readout.
   await removeRecord('meta', VERIFIED_OVERVIEW_KEY);
+  await removeRecord('meta', 'native-index-v1');
   await caches.delete(CACHE);
   const db = await openDb();
   try {

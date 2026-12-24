@@ -45,7 +45,7 @@ function catalogLab() {
     }
   };
   const functions = new Function('bridge','send','crypto','TextEncoder','TextDecoder','btoa','atob',
-    'let blocked=false;const limit=1024*1024;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativePhotoInventory};')(
+    'let blocked=false;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativePhotoInventory};')(
     () => true,send,webcrypto,TextEncoder,TextDecoder,btoa,atob);
   return {...functions, failAt(part){failPart=part}, corrupt(){saved.parts[0]=btoa('tampered')}, setRows(rows){inventoryRows=rows}};
 }
@@ -59,6 +59,8 @@ test('native inventory pages retain account and revision identity and reject inv
   const inventory = await lab.loadNativePhotoInventory();
   assert.equal(inventory.size,70);
   assert.equal(inventory.get(JSON.stringify(['account','photo-69','v1','thumbnail'])),169);
+  lab.setRows([{...rows[0],bytes:2*1024*1024}]);
+  assert.equal((await lab.loadNativePhotoInventory()).get(JSON.stringify(['account','photo-0','v1','thumbnail'])),2*1024*1024);
   lab.setRows([{...rows[0],bytes:0}]);
   await assert.rejects(lab.loadNativePhotoInventory(),/native_inventory_invalid/);
 });

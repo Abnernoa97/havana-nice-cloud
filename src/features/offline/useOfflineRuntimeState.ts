@@ -3,6 +3,7 @@ import useOfflineStoragePersistence from './useOfflineStoragePersistence';
 import {
   offlineSettings, offlineProgressFromInventory, readOfflineCopyInventory,
   recoverMissingOfflinePhotoReceipts,
+  recoverNativeOfflineMetadata,
   loadLastVerifiedOfflineOverview, saveLastVerifiedOfflineOverview,
   type OfflineCopyInventory, type OfflineSettings, type OfflineProgress, type OfflineSyncProgress, type OfflineSnapshot,
 } from './engine';
@@ -86,6 +87,11 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
       }
       let inventory = await inventoryPromise;
       if (readId !== offlineOverviewReadRef.current) return;
+      if (settings.enabled && inventory.native) {
+        const restored = await recoverNativeOfflineMetadata(inventory,()=>readId===offlineOverviewReadRef.current).catch(()=>0);
+        if (restored>0 && readId===offlineOverviewReadRef.current)
+          setOfflineNote(restored+' copias Android reconocidas al recuperar el índice local.');
+      }
       if (settings.enabled && !receiptRecoveryAttempted.current &&
           inventory.cachedUrls.size > inventory.all.length) {
         receiptRecoveryAttempted.current = true;

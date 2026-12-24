@@ -120,7 +120,7 @@ export async function loadNativePhotoInventory(): Promise<Map<string,number> | n
         typeof reply.after !== 'string' || typeof reply.done !== 'boolean') throw Error('native_inventory_unconfirmed');
     for (const row of reply.rows) {
       if (!row || ![row.accountId,row.key,row.revision].every(value=>typeof value==='string'&&value.length>0&&value.length<=512) ||
-          !['thumbnail','preview'].includes(row.kind) || !Number.isSafeInteger(row.bytes) || row.bytes!<1 || row.bytes!>limit)
+          !['thumbnail','preview'].includes(row.kind) || !Number.isSafeInteger(row.bytes) || row.bytes!<1 || row.bytes!>(streamingSupported()?maxImage:limit))
         throw Error('native_inventory_invalid');
       rows.set(JSON.stringify([row.accountId,row.key,row.revision,row.kind]),row.bytes);
     }
