@@ -1,3 +1,4 @@
+import { subscribeRetentionHandoff, type RetentionMemory, type RetentionMemoryProof } from './thumbnail-retention-handoff';
 import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
 import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
@@ -886,33 +887,6 @@ export function googleRetentionProof(item:RetainedDrimePhoto,live:RetainedDrimeP
   const proof=googleThumbnailProof(item);
   return proof&&googleThumbnailProof(live)===proof?proof:null;
 }
-type RetentionMemoryProof={key:string;size:number};
-type RetentionMemory={generation:number;put:(proof:RetentionMemoryProof,blob:Blob,generation:number)=>void};
 export function subscribeThumbnailRetention(src:string,item:RetainedDrimePhoto,memory:RetentionMemory,proof:RetentionMemoryProof|string):(()=>void)|undefined{
-  if(!navigator.serviceWorker)return;
-  const google=typeof proof==='string',expected=item.drimeThumbnail,generation=memory.generation;
-  if(!google&&!expected)return;
-  const url=new URL(src,location.href).href;
-  let active=true,expiry:ReturnType<typeof setTimeout>|undefined;
-  const epoch=copyEpoch;
-  const current=()=>generation===memory.generation&&epoch===copyEpoch;
-  const stop=()=>{active=false;clearTimeout(expiry);navigator.serviceWorker.removeEventListener('message',receive);};
-  const receive=(event:MessageEvent)=>{
-    const data=event.data;
-    if(!active||!current()||data?.type!==(google?'hn-google-thumbnail':'hn-drime-image')||
-       data.url!==url||!(data.blob instanceof Blob))return;
-    const blob=data.blob as Blob;
-    if(typeof proof==='string'){
-      if(data.proof===proof){offerVerifiedGoogleThumbnail(item,blob,proof,current);stop();}
-      return;
-    }
-    if(!expected||blob.type!=='image/jpeg'||blob.size!==expected.size)return;
-    void (async()=>{
-      if(!await verifyPhotoSource(blob,expected)||!active||!current())return;
-      memory.put(proof,blob,generation);
-      offerVerifiedDrimeThumbnail(item,blob,current);stop();
-    })().catch(()=>{});
-  };
-  navigator.serviceWorker.addEventListener('message',receive);
-  return()=>{if(active&&!expiry)expiry=setTimeout(stop,10_000);};
+  return subscribeRetentionHandoff(src,item,memory,proof,()=>copyEpoch,offerVerifiedGoogleThumbnail,offerVerifiedDrimeThumbnail,verifyPhotoSource);
 }

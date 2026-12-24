@@ -17,6 +17,7 @@ export function strippedOfflineEngineForLab(nativePortSource) {
   const aliases = {"offlinePhotoUrl":"receiptPhotoUrl","idFor":"receiptIdFor","versionFor":"receiptVersionFor","accountedOfflineReceiptBytes":"receiptAccountedBytes","isPreparedOfflineReceipt":"receiptIsPrepared","offlineCatalogSignature":"receiptCatalogSignature","planOfflineReconciliation":"receiptReconciliationPlan"};
   const policyForLab = policy.replace(/\b(offlinePhotoUrl|idFor|versionFor|accountedOfflineReceiptBytes|isPreparedOfflineReceipt|offlineCatalogSignature|planOfflineReconciliation)\b/g, name => aliases[name]);
   const retentionQueue = readFileSync(new URL('../../src/features/offline/thumbnail-retention-queue.ts', import.meta.url), 'utf8');
+  const handoff = readFileSync(new URL('../../src/features/offline/thumbnail-retention-handoff.ts', import.meta.url), 'utf8');
   const nativeIdentity = readFileSync(new URL('../../src/features/offline/native-photo-identity.ts', import.meta.url), 'utf8');
   const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source, {mode:'strip'})).toString('base64');
   const orphan = readFileSync(new URL('../../src/features/offline/orphan-receipts.ts', import.meta.url), 'utf8')
@@ -28,10 +29,11 @@ export function strippedOfflineEngineForLab(nativePortSource) {
       : "import('./native-photo-port')")
     .replace("import('./orphan-receipts')", 'import(' + JSON.stringify(moduleUrl(orphan)) + ')')
     .replace(/^import .* from '\.\/thumbnail-retention-queue';$/m, '')
+    .replace(/^import .* from '\.\/thumbnail-retention-handoff';$/m, '')
     .replace(/^import .* from '\.\/receipt-policy';$/m, '')
     .replace(/^import .* from '\.\/photo-source-validation';$/m, '')
     .replace(/^import .* from '\.\/native-photo-identity';$/m, '')
     .replace(/^export \{ MAX_RESPONSE \} from '\.\/receipt-policy';$/m, '');
-  return [sharedGuard, policyForLab, validation, retentionQueue, nativeIdentity, withoutImport].map(code => stripTypeScriptTypes(code, { mode: 'strip' })).join('\n');
+  return [sharedGuard, policyForLab, validation, retentionQueue, handoff, nativeIdentity, withoutImport].map(code => stripTypeScriptTypes(code, { mode: 'strip' })).join('\n');
 }
 
