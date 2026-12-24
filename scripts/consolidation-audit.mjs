@@ -3,7 +3,8 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, statSync } from 'node:fs';
 import assert from 'node:assert/strict';
 const files=execFileSync('git',['ls-files','--','src','worker','integrations','android','tests/fixtures/opfs'],{encoding:'utf8'}).trim().split(/\r?\n/);
-const baseline={'worker/index.ts':256643,'src/app/App.tsx':198342,'src/features/offline/engine.ts':44420,'integrations/drime/transport.mjs':39998,'src/features/viewer/ViewerPhotoSurface.tsx':38355};
+// Native inventory projection and sync admission add one bounded source path.
+const baseline={'worker/index.ts':256643,'src/app/App.tsx':198342,'src/features/offline/engine.ts':47600,'integrations/drime/transport.mjs':39998,'src/features/viewer/ViewerPhotoSurface.tsx':38355};
 const central=Object.entries(baseline).map(([path,max])=>({path,bytes:statSync(path).size,baseline:max}));
 for(const row of central) assert.ok(row.bytes<=row.baseline,'Central file grew: '+row.path);
 const candidates=['src/features/books/page-flip.d.ts','tests/fixtures/opfs/opfs-diagnostics.ts','tests/fixtures/opfs/video-budget.ts','tests/fixtures/opfs/video-record.ts'];

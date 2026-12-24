@@ -33,6 +33,9 @@ export default function OfflineProfileSection({
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaNote, setQuotaNote] = useState('');
   const enabled = offlinePrefs?.enabled === true;
+  const nativeStreaming = (() => { try { return (window as Window & {HavanaNativeUploads?:{
+    supportsNativePhotoStreaming?:()=>boolean}}).HavanaNativeUploads?.supportsNativePhotoStreaming?.()===true;
+  } catch { return false; } })();
   // Match the native motor's own feature gate. Older APKs and PWA keep
   // their previous controls, without silently losing a working download path.
   const unifiedVideo = (() => {
@@ -164,13 +167,14 @@ export default function OfflineProfileSection({
                       <div className="hnOfflineToolBody">
                         {nativeQuota !== null && (
                           <>
+                            {nativeStreaming ? <p className="hnOfflineNote">Android usa el límite de copias offline seleccionado arriba.</p> :
                             <label className="hnOfflineField">
                               <span>Límite adicional de fotos nativas (Android)</span>
                               <select value={nativeQuota} disabled={quotaBusy || Boolean(offlineSyncDetail)}
                                 onChange={event => void changeNativeQuota(Number(event.currentTarget.value))}>
                                 {[32, 64, 128].map(mib => <option key={mib} value={mib * 1024 ** 2}>{mib} MiB</option>)}
                               </select>
-                            </label>
+                            </label>}
                             {nativeUsage?.used != null && nativeUsage.reserved != null && (
                               <div className="hnOfflineMeta">
                                 <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados</span>

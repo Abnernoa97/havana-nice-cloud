@@ -1,9 +1,26 @@
+export const PHOTO_CACHE_NAME = 'hn-cloud-private-photos-v1';
 export interface OfflineMedia {
   key: string;
   mimeType: string;
   driveModifiedAt?: string | null;
   uploadedAt: string;
 }
+// Shared, storage-independent photo read contract for web and Android.
+export type LocalPhotoKind = 'thumbnail' | 'preview';
+export interface LocalPhotoRecord {
+  key: string;
+  accountId: string;
+  mimeType: string;
+  uploadedAt: string;
+  driveModifiedAt?: string | null;
+  trashedAt?: string | null;
+  driveTrashed?: boolean;
+}
+
+export type LocalPhotoAccess =
+  | { mode: 'authenticated'; sessionConfirmed: true; catalogItem: LocalPhotoRecord }
+  | { mode: 'offline'; offlineOptIn: true };
+
 /** Only verified server-deletion receipts may use this account-bound path. */
 export interface ConfirmedDeletedOfflineMedia extends OfflineMedia {
   accountId: string;
@@ -23,13 +40,32 @@ export function versionFor(item: OfflineMedia) {
   return item.driveModifiedAt || item.uploadedAt || '1';
 }
 
+export function sameLocalPhotoVersion(a: LocalPhotoRecord, b: LocalPhotoRecord): boolean {
+  return a.key === b.key &&
+    a.accountId === b.accountId &&
+    a.mimeType === b.mimeType &&
+    versionFor(a) === versionFor(b);
+}
+
+export function isVisiblePhoto(record: LocalPhotoRecord): boolean {
+  return typeof record?.key === 'string' && record.key.length > 0 &&
+    typeof record.accountId === 'string' && record.accountId.length > 0 &&
+    record.mimeType?.startsWith('image/') === true &&
+    !record.trashedAt && !record.driveTrashed;
+}
+
+export function isVisibleThumbnailMedia(record:LocalPhotoRecord,kind:LocalPhotoKind):boolean {
+  return isVisiblePhoto(record) || (kind==='thumbnail' && typeof record?.key==='string' && !!record.key && typeof record.accountId==='string' && !!record.accountId &&
+    record.mimeType?.startsWith('video/')===true && !record.trashedAt && !record.driveTrashed);
+}
+
 /** A generated local gallery image is display-only, never an official
  * thumbnail/preview receipt. Its copy shares the existing private store and
  * quota but is identified by the exact authenticated original revision. */
 type GridOriginal = OfflineMedia & {accountId?:string;storageProvider?:string;remoteId?:string;remoteHash?:string;size?:number;sha256Checksum?:string;trashedAt?:string|null;driveTrashed?:boolean};
 export function drimeGridReceipt(item:GridOriginal) {
   if(item.storageProvider!=='drime'||item.accountId!=='drime:primary'||!item.key.startsWith('drime:')||
-     !item.mimeType.startsWith('image/')||item.trashedAt||item.driveTrashed||
+     !/^(image|video)\//.test(item.mimeType)||item.trashedAt||item.driveTrashed||
      !/^[1-9][0-9]{0,15}$/.test(item.remoteId||'')||!Number.isSafeInteger(Number(item.remoteId))||
      !/^[A-Za-z0-9_-]{1,512}$/.test(item.remoteHash||'')||!Number.isSafeInteger(item.size)||Number(item.size)<=0)return null;
   return {id:'grid-preview:'+item.key,url:'/__hn_private_grid_preview/'+encodeURIComponent(item.key),
@@ -38,6 +74,16 @@ export function drimeGridReceipt(item:GridOriginal) {
 export function gridRetentionIdentity(item:GridOriginal):string|null {
   const receipt=drimeGridReceipt(item);
   return receipt?JSON.stringify([receipt.id,receipt.version]):null;
+}
+/** Native physical identity for a derived display thumbnail. A separate key
+ * namespace and original fingerprint prevent it from counting as an official
+ * provider thumbnail. No schema change or second physical store. */
+export async function nativeGridThumbnailRecord(item:GridOriginal):Promise<LocalPhotoRecord|null>{
+  const proof=gridRetentionIdentity(item);
+  if(!proof)return null;
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof));
+  const key='grid-preview:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+  return {key,accountId:item.accountId!,mimeType:'image/jpeg',uploadedAt:'grid-v1'};
 }
 export function matchingDrimeGridReceipt(item:GridOriginal,entry:StoredEntry|undefined):entry is StoredEntry & {gridSha256:string} {
   const expected=drimeGridReceipt(item);
@@ -124,10 +170,11 @@ export function planOfflineReconciliation(
   const wanted = new Map<string, { url: string; version: string }>();
   let photoCount = 0;
   for (const item of items) {
-    if (!item.mimeType.startsWith('image/')) continue;
-    photoCount++;
+    if (!/^(image|video)\//.test(item.mimeType)) continue;
+    if(item.mimeType.startsWith('image/'))photoCount++;
     const grid=drimeGridReceipt(item);if(grid)wanted.set(grid.id,grid);
     for (const kind of ['thumbnail', 'preview'] as const) {
+      if(kind==='preview'&&!item.mimeType.startsWith('image/'))continue;
       wanted.set(idFor(item, kind), {url:offlinePhotoUrl(item, kind),version:versionFor(item)});
     }
   }
@@ -143,11 +190,12 @@ export function planOfflineReconciliation(
   const confirmedPaths = new Map<string, {url: string; version: string}>();
   for (const item of confirmed?.deleted ?? []) {
     const local = saved.get(item.key);
-    if (!item.key || !item.accountId || !item.mimeType.startsWith('image/') ||
+    if (!item.key || !item.accountId || !/^(image|video)\//.test(item.mimeType) ||
         !local || local.accountId !== item.accountId ||
         local.mimeType !== item.mimeType || versionFor(local) !== versionFor(item)) continue;
     const grid=drimeGridReceipt(local);if(grid)confirmedPaths.set(grid.id,grid);
     for (const kind of ['thumbnail', 'preview'] as const) {
+      if(kind==='preview'&&!item.mimeType.startsWith('image/'))continue;
       confirmedPaths.set(idFor(item, kind), {url: offlinePhotoUrl(item, kind), version: versionFor(item)});
     }
   }

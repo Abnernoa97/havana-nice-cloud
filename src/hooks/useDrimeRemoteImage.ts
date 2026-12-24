@@ -278,7 +278,7 @@ export function useDrimeRemoteImage(src:string|undefined, enabled:boolean, prior
   // Historical derivatives also use native image loading during normal online
   // browsing. Keep the explicit network-only recovery and original lanes intact.
   const direct=!!src&&navigator.onLine!==false&&(isDirectSource(src)||!networkOnly&&/^\/api\/media\/[^/]+\/(thumbnail|preview|display)(?:\?|$)/.test(src));
-  const canRetainDirect=!!(retainItem&&memoryProof&&retainItem.mimeType.startsWith('image/')&&retainItem.drimeThumbnail&&
+  const canRetainDirect=!!(retainItem&&memoryProof&&/^(image|video)\//.test(retainItem.mimeType)&&retainItem.drimeThumbnail&&
     !networkOnly&&snapshotHint&&src&&/\/thumbnail(?:\?|$)/.test(src)&&isDirectSource(src));
   const directUrl=enabled&&src&&direct?(snapshotHint&&isDirectSource(src)?src+'&drimeImage='+encodeURIComponent(snapshotHint)+(canRetainDirect?'&hnRetain=1':''):src):null;
   // The existing native image loader remains the request owner. Its SW may

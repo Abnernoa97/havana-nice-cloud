@@ -35,11 +35,11 @@ test('no double-counting of local videos/photos and safe behavior with invalid q
   assert.doesNotMatch(src, /fetch\(|caches\.open|\.delete\(|getDirectory\(/);
 });
 
-test('Smart Offline Sync and video OPFS use one non-destructive origin reserve', () => {
+test('Smart Offline Sync and video OPFS import the shared non-destructive origin reserve', () => {
   const photos = read('src/features/offline/engine.ts');
   const videos = read('src/features/offline/opfs-video-local.ts');
   for (const source of [photos, videos]) {
-    assert.match(source, /import \{ getOriginWriteCapacity \} from '\.\.\/\.\.\/services\/offline-origin-capacity'/);
+    assert.match(source, /import\s*\{[^}]*\bgetOriginWriteCapacity\b[^}]*\}\s*from '\.\.\/\.\.\/services\/offline-origin-capacity'/);
     assert.match(source, /getOriginWriteCapacity\(/);
   }
   assert.match(photos, /settings\.maxBytes/, 'the existing photo-only selectable limit is preserved');

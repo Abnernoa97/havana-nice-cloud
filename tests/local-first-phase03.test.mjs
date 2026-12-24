@@ -56,7 +56,7 @@ assert.equal(response.reason,'unauthorized');
 
 response=await readLocalThumbnailObjectUrl({...photo,mimeType:'video/mp4'},online,{ports,createObjectUrl});
 assert.equal(response.status,'miss');
-assert.equal(response.reason,'unsupported');
+assert.equal(response.reason,'unauthorized');
 
 const damaged={...ports,matchPhoto:async()=>new Response('NOPE',{status:200,headers:{'content-type':'text/html'}})};
 response=await readLocalThumbnailObjectUrl(photo,online,{ports:damaged,createObjectUrl});

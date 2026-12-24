@@ -57,7 +57,10 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive native direct transport candidate: no runtime call site.
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 // 2026-12-16: explicit Android queue handoff repair, guarded sleeping-chain wake only; preserve every other hash.
+// SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
+// SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "ccba00deab4a0e275bde818131d00a23401bfdbb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "6dffc34a56d9d6965c09c99ee04269cbf310939d",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "ffa698a41720f753909a15a8883f8f46dedd99a9",
@@ -127,11 +130,11 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "b1944fb17f0a41386ec0f4d5d3c49112b291d6ca",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "8af5b20b2c2f016ebe8248edfbbe593757137d1a",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "67c969224ed75457dffe91833e8fd9873d762135",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "2868b09c94ef6d3a5bfab7d8ccc5632196442e34",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "63044592e5d75ae593648ba2a7bc5b2d3ada1c95",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "e2c8d62ba4c3eb246c5d4da7099d0f50ad19d538",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "fbe3aa1b181083382ee76744044d713e064e34d9",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "1d4464ba1bcb94d8c056de0672b7d1972706cd21",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "e057562ee90091cb064e187fba7f4ff934a38c8d",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "32992396074a7791aaddf5deb5a2d6113295dc15",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "eb9cbcacb21c6a40ad4626e9441a6dde8bed167a",
   "android/app/src/main/java/com/havananice/cloud/security/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "dba42068964531528f9876254c3e01226a389348",
@@ -149,7 +152,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt": "35f4b523c9aa67b78cfd5febccb45598efd84a79",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDownloadBridge.kt": "bd531fd8aaf559b441c16ad48f16ca26b6559853",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeMediaBridge.kt": "2e91bedfddad8bf5d669560c9be85644a5898643",
-  "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "2733e01f2a03e3bf9b3634b9aad43fe78d05b16e",
+  "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "16d203cbfca46a19fe5c4b15a30ffa98342c8d8c",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt": "3f33f84a958a898c8e0d7c7c15eec68e96a78971",
   "android/app/src/main/java/com/havananice/cloud/uploads/QueueItem.kt": "4b33b63567bda97f73ae271f5914f43e86e35e15",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "83d114e59047948f429844931d462c2dea16dc88",
@@ -172,7 +175,7 @@ const expected={
   "public/privacy.html": "ad6f32891e79708832f609029839a378d28898c6",
   "public/sw.js": "84612883523f44153885ad77bfadce89a55b7440",
   "public/terms.html": "1ae00d6846f745a42d881bbd8bb635cd5ffb66e9",
-  "vite.config.ts": "0de4081a8785baee5b32948716fb2babcd761bb8",
+  "vite.config.ts": "c6a39c0c6be91024090997381a5cac04ed37ff62",
   "worker/audio-folder-policy.ts": "589599ddb59a0a9029e348c666c398c77fe66fe1",
   "worker/audio-upload-policy.ts": "afabd03bb1168b126d4113389fd85570d8d493ad",
   "worker/account-quota.ts": "9fa72a40a4f36539077d0b9772820623be500013",

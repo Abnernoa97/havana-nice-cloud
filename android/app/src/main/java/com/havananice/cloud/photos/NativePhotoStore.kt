@@ -14,10 +14,92 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 9) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 11) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
+    private val appContext = context.applicationContext
     val originals = NativeOriginalInventory(this, context.applicationContext.filesDir)
     private val queries = NativePhotoQueries()
+
+    data class PhotoCatalog(val etag: String, val sha: String, val parts: Int)
+    data class VerifiedPhoto(val accountId: String, val key: String, val revision: String,
+        val kind: String, val bytes: Long)
+    data class VerifiedPhotoPage(val rows: List<VerifiedPhoto>, val after: String, val done: Boolean)
+
+    /** Page by stable receipt ID; a damaged body is never reported as ready. */
+    @Synchronized
+    fun verifiedPhotoPage(after: String, limit: Int): VerifiedPhotoPage {
+        require(limit in 1..32 && (after.isEmpty() || NativeOfflineFiles.validDigest(after)))
+        val rows = mutableListOf<VerifiedPhoto>()
+        var last = after
+        var scanned = 0
+        var hasMore = false
+        readableDatabase.query("photo_copies",
+            arrayOf("id", "account_id", "media_key", "revision", "kind", "file_name", "mime", "bytes", "sha256"),
+            if (after.isEmpty()) null else "id>?", if (after.isEmpty()) null else arrayOf(after),
+            null, null, "id ASC", (limit + 1).toString()).use { cursor ->
+            while (cursor.moveToNext()) {
+                if (scanned == limit) { hasMore = true; break }
+                scanned++
+                last = cursor.getString(0)
+                val receipt = NativePhotoQueries.Receipt(cursor.getString(5), cursor.getString(6),
+                    cursor.getLong(7), cursor.getString(8))
+                if (verifiedFile(receipt) != null) rows.add(VerifiedPhoto(cursor.getString(1),
+                    cursor.getString(2), cursor.getString(3), cursor.getString(4), receipt.bytes))
+            }
+            return VerifiedPhotoPage(rows, last, !hasMore)
+        }
+    }
+
+    @Synchronized
+    fun photoCatalog(): PhotoCatalog? = readableDatabase.query(
+        "photo_catalog", arrayOf("etag", "sha256", "parts"), "id=1", null,
+        null, null, null
+    ).use { cursor ->
+        if (!cursor.moveToFirst()) null else PhotoCatalog(
+            cursor.getString(0), cursor.getString(1), cursor.getInt(2)
+        )
+    }
+
+    @Synchronized
+    fun photoCatalogPart(part: Int): ByteArray? {
+        val catalog = photoCatalog() ?: return null
+        if (part !in 0 until catalog.parts) return null
+        return readableDatabase.query("photo_catalog_parts", arrayOf("payload"),
+            "part=?", arrayOf(part.toString()), null, null, null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getBlob(0) else null
+        }
+    }
+
+    /** A failed transaction retains the previous complete catalog and its parts. */
+    @Synchronized
+    fun savePhotoCatalog(parts: List<ByteArray>, etag: String, sha: String): Boolean {
+        if (parts.isEmpty() || parts.size > 512 || parts.any { it.isEmpty() || it.size > 65536 } ||
+            etag.length > 256 || !etag.startsWith("\"hn-catalog-") ||
+            !NativeOfflineFiles.validDigest(sha)) return false
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        parts.forEach { digest.update(it) }
+        val actual = digest.digest().joinToString("") { "%02x".format(it) }
+        if (actual != sha) return false
+        return runCatching {
+            val db = writableDatabase
+            db.beginTransaction()
+            try {
+                db.delete("photo_catalog_parts", null, null)
+                parts.forEachIndexed { index, part ->
+                    val values = ContentValues().apply { put("part", index); put("payload", part) }
+                    db.insertOrThrow("photo_catalog_parts", null, values)
+                }
+                val values = ContentValues().apply {
+                    put("id", 1); put("etag", etag); put("sha256", sha)
+                    put("parts", parts.size); put("saved_at", System.currentTimeMillis())
+                }
+                db.insertWithOnConflict("photo_catalog", null, values,
+                    SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
+                db.setTransactionSuccessful()
+            } finally { db.endTransaction() }
+            true
+        }.getOrDefault(false)
+    }
 
     override fun onCreate(db: SQLiteDatabase) = NativePhotoSchema.onCreate(db)
 
@@ -100,6 +182,13 @@ internal class NativePhotoStore private constructor(context: Context) :
         verifiedFile(saved)?.inputStream()
     }.getOrNull()
 
+    @Synchronized
+    fun openChunkRead(identity: NativePhotoIdentity): Triple<String, Long, InputStream>? {
+        val saved = receipt(identity) ?: return null
+        if (saved.bytes !in 1..NativePhotoFiles.MAX_IMAGE_BYTES) return null
+        return Triple(saved.mime, saved.bytes, openVerified(identity) ?: return null)
+    }
+
     /** Both queue admission and worker preflight use the same exact receipt.
      * A conflicting size/invalid historical receipt cannot authorize repair.
      * No receipt is modified or discarded by this read-only check.
@@ -117,7 +206,7 @@ internal class NativePhotoStore private constructor(context: Context) :
      */
     @Synchronized
     fun importVerified(identity: NativePhotoIdentity, mime: String, bytes: Long, sha: String,
-                       source: InputStream, repair: Repair? = null): Boolean {
+                       source: InputStream, repair: Repair? = null, onCapacityDenied: () -> Unit = {}): Boolean {
         if (!identity.valid() || !NativePhotoFiles.validMetadata(mime, bytes, sha)) return false
         val prior = runCatching { receipt(identity) }.getOrElse { return false }
         if (repair != null) {
@@ -136,7 +225,10 @@ internal class NativePhotoStore private constructor(context: Context) :
                 return matches
             }
         }
-        if (!canFit(bytes, reservation)) return false
+        if (!canFit(bytes, reservation)) {
+            onCapacityDenied()
+            return false
+        }
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
         val values = NativePhotoRecordValues.receipt(identity, mime, bytes, sha, file)
         try {
@@ -157,16 +249,22 @@ internal class NativePhotoStore private constructor(context: Context) :
             // Uncertain SQLite result: retain verified file, quota-counted.
             return false
         }
-        prior?.let { NativePhotoFiles.resolve(root, it.fileName)?.delete() }
+        // Confirm that the committed receipt resolves to the exact new durable file
+        // before acknowledging the import or retiring any previous body.
+        val committed = receipt(identity) ?: return false
+        if (committed.fileName != file.name || committed.bytes != bytes ||
+            committed.sha != sha || committed.mime != mime || verifiedFile(committed) == null) return false
+        prior?.let { if (it.fileName != file.name) NativePhotoFiles.resolve(root, it.fileName)?.delete() }
         return true
     }
 
     @Synchronized
     fun readPilot(identity: NativePhotoIdentity, expectedBytes: Long): Pair<String, ByteArray>? {
         val saved = receipt(identity) ?: return null
-        if (saved.bytes != expectedBytes || expectedBytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES) return null
+        if (saved.bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES ||
+            (expectedBytes > 0 && saved.bytes != expectedBytes)) return null
         return openVerified(identity)?.use { stream -> saved.mime to stream.readBytes() }
-            ?.takeIf { it.second.size.toLong() == expectedBytes }
+            ?.takeIf { it.second.size.toLong() == saved.bytes }
     }
 
     /** Same physical capacity gate for imports and network repair preflight. */
@@ -277,7 +375,10 @@ internal class NativePhotoStore private constructor(context: Context) :
         // directory other than the dedicated private pilot.
         pauseRepairs()
         writableDatabase.delete("photo_copies", null, null)
-        return NativePhotoFiles.clearPrivateBodies(root)
+        writableDatabase.delete("photo_catalog", null, null)
+        writableDatabase.delete("photo_catalog_parts", null, null)
+        val bodiesCleared = NativePhotoFiles.clearPrivateBodies(root)
+        return NativePhotoChunkTransfer.clearStaging(appContext) && bodiesCleared
     }
 
     companion object {

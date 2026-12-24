@@ -20,6 +20,7 @@ import {
   type LocalPhotoRecord,
 } from './cache';
 import { readBoundedImageBlob } from './photo-source-validation';
+import { nativePhotoReadEpoch, resetNativePhotoReader } from './native-photo-reader-state';
 
 export type ThumbnailObjectUrlResult =
   | { status: 'hit'; url: string }
@@ -55,6 +56,7 @@ function manifestRead(): Promise<{
  * its existing settings read or extending its cross-tab freshness window.
  * Unchanged receipts and image URLs are untouched. No SQL/network or bytes. */
 export function publishThumbnailManifest(snapshot: NonNullable<Awaited<ReturnType<LocalCacheReadPorts['readSnapshot']>>>): void {
+  resetNativePhotoReader();
   const previous = manifest;
   if (!previous || Date.now() >= previous.expires) return;
   const promise = previous.promise.then(({ settings }) => ({ settings, snapshot }));
@@ -64,6 +66,7 @@ export function publishThumbnailManifest(snapshot: NonNullable<Awaited<ReturnTyp
 
 export function clearThumbnailManifest(): void {
   manifest = null; // Do NOT delete IndexedDB receipts or photo Cache Storage.
+  resetNativePhotoReader();
 }
 
 // Explicit cleanup uses one owner; PWA without bridge retains its old behavior.
@@ -106,8 +109,26 @@ export async function readLocalPhotoObjectUrl(
     createObjectUrl?: (blob: Blob) => string;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
+  if (!options.ports && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    const current = nativePhotoReadEpoch();
+    const port = await import('./native-photo-port').catch(() => null);
+    if (current !== nativePhotoReadEpoch()) return {status:'miss',reason:'catalog-changed'};
+    const native = await port?.readNativePhotoBlob(item,kind,access);
+    if (current !== nativePhotoReadEpoch() || native?.status === 'invalidated') return {status:'miss',reason:'catalog-changed'};
+    if (native?.status === 'hit') {
+      const create = options.createObjectUrl ?? (value => URL.createObjectURL(value));
+      return { status: 'hit', url: create(native.blob) };
+    }
+  }
   const result = await readVerifiedLocalPhoto(item, kind, access, options.ports ?? normalPorts);
-  if (result.status !== 'hit') return { status: 'miss', reason: result.status };
+  if (result.status !== 'hit') {
+    if(kind==='thumbnail'&&!options.ports&&['not-prepared','missing','stale'].includes(result.status)){
+      const epoch=nativePhotoReadEpoch();
+      const generated=await readGeneratedDrimePreview(item,()=>epoch===nativePhotoReadEpoch(),{...normalPorts,matchPhoto:browserLocalCachePorts.matchPhoto},access.mode==='offline'&&access.offlineOptIn);
+      if(generated&&epoch===nativePhotoReadEpoch())return {status:'hit',url:(options.createObjectUrl??URL.createObjectURL)(generated)};
+    }
+    return { status: 'miss', reason: result.status };
+  }
   try {
     // Do not materialize an oversized or corrupt cached body before rejecting it.
     const blob = await readBoundedImageBlob(result.response,result.expectedBytes);

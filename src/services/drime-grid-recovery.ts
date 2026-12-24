@@ -46,12 +46,13 @@ function encode(node:HTMLImageElement|HTMLVideoElement):Promise<Blob|null> {
 
 // A photograph already opened by the user can repair a tile beyond the
 // automatic size budget without another network request.
-export async function fromViewer(key:string,node:HTMLImageElement,src:string,generation:number,retain?:(blob:Blob,generation:number)=>void) {
+export async function fromViewer(key:string,node:HTMLImageElement,src:string,generation:number,retain?:(blob:Blob,generation:number)=>void,route?:string) {
   if (!key || !node.complete || !node.isConnected || node.getAttribute('src')!==src ||
       generation!==memory.generation || memory.gridProof(key)) return;
   const blob=await encode(node);
   if (!blob || !node.isConnected || node.getAttribute('src')!==src || generation!==memory.generation) return;
   publish(key,blob,generation);
+  if(route)memory.markGridRoute(key,route,blob,generation);
   if (generation===memory.generation) retain?.(blob,generation);
 }
 
@@ -129,7 +130,7 @@ async function recover(item:MediaRecord,signal:AbortSignal,progress:(bytes:numbe
   // Preserve only the bytes from the exact private sidecar route. The
   // existing offline writer still verifies the descriptor, size, SHA-256,
   // consent and quota before any physical write. Re-encoded pixels are not it.
-  const storedCandidate=hint&&item.mimeType.startsWith('image/')&&
+  const storedCandidate=hint&&/^(image|video)\//.test(item.mimeType)&&
     result.image?.type==='image/jpeg'&&result.image.size===item.drimeThumbnail?.size
     ? result.image : undefined;
   if (hint && result.missing) result=await checkThumbnail(url+'&retry=vendor',signal,progress);
@@ -183,21 +184,6 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     if (!eligible()) return;
     const own=new AbortController();
     controller=own;
-    if(local&&!triedLocal){
-      triedLocal=true;
-      let timer:number|undefined,reading=true;
-      // The existing private store must not stall the network recovery lane.
-      const current=()=>reading&&eligible()&&!own.signal.aborted;
-      try{
-        const cached=await Promise.race([local.restore(current),new Promise<null>(resolve=>{timer=window.setTimeout(()=>{reading=false;resolve(null);},250);})]);
-        if(cached&&current()){publish(key,cached,generation);return;}
-      }catch{/* Leave the existing network path available. */}
-      finally{
-        reading=false;window.clearTimeout(timer);
-        if(!eligible()||own.signal.aborted){if(controller===own)controller=undefined;}
-      }
-      if(!eligible()||own.signal.aborted)return;
-    }
     // Never restart a slow, progressing download from byte zero.
     let received=0, timeout:number|undefined;
     const progress=(bytes:number)=>{
@@ -241,8 +227,16 @@ export function watchGridPreview(key:string,item:MediaRecord,node:HTMLImageEleme
     controller=undefined;
   }
   function update() {
-    if (!eligible()) stop();
-    else if (!controller) schedule(200);
+    if (!eligible()) {stop();return;}
+    if(local&&!triedLocal){
+      triedLocal=true;
+      const current=()=>eligible();
+      // Local reads do not occupy the single provider recovery lane.
+      void local.restore(current).then(cached=>{
+        if(cached&&current())publish(key,cached,generation);
+      }).catch(()=>{});
+      schedule(250);
+    }else if(!controller)schedule(200);
   }
   group.add(read);
   listeners.set(key,group);

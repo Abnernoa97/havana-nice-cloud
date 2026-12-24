@@ -10,7 +10,7 @@ const originalSchema=read(root+'offline/NativeOriginalSchema.kt');
 test('native photo repair uses one durable queue, non-destructive upgrade, and bounded Wi-Fi work',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),worker=read(root+'photos/NativePhotoRepairWorker.kt'),network=read(root+'offline/NativeOfflineNetwork.kt');
  assert.match(photoSchema,/if \(oldVersion == 1\) createRepairQueue\(db\)/);
- assert.match(photoSchema,/require\(oldVersion in 1\.\.8 && newVersion == 9\)/);
+ assert.match(photoSchema,/require\(oldVersion in 1\.\.10 && newVersion == 11\)/);
  assert.match(photoSchema,/createRepairPolicy\(db\)/);
  assert.doesNotMatch(store,/DROP TABLE|deleteRecursively/);
  assert.match(store,/if \(count >= 32\) return 0/);
@@ -108,7 +108,7 @@ test('verified web import satisfies only its own repair reservation in the recei
  const store=read(root+'photos/NativePhotoStore.kt');
  assert.match(store,/val reservation = repair \?: matchingRepair\(identity, bytes\)/);
  assert.match(store,/if \(matches && reservation != null\) discardRepair\(reservation\)/);
- assert.match(store,/if \(!canFit\(bytes, reservation\)\) return false/);
+ assert.match(store,/if \(!canFit\(bytes, reservation\)\) \{\s*onCapacityDenied\(\)\s*return false/);
  assert.match(photoQueries,/id=\? AND account_id=\? AND media_key=\? AND revision=\? AND kind=\? AND bytes=\?/);
  const body=store.slice(store.indexOf('val file = NativePhotoFiles.writeVerified'),store.indexOf('fun readPilot'));
  assert.ok(body.indexOf('db.beginTransaction()')<body.indexOf('writableDatabase.insertWithOnConflict'));
@@ -179,7 +179,7 @@ test('native usage snapshot and capacity gate share physical and reserved counte
 
 test('original receipts extend the existing database without weakening photo rules',()=>{
  const store=read(root+'photos/NativePhotoStore.kt'),policy=read(root+'offline/NativeOriginalMedia.kt');
- assert.match(store,/DB_NAME, null, 9\)/);
+ assert.match(store,/DB_NAME, null, 11\)/);
  assert.match(photoSchema,/if \(oldVersion <= 3\) addPhotoQuota\(db\)/);
  const schema=photoSchema.slice(photoSchema.indexOf('private fun createOriginalInventory'),photoSchema.indexOf('fun onUpgrade'));
  assert.match(schema,/CREATE TABLE original_copies/);
@@ -319,7 +319,7 @@ test('same-size corruption can be repaired without replacing a healthy current-s
 
 // Execute the actual embedded SQL in SQLite, not merely assert that migration
 // strings exist. Android SQLiteOpenHelper lifecycle still needs a device test.
-test('real SQLite migration preserves photo inventory and enforces original policy from versions 1 through 8',async()=>{
+test('real SQLite migration preserves photo inventory and quota through version 10',async()=>{
  const {DatabaseSync}=await import('node:sqlite');
  const store=read(root+'photos/NativePhotoStore.kt'),original=read(root+'offline/NativeOriginalInventory.kt');
  const section=(source,start,end)=>{
@@ -333,19 +333,24 @@ test('real SQLite migration preserves photo inventory and enforces original poli
    sql(section(photoSchema,'fun onCreate','private fun createRepairQueue')),
    sql(section(photoSchema,'private fun createRepairQueue','private fun createRepairPolicy')),
    sql(section(photoSchema,'private fun createRepairPolicy','private fun addPhotoQuota')),
-   sql(section(photoSchema,'private fun addPhotoQuota','private fun createOriginalInventory')),
-   sql(section(photoSchema,'private fun createOriginalInventory','fun onUpgrade')),
+   sql(section(photoSchema,'private fun addPhotoQuota','private fun widenPhotoQuota')),
+   sql(section(photoSchema,'private fun createOriginalInventory','private fun createPhotoCatalog')),
    sql(section(originalSchema,'fun migrate(db: SQLiteDatabase)',null)),
    [...sql(section(originalSchema,'fun migrateGuard','fun migrate(db: SQLiteDatabase)')),'DELETE FROM original_leases'],
    sql(section(originalSchema,'fun migratePlayback','fun migrateGuard')),
    sql(section(originalSchema,'fun migrateCompressed','fun migratePlayback')),
+   sql(section(photoSchema,'private fun createPhotoCatalog','fun onUpgrade')),
  ];
- assert.deepEqual(stages.map(s=>s.length),[2,1,2,1,2,5,3,4,3]);
+ assert.deepEqual(stages.map(s=>s.length),[2,1,2,1,2,5,3,4,3,2]);
  const apply=(db,stage)=>{for(const query of stage) {
    if(query.includes('VALUES (1,?)')) db.prepare(query).run('test-generation');
    else db.exec(query);
  }};
- for(let version=1;version<=8;version++){
+ const widen=section(photoSchema,'private fun widenPhotoQuota','private fun createOriginalInventory');
+ const widenedTable=sql(widen).find(statement=>statement.startsWith('CREATE TABLE photo_repair_policy_next'));
+ assert.ok(widenedTable);
+ assert.match(widen,/INSERT INTO photo_repair_policy_next/);
+ for(let version=1;version<=10;version++){
    const db=new DatabaseSync(':memory:');
    try{
      for(let i=0;i<version;i++) apply(db,stages[i]);
@@ -360,12 +365,19 @@ test('real SQLite migration preserves photo inventory and enforces original poli
      }
      if(version>=8) db.exec("UPDATE original_copies SET session_binding='bound',display_name='existing audio'");
      db.exec('BEGIN');
-     for(let i=version;i<9;i++) apply(db,stages[i]);
+     for(let i=version;i<10;i++) apply(db,stages[i]);
+     db.exec(widenedTable);
+     db.exec('INSERT INTO photo_repair_policy_next (id,enabled,max_photo_bytes) SELECT id,enabled,max_photo_bytes FROM photo_repair_policy');
+     db.exec('DROP TABLE photo_repair_policy');
+     db.exec('ALTER TABLE photo_repair_policy_next RENAME TO photo_repair_policy');
      db.exec('COMMIT');
      assert.equal(db.prepare("SELECT bytes FROM photo_copies WHERE id='p'").get().bytes,17);
      assert.equal(db.prepare('SELECT count(*) AS n FROM photo_repairs').get().n,version>=2?1:0);
      assert.equal(db.prepare('SELECT enabled FROM photo_repair_policy').get().enabled,version>=3?0:1);
      assert.equal(db.prepare('SELECT max_photo_bytes FROM photo_repair_policy').get().max_photo_bytes,version>=4?33554432:134217728);
+     db.exec('UPDATE photo_repair_policy SET max_photo_bytes=10737418240');
+     assert.equal(db.prepare('SELECT max_photo_bytes FROM photo_repair_policy').get().max_photo_bytes,10737418240);
+     assert.throws(()=>db.exec('UPDATE photo_repair_policy SET max_photo_bytes=1'));
      assert.equal(db.prepare('SELECT count(*) AS n FROM original_policy').get().n,2);
      if(version>=5) {
        const row=db.prepare("SELECT expires_at,primary_mime,primary_bytes,primary_sha256 FROM original_copies WHERE id='o'").get();
@@ -378,6 +390,7 @@ test('real SQLite migration preserves photo inventory and enforces original poli
      assert.throws(()=>db.exec("UPDATE original_policy SET max_bytes=1"));
      assert.throws(()=>db.exec("INSERT INTO original_copies(id,kind,account_id,media_key,remote_id,revision,mime,bytes,sha256,file_name,verified_at) VALUES ('invalid','audio','a','k','r','v','audio/wav',10,'"+'a'.repeat(64)+"','invalid.audio',1)"));
      assert.equal(db.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
+     assert.equal(db.prepare('SELECT count(*) AS n FROM photo_catalog').get().n,0);
    }finally{db.close();}
  }
 });
@@ -528,11 +541,13 @@ test('Android unified video profile shows one general sync and no per-video sele
 
 test('schema extraction keeps one SQLite owner and identical lifecycle order',()=>{
  const store=read(root+'photos/NativePhotoStore.kt');
- assert.match(store,/SQLiteOpenHelper\(context.applicationContext, DB_NAME, null, 9\)/);
+ assert.match(store,/SQLiteOpenHelper\(context.applicationContext, DB_NAME, null, 11\)/);
  assert.match(store,/override fun onCreate\(db: SQLiteDatabase\) = NativePhotoSchema.onCreate\(db\)/);
  assert.match(store,/NativePhotoSchema.onUpgrade\(db, oldVersion, newVersion\)/);
  assert.doesNotMatch(store,/db\.execSQL\(/);
- assert.doesNotMatch(photoSchema,/SQLiteOpenHelper\(|DROP TABLE|deleteRecursively/);
+ assert.doesNotMatch(photoSchema,/SQLiteOpenHelper\(|deleteRecursively/);
+ assert.match(photoSchema,/DROP TABLE photo_repair_policy/);
+ assert.doesNotMatch(photoSchema,/DROP TABLE photo_copies|DROP TABLE original_copies|DROP TABLE photo_catalog/);
  assert.match(photoSchema,/createRepairQueue\(db\)\s+createRepairPolicy\(db\)\s+addPhotoQuota\(db\)\s+createOriginalInventory\(db\)\s+NativeOriginalSchema.migrate\(db\)\s+NativeOriginalSchema.migrateGuard\(db\)\s+NativeOriginalSchema.migratePlayback\(db\)\s+NativeOriginalSchema.migrateCompressed\(db\)/);
 });
 
@@ -559,8 +574,8 @@ test('P5 a missing local photo returns without waiting for optional repair ackno
   let resolve,reject;
   const ack=new Promise((a,b)=>{resolve=a;reject=b});
   const calls=[];
-  const run=new Function('readNativePhoto','browserLocalCachePorts','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial;'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
-   async()=>native,{matchPhoto:async()=>web},()=>calls.push('import'),()=>repair,()=>({key:'fixture'}),(request,timeout)=>{calls.push([request.op,timeout]);return ack},active,blocked,paused);
+  const run=new Function('readNativePhoto','caches','PHOTO_CACHE_NAME','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial;const limit=1024*1024;function streamingSupported(){return false}'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
+   async()=>native,{open:async()=>({match:async()=>web})},'hn-cloud-private-photos-v1',()=>calls.push('import'),()=>repair,()=>({key:'fixture'}),(request,timeout)=>{calls.push([request.op,timeout]);return ack},active,blocked,paused);
   return {...run,calls,resolve,reject};
  }
  const item={key:'fixture',accountId:'a',mimeType:'image/jpeg',uploadedAt:'v1'};
@@ -594,3 +609,24 @@ test('NAT-SQL-02A coalesces only simultaneous video maintenance with the same se
  assert.doesNotMatch(flight,/Thread\.sleep|System\.currentTimeMillis|SharedPreferences|JSONObject/);
 });
 
+
+test('native read locates a verified copy without a WebView byte receipt',async()=>{
+ const source=read('src/features/offline/native-photo-port.ts');
+ const start=source.indexOf('async function readNativePhoto(');
+ const end=source.indexOf('async function importPhotoBlob(',start);
+ assert.ok(start>=0 && end>start);
+ const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const data=Buffer.from('saved thumbnail');
+ const reply={ok:true,mime:'image/jpeg',bytes:data.length,data:data.toString('base64')};
+ const calls=[];
+ const factory=new Function('bridge','identity','send','Response','Uint8Array',
+  'let blocked=false,active=false,epoch=0,readTail=Promise.resolve(); const limit=1024*1024;function streamingSupported(){return false}'+code+';return readNativePhoto');
+ const readNative=factory(()=>true,(item,kind,bytes)=>({key:item.key,kind,bytes}),
+  async request=>{calls.push(request);return reply},Response,Uint8Array);
+ const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'revision'};
+ const result=await readNative(item,'thumbnail',-1);
+ assert.equal(await result.text(),'saved thumbnail');
+ assert.equal(calls[0].bytes,-1);
+ assert.equal(await readNative(item,'thumbnail',data.length+1),undefined);
+ assert.match(read(root+'photos/NativePhotoStore.kt'),/saved\.bytes !in 1L\.\.NativePhotoFiles\.MAX_BRIDGE_BYTES/);
+});

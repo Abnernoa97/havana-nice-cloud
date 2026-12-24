@@ -49,3 +49,10 @@ export async function getOriginWriteCapacity(
     return { allowed: false, reason: 'quota-unavailable', remainingBytes: null };
   }
 }
+
+export function hasConfirmedPhotoWriter(): boolean {
+  const host = globalThis as typeof globalThis & {
+    HavanaNativeUploads?: {supportsConfirmedPhotoWrites?: () => boolean};
+  };
+  return host.HavanaNativeUploads?.supportsConfirmedPhotoWrites?.() === true;
+}

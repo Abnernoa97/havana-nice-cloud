@@ -94,7 +94,7 @@ export default function GalleryThumbnail({
   // A decoded tile keeps its existing URL while it remains mounted.
   const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime && (priority || nearby || ready));
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
-    item, localMode, authenticatedItem, identity, rejectVideo: true,
+    item, localMode, authenticatedItem, identity, rejectVideo: false,
   });
 
   const sessionCandidateUrl=isDrime&&localResult?.identity===identity&&localResult.url&&decodedSrc===localResult.url
@@ -114,10 +114,10 @@ export default function GalleryThumbnail({
       const started=performance.now();
       // Drime online: a stalled local receipt/bridge must not hold a visible
       // tile indefinitely. No timeout fallback while offline or unverified.
-      if (isDrime && (localMode === 'online'||canRecoverDirect)) deadline = window.setTimeout(() => {
+      if ((localMode === 'online'&&(isDrime||fileSessionConfirmed&&navigator.onLine!==false))||canRecoverDirect) deadline = window.setTimeout(() => {
         expired = true;
         if (!cancelled) {
-          recordParity('drime','thumbnail-local-wait','unknown',performance.now()-started);
+          if(isDrime)recordParity('drime','thumbnail-local-wait','unknown',performance.now()-started);
           setLocalResult({ identity, url: null });
         }
       }, DRIME_LOCAL_READ_GRACE_MS);
@@ -126,7 +126,7 @@ export default function GalleryThumbnail({
           ? readLocalPhoto('preview') : result
       ).then(result => {
         window.clearTimeout(deadline);
-        if (cancelled || expired && !acceptLateDrimeThumbnail(isDrime,localMode,fileSessionConfirmed,navigator.onLine!==false,result.status==='hit',!!imageRef.current?.naturalWidth)) {
+        if (cancelled || expired && !acceptLateDrimeThumbnail(isDrime||fileSessionConfirmed,localMode,fileSessionConfirmed,navigator.onLine!==false,result.status==='hit',!!imageRef.current?.naturalWidth)) {
           if (result.status === 'hit') URL.revokeObjectURL(result.url);
           return;
         }
@@ -188,10 +188,11 @@ export default function GalleryThumbnail({
   const recoveringCatalog = localMode === 'offline';
   const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
   const recoveredRoute=!!continuityKey&&!!drimeSessionThumbnailMemory.gridProof(continuityKey,identity);
-  // Only a missing/failed direct derivative, never a verified local hit.
+  // Try the normal direct provider thumbnail first, even without a sidecar.
+  // Only a confirmed failed paint enters the serial recovery lane.
   // A newly attached JPEG changes identity and immediately cancels recovery.
   const repairKey=canReadDirect && normalCandidateSrc===remoteSrc && (nearby||priority||ready) &&
-    (recoveredRoute || failedPreview===identity || (!item.drimeThumbnail && (!item.drimeDisplayPreview || unavailableHd===fallbackKey)))
+    (recoveredRoute || failedPreview===identity)
     ? continuityKey : '';
   useEffect(()=>{
     const node=imageRef.current;
@@ -200,7 +201,7 @@ export default function GalleryThumbnail({
     void import('../../services/drime-grid-recovery').then(m=>
       m.watchGridPreview(repairKey,item,node,controller.signal,url=>setRepaired({id:identity,url}),identity,
         proof&&authenticatedItem ? (blob,generation)=>retainDecodedDrimeThumbnail(authenticatedItem,blob,generation) : undefined,
-        localMode==='online'&&canReadLocal&&authenticatedItem&&item.mimeType.startsWith('image/') ? {
+        localMode==='online'&&canReadLocal&&authenticatedItem ? {
           restore:current=>readLocalGeneratedDrimePreview(authenticatedItem,current),
           retain:(blob,generation)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>generation===drimeSessionThumbnailMemory.generation),
         } : undefined)
@@ -305,6 +306,10 @@ export default function GalleryThumbnail({
           const decoded=node.getAttribute('src');
           setDecodedSrc(decoded);
           paintedKey.current=decoded===src?continuityKey:'';
+          if(continuityKey&&authenticatedItem&&(!proof||useHd)&&decoded&&decoded===src&&decoded.startsWith('/api/media/')){
+            const generation=drimeSessionThumbnailMemory.generation;
+            void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(continuityKey,node,decoded,generation,(blob,g)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>g===drimeSessionThumbnailMemory.generation),identity)).catch(()=>{});
+          }
           if(authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.accountId===item.accountId&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed&&!authenticatedItem.trashedAt&&!authenticatedItem.driveTrashed)
             observeUploadThumbnail(item);
         }
@@ -323,7 +328,7 @@ export default function GalleryThumbnail({
       onError={()=>{
         if(displayedSrc!==src){paintedKey.current='';setDecodedSrc(null);return;}
         if(repairKey){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
-        if(canReadDirect&&continuityKey&&nearby&&!useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&
+        if(canReadDirect&&continuityKey&&(nearby||priority||ready)&&!useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&
            src&&src===drimeRemote.url&&!src.startsWith('blob:')){
           setDecodedSrc(null);recordDiagnosticAction('thumbnailError');setFailedPreview(identity);return;
         }

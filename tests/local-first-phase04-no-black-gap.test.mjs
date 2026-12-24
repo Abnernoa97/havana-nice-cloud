@@ -117,10 +117,11 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  f=fixture();f.resolve({status:'hit',url:'blob:fast'});await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[null,{identity:'v1',url:'blob:fast'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:fast']);
  assert.deepEqual(f.metrics,[['drime','thumbnail-local-wait','local',0]]);
  f=fixture();f.cleanup();assert.equal(f.timers.size,0);f.resolve({status:'hit',url:'blob:old'});await settle();assert.deepEqual(f.revoked,['blob:old']);assert.deepEqual(f.updates,[null]);
- for(const [mode,drime,allowed] of [['offline',true,true],['online',false,true],['pending',true,false]]){
+ for(const [mode,drime,allowed] of [['offline',true,true],['pending',true,false]]){
   f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.deepEqual(f.updates,drime&&allowed?[null]:[]);
   assert.equal(f.reads,allowed?1:0);f.cleanup?.();
  }
+ f=fixture('online',false,true);assert.equal(f.timers.size,1);f.tick();f.resolve({status:'hit',url:'blob:google'});await settle();assert.deepEqual(f.updates,[{identity:'v1',url:null},{identity:'v1',url:'blob:google'}]);f.cleanup();
  f=fixture('offline',true,true,undefined,true);assert.equal(f.timers.size,1);f.tick();assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.cleanup();
  f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[null,{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
  f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.cleanup();
@@ -219,11 +220,11 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 {
  const source=readFileSync('src/features/offline/thumbnail-retention-queue.ts','utf8');
  const js=stripTypeScriptTypes(source.replace(/export (function|const|type) /g,'$1 '),{mode:'strip'});
- const factory=new Function('setTimeout',js+';return createThumbnailRetentionQueue;');
+ const factory=new Function('setTimeout','clearTimeout','performance',js+';return createThumbnailRetentionQueue;');
  const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
  function fixture(fails,gate=Promise.resolve()){
-  const timers=[],calls=[];let epoch=0;
-  const api=factory((fn,ms)=>{assert.equal(ms,100);timers.push(fn);return timers.length;})(()=>epoch,async(batch,retry)=>{
+  const timers=[],calls=[];let epoch=0,now=0,nextId=0;
+  const api=factory((fn,ms)=>{assert.ok(ms>=0&&ms<=30000);const id=++nextId;timers.push({fn,id,due:now+ms});return id;},id=>{const index=timers.findIndex(t=>t.id===id);if(index>=0)timers.splice(index,1);},{now:()=>now})(()=>epoch,async(batch,retry)=>{
     await gate;
     const live=batch.filter(x=>x.epoch===epoch&&x.current());
     if(live.length)calls.push(live.map(x=>x.item.key));
@@ -231,15 +232,17 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
     return 0;
   });
   const blob=new Blob(['JPEG'],{type:'image/jpeg'});
-  return {timers,calls,add:(key,current=()=>true)=>api.offer(key,{item:{key},blob,current,epoch}),revoke:()=>epoch++,async tick(){timers.shift()?.();await settle();}};
+  return {timers,calls,add:(key,current=()=>true,google=false)=>api.offer(key,{item:{key},blob,current,epoch,...(google?{googleProof:key}:{})}),revoke:()=>epoch++,async tick(){const timer=timers.shift();if(timer){now=timer.due;timer.fn();}await settle();}};
  }
- let f=fixture(()=>true);f.add('a');f.add('a');assert.equal(f.timers.length,1);
- await f.tick();await f.tick();await f.tick();assert.deepEqual(f.calls,[['a'],['a'],['a']]);assert.equal(f.timers.length,0);
- f=fixture(n=>n===1);f.add('a');await f.tick();await f.tick();assert.equal(f.calls.length,2);assert.equal(f.timers.length,0);
+ let f=fixture(n=>n<5);f.add('a');f.add('a');assert.equal(f.timers.length,1);
+ for(let i=0;i<5;i++)await f.tick();assert.deepEqual(f.calls,Array(5).fill(['a']));assert.equal(f.timers.length,0);
+ f=fixture(n=>n===1);f.add('a');await f.tick();f.add('new');await f.tick();assert.deepEqual(f.calls,[['a'],['new']],'fresh thumbnails must not wait behind backoff');await f.tick();assert.deepEqual(f.calls,[['a'],['new'],['a']]);assert.equal(f.timers.length,0);
  f=fixture(()=>false);f.add('a');await f.tick();assert.equal(f.calls.length,1);assert.equal(f.timers.length,0);
  f=fixture(()=>true);let authorized=true;f.add('a',()=>authorized);authorized=false;await f.tick();assert.equal(f.calls.length,0);
  f=fixture(()=>true);f.add('a');f.revoke();await f.tick();assert.equal(f.calls.length,0);
  f=fixture(()=>false);for(let i=0;i<30;i++)f.add(String(i));await f.tick();await f.tick();assert.deepEqual(f.calls.map(x=>x.length),[16,14]);assert.equal(f.timers.length,0);
+ f=fixture(()=>false);for(let i=0;i<750;i++){f.add('d'+i);f.add('g'+i,()=>true,true);}
+ while(f.timers.length)await f.tick();assert.equal(f.calls.flat().length,1500);assert.equal(new Set(f.calls.flat()).size,1500);assert.ok(f.calls.every(batch=>batch.length<=16));
  let release;let writer=new Promise(resolve=>{release=resolve;});
  f=fixture(()=>false,writer);f.add('a');await f.tick();assert.equal(f.calls.length,0);assert.equal(f.timers.length,0);
  f.add('b');assert.equal(f.timers.length,0,'one wait while local writer is busy');
@@ -367,7 +370,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('function drimeCopyIdentity('),end=source.indexOf('/** Google retention proof',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace('export async function reusableDrimeOfflinePreview','async function reusableDrimeOfflinePreview'),{mode:'strip'});
- const reuse=new Function('versionFor','isPreparedOfflineReceipt','limitedImageBlob',js+';return reusableDrimeOfflinePreview;')(item=>item.uploadedAt,(_item,kind,receipt,urls)=>kind==='thumbnail'&&receipt.version===_item.uploadedAt&&urls.has(receipt.url),r=>r.blob());
+ const validation=stripTypeScriptTypes(readFileSync('src/features/offline/photo-source-validation.ts','utf8').replaceAll('export async function','async function'),{mode:'strip'});
+ const verify=new Function(validation+';return verifiedPreparedPhotoResponse;')();
+ const reuse=new Function('versionFor','isPreparedOfflineReceipt','verifiedPreparedPhotoResponse',js+';return reusableDrimeOfflinePreview;')(item=>item.uploadedAt,(_item,kind,receipt,urls)=>kind==='thumbnail'&&receipt.version===_item.uploadedAt&&urls.has(receipt.url),verify);
  const bytes=new Uint8Array([255,216,1,2,255,217]);
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
  const item={key:'drime:fixture',accountId:'drime:primary',storageProvider:'drime',mimeType:'image/jpeg',remoteId:'9',remoteHash:'hash',size:100,uploadedAt:'1',drimeThumbnail:{remoteId:'10',remoteHash:'thumb',size:bytes.length,sha256:sha}};
@@ -384,8 +389,8 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(reads,1);
  assert.equal(await reuse({...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},receipt,urls,cache,'https://example.test'),null);
  assert.equal(await reuse(item,receipt,urls,{match:async()=>new Response('bad')},'https://example.test'),null);
- assert.match(source,/const reused=source.preferDisplay\?null:await reuseSmall\(\)/);
- assert.match(source,/let response=reused\|\|await fetchSource\(source\)/);
+ assert.match(source,/const reused=prepared \|\| \(source.preferDisplay\?null:await reuseSmall\(\)\)/);
+ assert.match(source,/let response=reused\|\|native\|\|await fetchSource\(source\)/);
  assert.match(source,/const fetchSource=\(input:OfflinePhotoSource\)=>fetch\(input.url,/);
  assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
  assert.match(source,/source=source.fallback;\s*response=await reuseSmall\(\)\|\|await fetchSource\(source\)/);
@@ -698,15 +703,33 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('const MANIFEST_LIFETIME_MS'),end=source.indexOf('// Explicit cleanup',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace(/export function /g,'function '),{mode:'strip'});
- let time=100,settingsReads=0,snapshotReads=0;
+ let time=100,settingsReads=0,snapshotReads=0,nativeResets=0;
  const old={data:{items:[photo]},etag:'old'},next={data:{items:[photo,{...photo,key:'new'}]},etag:'next'};
- const api=new Function('Date','browserLocalCachePorts',js+';return {read:manifestRead,publish:publishThumbnailManifest,clear:clearThumbnailManifest};')({now:()=>time},{readSettings:async()=>{settingsReads++;return {enabled:true};},readSnapshot:async()=>{snapshotReads++;return old;}});
+ const api=new Function('Date','browserLocalCachePorts','resetNativePhotoReader',js+';return {read:manifestRead,publish:publishThumbnailManifest,clear:clearThumbnailManifest};')({now:()=>time},{readSettings:async()=>{settingsReads++;return {enabled:true};},readSnapshot:async()=>{snapshotReads++;return old;}},()=>{nativeResets++;});
  assert.deepEqual((await api.read()).snapshot,old);assert.equal(settingsReads,1);assert.equal(snapshotReads,1);
  time=1000;api.publish(next);assert.deepEqual((await api.read()).snapshot,next);assert.equal(settingsReads,1);assert.equal(snapshotReads,1);
  time=12100;await api.read();assert.equal(settingsReads,2,'publication does not extend settings freshness');assert.equal(snapshotReads,2);
  api.clear();await api.read();assert.equal(snapshotReads,3,'explicit security boundary still clears manifest');
+ assert.equal(nativeResets,2,'both catalog publication and explicit clear invalidate the Android reader');
  const app=readFileSync('src/app/App.tsx','utf8');const body=app.slice(app.indexOf('      const data = payload as {'),app.indexOf('    // The only failure path is read-only recovery'));
  assert.doesNotMatch(body,/clearThumbnailManifest\(/);assert.match(body,/saveOfflineCatalog\([\s\S]*?\(\) => publishThumbnailManifest/);
  console.log('PASS manifest adoption after committed local catalog, no repeated local reads, security invalidation preserved');
 }
 
+
+// A decoded response may arrive after scrolling the tile out of view. Its
+// short handoff remains authorized by the original epoch and memory generation.
+{
+ const source=readFileSync('src/features/offline/thumbnail-retention-handoff.ts','utf8');
+ const js=stripTypeScriptTypes(source.replace(/export (type|function) /g,'$1 '),{mode:'strip'});
+ const handlers=new Set(),timers=new Map();let count=0,epoch=0;
+ const sw={addEventListener:(_t,handler)=>handlers.add(handler),removeEventListener:(_t,handler)=>handlers.delete(handler)};
+ const factory=new Function('navigator','location','setTimeout','clearTimeout',js+';return subscribeRetentionHandoff;')(
+  {serviceWorker:sw},{href:'https://example.test/'},(fn,ms)=>{assert.equal(ms,10000);timers.set(++count,fn);return count;},id=>timers.delete(id));
+ const memory={generation:2,put(){}},item={key:'poster'},blob=new Blob(['JPEG'],{type:'image/jpeg'}),offered=[];
+ const subscribe=()=>factory('/thumbnail',item,memory,'proof',()=>epoch,(_item,data,proof,current)=>{assert.ok(current());offered.push([data,proof]);},()=>{},async()=>true);
+ const send=proof=>{for(const handler of [...handlers])handler({data:{type:'hn-google-thumbnail',url:'https://example.test/thumbnail',blob,proof}});};
+ let dispose=subscribe();dispose();assert.equal(handlers.size,1);send('bad');assert.equal(offered.length,0);send('proof');assert.equal(offered.length,1);assert.equal(handlers.size,0);assert.equal(timers.size,0);
+ dispose=subscribe();dispose();epoch++;send('proof');assert.equal(offered.length,1);for(const expire of [...timers.values()])expire();assert.equal(handlers.size,0);
+ console.log('PASS unmount handoff keeps exact proof only; revocation and expiry prevent stale receipt');
+}

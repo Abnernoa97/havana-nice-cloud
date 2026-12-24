@@ -78,8 +78,8 @@ class NativePhotoFilesTest {
     @Test fun capacityIncludesPendingReservationsAndFreeSpaceReserve() {
         val mib = 1024L * 1024
         val free = 1024 * mib
-        assertTrue(NativePhotoFiles.fitsCapacity(100*mib,free,20*mib,8*mib))
-        assertFalse(NativePhotoFiles.fitsCapacity(100*mib,free,20*mib,9*mib))
+        assertTrue(NativePhotoFiles.fitsCapacity(100*mib,free,20*mib,8*mib,128*mib))
+        assertFalse(NativePhotoFiles.fitsCapacity(100*mib,free,20*mib,9*mib,128*mib))
         assertFalse(NativePhotoFiles.fitsCapacity(0,130*mib,2*mib,1*mib))
         assertTrue(NativePhotoFiles.fitsCapacity(0,131*mib,2*mib,1*mib))
         assertFalse(NativePhotoFiles.fitsCapacity(0,Long.MAX_VALUE,Long.MAX_VALUE,1))
@@ -87,12 +87,16 @@ class NativePhotoFilesTest {
         assertFalse(NativePhotoFiles.fitsCapacity(0,free,-1,1))
     }
 
-    @Test fun configurableQuotaCannotRaisePilotLimitOrEvictCopies() {
+    @Test fun configurableQuotaPreservesLegacyChoicesAndAllowsFullOfflineLibrary() {
         val mib = 1024L * 1024
         val free = 1024 * mib
         assertTrue(NativePhotoFiles.validQuota(32*mib))
         assertTrue(NativePhotoFiles.validQuota(64*mib))
         assertTrue(NativePhotoFiles.validQuota(128*mib))
+        assertTrue(NativePhotoFiles.validQuota(512*mib))
+        assertTrue(NativePhotoFiles.validQuota(2L*1024*mib))
+        assertTrue(NativePhotoFiles.validQuota(5L*1024*mib))
+        assertTrue(NativePhotoFiles.validQuota(10L*1024*mib))
         assertFalse(NativePhotoFiles.validQuota(256*mib))
         assertFalse(NativePhotoFiles.fitsCapacity(40*mib,free,0,1,32*mib))
         assertTrue(NativePhotoFiles.fitsCapacity(30*mib,free,1*mib,1*mib,32*mib))

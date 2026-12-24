@@ -519,3 +519,237 @@ test('GAL-N02 revocation while queued behind a different tab never restores old 
     assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
   }finally{restoreGlobals();}
 });
+
+test('storage pressure pauses new saves and keeps prepared photos readable after reopening offline', async () => {
+  const lab = newLab();
+  lab.install();
+  try {
+    const engine = await import(engineUrl + '#before-pressure');
+    await engine.changeOfflineSettings({enabled: true});
+    await engine.saveOfflineCatalog(snapshot, '"before-pressure"');
+    const sync = list => engine.runOfflinePhotoSync(list, () => {}, new AbortController().signal);
+    assert.equal((await sync(items)).completed, true);
+    const saved = new Map();
+    for (const [url, response] of lab.photoCache) saved.set(url, await response.clone().text());
+    assert.equal(saved.size, 4);
+    const receipts = structuredClone([...lab.dbStores.files]);
+    const expanded = [...items, photo('new-during-pressure')];
+    await engine.saveOfflineCatalog({...snapshot, items: expanded}, '"during-pressure"');
+    navigator.storage = {estimate: async () => ({usage: 1024 ** 3, quota: 1024 ** 3})};
+    const result = await sync(expanded);
+    assert.equal(result.outOfSpace, true);
+    assert.equal(result.completed, false);
+    assert.deepEqual([...lab.dbStores.files], receipts);
+    assert.equal(lab.photoCache.size, saved.size);
+
+    navigator.onLine = false;
+    setSyntheticGlobal('fetch', () => assert.fail('offline reads must stay local'));
+    const reopened = await import(engineUrl + '#after-pressure');
+    const progress = await reopened.offlineProgress(expanded);
+    assert.equal(progress.thumbnailsReady, 2);
+    assert.equal(progress.previewsReady, 2);
+    const cache = await caches.open('hn-cloud-private-photos-v1');
+    for (const [url, bytes] of saved) assert.equal(await (await cache.match(url)).text(), bytes);
+  } finally {
+    restoreGlobals();
+  }
+});
+
+test('full WebView quota does not prevent Android from admitting a verified new photo', async () => {
+  const lab = newLab(); lab.install();
+  const oldBridge = Object.getOwnPropertyDescriptor(globalThis, 'HavanaNativeUploads');
+  const oldSaves = Object.getOwnPropertyDescriptor(globalThis, '__nativePhotoSaves');
+  const oldBodies = Object.getOwnPropertyDescriptor(globalThis, '__nativePhotoBodies');
+  try {
+    const saved = [];
+    setSyntheticGlobal('__nativePhotoSaves', saved);
+    setSyntheticGlobal('__nativePhotoBodies', new Map());
+    setSyntheticGlobal('HavanaNativeUploads', {supportsConfirmedPhotoWrites: () => true});
+    window.HavanaNativePhotos = {};
+    const code = strippedOfflineEngineForLab(`
+      export async function saveNativePhotoCatalog() { return true; }
+      export async function alignNativePhotoQuota() { return; }
+      export async function loadNativePhotoInventory() {
+        return new Map([...globalThis.__nativePhotoBodies].map(([id,body]) => {
+          const [key,kind] = id.split(':');
+          return [JSON.stringify(['test-account',key,'2026-11-04T00:00:00Z',kind]),body.size];
+        }));
+      }
+      export async function saveNewNativePhoto(item, kind, blob) {
+        globalThis.__nativePhotoSaves.push([item.key, kind, blob.size]);
+        globalThis.__nativePhotoBodies.set(item.key + ':' + kind, blob);
+        return true;
+      }
+      export async function readConfirmedNativePhoto(item, kind) {
+        const body = globalThis.__nativePhotoBodies.get(item.key + ':' + kind);
+        return body && new Response(body, {headers:{'content-type':body.type}});
+      }
+    `);
+    const engine = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog(snapshot, '"hn-catalog-native-quota"');
+    navigator.storage = {estimate: async () => ({usage:1024 ** 3, quota:1024 ** 3})};
+    const result = await engine.runOfflinePhotoSync([items[0]], () => {}, new AbortController().signal);
+    assert.equal(result.completed, true);
+    assert.equal(saved.length, 2);
+    assert.deepEqual(saved[0].slice(0, 2), [items[0].key, 'thumbnail']);
+    assert.equal(lab.photoCache.size, 0);
+    assert.equal(lab.dbStores.files.size, 0);
+    const progress = await engine.offlineProgress([items[0]]);
+    assert.equal(progress.thumbnailsReady, 1);
+    assert.equal(progress.previewsReady, 1);
+    assert.equal(progress.storedBytes, saved.reduce((sum,row)=>sum+row[2],0));
+    const newer = await engine.offlineProgress([{...items[0],uploadedAt:'2026-11-05T00:00:00Z'}]);
+    assert.equal(newer.thumbnailsReady, 0);
+    assert.equal(newer.previewsReady, 0);
+    const requests = lab.requests.length;
+    const retry = await engine.runOfflinePhotoSync([items[0]], () => {}, new AbortController().signal);
+    assert.equal(retry.completed, true);
+    assert.equal(saved.length, 2);
+    assert.equal(lab.requests.length, requests, 'confirmed native body must avoid a second cloud fetch');
+  } finally {
+    restoreGlobals();
+    if (oldBridge) Object.defineProperty(globalThis,'HavanaNativeUploads',oldBridge);
+    else delete globalThis.HavanaNativeUploads;
+    if (oldSaves) Object.defineProperty(globalThis,'__nativePhotoSaves',oldSaves);
+    else delete globalThis.__nativePhotoSaves;
+    if (oldBodies) Object.defineProperty(globalThis,'__nativePhotoBodies',oldBodies);
+    else delete globalThis.__nativePhotoBodies;
+  }
+});
+
+test('web thumbnail retention and orphan repair never enumerate Android inventory',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    window.HavanaNativePhotos={};
+    const code=strippedOfflineEngineForLab(`
+      export async function saveNativePhotoCatalog(){return true;}
+      export async function loadNativePhotoInventory(){throw Error('unexpected native file scan');}
+    `);
+    const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const blob=new Blob([bytes],{type:'image/jpeg'});
+    const item={...photo('drime:web-only'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'remote-a',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'remote-b',size:bytes.length,sha256:sha}};
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-web-only"');
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([{item,blob,epoch:0,current:()=>true}]),1);
+    lab.dbStores.files.clear();
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),1);
+    assert.equal(lab.dbStores.files.size,1);
+    assert.equal(lab.requests.length,0);
+    await assert.rejects(engine.readOfflineCopyInventory(),/unexpected native file scan/);
+  }finally{restoreGlobals();}
+});
+
+test('native sync migrates verified browser bodies without network and never treats a browser-only copy as ready', async()=>{
+  const lab=newLab(); lab.install();
+  const originalBridge=Object.getOwnPropertyDescriptor(globalThis,'HavanaNativeUploads');
+  const originalBodies=Object.getOwnPropertyDescriptor(globalThis,'__nativeMigrationBodies');
+  try{
+    const browser=await import(engineUrl+'#pre-native-migration');
+    await browser.changeOfflineSettings({enabled:true});
+    await browser.saveOfflineCatalog(snapshot,'"hn-catalog-before-native"');
+    assert.equal((await browser.runOfflinePhotoSync([items[0]],()=>{},new AbortController().signal)).completed,true);
+    assert.equal(lab.photoCache.size,2);
+    const originalRequests=lab.requests.length;
+    const bodies=new Map();
+    setSyntheticGlobal('__nativeMigrationBodies',bodies);
+    setSyntheticGlobal('HavanaNativeUploads',{supportsConfirmedPhotoWrites:()=>true});
+    window.HavanaNativePhotos={};
+    const code=strippedOfflineEngineForLab(`
+      const key=(item,kind)=>JSON.stringify([item.accountId,item.key,item.driveModifiedAt||item.uploadedAt,kind]);
+      export async function alignNativePhotoQuota(){}
+      export async function loadNativePhotoInventory(){return new Map([...globalThis.__nativeMigrationBodies].map(([key,body])=>[key,body.size]));}
+      export async function readConfirmedNativePhoto(item,kind){
+        const body=globalThis.__nativeMigrationBodies.get(key(item,kind));
+        return body&&new Response(body,{headers:{'content-type':body.type}});
+      }
+      export async function saveNewNativePhoto(item,kind,blob,signal){
+        if(signal.aborted)return false;globalThis.__nativeMigrationBodies.set(key(item,kind),blob);return true;
+      }
+    `);
+    const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+    let progress=await engine.offlineProgress([items[0]]);
+    assert.equal(progress.thumbnailsReady,0);
+    assert.equal(progress.previewsReady,0);
+    assert.equal((await engine.runOfflinePhotoSync([items[0]],()=>{},new AbortController().signal)).completed,true);
+    assert.equal(bodies.size,2);
+    assert.equal(lab.requests.length,originalRequests,'migration must reuse the verified local bodies');
+    progress=await engine.offlineProgress([items[0]]);
+    assert.equal(progress.thumbnailsReady,1);
+    assert.equal(progress.previewsReady,1);
+    // New native files neither need nor create Cache Storage copies.
+    assert.equal((await engine.runOfflinePhotoSync([items[1]],()=>{},new AbortController().signal)).completed,true);
+    assert.equal(bodies.size,4);assert.equal(lab.photoCache.size,2);
+    const added=photo('native-only-without-web-cache');
+    caches.open=async()=>{throw new DOMException('Browser storage unavailable','QuotaExceededError');};
+    const done=await engine.runOfflinePhotoSync([added],()=>{},new AbortController().signal);
+    assert.equal(done.completed,true);assert.equal(bodies.size,6);
+    progress=await engine.offlineProgress([added]);
+    assert.equal(progress.thumbnailsReady,1);assert.equal(progress.previewsReady,1);
+    // Drime small-preview fallback must reuse the native thumbnail, not
+    // re-download it when the browser cache is unavailable.
+    const jpeg=Uint8Array.of(255,216,1,2,255,217);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',jpeg)).toString('hex');
+    let downloads=0;
+    setSyntheticGlobal('fetch',async()=>{downloads++;return new Response(jpeg,{headers:{'content-type':'image/jpeg','content-length':String(jpeg.length)}});});
+    const drime={...photo('drime:native-sidecar'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'thumb-hash',size:jpeg.length,sha256:sha}};
+    const sidecar=await engine.runOfflinePhotoSync([drime],()=>{},new AbortController().signal,undefined,
+      ()=>({url:'/fixture-sidecar',expected:{size:jpeg.length,sha256:sha}}));
+    assert.equal(sidecar.completed,true);assert.equal(downloads,1);
+
+  }finally{
+    restoreGlobals();
+    if(originalBridge)Object.defineProperty(globalThis,'HavanaNativeUploads',originalBridge);else delete globalThis.HavanaNativeUploads;
+    if(originalBodies)Object.defineProperty(globalThis,'__nativeMigrationBodies',originalBodies);else delete globalThis.__nativeMigrationBodies;
+  }
+});
+
+test('GAL-B confirmed native thumbnails and video posters survive loss of WebView cache for both providers',async()=>{
+ const lab=newLab();lab.install();
+ const oldBridge=Object.getOwnPropertyDescriptor(globalThis,'HavanaNativeUploads');
+ const oldBodies=Object.getOwnPropertyDescriptor(globalThis,'__galleryNativeBodies');
+ try{
+  const bodies=new Map();setSyntheticGlobal('__galleryNativeBodies',bodies);
+  setSyntheticGlobal('HavanaNativeUploads',{supportsConfirmedPhotoWrites:()=>true});window.HavanaNativePhotos={};
+  const code=strippedOfflineEngineForLab(`
+   export async function saveNativePhotoCatalog(){return true;}
+   export async function alignNativePhotoQuota(){}
+   export async function loadNativePhotoInventory(){return new Map([...globalThis.__galleryNativeBodies].map(([key,blob])=>[key,blob.size]));}
+   export async function saveNewNativePhoto(item,kind,blob){
+     globalThis.__galleryNativeBodies.set(JSON.stringify([item.accountId,item.key,item.driveModifiedAt||item.uploadedAt||'1',kind]),blob);return true;
+   }
+  `);
+  const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  const bytes=new Uint8Array([255,216,11,22,33,255,217]),blob=new Blob([bytes],{type:'image/jpeg'});
+  const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+  const google={...photo('google-gallery'),remoteId:'g1',storageProvider:'google-drive',driveModifiedAt:'2026-11-04T00:00:00Z'};
+  const drime={...photo('drime:gallery'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'remote-a',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'remote-b',size:bytes.length,sha256:sha}};
+  const records=[google,drime,{...google,key:'google-video',remoteId:'g2',mimeType:'video/mp4'},{...drime,key:'drime:video',remoteId:'3',mimeType:'video/mp4'}];
+  await engine.changeOfflineSettings({enabled:true});
+  await engine.saveOfflineCatalog({...snapshot,items:records},'"hn-catalog-gallery-native"');
+  navigator.storage={estimate:async()=>({usage:1024**3,quota:1024**3})};
+  const candidates=records.map(item=>({item,blob,epoch:0,current:()=>true,...(item.storageProvider==='google-drive'?{googleProof:engine.googleThumbnailProof(item)}:{})}));
+  assert.equal(await engine.retainVerifiedDrimeThumbnails(candidates),4);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails(candidates),0);
+  assert.equal(bodies.size,4);
+  const gridProof=engine.gridRetentionIdentity(drime);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([{item:drime,blob,epoch:0,current:()=>true,gridProof}]),1);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([{item:drime,blob,epoch:0,current:()=>true,gridProof}]),0);
+  assert.equal(bodies.size,5);
+  const derived=await engine.nativeGridThumbnailRecord(drime);
+  assert.match(derived.key,/^grid-preview:[a-f0-9]{64}$/);
+  assert.ok(bodies.has(JSON.stringify([drime.accountId,derived.key,'grid-v1','thumbnail'])));
+  assert.notEqual(derived.key,drime.key);
+  assert.ok([...bodies.keys()].every(key=>JSON.parse(key)[3]==='thumbnail'));
+  assert.equal(lab.photoCache.size,0);assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
+  lab.photoCache.clear();lab.dbStores.files.clear();
+  assert.equal((await engine.readOfflineCopyInventory()).native.size,5);
+  assert.equal((await engine.offlineProgress(records)).thumbnailsReady,2,'video posters do not inflate photo progress');
+ }finally{
+  restoreGlobals();
+  if(oldBridge)Object.defineProperty(globalThis,'HavanaNativeUploads',oldBridge);else delete globalThis.HavanaNativeUploads;
+  if(oldBodies)Object.defineProperty(globalThis,'__galleryNativeBodies',oldBodies);else delete globalThis.__galleryNativeBodies;
+ }
+});

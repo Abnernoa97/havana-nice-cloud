@@ -50,6 +50,8 @@ jobs:
         run: node scripts/consolidation-audit.mjs
       - name: Verify native module extraction boundaries
         run: node --test tests/native-module-extractions.test.mjs
+      - name: Verify native photo inventory and bounded transfer
+        run: node --test tests/native-photo-catalog.test.mjs tests/native-index-recovery.test.mjs
       - name: Classify same-file CSS rule repetitions (NO DEPLOY)
         run: node --test tests/css-rule-repetition.test.mjs tests/p1-structural-closure.test.mjs
       - name: Drime private provider transport regression (synthetic only)

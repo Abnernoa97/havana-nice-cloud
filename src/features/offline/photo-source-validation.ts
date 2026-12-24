@@ -41,3 +41,16 @@ export async function readBoundedImageBlob(response: Response, maxSize: number):
   return new Blob(parts as BlobPart[], {type});
 }
 
+
+
+/** A verified local receipt is reusable only after its body matches the
+ * recorded size and, where available, the exact provider digest. */
+export async function verifiedPreparedPhotoResponse(response:Response|undefined,bytes:number,
+    expected:{size:number;sha256:string}|undefined):Promise<Response|undefined> {
+  if(!response?.ok||!Number.isSafeInteger(bytes)||bytes<1||bytes>15*1024*1024)return;
+  try{
+    const blob=await readBoundedImageBlob(response,bytes);
+    if(blob.size!==bytes||!await verifyPhotoSource(blob,expected))return;
+    return new Response(blob,{headers:{'content-type':blob.type,'content-length':String(blob.size)}});
+  }catch{return;}
+}
