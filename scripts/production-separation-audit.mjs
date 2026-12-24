@@ -58,7 +58,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // Authorized inactive direct-v2 journal and window; legacy hashes unchanged.
 // 2026-12-16: explicit Android queue handoff repair, guarded sleeping-chain wake only; preserve every other hash.
 // SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
+// SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 const expected={
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "ccba00deab4a0e275bde818131d00a23401bfdbb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "6dffc34a56d9d6965c09c99ee04269cbf310939d",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "ffa698a41720f753909a15a8883f8f46dedd99a9",
