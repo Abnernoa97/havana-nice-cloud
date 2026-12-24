@@ -502,6 +502,8 @@ export async function runOfflinePhotoSync(
     caches.open(CACHE),
   ]);
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
+  if (hasConfirmedPhotoWriter())
+    await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   // Local writer may add downloaded URLs; never mutate the verifier's
   // read-only inventory shared with its automatic preflight.

@@ -29,6 +29,7 @@ internal object NativePhotoSchema {
         NativeOriginalSchema.migratePlayback(db)
         NativeOriginalSchema.migrateCompressed(db)
         createPhotoCatalog(db)
+        widenPhotoQuota(db, true)
     }
 
     private fun createRepairQueue(db: SQLiteDatabase) {
@@ -55,6 +56,14 @@ internal object NativePhotoSchema {
 
     private fun addPhotoQuota(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE photo_repair_policy ADD COLUMN max_photo_bytes INTEGER NOT NULL DEFAULT 134217728 CHECK(max_photo_bytes IN (33554432,67108864,134217728))")
+    }
+
+    private fun widenPhotoQuota(db: SQLiteDatabase, fresh: Boolean = false) {
+        db.execSQL("CREATE TABLE photo_repair_policy_next (id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL CHECK(enabled IN (0,1)), max_photo_bytes INTEGER NOT NULL DEFAULT 2147483648 CHECK(max_photo_bytes IN (33554432,67108864,134217728,536870912,2147483648,5368709120,10737418240)))")
+        db.execSQL("INSERT INTO photo_repair_policy_next (id,enabled,max_photo_bytes) SELECT id,enabled," +
+            (if (fresh) "2147483648" else "max_photo_bytes") + " FROM photo_repair_policy")
+        db.execSQL("DROP TABLE photo_repair_policy")
+        db.execSQL("ALTER TABLE photo_repair_policy_next RENAME TO photo_repair_policy")
     }
 
     /** Additive receipt schema for selected originals, in the existing DB.
@@ -102,7 +111,7 @@ internal object NativePhotoSchema {
     }
 
     fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        require(oldVersion in 1..9 && newVersion == 10) {
+        require(oldVersion in 1..10 && newVersion == 11) {
             "Missing native offline inventory migration $oldVersion -> $newVersion"
         }
         if (oldVersion == 1) createRepairQueue(db)
@@ -113,6 +122,7 @@ internal object NativePhotoSchema {
         if (oldVersion <= 6) NativeOriginalSchema.migrateGuard(db)
         if (oldVersion <= 7) NativeOriginalSchema.migratePlayback(db)
         if (oldVersion <= 8) NativeOriginalSchema.migrateCompressed(db)
-        createPhotoCatalog(db)
+        if (oldVersion <= 9) createPhotoCatalog(db)
+        widenPhotoQuota(db)
     }
 }

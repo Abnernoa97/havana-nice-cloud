@@ -14,8 +14,9 @@ import java.io.InputStream
  * Never reads or deletes WebView Cache Storage, IDB, or Media3.
  */
 internal class NativePhotoStore private constructor(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 10) {
+    SQLiteOpenHelper(context.applicationContext, DB_NAME, null, 11) {
     private val root = File(context.applicationContext.filesDir, "hn_native_photo_copies_v1")
+    private val appContext = context.applicationContext
     val originals = NativeOriginalInventory(this, context.applicationContext.filesDir)
     private val queries = NativePhotoQueries()
 
@@ -180,6 +181,13 @@ internal class NativePhotoStore private constructor(context: Context) :
         val saved = receipt(identity) ?: return null
         verifiedFile(saved)?.inputStream()
     }.getOrNull()
+
+    @Synchronized
+    fun openChunkRead(identity: NativePhotoIdentity): Triple<String, Long, InputStream>? {
+        val saved = receipt(identity) ?: return null
+        if (saved.bytes !in 1..NativePhotoFiles.MAX_IMAGE_BYTES) return null
+        return Triple(saved.mime, saved.bytes, openVerified(identity) ?: return null)
+    }
 
     /** Both queue admission and worker preflight use the same exact receipt.
      * A conflicting size/invalid historical receipt cannot authorize repair.
@@ -369,7 +377,8 @@ internal class NativePhotoStore private constructor(context: Context) :
         writableDatabase.delete("photo_copies", null, null)
         writableDatabase.delete("photo_catalog", null, null)
         writableDatabase.delete("photo_catalog_parts", null, null)
-        return NativePhotoFiles.clearPrivateBodies(root)
+        val bodiesCleared = NativePhotoFiles.clearPrivateBodies(root)
+        return NativePhotoChunkTransfer.clearStaging(appContext) && bodiesCleared
     }
 
     companion object {

@@ -568,6 +568,7 @@ test('full WebView quota does not prevent Android from admitting a verified new 
     window.HavanaNativePhotos = {};
     const code = strippedOfflineEngineForLab(`
       export async function saveNativePhotoCatalog() { return true; }
+      export async function alignNativePhotoQuota() { return; }
       export async function loadNativePhotoInventory() {
         return new Map([...globalThis.__nativePhotoBodies].map(([id,body]) => {
           const [key,kind] = id.split(':');

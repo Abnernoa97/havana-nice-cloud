@@ -94,7 +94,7 @@ test('single upload worker delegates Google transfer without changing durable ad
 
 test('photo store retains sole database, synchronized admission and durable commit while delegating projections',()=>{
  const s=read('photos/NativePhotoStore.kt'),q=read('photos/NativePhotoQueries.kt'),v=read('photos/NativePhotoRecordValues.kt');
- assert.match(s,/SQLiteOpenHelper\(context.applicationContext, DB_NAME, null, 10\)/);
+ assert.match(s,/SQLiteOpenHelper\(context.applicationContext, DB_NAME, null, 11\)/);
  assert.match(s,/NativeOriginalInventory\(this,/);
  assert.match(s,/@Synchronized\s+fun importVerified/);
  assert.match(s,/@Synchronized\s+fun completeRepair/);

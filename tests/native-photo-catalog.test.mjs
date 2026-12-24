@@ -87,7 +87,7 @@ test('simultaneous gallery tiles queue native reads instead of losing all but on
   let inFlight = 0;
   let peak = 0;
   const readNative = new Function('bridge','identity','send','Response','Uint8Array',
-    'let blocked=false,active=false,epoch=0,readTail=Promise.resolve();const limit=1024*1024;'+
+    'let blocked=false,active=false,epoch=0,readTail=Promise.resolve();const limit=1024*1024;function streamingSupported(){return false}'+
       readSource+';return readNativePhoto;')(
     () => true, (item,kind,bytes) => ({key:item.key,kind,bytes}),
     async request => {
@@ -103,6 +103,67 @@ test('simultaneous gallery tiles queue native reads instead of losing all but on
   assert.deepEqual(await Promise.all(result.map(async response => response.text())),
     items.map(item => item.key));
   assert.equal(peak,1);
+});
+
+test('large native photo crosses the bridge in bounded ordered parts and reads back exactly', async () => {
+  const start = source.indexOf('async function readNativePhoto(');
+  const end = source.indexOf('async function importPhotoBlob(',start);
+  const code = stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+  const original = new Uint8Array(2*1024*1024+17);
+  for(let i=0;i<original.length;i++) original[i]=i%251;
+  let staged=[], readOffset=0, maxPart=0;
+  const send = async request => {
+    if(request.op==='photo-start') { staged=[]; return {ok:true}; }
+    if(request.op==='photo-append') {
+      const bytes=Buffer.from(request.data,'base64');
+      assert.equal(request.offset,staged.reduce((sum,part)=>sum+part.length,0));
+      maxPart=Math.max(maxPart,bytes.length);staged.push(bytes);return {ok:true};
+    }
+    if(request.op==='photo-commit')return {ok:true};
+    if(request.op==='photo-read-start') { readOffset=0;return {ok:true,token:'local',mime:'image/jpeg',bytes:original.length}; }
+    if(request.op==='photo-read-next') {
+      assert.equal(request.offset,readOffset);
+      const chunk=original.subarray(readOffset,readOffset+65536);
+      readOffset+=chunk.length;
+      return {ok:true,data:Buffer.from(chunk).toString('base64'),done:readOffset===original.length};
+    }
+    assert.fail('unexpected '+request.op);
+  };
+  const factory = new Function('send','Blob','Response','Uint8Array','DOMException',
+    'const partSize=65536,maxImage=15*1024*1024,limit=1024*1024;let blocked=false,active=false,epoch=0,readTail=Promise.resolve();'+
+    'function bridge(){return true}function streamingSupported(){return true}'+
+    'function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+
+    'async function catalogMessage(request){return send(request)}'+code+';return {importPhotoChunks,readNativePhoto};');
+  const port=factory(send,Blob,Response,Uint8Array,DOMException);
+  const item={key:'large',accountId:'account',uploadedAt:'v1'};
+  assert.equal(await port.importPhotoChunks(item,'preview',new Blob([original],{type:'image/jpeg'}),0),true);
+  assert.equal(staged.length,33);
+  assert.ok(maxPart<=65536);
+  assert.deepEqual(Buffer.concat(staged),Buffer.from(original));
+  const response=await port.readNativePhoto(item,'preview',-1);
+  assert.deepEqual(Buffer.from(await response.arrayBuffer()),Buffer.from(original));
+});
+
+test('interrupted chunk transfer aborts without confirming a partial photo', async () => {
+  const start=source.indexOf('async function importPhotoChunks(');
+  const end=source.indexOf('async function importPhotoBlob(',start);
+  const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+  let aborted=0,committed=0;
+  const send=async request=>{
+    if(request.op==='photo-start')return {ok:true};
+    if(request.op==='photo-append')return {ok:request.offset===0};
+    if(request.op==='photo-abort'){aborted++;return {ok:true};}
+    if(request.op==='photo-commit'){committed++;return {ok:true};}
+    assert.fail(request.op);
+  };
+  const importChunks=new Function('send','DOMException',
+    'let blocked=false,epoch=0;const partSize=65536;'+
+    'function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+
+    'async function catalogMessage(request){return send(request)}'+code+';return importPhotoChunks;')(send,DOMException);
+  assert.equal(await importChunks({key:'photo',accountId:'a',uploadedAt:'v1'},'preview',
+    new Blob([new Uint8Array(140000)],{type:'image/jpeg'}),0),false);
+  assert.equal(aborted,1);
+  assert.equal(committed,0);
 });
 
 test('offline gallery opens only account-bound native copies after browser receipts disappear', async () => {

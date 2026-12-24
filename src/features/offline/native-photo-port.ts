@@ -3,9 +3,15 @@ import { readBoundedImageBlob } from './photo-source-validation';
 type LocalPhotoKind = 'thumbnail' | 'preview';
 type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
-type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean };
+type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
+const maxImage = 15 * 1024 * 1024;
+const partSize = 65536;
+export function streamingSupported(): boolean {
+  try { return (globalThis as typeof globalThis & {HavanaNativeUploads?:{supportsNativePhotoStreaming?:()=>boolean}})
+    .HavanaNativeUploads?.supportsNativePhotoStreaming?.() === true; } catch { return false; }
+}
 let active = false;
 let blocked = false;
 let videoRecovered = false;
@@ -125,7 +131,8 @@ export async function loadNativePhotoInventory(): Promise<Map<string,number> | n
   throw Error('native_inventory_incomplete');
 }
 async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
-  if (!bridge() || blocked || bytes > limit || (bytes !== -1 && bytes < 1)) return;
+  const streaming = streamingSupported();
+  if (!bridge() || blocked || bytes > (streaming ? maxImage : limit) || (bytes !== -1 && bytes < 1)) return;
   const previous = readTail;
   let release!: () => void;
   readTail = new Promise<void>(resolve => { release = resolve; });
@@ -135,7 +142,29 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   if (blocked || active) { release(); return; }
   active = true;
   const version = epoch;
+  let readToken: string | undefined;
+  let readDone = false;
   try {
+    if (streaming) {
+      const info = await send({op:'photo-read-start',...identity(item,kind,bytes)},15000);
+      if (!info?.ok || !info.token || !info.mime?.startsWith('image/') ||
+          !info.bytes || info.bytes > maxImage || (bytes > 0 && info.bytes !== bytes)) return;
+      readToken = info.token;
+      const parts: Uint8Array[] = [];
+      let offset = 0;
+      while (offset < info.bytes && !blocked && version === epoch) {
+        const part = await send({op:'photo-read-next',token:info.token,offset},5000);
+        if (!part?.ok || !part.data) return;
+        const raw = atob(part.data);
+        if (raw.length < 1 || raw.length > partSize || offset + raw.length > info.bytes) return;
+        parts.push(Uint8Array.from(raw, value=>value.charCodeAt(0)));
+        offset += raw.length;
+        if (part.done !== (offset === info.bytes)) return;
+      }
+      if (offset !== info.bytes || blocked || version !== epoch) return;
+      readDone = true;
+      return new Response(new Blob(parts,{type:info.mime}),{headers:{'content-type':info.mime,'content-length':String(offset)}});
+    }
     const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 1500);
     if (blocked || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
     const raw = atob(reply.data);
@@ -143,7 +172,28 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
         (reply.bytes != null && reply.bytes !== raw.length)) return;
     const data = Uint8Array.from(raw, char => char.charCodeAt(0));
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(raw.length)}});
-  } catch { return; } finally { active = false; release(); }
+  } catch { return; } finally {
+    if (readToken && !readDone && !blocked) await send({op:'photo-read-close'},1500);
+    active = false; release();
+  }
+}
+async function importPhotoChunks(item:LocalPhotoRecord,kind:LocalPhotoKind,blob:Blob,version:number,signal?:AbortSignal):Promise<boolean>{
+  const started = await catalogMessage({op:'photo-start',...identity(item,kind,blob.size),mime:blob.type.toLowerCase()},15000);
+  if (started?.capacityDenied) throw new DOMException('Sin capacidad para otra copia nativa.','QuotaExceededError');
+  if (!started?.ok) return false;
+  let confirmed = false;
+  try {
+    for (let offset=0;offset<blob.size;offset+=partSize) {
+      if (blocked || version!==epoch || signal?.aborted) return false;
+      const chunk = new Uint8Array(await blob.slice(offset,offset+partSize).arrayBuffer());
+      let raw='';
+      for (let pos=0;pos<chunk.length;pos+=8192) raw+=String.fromCharCode(...chunk.subarray(pos,pos+8192));
+      if (!(await catalogMessage({op:'photo-append',offset,data:btoa(raw)},5000))?.ok) return false;
+    }
+    if (blocked || version!==epoch || signal?.aborted) return false;
+    confirmed=(await catalogMessage({op:'photo-commit'},15000))?.ok===true;
+    return confirmed;
+  } finally { if(!confirmed) await catalogMessage({op:'photo-abort'}); }
 }
 async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blob: Blob, version: number, signal?: AbortSignal): Promise<boolean> {
   const data = new Uint8Array(await blob.arrayBuffer());
@@ -163,10 +213,12 @@ export async function readConfirmedNativePhoto(item: Omit<LocalPhotoRecord,'acco
 }
 
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
-  if (!item.accountId || !bridge() || blocked || active || signal.aborted || blob.size < 1 || blob.size > limit) return false;
+  if (!item.accountId || !bridge() || blocked || active || signal.aborted || blob.size < 1 || blob.size > (streamingSupported()?maxImage:limit)) return false;
   active = true;
   try {
-    return await importPhotoBlob({...item,accountId:item.accountId}, kind, blob, epoch, signal);
+    const bound={...item,accountId:item.accountId};
+    return streamingSupported()?await importPhotoChunks(bound,kind,blob,epoch,signal):
+      await importPhotoBlob(bound, kind, blob, epoch, signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'QuotaExceededError') throw error;
     return false;
@@ -175,7 +227,7 @@ export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'
 /** Copy a verified web receipt only; never download a second body. Single-flight
  * and bounded. A busy bridge simply skips this optional migration opportunity. */
 function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response: Response, bytes: number): void {
-  if (!bridge() || blocked || active || !response.ok || bytes > limit || bytes < 1) return;
+  if (!bridge() || blocked || active || !response.ok || bytes > (streamingSupported()?maxImage:limit) || bytes < 1) return;
   if (!response.headers.get('content-type')?.toLowerCase().startsWith('image/')) return;
   active = true;
   const version = epoch;
@@ -183,7 +235,8 @@ function offerNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, response
     try {
       const blob = await readBoundedImageBlob(response.clone(), bytes);
       if (blob.size !== bytes) return;
-      await importPhotoBlob(item,kind,blob,version);
+      if(streamingSupported())await importPhotoChunks(item,kind,blob,version);
+      else await importPhotoBlob(item,kind,blob,version);
     } catch { /* preserve the web copy */ } finally { active = false; }
   })();
 }
@@ -224,7 +277,13 @@ export async function clearNativePhotoCopies(): Promise<void> {
 }
 
 /** Feature detection is an acknowledged quota-read; older APKs return no quota. */
-export const NATIVE_PHOTO_QUOTAS = [32, 64, 128].map(mib => mib * 1024 * 1024);
+export const NATIVE_PHOTO_QUOTAS = [32, 64, 128, 512, 2048, 5120, 10240].map(mib => mib * 1024 * 1024);
+export async function alignNativePhotoQuota(bytes:number):Promise<void>{
+  if (!streamingSupported()) return;
+  const usage = await readNativePhotoQuota();
+  if (!usage) throw Error('native_photo_quota_unconfirmed');
+  if (usage.quota !== bytes) await setNativePhotoQuota(bytes);
+}
 export type NativePhotoUsage = { quota: number; used: number | null; reserved: number | null };
 function parseQuota(reply: Reply | null): NativePhotoUsage | null {
   if (!reply?.ok || !NATIVE_PHOTO_QUOTAS.includes(reply.quota ?? 0)) return null;
