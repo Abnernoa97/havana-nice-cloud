@@ -674,13 +674,14 @@ test('SQL audit separates scopes and records only anonymous bounded counts',asyn
   const expr=g.match(/const repairKey=([\s\S]*?);/)[1];
   const choose=new Function('canReadDirect','normalCandidateSrc','remoteSrc','nearby','priority','ready','failedPreview','identity','item','unavailableHd','fallbackKey','continuityKey','recoveredRoute','return '+expr);
   const run=({auth=true,src='/thumb',near=true,failed='',item={},live='live',unavailable='',recovered=false}={})=>choose(auth,src,'/thumb',near,false,false,failed,'id',item,unavailable,'hd',live,recovered);
-  assert.equal(run(),'live');
-  assert.equal(run({item:{mimeType:'video/mp4'}}),'live');
+  assert.equal(run(),'','ordinary vendor thumbnail must render first');
+  assert.equal(run({item:{mimeType:'video/mp4'}}),'');
   for(const args of [{auth:false},{near:false},{live:''},{src:'blob:session'},{src:'blob:device'},{src:null},{item:{drimeThumbnail:{}}},{item:{drimeDisplayPreview:{}}},{item:{drimeThumbnail:{}},failed:'old'}])assert.equal(run(args),'');
   assert.equal(run({item:{drimeThumbnail:{}},failed:'id'}),'live');
   assert.equal(run({item:{drimeThumbnail:{}},recovered:true}),'live');
   for(const args of [{auth:false},{near:false},{live:''},{src:'blob:session'},{src:'blob:device'}])assert.equal(run({...args,recovered:true}),'');
-  assert.equal(run({item:{drimeDisplayPreview:{}},unavailable:'hd'}),'live');
+  assert.equal(run({item:{drimeDisplayPreview:{}},unavailable:'hd'}),'');
+  assert.equal(run({item:{mimeType:'video/mp4'},failed:'id'}),'live');
   assert.doesNotMatch(g,/setDirectFallbackIdentity|setVendorFallbackIdentity|mediaSourceUrl\(item,'content'/);
   assert.match(g,/const candidateSrc=repairKey\?undefined:normalCandidateSrc/);
   assert.match(g,/const src=useGoogleThumbnailRetention\(item,authenticatedItem,srcBase,localMode==='online'&&fileSessionConfirmed&&!useOriginal&&srcBase===remoteSrc\)/);

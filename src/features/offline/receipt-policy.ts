@@ -75,6 +75,16 @@ export function gridRetentionIdentity(item:GridOriginal):string|null {
   const receipt=drimeGridReceipt(item);
   return receipt?JSON.stringify([receipt.id,receipt.version]):null;
 }
+/** Native physical identity for a derived display thumbnail. A separate key
+ * namespace and original fingerprint prevent it from counting as an official
+ * provider thumbnail. No schema change or second physical store. */
+export async function nativeGridThumbnailRecord(item:GridOriginal):Promise<LocalPhotoRecord|null>{
+  const proof=gridRetentionIdentity(item);
+  if(!proof)return null;
+  const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(proof));
+  const key='grid-preview:'+Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+  return {key,accountId:item.accountId!,mimeType:'image/jpeg',uploadedAt:'grid-v1'};
+}
 export function matchingDrimeGridReceipt(item:GridOriginal,entry:StoredEntry|undefined):entry is StoredEntry & {gridSha256:string} {
   const expected=drimeGridReceipt(item);
   return !!expected&&!!entry&&entry.id===expected.id&&entry.url===expected.url&&entry.version===expected.version&&

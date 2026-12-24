@@ -734,10 +734,18 @@ test('GAL-B confirmed native thumbnails and video posters survive loss of WebVie
   assert.equal(await engine.retainVerifiedDrimeThumbnails(candidates),4);
   assert.equal(await engine.retainVerifiedDrimeThumbnails(candidates),0);
   assert.equal(bodies.size,4);
+  const gridProof=engine.gridRetentionIdentity(drime);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([{item:drime,blob,epoch:0,current:()=>true,gridProof}]),1);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails([{item:drime,blob,epoch:0,current:()=>true,gridProof}]),0);
+  assert.equal(bodies.size,5);
+  const derived=await engine.nativeGridThumbnailRecord(drime);
+  assert.match(derived.key,/^grid-preview:[a-f0-9]{64}$/);
+  assert.ok(bodies.has(JSON.stringify([drime.accountId,derived.key,'grid-v1','thumbnail'])));
+  assert.notEqual(derived.key,drime.key);
   assert.ok([...bodies.keys()].every(key=>JSON.parse(key)[3]==='thumbnail'));
   assert.equal(lab.photoCache.size,0);assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
   lab.photoCache.clear();lab.dbStores.files.clear();
-  assert.equal((await engine.readOfflineCopyInventory()).native.size,4);
+  assert.equal((await engine.readOfflineCopyInventory()).native.size,5);
   assert.equal((await engine.offlineProgress(records)).thumbnailsReady,2,'video posters do not inflate photo progress');
  }finally{
   restoreGlobals();

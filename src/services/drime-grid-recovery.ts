@@ -46,12 +46,13 @@ function encode(node:HTMLImageElement|HTMLVideoElement):Promise<Blob|null> {
 
 // A photograph already opened by the user can repair a tile beyond the
 // automatic size budget without another network request.
-export async function fromViewer(key:string,node:HTMLImageElement,src:string,generation:number,retain?:(blob:Blob,generation:number)=>void) {
+export async function fromViewer(key:string,node:HTMLImageElement,src:string,generation:number,retain?:(blob:Blob,generation:number)=>void,route?:string) {
   if (!key || !node.complete || !node.isConnected || node.getAttribute('src')!==src ||
       generation!==memory.generation || memory.gridProof(key)) return;
   const blob=await encode(node);
   if (!blob || !node.isConnected || node.getAttribute('src')!==src || generation!==memory.generation) return;
   publish(key,blob,generation);
+  if(route)memory.markGridRoute(key,route,blob,generation);
   if (generation===memory.generation) retain?.(blob,generation);
 }
 

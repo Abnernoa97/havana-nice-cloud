@@ -188,10 +188,11 @@ export default function GalleryThumbnail({
   const recoveringCatalog = localMode === 'offline';
   const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
   const recoveredRoute=!!continuityKey&&!!drimeSessionThumbnailMemory.gridProof(continuityKey,identity);
-  // Only a missing/failed direct derivative, never a verified local hit.
+  // Try the normal direct provider thumbnail first, even without a sidecar.
+  // Only a confirmed failed paint enters the serial recovery lane.
   // A newly attached JPEG changes identity and immediately cancels recovery.
   const repairKey=canReadDirect && normalCandidateSrc===remoteSrc && (nearby||priority||ready) &&
-    (recoveredRoute || failedPreview===identity || (!item.drimeThumbnail && (!item.drimeDisplayPreview || unavailableHd===fallbackKey)))
+    (recoveredRoute || failedPreview===identity)
     ? continuityKey : '';
   useEffect(()=>{
     const node=imageRef.current;
@@ -305,6 +306,10 @@ export default function GalleryThumbnail({
           const decoded=node.getAttribute('src');
           setDecodedSrc(decoded);
           paintedKey.current=decoded===src?continuityKey:'';
+          if(continuityKey&&authenticatedItem&&(!proof||useHd)&&decoded&&decoded===src&&decoded.startsWith('/api/media/')){
+            const generation=drimeSessionThumbnailMemory.generation;
+            void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(continuityKey,node,decoded,generation,(blob,g)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>g===drimeSessionThumbnailMemory.generation),identity)).catch(()=>{});
+          }
           if(authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.accountId===item.accountId&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed&&!authenticatedItem.trashedAt&&!authenticatedItem.driveTrashed)
             observeUploadThumbnail(item);
         }
@@ -323,7 +328,7 @@ export default function GalleryThumbnail({
       onError={()=>{
         if(displayedSrc!==src){paintedKey.current='';setDecodedSrc(null);return;}
         if(repairKey){setDecodedSrc(null);recordDiagnosticAction('thumbnailError');return;}
-        if(canReadDirect&&continuityKey&&nearby&&!useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&
+        if(canReadDirect&&continuityKey&&(nearby||priority||ready)&&!useHd&&(!fallbackKey||unavailableHd===fallbackKey)&&
            src&&src===drimeRemote.url&&!src.startsWith('blob:')){
           setDecodedSrc(null);recordDiagnosticAction('thumbnailError');setFailedPreview(identity);return;
         }

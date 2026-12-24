@@ -1,4 +1,4 @@
-import { MAX_RESPONSE, sameLocalPhotoVersion, isVisibleThumbnailMedia, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord } from './receipt-policy';
+import { MAX_RESPONSE, sameLocalPhotoVersion, isVisibleThumbnailMedia, gridRetentionIdentity, nativeGridThumbnailRecord, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord } from './receipt-policy';
 import { nativePhotoKey } from './native-photo-identity';
 import { readBoundedImageBlob } from './photo-source-validation';
 import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest } from './native-photo-reader-state';
@@ -41,10 +41,21 @@ export async function readNativePhotoBlob(
     if (!authorized || !isVisibleThumbnailMedia(authorized,kind) || !sameLocalPhotoVersion(item, authorized) ||
         authorized.driveModifiedAt !== item.driveModifiedAt || authorized.uploadedAt !== item.uploadedAt)
       return { status: 'miss' };
-    const response = await port.readConfirmedNativePhoto(item, kind);
+    let response = await port.readConfirmedNativePhoto(item, kind);
+    let maxBytes=MAX_RESPONSE;
+    if(!response&&kind==='thumbnail'&&current===nativePhotoReadEpoch()){
+      const proof=gridRetentionIdentity(item);
+      if(proof&&proof===gridRetentionIdentity(authorized)){
+        const derived=await nativeGridThumbnailRecord(item);
+        if(derived&&current===nativePhotoReadEpoch()){
+          response=await port.readConfirmedNativePhoto(derived,'thumbnail');
+          maxBytes=131072;
+        }
+      }
+    }
     if (current !== nativePhotoReadEpoch()) return { status: 'invalidated' };
     if (!response) return { status: 'miss' };
-    const blob = await readBoundedImageBlob(response, MAX_RESPONSE);
+    const blob = await readBoundedImageBlob(response, maxBytes);
     if (current !== nativePhotoReadEpoch()) return { status: 'invalidated' };
     if (blob.type.startsWith('image/') && blob.size > 0) return { status: 'hit', blob };
   } catch { /* The existing browser verifier remains the fallback. */ }

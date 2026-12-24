@@ -1,7 +1,7 @@
 import { subscribeRetentionHandoff, type RetentionMemory, type RetentionMemoryProof } from './thumbnail-retention-handoff';
 import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
-import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
+import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, nativeGridThumbnailRecord, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
 import { verifyPhotoSource, readBoundedImageBlob, verifiedPreparedPhotoResponse } from './photo-source-validation';
 import { nativePhotoKey } from './native-photo-identity';
 
@@ -745,8 +745,7 @@ export async function clearAllOfflineData(): Promise<void> {
 }
 
 
-// A received Drime sidecar is already available. Retain the exact JPEG in
-// the SAME offline store; never accept arbitrary originals or other accounts.
+// Retain exact authenticated JPEGs in the existing store.
 type RetainedDrimePhoto = OfflineMedia & {
   accountId: string; storageProvider?: string; remoteId: string;
   remoteHash?: string; size: number; trashedAt?: string | null; driveTrashed?: boolean;
@@ -795,6 +794,15 @@ export function offerGeneratedDrimePreview(item:RetainedDrimePhoto,blob:Blob,cur
 function offerBoundedPreview(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean,identity:string|null,proof?:Pick<RetentionCandidate,'googleProof'|'gridProof'>):void {
   retentionQueue.offer(identity,{item,blob,current,epoch:copyEpoch,...proof});
 }
+let retainedInventory:{until:number;epoch:number;quota:number;copies:Map<string,number>}|undefined;
+async function retainedNativeInventory(quota:number){
+  if(retainedInventory&&retainedInventory.epoch===copyEpoch&&retainedInventory.quota===quota&&retainedInventory.until>Date.now())return retainedInventory.copies;
+  const epoch=copyEpoch,port=await import('./native-photo-port');
+  await port.alignNativePhotoQuota(quota);
+  const copies=new Map(await port.loadNativePhotoInventory()??[]);
+  retainedInventory={until:Date.now()+60000,epoch,quota,copies};
+  return copies;
+}
 export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void, onRetry?:(candidate:RetentionCandidate)=>void): Promise<number> {
   if (!batch.length) return 0;
   if (writes && !onRetry) { onBusy?.(); return 0; }
@@ -805,12 +813,11 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
     if (!snapshot?.etag || !snapshot.etag.startsWith('"hn-catalog-')) {batch.forEach(candidate=>onRetry?.(candidate));return 0;}
     const records = new Map(snapshot.data.items.map(item => [item.key,item]));
     const nativeWriter=hasConfirmedPhotoWriter();
-    const inventory:OfflineCopyInventory=await (nativeWriter?readOfflineCopyInventory():readBrowserPhotoInventory());
-    const nativeCopies=new Map(inventory.native??[]);
-    if(nativeWriter)await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
+    const inventory=nativeWriter?{all:[],cachedUrls:new Set<string>()}:await readBrowserPhotoInventory();
+    const nativeCopies=nativeWriter?await retainedNativeInventory(settings.maxBytes):new Map<string,number>();
     const cachedUrls = new Set(inventory.cachedUrls);
     const entries = new Map(inventory.all.map(entry=>[entry.id,entry]));
-    const cache = await caches.open(CACHE).catch(error=>{if(!nativeWriter)throw error;return null;});
+    const cache = nativeWriter?null:await caches.open(CACHE);
     let bytes = inventory.all.reduce((sum,entry)=>sum+accountedOfflineReceiptBytes(entry,cachedUrls,location.href),0);
     let saved = 0;
     for (const candidate of batch.slice(0,RETENTION_BATCH)) {
@@ -825,7 +832,8 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
       const grid=gridProof?drimeGridReceipt(item):null;
       const id=grid?.id??idFor(item,'thumbnail'),url=grid?.url??offlinePhotoUrl(item,'thumbnail');
       const old = entries.get(id);
-      const nativeKey=!grid&&nativeWriter?nativePhotoKey(item,'thumbnail'):null;
+      const nativeItem=nativeWriter?(grid?await nativeGridThumbnailRecord(item):item):null;
+      const nativeKey=nativeItem?nativePhotoKey(nativeItem,'thumbnail'):null;
       if(nativeKey&&nativeCopies.has(nativeKey))continue;
       if (!nativeKey&&!grid&&isPreparedOfflineReceipt(item,'thumbnail',old,cachedUrls,location.href)) continue;
       const priorBytes = accountedOfflineReceiptBytes(old,cachedUrls,location.href);
@@ -839,8 +847,8 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
         else if (sha !== item.drimeThumbnail!.sha256) continue;
       }
       if (!stillCurrent()) continue;
-      if(nativeKey){
-        if(await (await import('./native-photo-port')).saveNewNativePhoto(item,'thumbnail',blob,new AbortController().signal)){
+      if(nativeKey&&nativeItem){
+        if(await (await import('./native-photo-port')).saveNewNativePhoto(nativeItem,'thumbnail',blob,new AbortController().signal)){
           nativeCopies.set(nativeKey,blob.size);saved++;inventoryGeneration++;
         }else if(stillCurrent())onRetry?.(candidate);
         continue;

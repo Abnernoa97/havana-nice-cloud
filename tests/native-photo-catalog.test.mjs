@@ -200,6 +200,30 @@ test('native reader recognizes coincident keys in distinct accounts and refuses 
   assert.equal(reads,3);assert.equal(catalogs,1);
 });
 
+test('generated native thumbnail is bound to the exact original and never replaces an official preview',async()=>{
+ const item={key:'drime:fixture',accountId:'drime:primary',storageProvider:'drime',remoteId:'123',remoteHash:'abc',size:100,mimeType:'image/jpeg',uploadedAt:'v1'};
+ const queried=[],blob=new Blob([new Uint8Array([255,216,255,217])],{type:'image/jpeg'});
+ const lab=nativeReaderLab({
+   loadNativePhotoCatalog:async()=>({data:{items:[item]},etag:'"hn-catalog-grid"'}),
+   readConfirmedNativePhoto:async(record,kind)=>{
+     queried.push([record.key,record.uploadedAt,kind]);
+     if(record.key.startsWith('grid-preview:'))return new Response(blob,{headers:{'content-type':'image/jpeg'}});
+   },
+ });
+ const offline={mode:'offline',offlineOptIn:true};
+ const hit=await lab.readNativePhotoBlob(item,'thumbnail',offline);
+ assert.equal(hit.status,'hit');assert.deepEqual(await hit.blob.arrayBuffer(),await blob.arrayBuffer());
+ assert.equal(queried[0][0],item.key);assert.match(queried[1][0],/^grid-preview:[a-f0-9]{64}$/);
+ assert.deepEqual(queried[1].slice(1),['grid-v1','thumbnail']);
+ const key=queried[1][0];
+ assert.equal((await lab.readNativePhotoBlob(item,'preview',offline)).status,'miss');
+ assert.equal((await lab.readNativePhotoBlob({...item,remoteHash:'changed'},'thumbnail',offline)).status,'miss');
+ assert.equal((await lab.readNativePhotoBlob({...item,accountId:'other'},'thumbnail',offline)).status,'miss');
+ lab.resetNativePhotoReader();
+ assert.equal((await lab.readNativePhotoBlob(item,'thumbnail',offline)).status,'hit');
+ assert.equal(queried.at(-1)[0],key);
+ assert.equal(queried.filter(([key])=>key.startsWith('grid-preview:')).length,2);
+});
 test('reset during decoding invalidates native read before exposing bytes', async () => {
   const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
   let started, resume;
