@@ -43,8 +43,7 @@ export interface OfflineProgress {
   autoWifi: boolean;
   lastSyncedAt: string | null;
 }
-// Transfer-only proof. Existing receipt names, versions, cache URLs and
-// database schema are deliberately unchanged across app updates.
+// Transfer-only proof; existing receipt schema stays unchanged.
 export type OfflinePhotoSource = {url:string;hint?:string;expected?:{size:number;sha256:string};preferDisplay?:boolean;fallback?:OfflinePhotoSource};
 
 export async function verifyOfflinePhotoSource(blob:Blob,expected:OfflinePhotoSource['expected']):Promise<boolean>{ return verifyPhotoSource(blob,expected); }
@@ -56,8 +55,7 @@ const DEFAULT_BYTES = 2 * 1024 * 1024 * 1024;
 export { MAX_RESPONSE } from './receipt-policy';
 const DB_VERSION = 1;
 
-// Serialize existing physical writes with opportunistic Drime retention.
-// Cross-tab Web Locks are used when supported; no new storage or network.
+// Serialize photo writes and retention across tabs.
 let writes = 0, copyEpoch = 0, inventoryGeneration = 0;
 export const offlineCopyEpoch=()=>copyEpoch;
 let writeTail: Promise<unknown> = Promise.resolve();
@@ -131,14 +129,16 @@ export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedA
     if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
     return undefined;
   });
-  const nativeEnabled = !stored && typeof window !== 'undefined' && 'HavanaNativePhotos' in window
-    ? await import('./native-photo-port').then(port => port.hasNativePhotoCatalog()).catch(() => false)
-    : false;
+  const native = !stored && typeof window !== 'undefined' && 'HavanaNativePhotos' in window
+    ? await import('./native-photo-port').then(async port => {
+      if (!await port.hasNativePhotoCatalog()) return null;
+      return {quota:(await port.readNativePhotoQuota().catch(()=>null))?.quota};
+    }).catch(()=>null) : null;
   return {
-    enabled: stored?.enabled === true || nativeEnabled,
+    enabled: stored?.enabled === true || native !== null,
     autoWifi: stored?.autoWifi === true,
     maxBytes: [512 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3, 10 * 1024 ** 3].includes(stored?.maxBytes || 0)
-      ? stored!.maxBytes : DEFAULT_BYTES,
+      ? stored!.maxBytes : native?.quota ?? DEFAULT_BYTES,
     lastSyncedAt: stored?.lastSyncedAt ?? null,
   };
 }
@@ -156,8 +156,7 @@ export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: strin
     const saved = await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot, etag);
     if (!saved) throw Error('native_catalog_unconfirmed');
   }
-  // The version and its corresponding data are stored in the SAME atomic IDB
-  // record; it is impossible to answer 304 with an unrelated local catalog.
+  // Store the catalog and its version atomically.
   await setRecord('meta', {
     id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
     etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
@@ -289,29 +288,35 @@ export async function readOfflinePhotoReceiptEvidence(): Promise<readonly {
   return allEntries();
 }
 
+// Web-only reads never scan Android files.
+async function readBrowserPhotoInventory(): Promise<Pick<OfflineCopyInventory,'all'|'cachedUrls'>> {
+  const native = typeof window !== 'undefined' && 'HavanaNativePhotos' in window;
+  const fallback = <T>(value:T) => (error:unknown):T => { if (!native) throw error; return value; };
+  const [all, cachedUrls] = await Promise.all([
+    allEntries().catch(fallback([] as StoredEntry[])),
+    caches.open(CACHE).then(cache=>cache.keys()).then(keys=>new Set(keys.map(request=>request.url)))
+      .catch(fallback(new Set<string>())),
+  ]);
+  return {all, cachedUrls};
+}
+
 export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> {
   const generation = inventoryGeneration;
-  // Two independent local reads begin together, not one after the other.
-  const [all, cachedUrls, native] = await Promise.all([
-    allEntries().catch(error => { if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error; return []; }),
-    (async () => {
-      const cache = await caches.open(CACHE);
-      const cachedUrls = new Set((await cache.keys()).map(request => request.url));
-      return cachedUrls;
-    })().catch(error => { if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error; return new Set<string>(); }),
+  const [browser, native] = await Promise.all([
+    readBrowserPhotoInventory(),
     typeof window !== 'undefined' && 'HavanaNativePhotos' in window
       ? import('./native-photo-port').then(port=>port.loadNativePhotoInventory()) : Promise.resolve(null),
   ]);
-  return {all, cachedUrls, native, generation};
+  return {...browser, native, generation};
 }
 
-export async function recoverNativeOfflineMetadata(inventory:OfflineCopyInventory,current:()=>boolean):Promise<number>{
+export async function recoverNativeOfflineMetadata(inventory:OfflineCopyInventory,current:()=>boolean,maxBytes:number):Promise<number>{
   if (!inventory.native) return 0;
   const epoch=copyEpoch;
   return serializeOfflineWrite(async()=>{
     if(epoch!==copyEpoch||!current())return 0;
     const db=await openDb();
-    try { return await (await import('./native-index-recovery')).recoverNativeOfflineIndex(db,inventory.native!,()=>epoch===copyEpoch&&current()); }
+    try { return await (await import('./native-index-recovery')).recoverNativeOfflineIndex(db,inventory.native!,()=>epoch===copyEpoch&&current(),maxBytes); }
     finally { db.close(); }
   });
 }
@@ -325,7 +330,7 @@ export async function recoverMissingOfflinePhotoReceipts(current:()=>boolean):Pr
     if(!valid())return 0;
     const snapshot=await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();
     if(!valid()||!snapshot?.etag?.startsWith('"hn-catalog-'))return 0;
-    const inventory=await readOfflineCopyInventory();
+    const inventory=await readBrowserPhotoInventory();
     const {recoverOrphanPhotoReceipts}=await import('./orphan-receipts');
     return recoverOrphanPhotoReceipts({items:snapshot.data.items,receipts:inventory.all,
       cachedUrls:inventory.cachedUrls,cache:await caches.open(CACHE),baseHref:location.href,current:valid,
@@ -704,7 +709,7 @@ export async function runOfflinePhotoSync(
   });
 }
 async function clearOfflinePhotoCopiesUnlocked(): Promise<void> {
-  // A confirmed clear must never resurrect an old "last verified" readout.
+  // Invalidate the overview.
   await removeRecord('meta', VERIFIED_OVERVIEW_KEY);
   await removeRecord('meta', 'native-index-v1');
   await caches.delete(CACHE);
@@ -806,7 +811,7 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
     const snapshot = await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();
     if (!snapshot?.etag || !snapshot.etag.startsWith('"hn-catalog-')) return 0;
     const records = new Map(snapshot.data.items.map(item => [item.key,item]));
-    const inventory = await readOfflineCopyInventory();
+    const inventory = await readBrowserPhotoInventory();
     const cachedUrls = new Set(inventory.cachedUrls);
     const entries = new Map(inventory.all.map(entry=>[entry.id,entry]));
     const cache = await caches.open(CACHE);

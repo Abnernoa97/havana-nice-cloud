@@ -168,32 +168,49 @@ test('interrupted chunk transfer aborts without confirming a partial photo', asy
   assert.equal(committed,0);
 });
 
-test('offline gallery opens only account-bound native copies after browser receipts disappear', async () => {
-  const thumbnails = readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
-  const start = thumbnails.indexOf('export async function readLocalPhotoObjectUrl(');
-  const end = thumbnails.indexOf('/** Backwards-compatible thumbnail entry point.',start);
-  const body = stripTypeScriptTypes(thumbnails.slice(start,end),{mode:'strip'})
-    .replace('export async function','async function')
+function nativeReaderLab(port, readBlob = async response => response.blob()) {
+  const source = readFileSync(new URL('../src/features/offline/native-photo-reader.ts',import.meta.url),'utf8');
+  const identity = readFileSync(new URL('../src/features/offline/native-photo-identity.ts',import.meta.url),'utf8');
+  const code = stripTypeScriptTypes(identity+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
+    .replaceAll('export function','function').replaceAll('export async function','async function')
     .replaceAll("import('./native-photo-port')",'Promise.resolve(nativePort)');
-  const item = {key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
-  const response = new Response('native bytes',{headers:{'content-type':'image/jpeg','content-length':'12'}});
-  let reads = 0;
-  const port = {
-    loadNativePhotoCatalog: async () => ({data:{items:[item]},etag:'"hn-catalog-test"'}),
-    readConfirmedNativePhoto: async () => { reads++; return response.clone(); },
-  };
-  const create = new Function('nativePort','window','readBoundedImageBlob','readVerifiedLocalPhoto',
-    'let nativeManifest=null,nativeManifestEpoch=0; const normalPorts={},LOCAL_FIRST_MAX_IMAGE_BYTES=15*1024*1024;'+
-      body+';return readLocalPhotoObjectUrl;');
-  const read = create(port,{HavanaNativePhotos:{}},async reply => reply.blob(),
-    async () => ({status:'unauthorized'}));
-  const options = {createObjectUrl:blob => 'local:'+blob.size};
-  assert.deepEqual(await read(item,'thumbnail',{mode:'offline',offlineOptIn:true},options),
-    {status:'hit',url:'local:12'});
-  assert.equal(reads,1);
-  assert.deepEqual(await read({...item,accountId:'other'},'thumbnail',
-    {mode:'offline',offlineOptIn:true},options),{status:'miss',reason:'unauthorized'});
-  assert.equal(reads,1);
+  return new Function('nativePort','window','readBoundedImageBlob','sameLocalPhotoVersion',
+    'const LOCAL_FIRST_MAX_IMAGE_BYTES=15*1024*1024;'+code+';return {readNativePhotoBlob,resetNativePhotoReader};')(
+    port,{HavanaNativePhotos:{}},readBlob,
+    (a,b)=>a.key===b.key && a.accountId===b.accountId && a.mimeType===b.mimeType &&
+      (a.driveModifiedAt||a.uploadedAt)===(b.driveModifiedAt||b.uploadedAt));
+}
+
+test('native reader recognizes coincident keys in distinct accounts and refuses foreign/stale records', async () => {
+  const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const other={...item,accountId:'other'};
+  const access={mode:'offline',offlineOptIn:true};
+  let reads=0, catalogs=0;
+  const lab=nativeReaderLab({
+    loadNativePhotoCatalog:async()=>{catalogs++;return {data:{items:[item,other]},etag:'"hn-catalog-test"'};},
+    readConfirmedNativePhoto:async()=>{reads++;return new Response('native bytes',{headers:{'content-type':'image/jpeg'}});},
+  });
+  for(const record of [item,other]) {
+    const result=await lab.readNativePhotoBlob(record,'thumbnail',access);
+    assert.equal(result.status,'hit');assert.equal(result.blob.size,12);
+  }
+  for(const record of [{...item,accountId:'foreign'},{...item,uploadedAt:'v2'},{...item,trashedAt:'yes'}])
+    assert.equal((await lab.readNativePhotoBlob(record,'thumbnail',access)).status,'miss');
+  assert.equal((await lab.readNativePhotoBlob(item,'preview',{mode:'authenticated',sessionConfirmed:true,catalogItem:other})).status,'miss');
+  assert.equal((await lab.readNativePhotoBlob(item,'preview',{mode:'authenticated',sessionConfirmed:true,catalogItem:item})).status,'hit');
+  assert.equal(reads,3);assert.equal(catalogs,1);
+});
+
+test('reset during decoding invalidates native read before exposing bytes', async () => {
+  const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
+  let started, resume;
+  const decoding=new Promise(resolve=>{started=resolve;});
+  const release=new Promise(resolve=>{resume=resolve;});
+  const lab=nativeReaderLab({readConfirmedNativePhoto:async()=>new Response('image',{headers:{'content-type':'image/jpeg'}})},
+    async response=>{started();await release;return response.blob();});
+  const pending=lab.readNativePhotoBlob(item,'preview',{mode:'authenticated',sessionConfirmed:true,catalogItem:item});
+  await decoding;lab.resetNativePhotoReader();resume();
+  assert.deepEqual(await pending,{status:'invalidated'});
 });
 
 test('lost WebView settings and catalog restore from opted-in Android inventory', async () => {
@@ -208,12 +225,14 @@ test('lost WebView settings and catalog restore from opted-in Android inventory'
   const data = {folders:[],items:[{key:'saved'}],accounts:[]};
   const nativePort = {
     hasNativePhotoCatalog:async()=>true,
+    readNativePhotoQuota:async()=>({quota:5*1024**3}),
     loadNativePhotoCatalog:async()=>({data,etag:'"hn-catalog-saved"'}),
   };
   const restore = new Function('nativePort','window','getRecord',
     'const DEFAULT_BYTES=512*1024*1024;'+code+';return {offlineSettings,loadOfflineCatalogVersion};')(
     nativePort,{HavanaNativePhotos:{}},async()=>undefined);
   assert.equal((await restore.offlineSettings()).enabled,true);
+  assert.equal((await restore.offlineSettings()).maxBytes,5*1024**3);
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),
     {data,etag:'"hn-catalog-saved"'});
 });

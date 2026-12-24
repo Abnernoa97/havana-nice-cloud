@@ -29,6 +29,7 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
   const offlineOverviewReadRef = useRef(0);
   const receiptRecoveryAttempted = useRef(false);
+  const recoveredNativeInventories = useRef(new WeakSet<OfflineCopyInventory>());
   // One actual inventory read per cold start. Later catalog hydration
   // reprojects the same physical receipts rather than re-scanning 6000+ keys.
   const offlineCopyInventoryRef = useRef<Promise<OfflineCopyInventory> | null>(null);
@@ -87,9 +88,11 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
       }
       let inventory = await inventoryPromise;
       if (readId !== offlineOverviewReadRef.current) return;
-      if (settings.enabled && inventory.native) {
-        const restored = await recoverNativeOfflineMetadata(inventory,()=>readId===offlineOverviewReadRef.current).catch(()=>0);
-        if (restored>0 && readId===offlineOverviewReadRef.current)
+      if (settings.enabled && inventory.native && !recoveredNativeInventories.current.has(inventory)) {
+        const restored = await recoverNativeOfflineMetadata(inventory,()=>readId===offlineOverviewReadRef.current,settings.maxBytes).catch(()=>null);
+        if (readId !== offlineOverviewReadRef.current) return;
+        if (restored !== null) recoveredNativeInventories.current.add(inventory);
+        if (restored && restored>0)
           setOfflineNote(restored+' copias Android reconocidas al recuperar el índice local.');
       }
       if (settings.enabled && !receiptRecoveryAttempted.current &&

@@ -617,3 +617,27 @@ test('full WebView quota does not prevent Android from admitting a verified new 
     else delete globalThis.__nativePhotoBodies;
   }
 });
+
+test('web thumbnail retention and orphan repair never enumerate Android inventory',async()=>{
+  const lab=newLab();lab.install();
+  try{
+    window.HavanaNativePhotos={};
+    const code=strippedOfflineEngineForLab(`
+      export async function saveNativePhotoCatalog(){return true;}
+      export async function loadNativePhotoInventory(){throw Error('unexpected native file scan');}
+    `);
+    const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+    const bytes=new Uint8Array([255,216,11,22,33,255,217]);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+    const blob=new Blob([bytes],{type:'image/jpeg'});
+    const item={...photo('drime:web-only'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'remote-a',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'remote-b',size:bytes.length,sha256:sha}};
+    await engine.changeOfflineSettings({enabled:true});
+    await engine.saveOfflineCatalog({...snapshot,items:[item]},'"hn-catalog-web-only"');
+    assert.equal(await engine.retainVerifiedDrimeThumbnails([{item,blob,epoch:0,current:()=>true}]),1);
+    lab.dbStores.files.clear();
+    assert.equal(await engine.recoverMissingOfflinePhotoReceipts(()=>true),1);
+    assert.equal(lab.dbStores.files.size,1);
+    assert.equal(lab.requests.length,0);
+    await assert.rejects(engine.readOfflineCopyInventory(),/unexpected native file scan/);
+  }finally{restoreGlobals();}
+});

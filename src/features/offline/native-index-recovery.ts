@@ -3,11 +3,11 @@ import { loadNativePhotoCatalog } from './native-photo-port';
 
 type SavedPhoto = {accountId?:string;key:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
 type SavedCatalog = {items:SavedPhoto[];folders:unknown[];accounts:unknown[];google?:unknown};
-type NativeIndex = {id:'native-index-v1';etag:string;rows:[string,number][]};
 
-/** The SQLite receipt and verified private file are authoritative. This IDB
- * projection is disposable metadata; it never masquerades as a Cache receipt. */
-export function projectVerifiedNativeIndex(data:SavedCatalog, etag:string, inventory:ReadonlyMap<string,number>):NativeIndex|null {
+
+/** Rebuild the account- and revision-bound index in memory from native evidence.
+ * Never persist a second index or fabricate a browser Cache receipt. */
+export function projectVerifiedNativeIndex(data:SavedCatalog, etag:string, inventory:ReadonlyMap<string,number>):Map<string,number>|null {
   if (!etag.startsWith('"hn-catalog-') || !Array.isArray(data?.items) ||
       !Array.isArray(data.folders) || !Array.isArray(data.accounts) || data.items.length>100000) return null;
   const valid = new Set<string>();
@@ -22,19 +22,18 @@ export function projectVerifiedNativeIndex(data:SavedCatalog, etag:string, inven
       if (key) valid.add(key);
     }
   }
-  const rows:[string,number][]=[];
+  const index = new Map<string,number>();
   for (const [key,bytes] of inventory) {
-    if (valid.has(key) && Number.isSafeInteger(bytes) && bytes>0 && bytes<=15*1024*1024) rows.push([key,bytes]);
+    if (valid.has(key) && Number.isSafeInteger(bytes) && bytes>0 && bytes<=15*1024*1024) index.set(key,bytes);
   }
-  rows.sort((a,b)=>a[0].localeCompare(b[0]));
-  return {id:'native-index-v1',etag,rows};
+  return index;
 }
 
-/** Rebuild missing or damaged WebView metadata in one transaction. Preserve a
- * different valid browser catalog: the native snapshot may be older. Explicit
- * opt-out also wins. Native inventory is reverified on each physical scan. */
+/** Restore only the WebView metadata that the gallery needs. The verified
+ * native inventory remains the source of truth; there is no durable duplicate.
+ * Preserve a newer browser catalog and explicit opt-out. */
 export async function recoverNativeOfflineIndex(db:IDBDatabase, inventory:ReadonlyMap<string,number>,
-    current:()=>boolean):Promise<number> {
+    current:()=>boolean, maxBytes:number):Promise<number> {
   const saved=await loadNativePhotoCatalog<SavedCatalog>();
   if (!saved || !current()) return 0;
   const index=projectVerifiedNativeIndex(saved.data,saved.etag,inventory);
@@ -54,21 +53,19 @@ export async function recoverNativeOfflineIndex(db:IDBDatabase, inventory:Readon
   try {
     const settings=await read<{enabled?:boolean;maxBytes?:number}>('settings');
     const catalog=await read<{etag?:string;data?:SavedCatalog}>('catalog');
-    const oldIndex=await read<NativeIndex>('native-index-v1');
+    const obsoleteIndex=await read<unknown>('native-index-v1');
     if (!current() || settings?.enabled===false ||
         (catalog?.etag?.startsWith('"hn-catalog-') && catalog.etag!==saved.etag &&
           Array.isArray(catalog.data?.items))) { tx.abort(); await done.catch(()=>{}); return 0; }
     const catalogDamaged=!catalog || catalog.etag!==saved.etag ||
       JSON.stringify(catalog.data)!==JSON.stringify(saved.data);
-    const indexDamaged=!oldIndex || oldIndex.etag!==index.etag ||
-      JSON.stringify(oldIndex.rows)!==JSON.stringify(index.rows);
     if (!settings || settings.enabled!==true)
-      store.put({id:'settings',enabled:true,autoWifi:false,maxBytes:2*1024**3,lastSyncedAt:null});
+      store.put({id:'settings',enabled:true,autoWifi:false,maxBytes,lastSyncedAt:null});
     if (catalogDamaged)
       store.put({id:'catalog',data:saved.data,etag:saved.etag,savedAt:new Date().toISOString()});
-    if (indexDamaged) store.put(index);
+    if (obsoleteIndex !== undefined) store.delete('native-index-v1');
     await done;
-    return catalogDamaged || indexDamaged || !settings ? index.rows.length : 0;
+    return catalogDamaged || !settings || settings.enabled!==true ? index.size : 0;
   } catch (error) {
     try { tx.abort(); } catch { /* Transaction already ended. */ }
     await done.catch(()=>{});
