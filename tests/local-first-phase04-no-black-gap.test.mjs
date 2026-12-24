@@ -117,10 +117,11 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  f=fixture();f.resolve({status:'hit',url:'blob:fast'});await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[null,{identity:'v1',url:'blob:fast'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:fast']);
  assert.deepEqual(f.metrics,[['drime','thumbnail-local-wait','local',0]]);
  f=fixture();f.cleanup();assert.equal(f.timers.size,0);f.resolve({status:'hit',url:'blob:old'});await settle();assert.deepEqual(f.revoked,['blob:old']);assert.deepEqual(f.updates,[null]);
- for(const [mode,drime,allowed] of [['offline',true,true],['online',false,true],['pending',true,false]]){
+ for(const [mode,drime,allowed] of [['offline',true,true],['pending',true,false]]){
   f=fixture(mode,drime,allowed);assert.equal(f.timers.size,0);f.tick();assert.deepEqual(f.updates,drime&&allowed?[null]:[]);
   assert.equal(f.reads,allowed?1:0);f.cleanup?.();
  }
+ f=fixture('online',false,true);assert.equal(f.timers.size,1);f.tick();f.resolve({status:'hit',url:'blob:google'});await settle();assert.deepEqual(f.updates,[{identity:'v1',url:null},{identity:'v1',url:'blob:google'}]);f.cleanup();
  f=fixture('offline',true,true,undefined,true);assert.equal(f.timers.size,1);f.tick();assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.cleanup();
  f=fixture('offline');f.resolve({status:'miss'});await settle();assert.deepEqual(f.kinds,['thumbnail','preview']);assert.deepEqual(f.updates,[null,{identity:'v1',url:'blob:preview'}]);f.cleanup();assert.deepEqual(f.revoked,['blob:preview']);
  f=fixture();f.reject(Error('read failed'));await settle();assert.equal(f.timers.size,0);assert.deepEqual(f.updates,[null,{identity:'v1',url:null}]);f.cleanup();
@@ -223,7 +224,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
  function fixture(fails,gate=Promise.resolve()){
   const timers=[],calls=[];let epoch=0;
-  const api=factory((fn,ms)=>{assert.equal(ms,100);timers.push(fn);return timers.length;})(()=>epoch,async(batch,retry)=>{
+  const api=factory((fn,ms)=>{assert.ok(ms>=100&&ms<=30000);timers.push(fn);return timers.length;})(()=>epoch,async(batch,retry)=>{
     await gate;
     const live=batch.filter(x=>x.epoch===epoch&&x.current());
     if(live.length)calls.push(live.map(x=>x.item.key));
@@ -231,15 +232,17 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
     return 0;
   });
   const blob=new Blob(['JPEG'],{type:'image/jpeg'});
-  return {timers,calls,add:(key,current=()=>true)=>api.offer(key,{item:{key},blob,current,epoch}),revoke:()=>epoch++,async tick(){timers.shift()?.();await settle();}};
+  return {timers,calls,add:(key,current=()=>true,google=false)=>api.offer(key,{item:{key},blob,current,epoch,...(google?{googleProof:key}:{})}),revoke:()=>epoch++,async tick(){timers.shift()?.();await settle();}};
  }
- let f=fixture(()=>true);f.add('a');f.add('a');assert.equal(f.timers.length,1);
- await f.tick();await f.tick();await f.tick();assert.deepEqual(f.calls,[['a'],['a'],['a']]);assert.equal(f.timers.length,0);
+ let f=fixture(n=>n<5);f.add('a');f.add('a');assert.equal(f.timers.length,1);
+ for(let i=0;i<5;i++)await f.tick();assert.deepEqual(f.calls,Array(5).fill(['a']));assert.equal(f.timers.length,0);
  f=fixture(n=>n===1);f.add('a');await f.tick();await f.tick();assert.equal(f.calls.length,2);assert.equal(f.timers.length,0);
  f=fixture(()=>false);f.add('a');await f.tick();assert.equal(f.calls.length,1);assert.equal(f.timers.length,0);
  f=fixture(()=>true);let authorized=true;f.add('a',()=>authorized);authorized=false;await f.tick();assert.equal(f.calls.length,0);
  f=fixture(()=>true);f.add('a');f.revoke();await f.tick();assert.equal(f.calls.length,0);
  f=fixture(()=>false);for(let i=0;i<30;i++)f.add(String(i));await f.tick();await f.tick();assert.deepEqual(f.calls.map(x=>x.length),[16,14]);assert.equal(f.timers.length,0);
+ f=fixture(()=>false);for(let i=0;i<750;i++){f.add('d'+i);f.add('g'+i,()=>true,true);}
+ while(f.timers.length)await f.tick();assert.equal(f.calls.flat().length,1500);assert.equal(new Set(f.calls.flat()).size,1500);assert.ok(f.calls.every(batch=>batch.length<=16));
  let release;let writer=new Promise(resolve=>{release=resolve;});
  f=fixture(()=>false,writer);f.add('a');await f.tick();assert.equal(f.calls.length,0);assert.equal(f.timers.length,0);
  f.add('b');assert.equal(f.timers.length,0,'one wait while local writer is busy');

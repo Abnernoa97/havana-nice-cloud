@@ -14,6 +14,7 @@ export interface LocalPhotoRecord {
   uploadedAt: string;
   driveModifiedAt?: string | null;
   trashedAt?: string | null;
+  driveTrashed?: boolean;
 }
 
 export type LocalPhotoAccess =
@@ -50,7 +51,12 @@ export function isVisiblePhoto(record: LocalPhotoRecord): boolean {
   return typeof record?.key === 'string' && record.key.length > 0 &&
     typeof record.accountId === 'string' && record.accountId.length > 0 &&
     record.mimeType?.startsWith('image/') === true &&
-    !record.trashedAt;
+    !record.trashedAt && !record.driveTrashed;
+}
+
+export function isVisibleThumbnailMedia(record:LocalPhotoRecord,kind:LocalPhotoKind):boolean {
+  return isVisiblePhoto(record) || (kind==='thumbnail' && !!record?.key && !!record.accountId &&
+    record.mimeType?.startsWith('video/')===true && !record.trashedAt && !record.driveTrashed);
 }
 
 /** A generated local gallery image is display-only, never an official
@@ -59,7 +65,7 @@ export function isVisiblePhoto(record: LocalPhotoRecord): boolean {
 type GridOriginal = OfflineMedia & {accountId?:string;storageProvider?:string;remoteId?:string;remoteHash?:string;size?:number;sha256Checksum?:string;trashedAt?:string|null;driveTrashed?:boolean};
 export function drimeGridReceipt(item:GridOriginal) {
   if(item.storageProvider!=='drime'||item.accountId!=='drime:primary'||!item.key.startsWith('drime:')||
-     !item.mimeType.startsWith('image/')||item.trashedAt||item.driveTrashed||
+     !/^(image|video)\//.test(item.mimeType)||item.trashedAt||item.driveTrashed||
      !/^[1-9][0-9]{0,15}$/.test(item.remoteId||'')||!Number.isSafeInteger(Number(item.remoteId))||
      !/^[A-Za-z0-9_-]{1,512}$/.test(item.remoteHash||'')||!Number.isSafeInteger(item.size)||Number(item.size)<=0)return null;
   return {id:'grid-preview:'+item.key,url:'/__hn_private_grid_preview/'+encodeURIComponent(item.key),
@@ -154,10 +160,11 @@ export function planOfflineReconciliation(
   const wanted = new Map<string, { url: string; version: string }>();
   let photoCount = 0;
   for (const item of items) {
-    if (!item.mimeType.startsWith('image/')) continue;
-    photoCount++;
+    if (!/^(image|video)\//.test(item.mimeType)) continue;
+    if(item.mimeType.startsWith('image/'))photoCount++;
     const grid=drimeGridReceipt(item);if(grid)wanted.set(grid.id,grid);
     for (const kind of ['thumbnail', 'preview'] as const) {
+      if(kind==='preview'&&!item.mimeType.startsWith('image/'))continue;
       wanted.set(idFor(item, kind), {url:offlinePhotoUrl(item, kind),version:versionFor(item)});
     }
   }
@@ -173,11 +180,12 @@ export function planOfflineReconciliation(
   const confirmedPaths = new Map<string, {url: string; version: string}>();
   for (const item of confirmed?.deleted ?? []) {
     const local = saved.get(item.key);
-    if (!item.key || !item.accountId || !item.mimeType.startsWith('image/') ||
+    if (!item.key || !item.accountId || !/^(image|video)\//.test(item.mimeType) ||
         !local || local.accountId !== item.accountId ||
         local.mimeType !== item.mimeType || versionFor(local) !== versionFor(item)) continue;
     const grid=drimeGridReceipt(local);if(grid)confirmedPaths.set(grid.id,grid);
     for (const kind of ['thumbnail', 'preview'] as const) {
+      if(kind==='preview'&&!item.mimeType.startsWith('image/'))continue;
       confirmedPaths.set(idFor(item, kind), {url: offlinePhotoUrl(item, kind), version: versionFor(item)});
     }
   }

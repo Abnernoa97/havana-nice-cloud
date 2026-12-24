@@ -88,8 +88,14 @@ snapshot={data:{items:[image]}};
 // Do not return a trash item even if its receipt/cache remain for restoration.
 const trashed={...image,trashedAt:'2026-10-05T00:00:00Z'};
 assert.equal((await lookup(trashed,'thumbnail',authenticated(trashed))).status,'unsupported');
-// Never make videos (or originals) eligible for the derived-photo reader.
-assert.equal((await lookup({...image,mimeType:'video/mp4'},'thumbnail',authenticated({...image,mimeType:'video/mp4'}))).status,'unsupported');
+// Video posters are allowed, not video bodies or originals.
+const video={...image,mimeType:'video/mp4'};
+assert.equal((await lookup(video,'thumbnail',authenticated(video))).status,'unauthorized');
+snapshot={data:{items:[video]}};
+assert.equal((await lookup(video,'thumbnail',authenticated(video))).status,'hit');
+assert.equal((await lookup(video,'thumbnail',offline)).status,'hit');
+assert.equal((await lookup(video,'preview',authenticated(video))).status,'unsupported');
+snapshot={data:{items:[image]}};
 assert.equal((await lookup(image,'content',authenticated(image))).status,'unsupported');
 
 // Opt-in is required even if a copy and catalog happen to remain on device.
@@ -134,7 +140,7 @@ assert.equal(writes,0);
 assert(sameLocalPhotoVersion({...image},image));
 assert(!sameLocalPhotoVersion(otherAccount,image));
 assert(!sameLocalPhotoVersion(changed,image));
-console.log('PASS: existing cache namespace and URLs; online/offline authorization; account/version/receipt match; missing/bad cache fallback; no video/original; read-only local access; confirmed mutation handled by canonical offline motor.');
+console.log('PASS: existing cache namespace and URLs; online/offline authorization; account/version/receipt match; missing/bad cache fallback; no video body/original; read-only local access; confirmed mutation handled by canonical offline motor.');
 
 // Native pilot still requires the exact existing opt-in, catalog and receipt;
 // a missing/corrupt/busy native copy keeps the previous browser lookup.

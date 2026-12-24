@@ -754,7 +754,7 @@ type RetainedDrimePhoto = OfflineMedia & {
 function drimeCopyIdentity(item: RetainedDrimePhoto): string | null {
   const thumb = item.drimeThumbnail;
   if (item.storageProvider !== 'drime' || item.accountId !== 'drime:primary' ||
-      !item.key.startsWith('drime:') || !item.mimeType.startsWith('image/') ||
+      !item.key.startsWith('drime:') || !/^(image|video)\//.test(item.mimeType) ||
       item.trashedAt || item.driveTrashed || !item.remoteId || !item.remoteHash ||
       !thumb || !Number.isSafeInteger(thumb.size) || thumb.size < 4 || thumb.size > 131072 ||
       !/^[a-f0-9]{64}$/.test(thumb.sha256)) return null;
@@ -775,7 +775,7 @@ export async function reusableDrimeOfflinePreview(item:OfflineMedia,receipt:Stor
 export function googleThumbnailProof(item:RetainedDrimePhoto):string|null {
   if ((item.storageProvider!==undefined&&item.storageProvider!=='google-drive')||
       item.key.startsWith('drime:')||item.accountId==='drime:primary'||!item.accountId||
-      !item.remoteId||!item.driveModifiedAt||!item.mimeType.startsWith('image/')||
+      !item.remoteId||!item.driveModifiedAt||!/^(image|video)\//.test(item.mimeType)||
       item.trashedAt||item.driveTrashed) return null;
   return encodeURIComponent(JSON.stringify([item.key,item.accountId,item.remoteId,item.driveModifiedAt]));
 }
@@ -801,12 +801,15 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
     const settings = await offlineSettings();
     if (!settings.enabled) return 0;
     const snapshot = await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();
-    if (!snapshot?.etag || !snapshot.etag.startsWith('"hn-catalog-')) return 0;
+    if (!snapshot?.etag || !snapshot.etag.startsWith('"hn-catalog-')) {batch.forEach(candidate=>onRetry?.(candidate));return 0;}
     const records = new Map(snapshot.data.items.map(item => [item.key,item]));
-    const inventory = await readBrowserPhotoInventory();
+    const nativeWriter=hasConfirmedPhotoWriter();
+    const inventory:OfflineCopyInventory=await (nativeWriter?readOfflineCopyInventory():readBrowserPhotoInventory());
+    const nativeCopies=new Map(inventory.native??[]);
+    if(nativeWriter)await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
     const cachedUrls = new Set(inventory.cachedUrls);
     const entries = new Map(inventory.all.map(entry=>[entry.id,entry]));
-    const cache = await caches.open(CACHE);
+    const cache = await caches.open(CACHE).catch(error=>{if(!nativeWriter)throw error;return null;});
     let bytes = inventory.all.reduce((sum,entry)=>sum+accountedOfflineReceiptBytes(entry,cachedUrls,location.href),0);
     let saved = 0;
     for (const candidate of batch.slice(0,RETENTION_BATCH)) {
@@ -821,9 +824,11 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
       const grid=gridProof?drimeGridReceipt(item):null;
       const id=grid?.id??idFor(item,'thumbnail'),url=grid?.url??offlinePhotoUrl(item,'thumbnail');
       const old = entries.get(id);
-      if (!grid&&isPreparedOfflineReceipt(item,'thumbnail',old,cachedUrls,location.href)) continue;
+      const nativeKey=!grid&&nativeWriter?nativePhotoKey(item,'thumbnail'):null;
+      if(nativeKey&&nativeCopies.has(nativeKey))continue;
+      if (!nativeKey&&!grid&&isPreparedOfflineReceipt(item,'thumbnail',old,cachedUrls,location.href)) continue;
       const priorBytes = accountedOfflineReceiptBytes(old,cachedUrls,location.href);
-      if (bytes-priorBytes+blob.size > settings.maxBytes) continue;
+      if (!nativeKey&&bytes-priorBytes+blob.size > settings.maxBytes) continue;
       const body = new Uint8Array(await blob.arrayBuffer());
       if (body[0]!==255 || body[1]!==216 || body.at(-2)!==255 || body.at(-1)!==217) continue;
       let gridSha256:string|undefined;
@@ -833,6 +838,13 @@ export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCan
         else if (sha !== item.drimeThumbnail!.sha256) continue;
       }
       if (!stillCurrent()) continue;
+      if(nativeKey){
+        if(await (await import('./native-photo-port')).saveNewNativePhoto(item,'thumbnail',blob,new AbortController().signal)){
+          nativeCopies.set(nativeKey,blob.size);saved++;inventoryGeneration++;
+        }else if(stillCurrent())onRetry?.(candidate);
+        continue;
+      }
+      if(!cache){onRetry?.(candidate);continue;}
       const capacity = await getOriginWriteCapacity(blob.size);
       if (capacity.reason === 'origin-quota' || !stillCurrent()) continue;
       const previous = old?.url === url ? await cache.match(url) : undefined;
@@ -881,24 +893,26 @@ export function subscribeThumbnailRetention(src:string,item:RetainedDrimePhoto,m
   const google=typeof proof==='string',expected=item.drimeThumbnail,generation=memory.generation;
   if(!google&&!expected)return;
   const url=new URL(src,location.href).href;
-  let active=true;
-  const current=()=>generation===memory.generation;
+  let active=true,expiry:ReturnType<typeof setTimeout>|undefined;
+  const epoch=copyEpoch;
+  const current=()=>generation===memory.generation&&epoch===copyEpoch;
+  const stop=()=>{active=false;clearTimeout(expiry);navigator.serviceWorker.removeEventListener('message',receive);};
   const receive=(event:MessageEvent)=>{
     const data=event.data;
     if(!active||!current()||data?.type!==(google?'hn-google-thumbnail':'hn-drime-image')||
        data.url!==url||!(data.blob instanceof Blob))return;
     const blob=data.blob as Blob;
     if(typeof proof==='string'){
-      if(data.proof===proof)offerVerifiedGoogleThumbnail(item,blob,proof,current);
+      if(data.proof===proof){offerVerifiedGoogleThumbnail(item,blob,proof,current);stop();}
       return;
     }
     if(!expected||blob.type!=='image/jpeg'||blob.size!==expected.size)return;
     void (async()=>{
       if(!await verifyPhotoSource(blob,expected)||!active||!current())return;
       memory.put(proof,blob,generation);
-      offerVerifiedDrimeThumbnail(item,blob,current);
+      offerVerifiedDrimeThumbnail(item,blob,current);stop();
     })().catch(()=>{});
   };
   navigator.serviceWorker.addEventListener('message',receive);
-  return()=>{active=false;navigator.serviceWorker.removeEventListener('message',receive);};
+  return()=>{if(active&&!expiry)expiry=setTimeout(stop,10_000);};
 }

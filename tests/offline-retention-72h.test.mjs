@@ -705,3 +705,43 @@ test('native sync migrates verified browser bodies without network and never tre
     if(originalBodies)Object.defineProperty(globalThis,'__nativeMigrationBodies',originalBodies);else delete globalThis.__nativeMigrationBodies;
   }
 });
+
+test('GAL-B confirmed native thumbnails and video posters survive loss of WebView cache for both providers',async()=>{
+ const lab=newLab();lab.install();
+ const oldBridge=Object.getOwnPropertyDescriptor(globalThis,'HavanaNativeUploads');
+ const oldBodies=Object.getOwnPropertyDescriptor(globalThis,'__galleryNativeBodies');
+ try{
+  const bodies=new Map();setSyntheticGlobal('__galleryNativeBodies',bodies);
+  setSyntheticGlobal('HavanaNativeUploads',{supportsConfirmedPhotoWrites:()=>true});window.HavanaNativePhotos={};
+  const code=strippedOfflineEngineForLab(`
+   export async function saveNativePhotoCatalog(){return true;}
+   export async function alignNativePhotoQuota(){}
+   export async function loadNativePhotoInventory(){return new Map([...globalThis.__galleryNativeBodies].map(([key,blob])=>[key,blob.size]));}
+   export async function saveNewNativePhoto(item,kind,blob){
+     globalThis.__galleryNativeBodies.set(JSON.stringify([item.accountId,item.key,item.driveModifiedAt||item.uploadedAt||'1',kind]),blob);return true;
+   }
+  `);
+  const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  const bytes=new Uint8Array([255,216,11,22,33,255,217]),blob=new Blob([bytes],{type:'image/jpeg'});
+  const sha=Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+  const google={...photo('google-gallery'),remoteId:'g1',storageProvider:'google-drive',driveModifiedAt:'2026-11-04T00:00:00Z'};
+  const drime={...photo('drime:gallery'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'remote-a',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'remote-b',size:bytes.length,sha256:sha}};
+  const records=[google,drime,{...google,key:'google-video',remoteId:'g2',mimeType:'video/mp4'},{...drime,key:'drime:video',remoteId:'3',mimeType:'video/mp4'}];
+  await engine.changeOfflineSettings({enabled:true});
+  await engine.saveOfflineCatalog({...snapshot,items:records},'"hn-catalog-gallery-native"');
+  navigator.storage={estimate:async()=>({usage:1024**3,quota:1024**3})};
+  const candidates=records.map(item=>({item,blob,epoch:0,current:()=>true,...(item.storageProvider==='google-drive'?{googleProof:engine.googleThumbnailProof(item)}:{})}));
+  assert.equal(await engine.retainVerifiedDrimeThumbnails(candidates),4);
+  assert.equal(await engine.retainVerifiedDrimeThumbnails(candidates),0);
+  assert.equal(bodies.size,4);
+  assert.ok([...bodies.keys()].every(key=>JSON.parse(key)[3]==='thumbnail'));
+  assert.equal(lab.photoCache.size,0);assert.equal(lab.dbStores.files.size,0);assert.equal(lab.requests.length,0);
+  lab.photoCache.clear();lab.dbStores.files.clear();
+  assert.equal((await engine.readOfflineCopyInventory()).native.size,4);
+  assert.equal((await engine.offlineProgress(records)).thumbnailsReady,2,'video posters do not inflate photo progress');
+ }finally{
+  restoreGlobals();
+  if(oldBridge)Object.defineProperty(globalThis,'HavanaNativeUploads',oldBridge);else delete globalThis.HavanaNativeUploads;
+  if(oldBodies)Object.defineProperty(globalThis,'__galleryNativeBodies',oldBodies);else delete globalThis.__galleryNativeBodies;
+ }
+});

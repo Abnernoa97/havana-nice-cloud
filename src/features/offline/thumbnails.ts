@@ -121,7 +121,14 @@ export async function readLocalPhotoObjectUrl(
     }
   }
   const result = await readVerifiedLocalPhoto(item, kind, access, options.ports ?? normalPorts);
-  if (result.status !== 'hit') return { status: 'miss', reason: result.status };
+  if (result.status !== 'hit') {
+    if(kind==='thumbnail'&&!options.ports&&['not-prepared','missing','stale'].includes(result.status)){
+      const epoch=nativePhotoReadEpoch();
+      const generated=await readGeneratedDrimePreview(item,()=>epoch===nativePhotoReadEpoch(),{...normalPorts,matchPhoto:browserLocalCachePorts.matchPhoto},access.mode==='offline'&&access.offlineOptIn);
+      if(generated&&epoch===nativePhotoReadEpoch())return {status:'hit',url:(options.createObjectUrl??URL.createObjectURL)(generated)};
+    }
+    return { status: 'miss', reason: result.status };
+  }
   try {
     // Do not materialize an oversized or corrupt cached body before rejecting it.
     const blob = await readBoundedImageBlob(result.response,result.expectedBytes);

@@ -12,7 +12,7 @@
  */
 
 import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl, offlineCopyEpoch } from './engine';
-import { drimeGridReceipt, matchingDrimeGridReceipt, sameLocalPhotoVersion, isVisiblePhoto, type LocalPhotoKind, type LocalPhotoRecord, type LocalPhotoAccess } from './receipt-policy';
+import { drimeGridReceipt, matchingDrimeGridReceipt, sameLocalPhotoVersion, isVisibleThumbnailMedia, type LocalPhotoKind, type LocalPhotoRecord, type LocalPhotoAccess } from './receipt-policy';
 export { sameLocalPhotoVersion };
 export type { LocalPhotoKind, LocalPhotoRecord, LocalPhotoAccess };
 import { readBoundedImageBlob, verifyPhotoSource } from './photo-source-validation';
@@ -103,12 +103,12 @@ export async function readVerifiedLocalPhoto(
   access: LocalPhotoAccess,
   ports: LocalCacheReadPorts = browserLocalCachePorts,
 ): Promise<LocalPhotoLookup> {
-  if (!isVisiblePhoto(item)) return { status: 'unsupported' };
+  if (!isVisibleThumbnailMedia(item,kind)) return { status: 'unsupported' };
   if (kind !== 'thumbnail' && kind !== 'preview') return { status: 'unsupported' };
 
   if (access.mode === 'authenticated') {
     if (access.sessionConfirmed !== true ||
-        !isVisiblePhoto(access.catalogItem) ||
+        !isVisibleThumbnailMedia(access.catalogItem,kind) ||
         !sameLocalPhotoVersion(item, access.catalogItem)) {
       return { status: 'unauthorized' };
     }
@@ -127,7 +127,7 @@ export async function readVerifiedLocalPhoto(
     const verified = ports.findSnapshotItem
       ? ports.findSnapshotItem(snapshot, item.key)
       : snapshot?.data?.items?.find(x => x.key === item.key);
-    if (!verified || !isVisiblePhoto(verified) || !sameLocalPhotoVersion(item, verified)) {
+    if (!verified || !isVisibleThumbnailMedia(verified,kind) || !sameLocalPhotoVersion(item, verified)) {
       return { status: 'unauthorized' };
     }
 
@@ -201,9 +201,9 @@ export const browserLocalCachePorts: LocalCacheReadPorts = {
 
 /** The generated preview reader uses only the existing private ports.
  * It never claims an official receipt or reaches the provider. */
-export async function readGeneratedDrimePreview(item:LocalPhotoRecord,current:()=>boolean,ports:LocalCacheReadPorts=browserLocalCachePorts):Promise<Blob|null>{
+export async function readGeneratedDrimePreview(item:LocalPhotoRecord,current:()=>boolean,ports:LocalCacheReadPorts=browserLocalCachePorts,offlineOptIn=false):Promise<Blob|null>{
   const grid=drimeGridReceipt(item),epoch=offlineCopyEpoch();
-  const valid=()=>epoch===offlineCopyEpoch()&&current()&&navigator.onLine!==false;
+  const valid=()=>epoch===offlineCopyEpoch()&&current()&&(offlineOptIn||navigator.onLine!==false);
   if(!grid||!valid())return null;
   try{
     const receipt=await ports.readReceipt(grid.id);

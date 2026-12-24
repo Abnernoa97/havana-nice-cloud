@@ -3,7 +3,7 @@
 // and physical writes. No network, React or database dependency here.
 export type QueuedRetentionCandidate<T> = {item:T;blob:Blob;current:()=>boolean;epoch:number;retries?:number;googleProof?:string;gridProof?:string};
 export const RETENTION_BATCH=16;
-const DRIME_RETENTION_CAPACITY=512;
+const MAX_RETRY_DELAY=30_000;
 export function createThumbnailRetentionQueue<T>(epoch:()=>number,write:(batch:readonly QueuedRetentionCandidate<T>[],retry:(candidate:QueuedRetentionCandidate<T>)=>void)=>Promise<number>){
   type Candidate=QueuedRetentionCandidate<T>;
   const pending=new Map<string,Candidate>();
@@ -12,6 +12,9 @@ export function createThumbnailRetentionQueue<T>(epoch:()=>number,write:(batch:r
   function prune(){for(const [key,candidate] of pending)if(!valid(candidate))pending.delete(key);}
   function schedule():void{
     if(waiting||timer!==undefined||!pending.size)return;
+    let retries=9;
+    for(const candidate of pending.values()){retries=Math.min(retries,candidate.retries??0);if(!retries)break;}
+    const delay=retries===0?100:Math.min(MAX_RETRY_DELAY,100*2**Math.min(retries,9));
     timer=setTimeout(()=>{
       timer=undefined;
       prune();
@@ -26,24 +29,17 @@ export function createThumbnailRetentionQueue<T>(epoch:()=>number,write:(batch:r
             if(pending.get(key)!==candidate)continue;
             pending.delete(key);
             if(!failed.has(candidate)||!valid(candidate))continue;
-            if((candidate.retries??0)<2)pending.set(key,{...candidate,retries:(candidate.retries??0)+1});
-            else console.warn('thumbnail retention: retry exhausted');
+            pending.set(key,{...candidate,retries:Math.min(9,(candidate.retries??0)+1)});
           }
           waiting=false;schedule();
         });
-    },100);
+    },delay);
   }
   return {
     offer(identity:string|null,candidate:Candidate):void{
       const {blob}=candidate;
       if(!identity||!valid(candidate)||blob.type!=='image/jpeg'||blob.size<4||blob.size>131072)return;
-      prune();
-      if(pending.has(identity))return;
-      let count=0;
-      for(const value of pending.values())if(!!value.googleProof===!!candidate.googleProof)count++;
-      if(count>=(candidate.googleProof?16:DRIME_RETENTION_CAPACITY)){
-        console.warn('thumbnail retention: full');return;
-      }
+      if(pending.has(identity)&&valid(pending.get(identity)!))return;
       pending.set(identity,candidate);schedule();
     },
   };
