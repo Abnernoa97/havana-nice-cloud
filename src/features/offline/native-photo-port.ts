@@ -1,5 +1,7 @@
 import { PHOTO_CACHE_NAME } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
+import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
+import type { LocalPhotoAccess } from './cache';
 type LocalPhotoKind = 'thumbnail' | 'preview';
 type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
@@ -210,6 +212,10 @@ async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blo
 
 export async function readConfirmedNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind): Promise<Response | undefined> {
   return item.accountId ? readNativePhoto({...item,accountId:item.accountId}, kind, -1) : undefined;
+}
+
+export function readNativePhotoBlob(item:LocalPhotoRecord,kind:LocalPhotoKind,access:LocalPhotoAccess) {
+  return verifiedNativePhotoBlob(item,kind,access,{loadNativePhotoCatalog,readConfirmedNativePhoto});
 }
 
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {

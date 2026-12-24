@@ -171,11 +171,11 @@ test('interrupted chunk transfer aborts without confirming a partial photo', asy
 function nativeReaderLab(port, readBlob = async response => response.blob()) {
   const source = readFileSync(new URL('../src/features/offline/native-photo-reader.ts',import.meta.url),'utf8');
   const identity = readFileSync(new URL('../src/features/offline/native-photo-identity.ts',import.meta.url),'utf8');
-  const code = stripTypeScriptTypes(identity+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
-    .replaceAll('export function','function').replaceAll('export async function','async function')
-    .replaceAll("import('./native-photo-port')",'Promise.resolve(nativePort)');
+  const state = readFileSync(new URL('../src/features/offline/native-photo-reader-state.ts',import.meta.url),'utf8');
+  const code = stripTypeScriptTypes(identity+'\n'+state.replace(/^import .*$/gm,'')+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
+    .replaceAll('export function','function').replaceAll('export async function','async function').replaceAll('export const','const');
   return new Function('nativePort','window','readBoundedImageBlob','sameLocalPhotoVersion',
-    'const LOCAL_FIRST_MAX_IMAGE_BYTES=15*1024*1024;'+code+';return {readNativePhotoBlob,resetNativePhotoReader};')(
+    'const LOCAL_FIRST_MAX_IMAGE_BYTES=15*1024*1024;'+code+';return {readNativePhotoBlob:(item,kind,access)=>readNativePhotoBlob(item,kind,access,nativePort),resetNativePhotoReader};')(
     port,{HavanaNativePhotos:{}},readBlob,
     (a,b)=>a.key===b.key && a.accountId===b.accountId && a.mimeType===b.mimeType &&
       (a.driveModifiedAt||a.uploadedAt)===(b.driveModifiedAt||b.uploadedAt));
@@ -235,4 +235,32 @@ test('lost WebView settings and catalog restore from opted-in Android inventory'
   assert.equal((await restore.offlineSettings()).maxBytes,5*1024**3);
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),
     {data,etag:'"hn-catalog-saved"'});
+});
+
+test('Android reader stays in the existing lazy port and catalog invalidation wins during module load', async()=>{
+  const source=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+  const start=source.indexOf('export async function readLocalPhotoObjectUrl(');
+  const end=source.indexOf('/** Backwards-compatible thumbnail entry point.',start);
+  const js=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'})
+    .replace('export async function','async function')
+    .replaceAll("import('./native-photo-port')",'loadPort()');
+  assert.doesNotMatch(source,/from '\.\/native-photo-reader';/);
+  const portSource=readFileSync(new URL('../src/features/offline/native-photo-port.ts',import.meta.url),'utf8');
+  assert.match(portSource,/from '\.\/native-photo-reader';/);
+  let epoch=0,loads=0,reads=0,release;
+  const pending=new Promise(resolve=>{release=resolve;});
+  const host={};
+  const lab=new Function('window','nativePhotoReadEpoch','loadPort','readVerifiedLocalPhoto','normalPorts',
+    js+';return readLocalPhotoObjectUrl;')(host,()=>epoch,()=>{loads++;return pending;},
+      async()=>({status:'missing'}),{});
+  const item={key:'photo',accountId:'a',mimeType:'image/jpeg',uploadedAt:'v1'};
+  const access={mode:'offline',offlineOptIn:true};
+  assert.deepEqual(await lab(item,'thumbnail',access),{status:'miss',reason:'missing'});
+  assert.equal(loads,0,'PWA must not request the Android module');
+  host.HavanaNativePhotos={};
+  const result=lab(item,'thumbnail',access);
+  epoch++;
+  release({readNativePhotoBlob:async()=>{reads++;return {status:'miss'};}});
+  assert.deepEqual(await result,{status:'miss',reason:'catalog-changed'});
+  assert.equal(reads,0,'logout or a catalog change invalidates pending lazy loads');
 });

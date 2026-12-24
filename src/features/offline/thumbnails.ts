@@ -20,7 +20,7 @@ import {
   type LocalPhotoRecord,
 } from './cache';
 import { readBoundedImageBlob } from './photo-source-validation';
-import { readNativePhotoBlob, resetNativePhotoReader } from './native-photo-reader';
+import { nativePhotoReadEpoch, resetNativePhotoReader } from './native-photo-reader-state';
 
 export type ThumbnailObjectUrlResult =
   | { status: 'hit'; url: string }
@@ -109,10 +109,13 @@ export async function readLocalPhotoObjectUrl(
     createObjectUrl?: (blob: Blob) => string;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
-  if (!options.ports) {
-    const native = await readNativePhotoBlob(item, kind, access);
-    if (native.status === 'invalidated') return { status: 'miss', reason: 'catalog-changed' };
-    if (native.status === 'hit') {
+  if (!options.ports && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    const current = nativePhotoReadEpoch();
+    const port = await import('./native-photo-port').catch(() => null);
+    if (current !== nativePhotoReadEpoch()) return {status:'miss',reason:'catalog-changed'};
+    const native = await port?.readNativePhotoBlob(item,kind,access);
+    if (current !== nativePhotoReadEpoch() || native?.status === 'invalidated') return {status:'miss',reason:'catalog-changed'};
+    if (native?.status === 'hit') {
       const create = options.createObjectUrl ?? (value => URL.createObjectURL(value));
       return { status: 'hit', url: create(native.blob) };
     }
