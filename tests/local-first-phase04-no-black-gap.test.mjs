@@ -385,7 +385,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(await reuse({...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},receipt,urls,cache,'https://example.test'),null);
  assert.equal(await reuse(item,receipt,urls,{match:async()=>new Response('bad')},'https://example.test'),null);
  assert.match(source,/const reused=source.preferDisplay\?null:await reuseSmall\(\)/);
- assert.match(source,/let response=reused\|\|await fetchSource\(source\)/);
+ assert.match(source,/let response=reused\|\|native\|\|await fetchSource\(source\)/);
  assert.match(source,/const fetchSource=\(input:OfflinePhotoSource\)=>fetch\(input.url,/);
  assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
  assert.match(source,/source=source.fallback;\s*response=await reuseSmall\(\)\|\|await fetchSource\(source\)/);
