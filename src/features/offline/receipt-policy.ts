@@ -5,6 +5,21 @@ export interface OfflineMedia {
   driveModifiedAt?: string | null;
   uploadedAt: string;
 }
+// Shared, storage-independent photo read contract for web and Android.
+export type LocalPhotoKind = 'thumbnail' | 'preview';
+export interface LocalPhotoRecord {
+  key: string;
+  accountId: string;
+  mimeType: string;
+  uploadedAt: string;
+  driveModifiedAt?: string | null;
+  trashedAt?: string | null;
+}
+
+export type LocalPhotoAccess =
+  | { mode: 'authenticated'; sessionConfirmed: true; catalogItem: LocalPhotoRecord }
+  | { mode: 'offline'; offlineOptIn: true };
+
 /** Only verified server-deletion receipts may use this account-bound path. */
 export interface ConfirmedDeletedOfflineMedia extends OfflineMedia {
   accountId: string;
@@ -22,6 +37,20 @@ export function idFor(item: OfflineMedia, kind: 'thumbnail' | 'preview') {
 }
 export function versionFor(item: OfflineMedia) {
   return item.driveModifiedAt || item.uploadedAt || '1';
+}
+
+export function sameLocalPhotoVersion(a: LocalPhotoRecord, b: LocalPhotoRecord): boolean {
+  return a.key === b.key &&
+    a.accountId === b.accountId &&
+    a.mimeType === b.mimeType &&
+    versionFor(a) === versionFor(b);
+}
+
+export function isVisiblePhoto(record: LocalPhotoRecord): boolean {
+  return typeof record?.key === 'string' && record.key.length > 0 &&
+    typeof record.accountId === 'string' && record.accountId.length > 0 &&
+    record.mimeType?.startsWith('image/') === true &&
+    !record.trashedAt;
 }
 
 /** A generated local gallery image is display-only, never an official

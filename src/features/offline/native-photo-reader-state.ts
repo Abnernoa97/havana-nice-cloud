@@ -1,4 +1,4 @@
-import type { LocalPhotoRecord } from './cache';
+import type { LocalPhotoRecord } from './receipt-policy';
 
 type Manifest = Map<string,LocalPhotoRecord>;
 let manifest: Promise<Manifest|null>|null = null;

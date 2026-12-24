@@ -172,13 +172,12 @@ function nativeReaderLab(port, readBlob = async response => response.blob()) {
   const source = readFileSync(new URL('../src/features/offline/native-photo-reader.ts',import.meta.url),'utf8');
   const identity = readFileSync(new URL('../src/features/offline/native-photo-identity.ts',import.meta.url),'utf8');
   const state = readFileSync(new URL('../src/features/offline/native-photo-reader-state.ts',import.meta.url),'utf8');
-  const code = stripTypeScriptTypes(identity+'\n'+state.replace(/^import .*$/gm,'')+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
+  const policy = readFileSync(new URL('../src/features/offline/receipt-policy.ts',import.meta.url),'utf8');
+  const code = stripTypeScriptTypes(policy+'\n'+identity+'\n'+state.replace(/^import .*$/gm,'')+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
     .replaceAll('export function','function').replaceAll('export async function','async function').replaceAll('export const','const');
-  return new Function('nativePort','window','readBoundedImageBlob','sameLocalPhotoVersion',
-    'const LOCAL_FIRST_MAX_IMAGE_BYTES=15*1024*1024;'+code+';return {readNativePhotoBlob:(item,kind,access)=>readNativePhotoBlob(item,kind,access,nativePort),resetNativePhotoReader};')(
-    port,{HavanaNativePhotos:{}},readBlob,
-    (a,b)=>a.key===b.key && a.accountId===b.accountId && a.mimeType===b.mimeType &&
-      (a.driveModifiedAt||a.uploadedAt)===(b.driveModifiedAt||b.uploadedAt));
+  return new Function('nativePort','window','readBoundedImageBlob',
+    code+';return {readNativePhotoBlob:(item,kind,access)=>readNativePhotoBlob(item,kind,access,nativePort),resetNativePhotoReader};')(
+    port,{HavanaNativePhotos:{}},readBlob);
 }
 
 test('native reader recognizes coincident keys in distinct accounts and refuses foreign/stale records', async () => {

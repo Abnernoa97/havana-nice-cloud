@@ -12,7 +12,9 @@
  */
 
 import { DATABASE, CACHE, MAX_RESPONSE, idFor, versionFor, offlinePhotoUrl, offlineCopyEpoch } from './engine';
-import { drimeGridReceipt, matchingDrimeGridReceipt } from './receipt-policy';
+import { drimeGridReceipt, matchingDrimeGridReceipt, sameLocalPhotoVersion, isVisiblePhoto, type LocalPhotoKind, type LocalPhotoRecord, type LocalPhotoAccess } from './receipt-policy';
+export { sameLocalPhotoVersion };
+export type { LocalPhotoKind, LocalPhotoRecord, LocalPhotoAccess };
 import { readBoundedImageBlob, verifyPhotoSource } from './photo-source-validation';
 
 // Reuse the canonical writer's schema and identity, rather than maintaining
@@ -20,20 +22,6 @@ import { readBoundedImageBlob, verifyPhotoSource } from './photo-source-validati
 export const LOCAL_FIRST_DB = DATABASE;
 export const LOCAL_FIRST_CACHE = CACHE;
 export const LOCAL_FIRST_MAX_IMAGE_BYTES = MAX_RESPONSE;
-
-export type LocalPhotoKind = 'thumbnail' | 'preview';
-export interface LocalPhotoRecord {
-  key: string;
-  accountId: string;
-  mimeType: string;
-  uploadedAt: string;
-  driveModifiedAt?: string | null;
-  trashedAt?: string | null;
-}
-
-export type LocalPhotoAccess =
-  | { mode: 'authenticated'; sessionConfirmed: true; catalogItem: LocalPhotoRecord }
-  | { mode: 'offline'; offlineOptIn: true };
 
 export interface LocalPhotoReceipt {
   id: string;
@@ -96,20 +84,6 @@ export type LocalPhotoLookup =
 export const localPhotoVersion = versionFor;
 export const localPhotoReceiptId = idFor;
 export const localPhotoUrl = offlinePhotoUrl;
-
-export function sameLocalPhotoVersion(a: LocalPhotoRecord, b: LocalPhotoRecord): boolean {
-  return a.key === b.key &&
-    a.accountId === b.accountId &&
-    a.mimeType === b.mimeType &&
-    localPhotoVersion(a) === localPhotoVersion(b);
-}
-
-function isVisiblePhoto(record: LocalPhotoRecord): boolean {
-  return typeof record.key === 'string' && record.key.length > 0 &&
-    typeof record.accountId === 'string' && record.accountId.length > 0 &&
-    record.mimeType?.startsWith('image/') === true &&
-    !record.trashedAt;
-}
 
 /**
  * Purely read-only.
