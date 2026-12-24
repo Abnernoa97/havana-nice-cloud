@@ -2,7 +2,8 @@ import { PHOTO_CACHE_NAME } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 type LocalPhotoKind = 'thumbnail' | 'preview';
 type LocalPhotoRecord = {key:string;accountId:string;mimeType:string;uploadedAt:string;driveModifiedAt?:string|null;trashedAt?:string|null};
-type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number };
+type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
+type Reply = { capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 let active = false;
@@ -99,6 +100,29 @@ export async function hasNativePhotoCatalog(): Promise<boolean> {
   if (!bridge() || blocked) return false;
   const info = await catalogMessage({op:'catalog-info'});
   return info?.ok === true && info.etag?.startsWith('"hn-catalog-') === true;
+}
+export async function loadNativePhotoInventory(): Promise<Map<string,number> | null> {
+  if (!bridge() || blocked) return null;
+  const catalog = await catalogMessage({op:'catalog-info'});
+  if (!catalog) throw Error('native_inventory_unconfirmed');
+  if (!catalog.ok) return null;
+  const rows = new Map<string,number>();
+  let after = '';
+  for (let page = 0; page < 2048; page++) {
+    const reply = await catalogMessage({op:'catalog-inventory',after});
+    if (!reply?.ok || !Array.isArray(reply.rows) || reply.rows.length > 32 ||
+        typeof reply.after !== 'string' || typeof reply.done !== 'boolean') throw Error('native_inventory_unconfirmed');
+    for (const row of reply.rows) {
+      if (!row || ![row.accountId,row.key,row.revision].every(value=>typeof value==='string'&&value.length>0&&value.length<=512) ||
+          !['thumbnail','preview'].includes(row.kind) || !Number.isSafeInteger(row.bytes) || row.bytes!<1 || row.bytes!>limit)
+        throw Error('native_inventory_invalid');
+      rows.set(JSON.stringify([row.accountId,row.key,row.revision,row.kind]),row.bytes);
+    }
+    if (reply.done) return rows;
+    if (!/^[a-f0-9]{64}$/.test(reply.after) || reply.after <= after) throw Error('native_inventory_cursor');
+    after = reply.after;
+  }
+  throw Error('native_inventory_incomplete');
 }
 async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
   if (!bridge() || blocked || bytes > limit || (bytes !== -1 && bytes < 1)) return;

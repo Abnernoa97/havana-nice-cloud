@@ -2,6 +2,7 @@ import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCan
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
 import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
 import { verifyPhotoSource, readBoundedImageBlob } from './photo-source-validation';
+import { nativePhotoKey } from './native-photo-identity';
 
 /**
  * HAVANA CLOUD 2 — opt-in offline photo library.
@@ -276,6 +277,7 @@ export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 export interface OfflineCopyInventory {
   all: StoredEntry[];
   cachedUrls: ReadonlySet<string>;
+  native?: ReadonlyMap<string,number> | null;
   generation?: number;
 }
 
@@ -290,15 +292,17 @@ export async function readOfflinePhotoReceiptEvidence(): Promise<readonly {
 export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> {
   const generation = inventoryGeneration;
   // Two independent local reads begin together, not one after the other.
-  const [all, cachedUrls] = await Promise.all([
+  const [all, cachedUrls, native] = await Promise.all([
     allEntries(),
     (async () => {
       const cache = await caches.open(CACHE);
       const cachedUrls = new Set((await cache.keys()).map(request => request.url));
       return cachedUrls;
     })(),
+    typeof window !== 'undefined' && 'HavanaNativePhotos' in window
+      ? import('./native-photo-port').then(port=>port.loadNativePhotoInventory()) : Promise.resolve(null),
   ]);
-  return {all, cachedUrls, generation};
+  return {all, cachedUrls, native, generation};
 }
 
 /** Restore exact missing Drime receipts under the existing writer/clear lock.
@@ -330,13 +334,15 @@ export function offlineProgressFromInventory(
       expected.set(idFor(item, kind), {item, kind});
     }
   }
-  const {all, cachedUrls} = inventory;
+  const {all, cachedUrls, native} = inventory;
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
-  for (const record of all) {
-    const target = expected.get(record.id);
-    if (!target ||
-        !isPreparedOfflineReceipt(target.item, target.kind, record, cachedUrls, location.href)) continue;
-    storedBytes += record.bytes;
+  const receipts = new Map(all.map(record=>[record.id,record]));
+  for (const [id,target] of expected) {
+    const record = receipts.get(id);
+    const nativeBytes = native?.get(nativePhotoKey(target.item,target.kind)??'');
+    const verified = record && isPreparedOfflineReceipt(target.item,target.kind,record,cachedUrls,location.href);
+    if (!verified && !nativeBytes) continue;
+    storedBytes += verified ? record.bytes : nativeBytes!;
     if (target.kind === 'thumbnail') thumbnailsReady += 1;
     else previewsReady += 1;
   }
@@ -501,6 +507,7 @@ export async function runOfflinePhotoSync(
   // read-only inventory shared with its automatic preflight.
   const cachedUrls = new Set(inventory.cachedUrls);
   const entries = new Map(inventory.all.map(x=>[x.id,x]));
+  const nativeCopies = new Map(inventory.native ?? []);
   // Start with every thumbnail so the WHOLE gallery becomes useful first.
   const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));
   // Browser eviction can remove image bodies while leaving IndexedDB receipts.
@@ -514,8 +521,10 @@ export async function runOfflinePhotoSync(
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   for (const task of tasks) {
     const receipt = entries.get(idFor(task.item, task.kind));
-    if (!receipt || !isPreparedOfflineReceipt(task.item, task.kind, receipt, cachedUrls, location.href)) continue;
-    storedBytes += receipt.bytes;
+    const nativeBytes = nativeCopies.get(nativePhotoKey(task.item,task.kind)??'');
+    const verified = receipt && isPreparedOfflineReceipt(task.item, task.kind, receipt, cachedUrls, location.href);
+    if (!verified && !nativeBytes) continue;
+    storedBytes += verified ? receipt.bytes : nativeBytes!;
     if (task.kind === 'thumbnail') thumbnailsReady += 1;
     else previewsReady += 1;
   }
@@ -552,7 +561,8 @@ export async function runOfflinePhotoSync(
     const current = entries.get(id);
     const previouslyAccounted = accountedOfflineReceiptBytes(current, cachedUrls, location.href);
     try {
-      if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href)) {
+      if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href) ||
+          nativeCopies.has(nativePhotoKey(item,kind)??'')) {
         // One verified receipt/copy pair. No repeat Google Drive download.
       } else if (!outOfSpace) {
         // Reuse the existing exact small JPEG if no verified HD derivative
@@ -601,15 +611,25 @@ export async function runOfflinePhotoSync(
           } else {
             if (signal.aborted) return { completed: false, errors };
             // Android first.
+            const nativeKey = nativePhotoKey(item,kind);
             if (hasConfirmedPhotoWriter()) {
               if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
                 emitProgress('Guardado en Android pendiente', true);
                 return {completed:false,errors:errors+1};
               }
+              if (nativeKey) nativeCopies.set(nativeKey,blob.size);
             }
             // Browser quota only.
             const sharedCapacity = await getOriginWriteCapacity(blob.size);
             if (sharedCapacity.reason === 'origin-quota') {
+              if (nativeKey && nativeCopies.has(nativeKey)) {
+                storedBytes += blob.size;
+                if (kind === 'thumbnail') thumbnailsReady += 1;
+                else previewsReady += 1;
+                done += 1;
+                emitProgress('Copia Android verificada', true);
+                continue;
+              }
               throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
             }
             const stable = new Response(blob, {

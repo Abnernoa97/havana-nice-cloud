@@ -15,6 +15,7 @@ function catalogLab() {
   let saved = null;
   let staging = null;
   let failPart = -1;
+  let inventoryRows = [];
   const send = async request => {
     switch (request.op) {
       case 'catalog-start':
@@ -33,15 +34,34 @@ function catalogLab() {
         return saved ? {ok:true,etag:saved.etag,sha:saved.sha,parts:saved.parts.length} : {ok:false};
       case 'catalog-part':
         return {ok:true,data:saved.parts[request.part]};
+      case 'catalog-inventory': {
+        const index = request.after ? Number(request.after) : 0;
+        const rows = inventoryRows.slice(index,index+32);
+        const next = index+rows.length;
+        return {ok:true,rows,after:String(next).padStart(64,'0'),done:next>=inventoryRows.length};
+      }
       default:
         assert.fail('Unexpected bridge operation');
     }
   };
   const functions = new Function('bridge','send','crypto','TextEncoder','TextDecoder','btoa','atob',
-    'let blocked=false;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog};')(
+    'let blocked=false;const limit=1024*1024;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativePhotoInventory};')(
     () => true,send,webcrypto,TextEncoder,TextDecoder,btoa,atob);
-  return {...functions, failAt(part){failPart=part}, corrupt(){saved.parts[0]=btoa('tampered')}};
+  return {...functions, failAt(part){failPart=part}, corrupt(){saved.parts[0]=btoa('tampered')}, setRows(rows){inventoryRows=rows}};
 }
+
+test('native inventory pages retain account and revision identity and reject invalid metadata', async () => {
+  const lab = catalogLab();
+  await lab.saveNativePhotoCatalog({items:[]},'"hn-catalog-inventory"');
+  const rows = Array.from({length:70},(_,i)=>({accountId:'account',key:'photo-'+i,
+    revision:'v1',kind:'thumbnail',bytes:100+i}));
+  lab.setRows(rows);
+  const inventory = await lab.loadNativePhotoInventory();
+  assert.equal(inventory.size,70);
+  assert.equal(inventory.get(JSON.stringify(['account','photo-69','v1','thumbnail'])),169);
+  lab.setRows([{...rows[0],bytes:0}]);
+  await assert.rejects(lab.loadNativePhotoInventory(),/native_inventory_invalid/);
+});
 
 test('a multi-part native catalog survives a failed replacement and rejects corrupted bytes', async () => {
   const lab = catalogLab();

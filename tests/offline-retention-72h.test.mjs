@@ -565,7 +565,15 @@ test('full WebView quota does not prevent Android from admitting a verified new 
     setSyntheticGlobal('__nativePhotoSaves', saved);
     setSyntheticGlobal('__nativePhotoBodies', new Map());
     setSyntheticGlobal('HavanaNativeUploads', {supportsConfirmedPhotoWrites: () => true});
+    window.HavanaNativePhotos = {};
     const code = strippedOfflineEngineForLab(`
+      export async function saveNativePhotoCatalog() { return true; }
+      export async function loadNativePhotoInventory() {
+        return new Map([...globalThis.__nativePhotoBodies].map(([id,body]) => {
+          const [key,kind] = id.split(':');
+          return [JSON.stringify(['test-account',key,'2026-11-04T00:00:00Z',kind]),body.size];
+        }));
+      }
       export async function saveNewNativePhoto(item, kind, blob) {
         globalThis.__nativePhotoSaves.push([item.key, kind, blob.size]);
         globalThis.__nativePhotoBodies.set(item.key + ':' + kind, blob);
@@ -581,15 +589,22 @@ test('full WebView quota does not prevent Android from admitting a verified new 
     await engine.saveOfflineCatalog(snapshot, '"hn-catalog-native-quota"');
     navigator.storage = {estimate: async () => ({usage:1024 ** 3, quota:1024 ** 3})};
     const result = await engine.runOfflinePhotoSync([items[0]], () => {}, new AbortController().signal);
-    assert.equal(result.outOfSpace, true);
-    assert.equal(result.completed, false); // Browser receipt is still pending.
-    assert.equal(saved.length, 1);
+    assert.equal(result.completed, true);
+    assert.equal(saved.length, 2);
     assert.deepEqual(saved[0].slice(0, 2), [items[0].key, 'thumbnail']);
     assert.equal(lab.photoCache.size, 0);
     assert.equal(lab.dbStores.files.size, 0);
+    const progress = await engine.offlineProgress([items[0]]);
+    assert.equal(progress.thumbnailsReady, 1);
+    assert.equal(progress.previewsReady, 1);
+    assert.equal(progress.storedBytes, saved.reduce((sum,row)=>sum+row[2],0));
+    const newer = await engine.offlineProgress([{...items[0],uploadedAt:'2026-11-05T00:00:00Z'}]);
+    assert.equal(newer.thumbnailsReady, 0);
+    assert.equal(newer.previewsReady, 0);
     const requests = lab.requests.length;
     const retry = await engine.runOfflinePhotoSync([items[0]], () => {}, new AbortController().signal);
-    assert.equal(retry.completed, false);
+    assert.equal(retry.completed, true);
+    assert.equal(saved.length, 2);
     assert.equal(lab.requests.length, requests, 'confirmed native body must avoid a second cloud fetch');
   } finally {
     restoreGlobals();

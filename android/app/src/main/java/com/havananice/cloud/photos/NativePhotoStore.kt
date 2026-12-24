@@ -20,6 +20,34 @@ internal class NativePhotoStore private constructor(context: Context) :
     private val queries = NativePhotoQueries()
 
     data class PhotoCatalog(val etag: String, val sha: String, val parts: Int)
+    data class VerifiedPhoto(val accountId: String, val key: String, val revision: String,
+        val kind: String, val bytes: Long)
+    data class VerifiedPhotoPage(val rows: List<VerifiedPhoto>, val after: String, val done: Boolean)
+
+    /** Page by stable receipt ID; a damaged body is never reported as ready. */
+    @Synchronized
+    fun verifiedPhotoPage(after: String, limit: Int): VerifiedPhotoPage {
+        require(limit in 1..32 && (after.isEmpty() || NativeOfflineFiles.validDigest(after)))
+        val rows = mutableListOf<VerifiedPhoto>()
+        var last = after
+        var scanned = 0
+        var hasMore = false
+        readableDatabase.query("photo_copies",
+            arrayOf("id", "account_id", "media_key", "revision", "kind", "file_name", "mime", "bytes", "sha256"),
+            if (after.isEmpty()) null else "id>?", if (after.isEmpty()) null else arrayOf(after),
+            null, null, "id ASC", (limit + 1).toString()).use { cursor ->
+            while (cursor.moveToNext()) {
+                if (scanned == limit) { hasMore = true; break }
+                scanned++
+                last = cursor.getString(0)
+                val receipt = NativePhotoQueries.Receipt(cursor.getString(5), cursor.getString(6),
+                    cursor.getLong(7), cursor.getString(8))
+                if (verifiedFile(receipt) != null) rows.add(VerifiedPhoto(cursor.getString(1),
+                    cursor.getString(2), cursor.getString(3), cursor.getString(4), receipt.bytes))
+            }
+            return VerifiedPhotoPage(rows, last, !hasMore)
+        }
+    }
 
     @Synchronized
     fun photoCatalog(): PhotoCatalog? = readableDatabase.query(

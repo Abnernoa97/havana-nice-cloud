@@ -185,7 +185,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
-            if (op in setOf("catalog-start", "catalog-append", "catalog-commit", "catalog-info", "catalog-part")) {
+            if (op in setOf("catalog-start", "catalog-append", "catalog-commit", "catalog-info", "catalog-part", "catalog-inventory")) {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
                     return@addWebMessageListener
@@ -227,6 +227,16 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 if (catalog == null) JSONObject().put("ok", false)
                                 else JSONObject().put("ok", true).put("etag", catalog.etag)
                                     .put("sha", catalog.sha).put("parts", catalog.parts)
+                            }
+                            "catalog-inventory" -> {
+                                check(store.photoCatalog() != null)
+                                val page = store.verifiedPhotoPage(request.optString("after"), 32)
+                                val rows = org.json.JSONArray()
+                                page.rows.forEach { row -> rows.put(JSONObject().put("accountId", row.accountId)
+                                    .put("key", row.key).put("revision", row.revision)
+                                    .put("kind", row.kind).put("bytes", row.bytes)) }
+                                JSONObject().put("ok", true).put("rows", rows)
+                                    .put("after", page.after).put("done", page.done)
                             }
                             else -> {
                                 val data = store.photoCatalogPart(request.optInt("part", -1))
