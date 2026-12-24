@@ -249,9 +249,9 @@ test('Android reader stays in the existing lazy port and catalog invalidation wi
   let epoch=0,loads=0,reads=0,release;
   const pending=new Promise(resolve=>{release=resolve;});
   const host={};
-  const lab=new Function('window','nativePhotoReadEpoch','loadPort','readVerifiedLocalPhoto','normalPorts',
+  const lab=new Function('window','nativePhotoReadEpoch','loadPort','readVerifiedLocalPhoto','normalPorts','readGeneratedDrimePreview','browserLocalCachePorts',
     js+';return readLocalPhotoObjectUrl;')(host,()=>epoch,()=>{loads++;return pending;},
-      async()=>({status:'missing'}),{});
+      async()=>({status:'missing'}),{},async()=>null,{});
   const item={key:'photo',accountId:'a',mimeType:'image/jpeg',uploadedAt:'v1'};
   const access={mode:'offline',offlineOptIn:true};
   assert.deepEqual(await lab(item,'thumbnail',access),{status:'miss',reason:'missing'});

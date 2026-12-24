@@ -55,7 +55,7 @@ export function isVisiblePhoto(record: LocalPhotoRecord): boolean {
 }
 
 export function isVisibleThumbnailMedia(record:LocalPhotoRecord,kind:LocalPhotoKind):boolean {
-  return isVisiblePhoto(record) || (kind==='thumbnail' && !!record?.key && !!record.accountId &&
+  return isVisiblePhoto(record) || (kind==='thumbnail' && typeof record?.key==='string' && !!record.key && typeof record.accountId==='string' && !!record.accountId &&
     record.mimeType?.startsWith('video/')===true && !record.trashedAt && !record.driveTrashed);
 }
 

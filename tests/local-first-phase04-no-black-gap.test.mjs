@@ -716,3 +716,20 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  console.log('PASS manifest adoption after committed local catalog, no repeated local reads, security invalidation preserved');
 }
 
+
+// A decoded response may arrive after scrolling the tile out of view. Its
+// short handoff remains authorized by the original epoch and memory generation.
+{
+ const source=readFileSync('src/features/offline/thumbnail-retention-handoff.ts','utf8');
+ const js=stripTypeScriptTypes(source.replace(/export (type|function) /g,'$1 '),{mode:'strip'});
+ const handlers=new Set(),timers=new Map();let count=0,epoch=0;
+ const sw={addEventListener:(_t,handler)=>handlers.add(handler),removeEventListener:(_t,handler)=>handlers.delete(handler)};
+ const factory=new Function('navigator','location','setTimeout','clearTimeout',js+';return subscribeRetentionHandoff;')(
+  {serviceWorker:sw},{href:'https://example.test/'},(fn,ms)=>{assert.equal(ms,10000);timers.set(++count,fn);return count;},id=>timers.delete(id));
+ const memory={generation:2,put(){}},item={key:'poster'},blob=new Blob(['JPEG'],{type:'image/jpeg'}),offered=[];
+ const subscribe=()=>factory('/thumbnail',item,memory,'proof',()=>epoch,(_item,data,proof,current)=>{assert.ok(current());offered.push([data,proof]);},()=>{},async()=>true);
+ const send=proof=>{for(const handler of [...handlers])handler({data:{type:'hn-google-thumbnail',url:'https://example.test/thumbnail',blob,proof}});};
+ let dispose=subscribe();dispose();assert.equal(handlers.size,1);send('bad');assert.equal(offered.length,0);send('proof');assert.equal(offered.length,1);assert.equal(handlers.size,0);assert.equal(timers.size,0);
+ dispose=subscribe();dispose();epoch++;send('proof');assert.equal(offered.length,1);for(const expire of [...timers.values()])expire();assert.equal(handlers.size,0);
+ console.log('PASS unmount handoff keeps exact proof only; revocation and expiry prevent stale receipt');
+}
