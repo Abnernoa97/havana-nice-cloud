@@ -2,7 +2,7 @@ name: Android non-debug candidate (NO RELEASE)
 
 on:
   push:
-    branches: [main]
+    branches: [main, so-native-clean-consolidation]
     paths:
       - 'android/**'
       - 'releases/android-hardening-candidate.json'
