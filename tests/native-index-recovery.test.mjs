@@ -75,6 +75,8 @@ test('explicit opt-out, newer browser catalog and cancelled reads never resurrec
 test('malformed catalog cannot authorize recovery or foreign identity',()=>{
   const env=lab();
   assert.equal(env.projectVerifiedNativeIndex({items:[{...item,accountId:''}],folders:[],accounts:[]},'"hn-catalog-native"',new Map([[key,2]])),null);
+  assert.deepEqual(env.projectVerifiedNativeIndex({...snapshot,items:[...snapshot.items,{mimeType:'video/mp4'}]},
+    '"hn-catalog-native"',new Map([[key,2]])).rows,[[key,2]]);
   assert.deepEqual(env.projectVerifiedNativeIndex(snapshot,'"hn-catalog-native"',
     new Map([[JSON.stringify(['other','photo','v1','thumbnail']),2]])).rows,[]);
 });

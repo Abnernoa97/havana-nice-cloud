@@ -12,10 +12,11 @@ export function projectVerifiedNativeIndex(data:SavedCatalog, etag:string, inven
       !Array.isArray(data.folders) || !Array.isArray(data.accounts) || data.items.length>100000) return null;
   const valid = new Set<string>();
   for (const item of data.items) {
-    if (!item || typeof item.key!=='string' || !item.key || item.key.length>512 ||
-        typeof item.accountId!=='string' || !item.accountId || item.accountId.length>512 ||
-        typeof item.mimeType!=='string') return null;
+    if (!item || typeof item.mimeType!=='string') return null;
     if (!item.mimeType.startsWith('image/') || item.trashedAt) continue;
+    if (typeof item.key!=='string' || !item.key || item.key.length>512 ||
+        typeof item.accountId!=='string' || !item.accountId || item.accountId.length>512 ||
+        typeof item.uploadedAt!=='string') return null;
     for (const kind of ['thumbnail','preview'] as const) {
       const key=nativePhotoKey(item,kind);
       if (key) valid.add(key);
