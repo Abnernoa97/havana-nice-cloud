@@ -1,14 +1,14 @@
 import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
 import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
-import { verifyPhotoSource, readBoundedImageBlob } from './photo-source-validation';
+import { verifyPhotoSource, readBoundedImageBlob, verifiedPreparedPhotoResponse } from './photo-source-validation';
 import { nativePhotoKey } from './native-photo-identity';
 
 /**
  * HAVANA CLOUD 2 — opt-in offline photo library.
  * IndexedDB holds a single private catalog, settings and verified file receipts.
- * Cache Storage holds only small thumbnails and display-resolution previews.
- * Neither original images nor videos are downloaded by this module.
+ * Android owns confirmed photo bodies; the PWA retains browser receipts and bodies.
+ * Original images and videos remain separate.
  */
 export type { OfflineMedia, ConfirmedDeletedOfflineMedia } from './receipt-policy';
 export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G = unknown> {
@@ -294,8 +294,11 @@ async function readBrowserPhotoInventory(): Promise<Pick<OfflineCopyInventory,'a
   const fallback = <T>(value:T) => (error:unknown):T => { if (!native) throw error; return value; };
   const [all, cachedUrls] = await Promise.all([
     allEntries().catch(fallback([] as StoredEntry[])),
-    caches.open(CACHE).then(cache=>cache.keys()).then(keys=>new Set(keys.map(request=>request.url)))
-      .catch(fallback(new Set<string>())),
+    (async()=>{
+      const cache=await caches.open(CACHE);
+      const cachedUrls = new Set((await cache.keys()).map(request=>request.url));
+      return cachedUrls;
+    })().catch(fallback(new Set<string>())),
   ]);
   return {all, cachedUrls};
 }
@@ -344,21 +347,23 @@ export function offlineProgressFromInventory(
   inventory: OfflineCopyInventory,
 ): OfflineProgress {
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
+  const nativeWriter = hasConfirmedPhotoWriter();
   const expected = new Map<string, { item: OfflineMedia; kind: 'thumbnail' | 'preview' }>();
   for (const item of photos) {
     for (const kind of ['thumbnail', 'preview'] as const) {
-      expected.set(idFor(item, kind), {item, kind});
+      expected.set(nativeWriter ? nativePhotoKey(item,kind) ?? idFor(item,kind) : idFor(item,kind), {item, kind});
     }
   }
   const {all, cachedUrls, native} = inventory;
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   const receipts = new Map(all.map(record=>[record.id,record]));
-  for (const [id,target] of expected) {
-    const record = receipts.get(id);
+  for (const target of expected.values()) {
+    const record = receipts.get(idFor(target.item,target.kind));
     const nativeBytes = native?.get(nativePhotoKey(target.item,target.kind)??'');
     const verified = record && isPreparedOfflineReceipt(target.item,target.kind,record,cachedUrls,location.href);
-    if (!verified && !nativeBytes) continue;
-    storedBytes += verified ? record.bytes : nativeBytes!;
+    const readyBytes = nativeBytes || (!nativeWriter && verified ? record.bytes : 0);
+    if (!readyBytes) continue;
+    storedBytes += readyBytes;
     if (target.kind === 'thumbnail') thumbnailsReady += 1;
     else previewsReady += 1;
   }
@@ -509,17 +514,15 @@ export async function runOfflinePhotoSync(
 ): Promise<{ completed: boolean; errors: number; outOfSpace?: boolean }> {
   return serializeOfflineWrite(async () => {
   if (verifiedPreflight?.inventory.generation !== inventoryGeneration) verifiedPreflight = undefined;
-  // Auto sync just verified these exact physical receipts/cache keys before
-  // deciding to download. Reuse that scan instead of enumerating thousands of
-  // Cache Storage entries twice. Manual sync still reads physically once.
+  // Reuse the verified automatic preflight; manual sync scans once.
+  const nativeWriter = hasConfirmedPhotoWriter();
   const [settings, inventory, cache] = await Promise.all([
     verifiedPreflight ? Promise.resolve(verifiedPreflight.settings) : offlineSettings(),
     verifiedPreflight ? Promise.resolve(verifiedPreflight.inventory) : readOfflineCopyInventory(),
-    caches.open(CACHE),
+    (async()=>caches.open(CACHE))().catch(error=>{if (!nativeWriter) throw error; return null;}),
   ]);
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
-  if (hasConfirmedPhotoWriter())
-    await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
+  if (nativeWriter) await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
   // Local writer may add downloaded URLs; never mutate the verifier's
   // read-only inventory shared with its automatic preflight.
@@ -528,21 +531,19 @@ export async function runOfflinePhotoSync(
   const nativeCopies = new Map(inventory.native ?? []);
   // Start with every thumbnail so the WHOLE gallery becomes useful first.
   const tasks = (['thumbnail','preview'] as const).flatMap(kind => photos.map(item => ({ item, kind })));
-  // Browser eviction can remove image bodies while leaving IndexedDB receipts.
-  // Count only present physical copies: no false full-library quota after eviction.
-  // Still account for stale versions when their bodies remain on this device.
+  // Browser quota counts only physically present copies, including stale versions.
   let bytes = [...entries.values()].reduce(
     (total, record) => total + accountedOfflineReceiptBytes(record, cachedUrls, location.href), 0,
   );
-  // Count only verified copies of the current version. Include existing copies
-  // so pausing and resuming does not reset the live photo counters.
+  // Resume counters from verified current copies.
   let thumbnailsReady = 0, previewsReady = 0, storedBytes = 0;
   for (const task of tasks) {
     const receipt = entries.get(idFor(task.item, task.kind));
     const nativeBytes = nativeCopies.get(nativePhotoKey(task.item,task.kind)??'');
     const verified = receipt && isPreparedOfflineReceipt(task.item, task.kind, receipt, cachedUrls, location.href);
-    if (!verified && !nativeBytes) continue;
-    storedBytes += verified ? receipt.bytes : nativeBytes!;
+    const readyBytes = nativeBytes || (!nativeWriter && verified ? receipt.bytes : 0);
+    if (!readyBytes) continue;
+    storedBytes += readyBytes;
     if (task.kind === 'thumbnail') thumbnailsReady += 1;
     else previewsReady += 1;
   }
@@ -557,9 +558,7 @@ export async function runOfflinePhotoSync(
       photoCount: photos.length, thumbnailsReady, previewsReady, storedBytes });
   };
   emitProgress('Preparando biblioteca', true);
-  // A transiently empty authenticated catalog would otherwise finish with
-  // zero tasks and authorize pruneOfflineFiles() to delete every local copy.
-  // Explicit opt-out/sign-out retain their separate private-data cleanup.
+  // Never reconcile an unexpectedly empty catalog.
   if (planOfflineReconciliation(photos, [...entries.values()]).hold) {
     emitProgress('Catálogo vacío: se conservan fotos offline', true);
     // This attempt never began: keep the last genuine completion timestamp
@@ -567,8 +566,7 @@ export async function runOfflinePhotoSync(
     return { completed: false, errors: 0 };
   }
   if (signal.aborted) return { completed: false, errors: 0 };
-  // Once a real new pass can start, invalidate the previous completion as
-  // before. The existing finalization gate is the only writer of success.
+  // Only finalization writes a successful completion.
   if (settings.lastSyncedAt !== null) {
     await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: null });
   }
@@ -579,25 +577,34 @@ export async function runOfflinePhotoSync(
     const current = entries.get(id);
     const previouslyAccounted = accountedOfflineReceiptBytes(current, cachedUrls, location.href);
     try {
-      if (isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href) ||
-          nativeCopies.has(nativePhotoKey(item,kind)??'')) {
-        // One verified receipt/copy pair. No repeat Google Drive download.
+      const nativeKey = nativePhotoKey(item,kind);
+      const webReady = isPreparedOfflineReceipt(item, kind, current, cachedUrls, location.href);
+      if (nativeCopies.has(nativeKey??'') || (!nativeWriter && webReady)) {
+        // Only Android confirmation completes a native preparation task.
       } else if (!outOfSpace) {
-        // Reuse the existing exact small JPEG if no verified HD derivative
-        // is available. Only missing copies enter this branch; never replace
-        // an already prepared receipt merely to upgrade its resolution.
+        // Reuse verified local bytes before requesting the provider.
         let source=resolveSource?.(item,kind,url) ?? {url};
-        const reuseSmall=()=>kind==='preview'?reusableDrimeOfflinePreview(item,entries.get(idFor(item,'thumbnail')),cachedUrls,cache,location.href):Promise.resolve(null);
-        const reused=source.preferDisplay?null:await reuseSmall();
+        const reuseSmall=async()=>{
+          if (kind!=='preview') return null;
+          const drime=item as RetainedDrimePhoto;
+          if (nativeWriter && drimeCopyIdentity(drime) && nativeCopies.has(nativePhotoKey(item,'thumbnail')??'')) {
+            const response=await (await import('./native-photo-port')).readConfirmedNativePhoto(item,'thumbnail');
+            const verified=await verifiedPreparedPhotoResponse(response,drime.drimeThumbnail!.size,drime.drimeThumbnail);
+            if (verified) return verified;
+          }
+          return cache ? reusableDrimeOfflinePreview(item,entries.get(idFor(item,'thumbnail')),cachedUrls,cache,location.href) : null;
+        };
+        const prepared= nativeWriter && webReady && current && cache
+          ? await verifiedPreparedPhotoResponse(await cache.match(current.url).catch(()=>undefined),current.bytes,source.expected) : undefined;
+        const reused=prepared || (source.preferDisplay?null:await reuseSmall());
         const fetchSource=(input:OfflinePhotoSource)=>fetch(input.url,{
           credentials:'same-origin',signal,cache:'no-store',
           headers:{'x-hn-offline-sync':'1',...(input.hint?{'x-hn-drime-snapshot':input.hint}:{})},
         });
-        const native = !reused && hasConfirmedPhotoWriter()
+        const native = !reused && nativeWriter
           ? await (await import('./native-photo-port')).readConfirmedNativePhoto(item,kind) : undefined;
         let response=reused||native||await fetchSource(source);
-        // An unavailable HD copy may fall back only to the smaller verified
-        // derivative, not an original. Do not retry on permission or quota.
+        // HD 404 may fall back to a verified derivative, never an original.
         if(response.status===404&&source.preferDisplay&&source.fallback){
           if(response.body)await response.body.cancel().catch(()=>{});
           source=source.fallback;
@@ -615,7 +622,7 @@ export async function runOfflinePhotoSync(
         }
         const reported = Number(response.headers.get('content-length') || 0);
         if (reported > MAX_RESPONSE) throw Error('offline_media_too_large');
-        if (reported && bytes - previouslyAccounted + reported > settings.maxBytes) {
+        if (!nativeWriter && reported && bytes - previouslyAccounted + reported > settings.maxBytes) {
           outOfSpace = true;
         } else {
           const blob = await limitedImageBlob(response, MAX_RESPONSE);
@@ -624,32 +631,27 @@ export async function runOfflinePhotoSync(
             throw Error('offline_invalid_image');
           }
           if(!await verifyOfflinePhotoSource(blob,source.expected))throw Error('offline_drime_digest_mismatch');
-          if (bytes - previouslyAccounted + blob.size > settings.maxBytes) {
+          if (!nativeWriter && bytes - previouslyAccounted + blob.size > settings.maxBytes) {
             outOfSpace = true;
           } else {
             if (signal.aborted) return { completed: false, errors };
-            // Android first.
-            const nativeKey = nativePhotoKey(item,kind);
-            if (hasConfirmedPhotoWriter()) {
-              if (!await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
+            if (nativeWriter) {
+              if (!nativeKey || !await (await import('./native-photo-port')).saveNewNativePhoto(item, kind, blob, signal)) {
                 emitProgress('Guardado en Android pendiente', true);
                 return {completed:false,errors:errors+1};
               }
-              if (nativeKey) nativeCopies.set(nativeKey,blob.size);
+              nativeCopies.set(nativeKey,blob.size); inventoryGeneration++;
+              storedBytes += blob.size;
+              if (kind === 'thumbnail') thumbnailsReady += 1;
+              else previewsReady += 1;
+              done += 1;
+              emitProgress('Copia Android verificada', done === tasks.length);
+              continue;
             }
-            // Browser quota only.
+            if (!cache) throw Error('offline_cache_unavailable');
             const sharedCapacity = await getOriginWriteCapacity(blob.size);
-            if (sharedCapacity.reason === 'origin-quota') {
-              if (nativeKey && nativeCopies.has(nativeKey)) {
-                storedBytes += blob.size;
-                if (kind === 'thumbnail') thumbnailsReady += 1;
-                else previewsReady += 1;
-                done += 1;
-                emitProgress('Copia Android verificada', true);
-                continue;
-              }
+            if (sharedCapacity.reason === 'origin-quota')
               throw new DOMException('Espacio compartido insuficiente.', 'QuotaExceededError');
-            }
             const stable = new Response(blob, {
               headers: { 'content-type': blob.type, 'cache-control': 'private, max-age=31536000' },
             });
@@ -665,7 +667,7 @@ export async function runOfflinePhotoSync(
             cachedUrls.add(new URL(url, location.href).href);
             if (current && current.url !== url) await cache.delete(current.url);
             bytes += blob.size - previouslyAccounted;
-            entries.set(id, receipt);
+            entries.set(id, receipt); inventoryGeneration++;
             // Count only after BOTH Cache Storage and IndexedDB have confirmed.
             storedBytes += blob.size;
             if (kind === 'thumbnail') thumbnailsReady += 1;
@@ -765,17 +767,7 @@ export async function reusableDrimeOfflinePreview(item:OfflineMedia,receipt:Stor
   const drime=item as RetainedDrimePhoto;
   if(!drimeCopyIdentity(drime)||!receipt||receipt.bytes!==drime.drimeThumbnail!.size||
       !isPreparedOfflineReceipt(item,'thumbnail',receipt,urls,baseHref))return null;
-  try{
-    const response=await cache.match(receipt.url);
-    if(!response||!response.ok||response.headers.get('content-type')!=='image/jpeg')return null;
-    const blob=await limitedImageBlob(response,131072);
-    if(blob.size!==receipt.bytes)return null;
-    const body=new Uint8Array(await blob.arrayBuffer());
-    if(body[0]!==255||body[1]!==216||body.at(-2)!==255||body.at(-1)!==217)return null;
-    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',body)),b=>b.toString(16).padStart(2,'0')).join('');
-    if(sha!==drime.drimeThumbnail!.sha256)return null;
-    return new Response(blob,{headers:{'content-type':'image/jpeg','content-length':String(blob.size)}});
-  }catch{return null;}
+  try{return await verifiedPreparedPhotoResponse(await cache.match(receipt.url),receipt.bytes,drime.drimeThumbnail) ?? null;}catch{return null;}
 }
 /** Google retention proof is issued only by the authenticated thumbnail route
  * after its existing provider metadata response confirms the catalog revision.

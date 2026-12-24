@@ -641,3 +641,67 @@ test('web thumbnail retention and orphan repair never enumerate Android inventor
     await assert.rejects(engine.readOfflineCopyInventory(),/unexpected native file scan/);
   }finally{restoreGlobals();}
 });
+
+test('native sync migrates verified browser bodies without network and never treats a browser-only copy as ready', async()=>{
+  const lab=newLab(); lab.install();
+  const originalBridge=Object.getOwnPropertyDescriptor(globalThis,'HavanaNativeUploads');
+  const originalBodies=Object.getOwnPropertyDescriptor(globalThis,'__nativeMigrationBodies');
+  try{
+    const browser=await import(engineUrl+'#pre-native-migration');
+    await browser.changeOfflineSettings({enabled:true});
+    await browser.saveOfflineCatalog(snapshot,'"hn-catalog-before-native"');
+    assert.equal((await browser.runOfflinePhotoSync([items[0]],()=>{},new AbortController().signal)).completed,true);
+    assert.equal(lab.photoCache.size,2);
+    const originalRequests=lab.requests.length;
+    const bodies=new Map();
+    setSyntheticGlobal('__nativeMigrationBodies',bodies);
+    setSyntheticGlobal('HavanaNativeUploads',{supportsConfirmedPhotoWrites:()=>true});
+    window.HavanaNativePhotos={};
+    const code=strippedOfflineEngineForLab(`
+      const key=(item,kind)=>JSON.stringify([item.accountId,item.key,item.driveModifiedAt||item.uploadedAt,kind]);
+      export async function alignNativePhotoQuota(){}
+      export async function loadNativePhotoInventory(){return new Map([...globalThis.__nativeMigrationBodies].map(([key,body])=>[key,body.size]));}
+      export async function readConfirmedNativePhoto(item,kind){
+        const body=globalThis.__nativeMigrationBodies.get(key(item,kind));
+        return body&&new Response(body,{headers:{'content-type':body.type}});
+      }
+      export async function saveNewNativePhoto(item,kind,blob,signal){
+        if(signal.aborted)return false;globalThis.__nativeMigrationBodies.set(key(item,kind),blob);return true;
+      }
+    `);
+    const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+    let progress=await engine.offlineProgress([items[0]]);
+    assert.equal(progress.thumbnailsReady,0);
+    assert.equal(progress.previewsReady,0);
+    assert.equal((await engine.runOfflinePhotoSync([items[0]],()=>{},new AbortController().signal)).completed,true);
+    assert.equal(bodies.size,2);
+    assert.equal(lab.requests.length,originalRequests,'migration must reuse the verified local bodies');
+    progress=await engine.offlineProgress([items[0]]);
+    assert.equal(progress.thumbnailsReady,1);
+    assert.equal(progress.previewsReady,1);
+    // New native files neither need nor create Cache Storage copies.
+    assert.equal((await engine.runOfflinePhotoSync([items[1]],()=>{},new AbortController().signal)).completed,true);
+    assert.equal(bodies.size,4);assert.equal(lab.photoCache.size,2);
+    const added=photo('native-only-without-web-cache');
+    caches.open=async()=>{throw new DOMException('Browser storage unavailable','QuotaExceededError');};
+    const done=await engine.runOfflinePhotoSync([added],()=>{},new AbortController().signal);
+    assert.equal(done.completed,true);assert.equal(bodies.size,6);
+    progress=await engine.offlineProgress([added]);
+    assert.equal(progress.thumbnailsReady,1);assert.equal(progress.previewsReady,1);
+    // Drime small-preview fallback must reuse the native thumbnail, not
+    // re-download it when the browser cache is unavailable.
+    const jpeg=Uint8Array.of(255,216,1,2,255,217);
+    const sha=Buffer.from(await crypto.subtle.digest('SHA-256',jpeg)).toString('hex');
+    let downloads=0;
+    setSyntheticGlobal('fetch',async()=>{downloads++;return new Response(jpeg,{headers:{'content-type':'image/jpeg','content-length':String(jpeg.length)}});});
+    const drime={...photo('drime:native-sidecar'),accountId:'drime:primary',storageProvider:'drime',remoteId:'1',remoteHash:'hash',size:5000,drimeThumbnail:{remoteId:'2',remoteHash:'thumb-hash',size:jpeg.length,sha256:sha}};
+    const sidecar=await engine.runOfflinePhotoSync([drime],()=>{},new AbortController().signal,undefined,
+      ()=>({url:'/fixture-sidecar',expected:{size:jpeg.length,sha256:sha}}));
+    assert.equal(sidecar.completed,true);assert.equal(downloads,1);
+
+  }finally{
+    restoreGlobals();
+    if(originalBridge)Object.defineProperty(globalThis,'HavanaNativeUploads',originalBridge);else delete globalThis.HavanaNativeUploads;
+    if(originalBodies)Object.defineProperty(globalThis,'__nativeMigrationBodies',originalBodies);else delete globalThis.__nativeMigrationBodies;
+  }
+});

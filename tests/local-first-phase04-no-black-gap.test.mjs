@@ -367,7 +367,9 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('function drimeCopyIdentity('),end=source.indexOf('/** Google retention proof',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace('export async function reusableDrimeOfflinePreview','async function reusableDrimeOfflinePreview'),{mode:'strip'});
- const reuse=new Function('versionFor','isPreparedOfflineReceipt','limitedImageBlob',js+';return reusableDrimeOfflinePreview;')(item=>item.uploadedAt,(_item,kind,receipt,urls)=>kind==='thumbnail'&&receipt.version===_item.uploadedAt&&urls.has(receipt.url),r=>r.blob());
+ const validation=stripTypeScriptTypes(readFileSync('src/features/offline/photo-source-validation.ts','utf8').replaceAll('export async function','async function'),{mode:'strip'});
+ const verify=new Function(validation+';return verifiedPreparedPhotoResponse;')();
+ const reuse=new Function('versionFor','isPreparedOfflineReceipt','verifiedPreparedPhotoResponse',js+';return reusableDrimeOfflinePreview;')(item=>item.uploadedAt,(_item,kind,receipt,urls)=>kind==='thumbnail'&&receipt.version===_item.uploadedAt&&urls.has(receipt.url),verify);
  const bytes=new Uint8Array([255,216,1,2,255,217]);
  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('');
  const item={key:'drime:fixture',accountId:'drime:primary',storageProvider:'drime',mimeType:'image/jpeg',remoteId:'9',remoteHash:'hash',size:100,uploadedAt:'1',drimeThumbnail:{remoteId:'10',remoteHash:'thumb',size:bytes.length,sha256:sha}};
@@ -384,7 +386,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  assert.equal(reads,1);
  assert.equal(await reuse({...item,drimeThumbnail:{...item.drimeThumbnail,sha256:'b'.repeat(64)}},receipt,urls,cache,'https://example.test'),null);
  assert.equal(await reuse(item,receipt,urls,{match:async()=>new Response('bad')},'https://example.test'),null);
- assert.match(source,/const reused=source.preferDisplay\?null:await reuseSmall\(\)/);
+ assert.match(source,/const reused=prepared \|\| \(source.preferDisplay\?null:await reuseSmall\(\)\)/);
  assert.match(source,/let response=reused\|\|native\|\|await fetchSource\(source\)/);
  assert.match(source,/const fetchSource=\(input:OfflinePhotoSource\)=>fetch\(input.url,/);
  assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
@@ -698,13 +700,14 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const start=source.indexOf('const MANIFEST_LIFETIME_MS'),end=source.indexOf('// Explicit cleanup',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes(source.slice(start,end).replace(/export function /g,'function '),{mode:'strip'});
- let time=100,settingsReads=0,snapshotReads=0;
+ let time=100,settingsReads=0,snapshotReads=0,nativeResets=0;
  const old={data:{items:[photo]},etag:'old'},next={data:{items:[photo,{...photo,key:'new'}]},etag:'next'};
- const api=new Function('Date','browserLocalCachePorts',js+';return {read:manifestRead,publish:publishThumbnailManifest,clear:clearThumbnailManifest};')({now:()=>time},{readSettings:async()=>{settingsReads++;return {enabled:true};},readSnapshot:async()=>{snapshotReads++;return old;}});
+ const api=new Function('Date','browserLocalCachePorts','resetNativePhotoReader',js+';return {read:manifestRead,publish:publishThumbnailManifest,clear:clearThumbnailManifest};')({now:()=>time},{readSettings:async()=>{settingsReads++;return {enabled:true};},readSnapshot:async()=>{snapshotReads++;return old;}},()=>{nativeResets++;});
  assert.deepEqual((await api.read()).snapshot,old);assert.equal(settingsReads,1);assert.equal(snapshotReads,1);
  time=1000;api.publish(next);assert.deepEqual((await api.read()).snapshot,next);assert.equal(settingsReads,1);assert.equal(snapshotReads,1);
  time=12100;await api.read();assert.equal(settingsReads,2,'publication does not extend settings freshness');assert.equal(snapshotReads,2);
  api.clear();await api.read();assert.equal(snapshotReads,3,'explicit security boundary still clears manifest');
+ assert.equal(nativeResets,2,'both catalog publication and explicit clear invalidate the Android reader');
  const app=readFileSync('src/app/App.tsx','utf8');const body=app.slice(app.indexOf('      const data = payload as {'),app.indexOf('    // The only failure path is read-only recovery'));
  assert.doesNotMatch(body,/clearThumbnailManifest\(/);assert.match(body,/saveOfflineCatalog\([\s\S]*?\(\) => publishThumbnailManifest/);
  console.log('PASS manifest adoption after committed local catalog, no repeated local reads, security invalidation preserved');
