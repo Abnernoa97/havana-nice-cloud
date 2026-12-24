@@ -45,7 +45,7 @@ function catalogLab() {
     }
   };
   const functions = new Function('bridge','send','crypto','TextEncoder','TextDecoder','btoa','atob',
-    'let blocked=false;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativePhotoInventory};')(
+    'let blocked=false;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativePhotoInventory,hasNativePhotoCatalog};')(
     () => true,send,webcrypto,TextEncoder,TextDecoder,btoa,atob);
   return {...functions, failAt(part){failPart=part}, corrupt(){saved.parts[0]=btoa('tampered')}, setRows(rows){inventoryRows=rows}};
 }
@@ -72,7 +72,10 @@ test('a multi-part native catalog survives a failed replacement and rejects corr
     uploadedAt:'2026-12-21T00:00:00Z',name:'photo-'+index,
   }))};
   assert.ok(JSON.stringify(catalog).length > 65536);
+  assert.equal(await lab.hasNativePhotoCatalog(),false);
   assert.equal(await lab.saveNativePhotoCatalog(catalog,'"hn-catalog-first"'),true);
+  assert.equal(await lab.hasNativePhotoCatalog('"hn-catalog-first"'),true);
+  assert.equal(await lab.hasNativePhotoCatalog('"hn-catalog-next"'),false);
   assert.deepEqual(await lab.loadNativePhotoCatalog(),{data:catalog,etag:'"hn-catalog-first"'});
   lab.failAt(2);
   assert.equal(await lab.saveNativePhotoCatalog({items:[...catalog.items,{key:'new'}]},'"hn-catalog-next"'),false);

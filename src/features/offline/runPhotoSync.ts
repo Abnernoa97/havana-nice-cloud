@@ -32,6 +32,7 @@ export interface OfflinePhotoSyncContext {
   setOfflineSyncDetail: Dispatch<SetStateAction<OfflineSyncProgress | null>>;
   loadPrivateData: () => Promise<MediaRecord[] | null | undefined>;
   refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
+  confirmNativeCatalog?: (items: MediaRecord[]) => Promise<boolean>;
   syncVideoCopies?: (signal:AbortSignal) => Promise<void>;
   nativeVideoOnly?: boolean;
 }
@@ -125,6 +126,9 @@ export async function runPhotoSync(
           await syncVideoCopies?.(controller.signal);
         return;
       }
+      // Confirm local catalog identity before counting or preparing Android copies.
+      if(context.confirmNativeCatalog && !await context.confirmNativeCatalog(liveItems))return;
+      if(!isCurrentSyncCatalog())return;
       let verifiedPreflight: {
         settings: Awaited<ReturnType<typeof offlineSettings>>;
         inventory: Awaited<ReturnType<typeof readOfflineCopyInventory>>;
