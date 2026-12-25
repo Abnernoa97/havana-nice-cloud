@@ -1,10 +1,15 @@
-import type { OfflinePhotoSyncContext } from './runPhotoSync';
+import type { RefObject } from 'react';
 import type { MediaRecord } from '../../services/media-types';
-import { saveOfflineCatalog } from './engine';
+import { saveOfflineCatalog, type OfflineSnapshot } from './engine';
+
+type NativeCatalogAdmission = {
+  liveCatalogRef: RefObject<{data:OfflineSnapshot<unknown,MediaRecord>;etag:string|null}|null>;
+  offlineCatalogSaveRef: RefObject<Promise<void>>;
+};
 
 /** Native-only admission. Reuse the authenticated snapshot, never fetch or
  * prepare bodies in response to an unconfirmed catalog/inventory. */
-export async function confirmNativeCatalog(context:OfflinePhotoSyncContext,items:MediaRecord[],current:()=>boolean):Promise<boolean>{
+export async function confirmNativeCatalog(context:NativeCatalogAdmission,items:MediaRecord[],current:()=>boolean):Promise<boolean>{
   if(!('HavanaNativePhotos' in window))return true;
   const catalog=context.liveCatalogRef.current;
   const port=await import('./native-photo-port');
