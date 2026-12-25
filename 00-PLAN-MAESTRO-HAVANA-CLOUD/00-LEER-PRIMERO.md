@@ -4,6 +4,15 @@
 
 ## 00 · Estado operativo y autoridad
 
+### SO-A02 · PWA1599 publicada — inventario Android confirmado (25 dic 2026, 13:59 México)
+
+**Producción verificada al 100%:** versión `f4ccfcf9-a3ec-45fd-8130-d6b009212cf0`, deployment `fc87247b-cc9e-4e36-a74d-657e8a21c3f4`. PR [#80](https://github.com/Abnernoa97/havana-nice-cloud/pull/80), candidato `f6f7b15fddb59b2bf41efd8d4495c9fd26eb12d9`, main `cfe2901af8935bcdc47e8432d1cd00d114446517` (9 archivos cambiados comprobados con blobs idénticos), CI [51839419996](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/51839419996) ambos trabajos SUCCESS, build exacto `ad971f5a-204c-464a-9f76-d08d6c345d61` SUCCESS. Propietario autorizó y confirmó que no subía archivos; preflight 5 min sin coincidencias de transferencia antes de activar (no garantiza ausencia de tráfico directo). Worker ETag, runtime y 22 bindings idénticos a 1598. **Rollback 1598**, referencia visual GAL-BASE-1598 intacta. Sin nueva APK: conservar Android 1.1.53.
+
+**Incidencia y solución:** S23 Ultra mostró primero 432 miniaturas, luego cero y 0 B, aunque algunas seguían visibles sin Internet. La ausencia de inventario confirmado ya no se interpreta como una biblioteca vacía ni se guarda como checkpoint cero; se muestra estado pendiente de verificar. El catálogo Android se confirma por identidad antes de sincronizar, incluida respuesta HTTP 304, sin descargas adicionales por ese motivo. Admisión en módulo bajo demanda; no se modificó galería online, SQL, motor de subida, backend ni Android. 37/37 pruebas focalizadas, 490/490 extendidas, 350/350 regresión general; auditoría de dependencias y carpetas, Chromium sintético y presupuesto JS gzip (141392 bytes frente a máximo 141435) aprobados.
+
+**Pendiente obligatorio de aceptación:** comprobar en S23 Ultra, sin borrar datos ni caché ni desinstalar, relectura del contador y apertura de copias en modo avión; cuando haya Wi-Fi, verificar lote controlado de miniaturas+fotografías, reinicio, reanudación e inventario con espacio bajo sin borrar copias. No afirmar que el falso cero explica todas las pérdidas o que los archivos previos están recuperados; no afirmar persistencia física hasta completar pruebas. El diagnóstico WebView histórico no es inventario nativo. No iniciar descargas masivas usando datos móviles.
+
+
 ### GAL-BASE-1598 · Referencia de fluidez aprobada por el propietario (24 dic 2026)
 
 **Resultado real:** tras publicar PWA1598, el propietario confirmó expresamente: «ahora sí se recuperó todo bien, está perfecto» y «es muy fluido». Esta es la **referencia funcional y visual obligatoria de miniaturas** a partir de ahora. No equivale a un benchmark cronometrado ni a una inspección exhaustiva de todos los archivos, redes, proveedores o condiciones offline. No se midió el tiempo físico del S23 Ultra ni se registraron las trazas HTTP de las siete celdas antes del cambio. La aceptación de fluidez online reportada por el propietario queda registrada; las pruebas físicas de offline/espacio/actualización y la comparativa cuantitativa completa siguen independientes.
