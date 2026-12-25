@@ -16,13 +16,26 @@ export async function confirmNativeCatalog(context:NativeCatalogAdmission,items:
   if(!port.streamingSupported())return true;
   if(catalog?.data.items!==items||!catalog.etag?.startsWith('"hn-catalog-'))throw Error('Catálogo Android pendiente de verificar.');
   const valid=()=>current()&&context.liveCatalogRef.current===catalog;
-  await context.offlineCatalogSaveRef.current;
-  if(!valid())return false;
-  if(!await port.hasNativePhotoCatalog(catalog.etag)){
+  // Join the existing catalog writer barrier so sync, profile, logout and
+  // explicit clearing cannot race a second native catalog publication.
+  const task=context.offlineCatalogSaveRef.current.catch(()=>undefined).then(async()=>{
     if(!valid())return false;
-    await saveOfflineCatalog(catalog.data,catalog.etag);
-    if(!await port.hasNativePhotoCatalog(catalog.etag))throw Error('Catálogo Android pendiente. Las copias se conservan.');
-  }
-  return valid();
+    if(!await port.hasNativePhotoCatalog(catalog.etag)){
+      if(!valid())return false;
+      await saveOfflineCatalog(catalog.data,catalog.etag);
+      if(!valid())return false;
+      if(!await port.hasNativePhotoCatalog(catalog.etag))throw Error('Catálogo Android pendiente. Las copias se conservan.');
+    }
+    return valid();
+  });
+  context.offlineCatalogSaveRef.current=task.then(()=>undefined,()=>undefined);
+  return task;
 }
 
+/** Retry the physical read once after an authorized Profile-only repair.
+ * A stale account, opt-out, or active sync never initiates a metadata write. */
+export async function recoverProfileInventory<T>(context:NativeCatalogAdmission,current:()=>boolean,read:()=>Promise<T>,error:unknown):Promise<T>{
+  const catalog=context.liveCatalogRef.current;
+  if(!current()||!catalog||!await confirmNativeCatalog(context,catalog.data.items,current)||!current())throw error;
+  return read();
+}

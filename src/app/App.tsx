@@ -3382,7 +3382,7 @@ export default function App() {
     // compete with the first online album covers and video thumbnails.
     // Profile requests an immediate real scan; airplane mode retains the
     // existing local-first behavior. An unchanged catalog is checked idle.
-    const check = () => { void refreshOfflineOverview(mediaItems); };
+    const check = () => { void refreshOfflineOverview(mediaItems, false, showStorageInfo && !catalogReadOnly ? () => confirmedOnlineCatalogRef.current : undefined); };
     if (showStorageInfo || catalogReadOnly) {
       check();
       return;
@@ -3393,7 +3393,7 @@ export default function App() {
     }
     const handle = window.setTimeout(check, 1800);
     return () => window.clearTimeout(handle);
-  }, [auth?.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview]);
+  }, [auth?.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview, onlineCatalogVerified]);
 
   useEffect(() => {
     if (!auth?.authenticated || catalogReadOnly || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
