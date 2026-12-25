@@ -472,7 +472,8 @@ test('Smart Offline Sync uses existing serial native transfer owner, even if pho
  assert.match(messages,/NativeOriginalScheduler.enqueueSync\(activity\)/);
  assert.match(flow,/recordDiagnosticAction\('offlineAutoSyncSkippedReady'\);[\s\S]*?await syncVideoCopies\?\.\(controller.signal\);\s+return;/);
  assert.match(flow,/if \(isCurrentSyncCatalog\(\)\) await syncVideoCopies\?\.\(controller.signal\)/);
- assert.match(app,/await port.syncNativeCompressedVideos\(signal,status=>/);
+ assert.match(app,/syncNativeVideoProgress\(signal,setOfflineSyncDetail,setOfflineNote\)/);
+ assert.match(read('src/features/offline/native-video-sync-progress.ts'),/await port.syncNativeCompressedVideos\(signal,status=>/);
 });
 
 test('video batch resumes from verified receipts and pause targets only the exact existing native job',()=>{
@@ -491,7 +492,8 @@ test('video batch resumes from verified receipts and pause targets only the exac
  assert.match(port,/const status=await originalStatus\(job\)/);
  assert.match(port,/if\(status.state==='SUCCEEDED'\) return 'complete'/);
  assert.match(port,/if\(status.state==='FAILED'\) return 'partial'/);
- assert.match(app,/await port.syncNativeCompressedVideos\(signal,status=>/);
+ assert.match(app,/syncNativeVideoProgress\(signal,setOfflineSyncDetail,setOfflineNote\)/);
+ assert.match(read('src/features/offline/native-video-sync-progress.ts'),/await port.syncNativeCompressedVideos\(signal,status=>/);
 });
 
 test('compressed library retains valid copies and only expires the exact failed playback receipt',()=>{
