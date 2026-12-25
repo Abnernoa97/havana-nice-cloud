@@ -55,7 +55,7 @@ const offlineRuntime = read('src/features/offline/useOfflineRuntimeState.ts');
 const offlineProfile = read('src/features/offline/OfflineProfileSection.tsx');
 
 test('Smart Offline Sync: cold start rechecks actual local counters when catalog items arrive', () => {
-  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview\]/);
+  assert.match(app, /\[auth\?\.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview, onlineCatalogVerified\]/);
   assert.match(app, /window\.requestIdleCallback\(check, \{timeout: 4000\}\)/);
   assert.match(app, /if \(showStorageInfo \|\| catalogReadOnly\)/);
   assert.match(offlineRuntime, /const readId = \+\+offlineOverviewReadRef\.current/);
@@ -94,9 +94,20 @@ test('Drime offline photo sources prefer a verified HD preview only for missing 
 test('SO-A02 Android catalog confirmation precedes inventory and writer; an unknown scan clears misleading counts',()=>{
   assert.match(offlineCoordinator,/import\('\.\/native-catalog-admission'\)/);
   const confirm=read('src/features/offline/native-catalog-admission.ts');
-  assert.match(confirm,/await context.offlineCatalogSaveRef.current/);
-  assert.match(confirm,/hasNativePhotoCatalog\(catalog.etag\)/);
-  assert.match(confirm,/await saveOfflineCatalog\(catalog.data,catalog.etag\)/);
+  assert.match(confirm,/context.offlineCatalogSaveRef.current.catch/);
+  assert.match(confirm,/context.offlineCatalogSaveRef.current=task.then/);
+  assert.match(confirm,/hasNativePhotoCatalog\(etag\)/);
+  assert.match(confirm,/await saveOfflineCatalog\(catalog.data,etag\)/);
   assert.ok(offlineCoordinator.indexOf('confirmNativeCatalog(context,liveItems,isCurrentSyncCatalog)')<offlineCoordinator.indexOf('let verifiedPreflight:'));
   assert.match(offlineRuntime,/setOfflineStats\(null\);\s*setOfflineNote\('Inventario offline no confirmado/);
 });
+
+
+ test('SO-A03 profile retries an unconfirmed native inventory with authenticated metadata only',()=>{
+   assert.match(app,/showStorageInfo && !catalogReadOnly \? \(\) => confirmedOnlineCatalogRef.current : undefined/);
+   assert.match(offlineRuntime,/inventoryPromise.catch\(async error =>/);
+   assert.match(offlineRuntime,/!settings.enabled \|\| !authorized\?\.\(\)/);
+   assert.match(offlineRuntime,/recoverProfileInventory\(\{liveCatalogRef,offlineCatalogSaveRef\}/);
+   assert.match(offlineRuntime,/prewarmOfflineCopyInventory,error/);
+   assert.doesNotMatch(offlineRuntime,/\b(fetch|runOfflinePhotoSync|pruneOfflineFiles)\(/);
+ });

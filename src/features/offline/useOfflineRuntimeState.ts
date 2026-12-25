@@ -2,8 +2,6 @@ import { useCallback, useRef, useState } from 'react';
 import useOfflineStoragePersistence from './useOfflineStoragePersistence';
 import {
   offlineSettings, offlineProgressFromInventory, readOfflineCopyInventory,
-  recoverMissingOfflinePhotoReceipts,
-  recoverNativeOfflineMetadata,
   loadLastVerifiedOfflineOverview, saveLastVerifiedOfflineOverview,
   type OfflineCopyInventory, type OfflineSettings, type OfflineProgress, type OfflineSyncProgress, type OfflineSnapshot,
 } from './engine';
@@ -12,7 +10,7 @@ import type { MediaRecord } from '../../services/media-types';
 /** Owns offline state and cancellation refs only. Original sync, receipt,
  * Drive catalog and cache writers retain their single existing implementation.
  */
-export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolean) {
+export default function useOfflineRuntimeState<F, M extends MediaRecord, A, G>(authenticated: boolean) {
   const [offlinePrefs, setOfflinePrefs] = useState<(OfflineSettings & {lastSyncedAt: string | null}) | null>(null);
   // One best-effort persistence request on re-opening an already opted-in PWA.
   // No data migration, cache deletion or additional sync pass.
@@ -27,6 +25,10 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   const offlineAutoLastRef = useRef(0);
   const offlineSyncTaskRef = useRef<Promise<void> | null>(null);
   const offlineCatalogSaveRef = useRef<Promise<void>>(Promise.resolve());
+  const liveCatalogRef = useRef<{
+    data: OfflineSnapshot<F, M, A, G>;
+    etag: string | null;
+  } | null>(null);
   const offlineOverviewReadRef = useRef(0);
   const receiptRecoveryAttempted = useRef(false);
   const recoveredNativeInventories = useRef(new WeakSet<OfflineCopyInventory>());
@@ -57,7 +59,7 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
   }, []);
 
   // Keep only readings from the latest catalog; never publish stale 0 / N.
-  const refreshOfflineOverview = useCallback(async (items: MediaRecord[], forcePhysicalRead = false) => {
+  const refreshOfflineOverview = useCallback(async (items: MediaRecord[], forcePhysicalRead = false, authorized?:()=>boolean) => {
     const readId = ++offlineOverviewReadRef.current;
     // Browser eviction can invalidate a scan over time; writers/explicit
     // clears demand a new physical verification immediately.
@@ -86,25 +88,19 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
       } else if (!settings.enabled) {
         setOfflineStats(null);
       }
-      let inventory = await inventoryPromise;
+      let inventory = await inventoryPromise.catch(async error => {
+        if (!settings.enabled || !authorized?.() || readId !== offlineOverviewReadRef.current) throw error;
+        return (await import('./native-catalog-admission')).recoverProfileInventory({liveCatalogRef,offlineCatalogSaveRef},
+          () => readId === offlineOverviewReadRef.current && authorized() && !offlineSyncActiveRef.current,
+          prewarmOfflineCopyInventory,error);
+      });
       if (readId !== offlineOverviewReadRef.current) return;
-      if (settings.enabled && inventory.native && !recoveredNativeInventories.current.has(inventory)) {
-        const restored = await recoverNativeOfflineMetadata(inventory,()=>readId===offlineOverviewReadRef.current,settings.maxBytes).catch(()=>null);
+      if (settings.enabled) {
+        inventory = await (await import('./offline-overview-reconciliation')).reconcileOfflineOverview(inventory,settings.maxBytes,{
+          current:()=>readId===offlineOverviewReadRef.current,recoveredNativeInventories,receiptRecoveryAttempted,
+          reread:()=>{offlineCopyInventoryRef.current=null;return prewarmOfflineCopyInventory();},note:setOfflineNote,
+        });
         if (readId !== offlineOverviewReadRef.current) return;
-        if (restored !== null) recoveredNativeInventories.current.add(inventory);
-        if (restored && restored>0)
-          setOfflineNote(restored+' copias Android reconocidas al recuperar el índice local.');
-      }
-      if (settings.enabled && !receiptRecoveryAttempted.current &&
-          inventory.cachedUrls.size > inventory.all.length) {
-        receiptRecoveryAttempted.current = true;
-        const restored = await recoverMissingOfflinePhotoReceipts(() => readId === offlineOverviewReadRef.current);
-        if (readId !== offlineOverviewReadRef.current) { receiptRecoveryAttempted.current = false; return; }
-        if (restored > 0) {
-          offlineCopyInventoryRef.current = null;
-          inventory = await prewarmOfflineCopyInventory();
-          setOfflineNote(restored + ' miniaturas reconocidas desde las copias existentes.');
-        }
       }
       const state = offlineProgressFromInventory(items, settings, inventory);
       if (readId !== offlineOverviewReadRef.current) return;
@@ -126,10 +122,6 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
     offlineCopyInventoryRef.current = null;
     offlineInventoryVerifiedAtRef.current = 0;
   }, []);
-  const liveCatalogRef = useRef<{
-    data: OfflineSnapshot<F, M, A, G>;
-    etag: string | null;
-  } | null>(null);
   return {
     refreshOfflineOverview,
     prewarmOfflineCopyInventory,

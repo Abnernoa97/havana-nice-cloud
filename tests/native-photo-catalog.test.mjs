@@ -290,3 +290,29 @@ test('Android reader stays in the existing lazy port and catalog invalidation wi
   assert.deepEqual(await result,{status:'miss',reason:'catalog-changed'});
   assert.equal(reads,0,'logout or a catalog change invalidates pending lazy loads');
 });
+
+test('SO-A03 profile metadata repair recognizes existing native copies without downloading bodies or admitting a revoked session',async()=>{
+ const lab=catalogLab();
+ const rows=Array.from({length:432},(_,i)=>({accountId:'account',key:'photo-'+i,revision:'v1',kind:'thumbnail',bytes:100}));
+ lab.setRows(rows);
+ const data={items:rows};
+ const catalog={data,etag:'"hn-catalog-profile"'};
+ const ctx={liveCatalogRef:{current:catalog},offlineCatalogSaveRef:{current:Promise.resolve()}};
+ let saves=0,reads=0,authorized=true;
+ const text=readFileSync(new URL('../src/features/offline/native-catalog-admission.ts',import.meta.url),'utf8');
+ const body=stripTypeScriptTypes(text.slice(text.indexOf('export async function confirmNativeCatalog')),{mode:'strip'})
+  .replaceAll('export async function','async function').replace("await import('./native-photo-port')",'nativePort');
+ const port={...lab,streamingSupported:()=>true};
+ const recover=new Function('window','nativePort','saveOfflineCatalog',body+';return recoverProfileInventory;')({HavanaNativePhotos:{}},port,async(data,etag)=>{saves++;assert.equal(await lab.saveNativePhotoCatalog(data,etag),true);});
+ const current=()=>authorized;
+ const read=async()=>{reads++;return lab.loadNativePhotoInventory();};
+ const failure=new Error('native_inventory_unconfirmed');
+ assert.equal(await lab.loadNativePhotoInventory(),null);
+ assert.equal((await recover(ctx,current,read,failure)).size,432);
+ assert.equal(saves,1);assert.equal(reads,1);
+ assert.equal((await recover(ctx,current,read,failure)).size,432);
+ assert.equal(saves,1);assert.equal(reads,2);
+ authorized=false;
+ await assert.rejects(recover(ctx,current,read,failure),/native_inventory_unconfirmed/);
+ assert.equal(saves,1);assert.equal(reads,2);
+});

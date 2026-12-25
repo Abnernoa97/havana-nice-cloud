@@ -781,8 +781,14 @@ test('single Offline state owner keeps opt-in, abort, catalog receipt and persis
   assert.match(offline, /const refreshOfflineOverview = useCallback/);
   assert.match(offline, /const \[settings, previous\] = await Promise\.all\(/);
   assert.match(offline, /let inventory = await inventoryPromise/);
-  assert.match(offline, /recoverMissingOfflinePhotoReceipts\(\(\) => readId === offlineOverviewReadRef.current\)/);
-  assert.match(offline, /inventory = await prewarmOfflineCopyInventory\(\)/);
+  const reconciliation = read('src/features/offline/offline-overview-reconciliation.ts');
+  assert.match(offline, /import\('\.\/offline-overview-reconciliation'\)\)\.reconcileOfflineOverview/);
+  assert.match(offline, /current:\(\)=>readId===offlineOverviewReadRef.current/);
+  assert.match(offline, /reread:\(\)=>\{offlineCopyInventoryRef.current=null;return prewarmOfflineCopyInventory\(\);\}/);
+  assert.match(reconciliation, /recoverMissingOfflinePhotoReceipts\(context.current\)/);
+  assert.match(reconciliation, /inventory=await context.reread\(\)/);
+  assert.match(reconciliation, /if\(!context.current\(\)\)/);
+  assert.doesNotMatch(reconciliation, /\bfetch\(|caches\.|indexedDB|localStorage|deleteDatabase|clearAllOfflineData|runOfflinePhotoSync\(/);
   assert.match(offline, /loadLastVerifiedOfflineOverview\(items\)/);
   assert.doesNotMatch(offline, /offlineOverviewSource|offlineOverviewVerifiedAt/);
   assert.match(offline, /loadLastVerifiedOfflineOverview\(items\)/);
