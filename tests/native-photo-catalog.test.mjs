@@ -316,3 +316,30 @@ test('SO-A03 profile metadata repair recognizes existing native copies without d
  await assert.rejects(recover(ctx,current,read,failure),/native_inventory_unconfirmed/);
  assert.equal(saves,1);assert.equal(reads,2);
 });
+
+
+test('manual native catalog diagnostic preserves reply states without retrying or exposing identities', async () => {
+  const probeCode = stripTypeScriptTypes(source.slice(
+    source.indexOf('export async function inspectNativePhotoCatalog('),start), {mode:'strip'})
+    .replace('export async function','async function');
+  async function probe(reply, available=true, isBlocked=false) {
+    const requests=[];
+    const fn=new Function('bridge','send','blocked',probeCode+';return inspectNativePhotoCatalog;')(
+      ()=>available,async (request,timeout)=>{requests.push([request,timeout]);return reply;},isBlocked);
+    const {elapsedMs,...result}=await fn();
+    assert.ok(elapsedMs>=0);
+    assert.deepEqual(requests,available&&!isBlocked?[[{op:'catalog-info'},5000]]:[]);
+    return result;
+  }
+  assert.deepEqual(await probe({ok:true,etag:'"hn-catalog-private"',sha:'f'.repeat(64),parts:2}),
+    {status:'reply',ok:true,busy:null,etagValid:true,shaValid:true,parts:2});
+  for (const busy of [true,false,undefined]) {
+    assert.deepEqual(await probe({ok:false,busy}),
+      {status:'reply',ok:false,busy:busy??null,etagValid:false,shaValid:false,parts:null});
+  }
+  assert.deepEqual(await probe({ok:'true',busy:'false',etag:123,sha:'invalid',parts:'2'}),
+    {status:'reply',ok:null,busy:null,etagValid:false,shaValid:false,parts:null});
+  assert.deepEqual(await probe(null),{status:'no_reply'});
+  assert.deepEqual(await probe(null,false),{status:'bridge_absent'});
+  assert.deepEqual(await probe(null,true,true),{status:'local_blocked'});
+});
