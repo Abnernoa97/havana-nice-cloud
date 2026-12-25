@@ -1,6 +1,6 @@
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { MediaRecord } from '../../services/media-types';
-import type { OfflineProgress, OfflineSyncProgress } from './engine';
+import type { OfflineProgress, OfflineSyncProgress, OfflineSnapshot } from './engine';
 import { canAutoSyncOnWifi, offlineSettings, readOfflineCopyInventory,
   offlineProgressFromInventory, pruneOfflineFiles, runOfflinePhotoSync, type OfflinePhotoSource } from './engine';
 import { canSkipPreparedAutoPhotoSync } from './guard';
@@ -32,7 +32,8 @@ export interface OfflinePhotoSyncContext {
   setOfflineSyncDetail: Dispatch<SetStateAction<OfflineSyncProgress | null>>;
   loadPrivateData: () => Promise<MediaRecord[] | null | undefined>;
   refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
-  confirmNativeCatalog?: (items: MediaRecord[]) => Promise<boolean>;
+  liveCatalogRef: RefObject<{data:OfflineSnapshot<unknown,MediaRecord>;etag:string|null}|null>;
+  offlineCatalogSaveRef: RefObject<Promise<void>>;
   syncVideoCopies?: (signal:AbortSignal) => Promise<void>;
   nativeVideoOnly?: boolean;
 }
@@ -127,7 +128,7 @@ export async function runPhotoSync(
         return;
       }
       // Confirm local catalog identity before counting or preparing Android copies.
-      if(context.confirmNativeCatalog && !await context.confirmNativeCatalog(liveItems))return;
+      if('HavanaNativePhotos' in window&&!await (await import('./native-catalog-admission')).confirmNativeCatalog(context,liveItems,isCurrentSyncCatalog))return;
       if(!isCurrentSyncCatalog())return;
       let verifiedPreflight: {
         settings: Awaited<ReturnType<typeof offlineSettings>>;

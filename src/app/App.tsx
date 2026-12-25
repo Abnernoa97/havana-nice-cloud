@@ -3317,22 +3317,7 @@ export default function App() {
       offlineMode: catalogReadOnly, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
       loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData,
-      confirmNativeCatalog: async items => {
-        if(!('HavanaNativePhotos' in window))return true;
-        const version=privateDataReadVersionRef.current, catalog=liveCatalogRef.current;
-        const port=await import('../features/offline/native-photo-port');
-        if(!port.streamingSupported())return true;
-        if(catalog?.data.items!==items||!catalog.etag?.startsWith('"hn-catalog-'))throw Error('Catálogo Android pendiente de verificar.');
-        const current=()=>privateDataReadVersionRef.current===version&&liveCatalogRef.current===catalog&&!offlineAbortRef.current?.signal.aborted;
-        await offlineCatalogSaveRef.current;
-        if(!current())return false;
-        if(!await port.hasNativePhotoCatalog(catalog.etag)){
-          if(!current())return false;
-          await saveOfflineCatalog(catalog.data,catalog.etag);
-          if(!await port.hasNativePhotoCatalog(catalog.etag))throw Error('Catálogo Android pendiente. Las copias se conservan.');
-        }
-        return current();
-      }, refreshOfflineOverview, nativeVideoOnly,
+      liveCatalogRef, offlineCatalogSaveRef, refreshOfflineOverview, nativeVideoOnly,
       syncVideoCopies: async signal => {
         if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.() || signal.aborted) return;
         const port=await import('../features/offline/native-photo-port');

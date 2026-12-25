@@ -92,11 +92,11 @@ test('Drime offline photo sources prefer a verified HD preview only for missing 
 
 
 test('SO-A02 Android catalog confirmation precedes inventory and writer; an unknown scan clears misleading counts',()=>{
-  assert.match(app,/confirmNativeCatalog: async items/);
-  const confirm=app.slice(app.indexOf('confirmNativeCatalog: async items'),app.indexOf('}, refreshOfflineOverview, nativeVideoOnly,'));
-  assert.match(confirm,/await offlineCatalogSaveRef.current/);
+  assert.match(offlineCoordinator,/import\('\.\/native-catalog-admission'\)/);
+  const confirm=read('src/features/offline/native-catalog-admission.ts');
+  assert.match(confirm,/await context.offlineCatalogSaveRef.current/);
   assert.match(confirm,/hasNativePhotoCatalog\(catalog.etag\)/);
   assert.match(confirm,/await saveOfflineCatalog\(catalog.data,catalog.etag\)/);
-  assert.ok(offlineCoordinator.indexOf('context.confirmNativeCatalog(liveItems)')<offlineCoordinator.indexOf('let verifiedPreflight:'));
-  assert.match(offlineRuntime,/setOfflineStats\(null\);\s*setOfflineNote\('No se confirmó el inventario offline/);
+  assert.ok(offlineCoordinator.indexOf('confirmNativeCatalog(context,liveItems,isCurrentSyncCatalog)')<offlineCoordinator.indexOf('let verifiedPreflight:'));
+  assert.match(offlineRuntime,/setOfflineStats\(null\);\s*setOfflineNote\('Inventario offline no confirmado/);
 });

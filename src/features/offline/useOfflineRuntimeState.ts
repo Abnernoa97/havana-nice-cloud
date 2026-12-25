@@ -110,14 +110,14 @@ export default function useOfflineRuntimeState<F, M, A, G>(authenticated: boolea
       if (readId !== offlineOverviewReadRef.current) return;
       const verifiedAt = new Date().toISOString();
       setOfflineStats(state);
-      setOfflineNote(current => current.startsWith('No se confirmó el inventario offline.') ? '' : current);
+      setOfflineNote(current => current==='Inventario offline no confirmado.' ? '' : current);
       // The only checkpoint writer follows the canonical physical verifier.
       // It is read-only display metadata, not a second offline sync engine.
       if (state.enabled) void saveLastVerifiedOfflineOverview(items, state, verifiedAt);
     } catch {
       if (readId === offlineOverviewReadRef.current) {
         setOfflineStats(null);
-        setOfflineNote('No se confirmó el inventario offline. Las copias no se han verificado; esto no significa que se hayan borrado.');
+        setOfflineNote('Inventario offline no confirmado.');
       }
     }
   }, [prewarmOfflineCopyInventory]);
