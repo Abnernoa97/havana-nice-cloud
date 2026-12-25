@@ -15,16 +15,17 @@ export async function confirmNativeCatalog(context:NativeCatalogAdmission,items:
   const port=await import('./native-photo-port');
   if(!port.streamingSupported())return true;
   if(catalog?.data.items!==items||!catalog.etag?.startsWith('"hn-catalog-'))throw Error('Catálogo Android pendiente de verificar.');
+  const etag=catalog.etag;
   const valid=()=>current()&&context.liveCatalogRef.current===catalog;
   // Join the existing catalog writer barrier so sync, profile, logout and
   // explicit clearing cannot race a second native catalog publication.
   const task=context.offlineCatalogSaveRef.current.catch(()=>undefined).then(async()=>{
     if(!valid())return false;
-    if(!await port.hasNativePhotoCatalog(catalog.etag)){
+    if(!await port.hasNativePhotoCatalog(etag)){
       if(!valid())return false;
-      await saveOfflineCatalog(catalog.data,catalog.etag);
+      await saveOfflineCatalog(catalog.data,etag);
       if(!valid())return false;
-      if(!await port.hasNativePhotoCatalog(catalog.etag))throw Error('Catálogo Android pendiente. Las copias se conservan.');
+      if(!await port.hasNativePhotoCatalog(etag))throw Error('Catálogo Android pendiente. Las copias se conservan.');
     }
     return valid();
   });
