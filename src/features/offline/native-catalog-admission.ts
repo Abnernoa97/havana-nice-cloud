@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import type { MediaRecord } from '../../services/media-types';
-import { saveOfflineCatalog, type OfflineSnapshot } from './engine';
+import { saveOfflineCatalog, recoverNativeOfflineMetadata, type OfflineCopyInventory, type OfflineSnapshot } from './engine';
 
 type NativeCatalogAdmission = {
   liveCatalogRef: RefObject<{data:OfflineSnapshot<unknown,MediaRecord>;etag:string|null}|null>;
@@ -39,4 +39,13 @@ export async function recoverProfileInventory<T>(context:NativeCatalogAdmission,
   const catalog=context.liveCatalogRef.current;
   if(!current()||!catalog||!await confirmNativeCatalog(context,catalog.data.items,current)||!current())throw error;
   return read();
+}
+
+/** Native receipt reconciliation is not part of the initial gallery bundle. */
+export async function restoreNativeOverview(inventory:OfflineCopyInventory,recovered:WeakSet<OfflineCopyInventory>,maxBytes:number,current:()=>boolean,note:(message:string)=>void):Promise<void>{
+  if(!current()||recovered.has(inventory))return;
+  const restored=await recoverNativeOfflineMetadata(inventory,current,maxBytes).catch(()=>null);
+  if(!current())return;
+  if(restored!==null)recovered.add(inventory);
+  if(restored&&restored>0)note(restored+' copias Android reconocidas al recuperar el índice local.');
 }

@@ -3,7 +3,6 @@ import useOfflineStoragePersistence from './useOfflineStoragePersistence';
 import {
   offlineSettings, offlineProgressFromInventory, readOfflineCopyInventory,
   recoverMissingOfflinePhotoReceipts,
-  recoverNativeOfflineMetadata,
   loadLastVerifiedOfflineOverview, saveLastVerifiedOfflineOverview,
   type OfflineCopyInventory, type OfflineSettings, type OfflineProgress, type OfflineSyncProgress, type OfflineSnapshot,
 } from './engine';
@@ -97,12 +96,10 @@ export default function useOfflineRuntimeState<F, M extends MediaRecord, A, G>(a
           prewarmOfflineCopyInventory,error);
       });
       if (readId !== offlineOverviewReadRef.current) return;
-      if (settings.enabled && inventory.native && !recoveredNativeInventories.current.has(inventory)) {
-        const restored = await recoverNativeOfflineMetadata(inventory,()=>readId===offlineOverviewReadRef.current,settings.maxBytes).catch(()=>null);
+      if (settings.enabled && inventory.native) {
+        await (await import('./native-catalog-admission')).restoreNativeOverview(inventory,recoveredNativeInventories.current,
+          settings.maxBytes,()=>readId===offlineOverviewReadRef.current,setOfflineNote);
         if (readId !== offlineOverviewReadRef.current) return;
-        if (restored !== null) recoveredNativeInventories.current.add(inventory);
-        if (restored && restored>0)
-          setOfflineNote(restored+' copias Android reconocidas al recuperar el índice local.');
       }
       if (settings.enabled && !receiptRecoveryAttempted.current &&
           inventory.cachedUrls.size > inventory.all.length) {
