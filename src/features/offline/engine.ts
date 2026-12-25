@@ -289,7 +289,6 @@ export async function readOfflinePhotoReceiptEvidence(): Promise<readonly {
   return allEntries();
 }
 
-// Web-only reads never scan Android files.
 async function readBrowserPhotoInventory(): Promise<Pick<OfflineCopyInventory,'all'|'cachedUrls'>> {
   const native = typeof window !== 'undefined' && 'HavanaNativePhotos' in window;
   const fallback = <T>(value:T) => (error:unknown):T => { if (!native) throw error; return value; };
@@ -311,6 +310,7 @@ export async function readOfflineCopyInventory(): Promise<OfflineCopyInventory> 
     typeof window !== 'undefined' && 'HavanaNativePhotos' in window
       ? import('./native-photo-port').then(port=>port.loadNativePhotoInventory()) : Promise.resolve(null),
   ]);
+  if(hasConfirmedPhotoWriter()&&!native&&(await offlineSettings()).enabled)throw Error('native_inventory_unconfirmed');
   return {...browser, native, generation};
 }
 
@@ -525,8 +525,7 @@ export async function runOfflinePhotoSync(
   if (!settings.enabled) throw Error('Activa primero la biblioteca sin conexión');
   if (nativeWriter) await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
   const photos = items.filter(x => x.mimeType.startsWith('image/'));
-  // Local writer may add downloaded URLs; never mutate the verifier's
-  // read-only inventory shared with its automatic preflight.
+  // Do not mutate the verified preflight inventory.
   const cachedUrls = new Set(inventory.cachedUrls);
   const entries = new Map(inventory.all.map(x=>[x.id,x]));
   const nativeCopies = new Map(inventory.native ?? []);

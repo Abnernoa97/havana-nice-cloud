@@ -101,10 +101,10 @@ export async function loadNativePhotoCatalog<T>(): Promise<{data:T;etag:string}|
   catch { return null; }
 }
 
-export async function hasNativePhotoCatalog(): Promise<boolean> {
+export async function hasNativePhotoCatalog(etag?:string): Promise<boolean> {
   if (!bridge() || blocked) return false;
   const info = await catalogMessage({op:'catalog-info'});
-  return info?.ok === true && info.etag?.startsWith('"hn-catalog-') === true;
+  return info?.ok === true && info.etag?.startsWith('"hn-catalog-') === true && (!etag||info.etag===etag);
 }
 export async function loadNativePhotoInventory(): Promise<Map<string,number> | null> {
   if (!bridge() || blocked) return null;

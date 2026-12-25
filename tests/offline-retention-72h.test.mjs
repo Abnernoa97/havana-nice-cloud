@@ -753,3 +753,39 @@ test('GAL-B confirmed native thumbnails and video posters survive loss of WebVie
   if(oldBodies)Object.defineProperty(globalThis,'__galleryNativeBodies',oldBodies);else delete globalThis.__galleryNativeBodies;
  }
 });
+
+test('SO-A02 an unavailable Android inventory is not an empty library or a reason to fetch copies again',async()=>{
+  const lab=newLab();lab.install();
+  const oldBridge=Object.getOwnPropertyDescriptor(globalThis,'HavanaNativeUploads');
+  const oldState=Object.getOwnPropertyDescriptor(globalThis,'__offlineInventoryState');
+  try{
+    const photos=Array.from({length:432},(_,i)=>photo('native-'+i));
+    const bodies=new Map(photos.map(item=>[JSON.stringify([item.accountId,item.key,item.uploadedAt,'thumbnail']),18000]));
+    setSyntheticGlobal('HavanaNativeUploads',{supportsConfirmedPhotoWrites:()=>true});
+    setSyntheticGlobal('__offlineInventoryState',{available:false,bodies});window.HavanaNativePhotos={};
+    const code=strippedOfflineEngineForLab(`
+      export async function loadNativePhotoInventory(){const state=globalThis.__offlineInventoryState;return state.available?new Map(state.bodies):null;}
+      export async function alignNativePhotoQuota(){}
+      export async function saveNativePhotoCatalog(){globalThis.__offlineInventoryState.available=true;return true;}
+    `);
+    const engine=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+    await engine.changeOfflineSettings({enabled:true});
+    const requests=lab.requests.length;
+    await assert.rejects(engine.offlineProgress(photos),/native_inventory_unconfirmed/);
+    await assert.rejects(engine.runOfflinePhotoSync(photos,()=>{},new AbortController().signal),/native_inventory_unconfirmed/);
+    assert.equal(lab.requests.length,requests);
+    assert.equal(bodies.size,432);
+    await engine.saveOfflineCatalog({...snapshot,items:photos},'"hn-catalog-reconfirmed"');
+    const restored=await engine.offlineProgress(photos);
+    assert.equal(restored.thumbnailsReady,432);
+    assert.equal(restored.storedBytes,432*18000);
+    assert.equal(lab.requests.length,requests);
+    bodies.clear();
+    const empty=await engine.offlineProgress(photos);
+    assert.equal(empty.thumbnailsReady,0,'an actually verified empty inventory may report zero');
+  }finally{
+    restoreGlobals();
+    if(oldBridge)Object.defineProperty(globalThis,'HavanaNativeUploads',oldBridge);else delete globalThis.HavanaNativeUploads;
+    if(oldState)Object.defineProperty(globalThis,'__offlineInventoryState',oldState);else delete globalThis.__offlineInventoryState;
+  }
+});

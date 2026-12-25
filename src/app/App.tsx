@@ -1050,8 +1050,8 @@ export default function App() {
       // A native offline screen may hold nonempty, stale lists. The verified
       // snapshot, including an empty folder list, is authoritative on recovery.
       // Normal online 304s retain optimistic UI while mutations are in flight.
+      liveCatalogRef.current = verifiedLocalCatalog;
       if (recoverNativeView) {
-        liveCatalogRef.current = verifiedLocalCatalog;
         setFolders(current => retainUnchangedCatalogRecords(current, verifiedLocalCatalog.data.folders));
         setMediaItems(current => retainUnchangedCatalogRecords(current, visibleRecords(verifiedLocalCatalog.data.items)));
       } else {
@@ -3316,7 +3316,8 @@ export default function App() {
       uploading, nativeUploadActive: nativeUploadStatus?.active,
       offlineMode: catalogReadOnly, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
-      loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData, refreshOfflineOverview, nativeVideoOnly,
+      loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData,
+      liveCatalogRef, offlineCatalogSaveRef, refreshOfflineOverview, nativeVideoOnly,
       syncVideoCopies: async signal => {
         if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.() || signal.aborted) return;
         const port=await import('../features/offline/native-photo-port');
