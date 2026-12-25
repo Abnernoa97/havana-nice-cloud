@@ -49,6 +49,34 @@ function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
 }
 
+export type NativeCatalogProbe = {
+  status: 'bridge_absent' | 'local_blocked' | 'no_reply' | 'reply';
+  elapsedMs: number;
+  ok?: boolean | null;
+  busy?: boolean | null;
+  etagValid?: boolean;
+  shaValid?: boolean;
+  parts?: number | null;
+};
+
+/** Manual read-only diagnostic: one request, no retry or catalog repair. */
+export async function inspectNativePhotoCatalog(): Promise<NativeCatalogProbe> {
+  const started = Date.now();
+  if (!bridge()) return {status:'bridge_absent', elapsedMs:0};
+  if (blocked) return {status:'local_blocked', elapsedMs:0};
+  const reply = await send({op:'catalog-info'}, 5000);
+  const elapsedMs = Date.now() - started;
+  if (!reply) return {status:'no_reply', elapsedMs};
+  return {
+    status:'reply', elapsedMs,
+    ok: typeof reply.ok === 'boolean' ? reply.ok : null,
+    busy: typeof reply.busy === 'boolean' ? reply.busy : null,
+    etagValid: typeof reply.etag === 'string' && reply.etag.startsWith('"hn-catalog-'),
+    shaValid: typeof reply.sha === 'string' && /^[a-f0-9]{64}$/.test(reply.sha),
+    parts: Number.isSafeInteger(reply.parts) ? reply.parts! : null,
+  };
+}
+
 async function catalogMessage(request: Record<string, unknown>, timeout = 5000): Promise<Reply | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const reply = await send(request, timeout);
