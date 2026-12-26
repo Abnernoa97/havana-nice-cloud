@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -97,7 +98,7 @@ test('MIME and size mismatch do not match; same-file preflight never returns an 
 });
 
 test('authorized Worker stays the only owner of auth and catalog reads', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   const start=worker.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'POST')");
   const end=worker.indexOf("if (url.pathname === '/api/media/group' && request.method === 'POST')",start);
   const flow=worker.slice(start,end);
@@ -113,7 +114,7 @@ test('authorized Worker stays the only owner of auth and catalog reads', () => {
 });
 
 test('upload preflight shares the certified catalog and coalesces cold reads without crossing revisions',async()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const code=worker.slice(worker.indexOf('  async listDuplicateUploadCandidates('),worker.indexOf('  async listBootstrapAccounts('));
  assert.ok(code.length>0);
  const Store=new Function(stripTypeScriptTypes('class Store {\n'+code+'\n}',{mode:'strip'})+';return Store;')();
@@ -148,7 +149,7 @@ test('upload preflight shares the certified catalog and coalesces cold reads wit
 
 
 test('SQL-04A: analysis, recheck and upload preflight share only the same verified revision',async()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const routeStart=worker.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'GET')");
  const routeEnd=worker.indexOf("if (url.pathname === '/api/media/duplicates' && request.method === 'POST')",routeStart);
  assert.ok(routeStart>=0&&routeEnd>routeStart);

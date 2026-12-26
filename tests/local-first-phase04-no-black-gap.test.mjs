@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -482,7 +483,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 
 {
  const q=readFileSync('src/hooks/useDrimeRemoteImage.ts','utf8');
- const worker=readFileSync('worker/index.ts','utf8');
+ const worker=readWorkerImplementation();
  assert.match(q,/if\(!scoped\)catalogPauseUntil=Math.max\(catalogPauseUntil,now\+60000\)/);
  assert.match(q,/catalogRetryAt\(job,now,catalogPauseUntil,memory.generation,scoped\?2000:60000\)/);
  assert.equal((worker.match(/return drimeCatalogUnavailableResponse\(result\)/g)||[]).length,3);
@@ -490,7 +491,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 }
 
 {
- const owner=readFileSync('worker/index.ts','utf8');
+ const owner=readWorkerImplementation();
  const start=owner.indexOf('private async readDrimeDerivative('),end=owner.indexOf('async admitDrimeRead(',start);
  const block=owner.slice(start,end);
  assert.equal((block.match(/this.drimeReadAdmission.admit\('thumbnail'\)/g)||[]).length,1);

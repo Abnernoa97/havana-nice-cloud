@@ -103,9 +103,8 @@ export function auditReactGraph() {
   // Static, read-only reachability inventory. A candidate is NOT proof of dead
   // code: browser workers, native bridges or test-only modules need human review.
   // Include the Worker backend as an external consumer of shared src services.
-  const workerEntry = join(root, 'worker/index.ts');
   const externalRuntimeRoots = [];
-  if (existsSync(workerEntry)) {
+  for (const workerEntry of walk(join(root, 'worker'))) {
     for (const specifier of findImports(readFileSync(workerEntry, 'utf8'))) {
       const target = resolveRelative(workerEntry, specifier);
       if (target && nodes.has(normalize(target))) externalRuntimeRoots.push(normalize(target));

@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -296,7 +297,7 @@ test('HD recovery command is owner-protected and shares the existing bounded rec
  assert.match(section,/catalog\.recoveryGate\.run\(\(\)=>recoverDisplayReceipt/);
  assert.match(section,/source\.sha256,service as DisplayRecoveryPort/);
  assert.doesNotMatch(section,/storeSmall|command\.bytes|finishDisplay\(/);
- const worker=readFileSync('worker/index.ts','utf8');
+ const worker=readWorkerImplementation();
  assert.match(worker,/recoveryGate:this\.drimeDisplayRecoveryAdmission/);
 });
 

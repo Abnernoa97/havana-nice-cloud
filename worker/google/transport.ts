@@ -1,5 +1,5 @@
 // Google Drive HTTP transport; one token cache per Worker isolate.
-interface GoogleOAuthConfig { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string }
+export interface GoogleOAuthConfig { GOOGLE_CLIENT_ID?: string; GOOGLE_CLIENT_SECRET?: string }
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
 

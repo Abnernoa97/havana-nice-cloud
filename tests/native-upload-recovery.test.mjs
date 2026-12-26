@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -18,7 +19,7 @@ test('native retry is per-file, rotates by retry count and does not discard conf
  assert.match(read(root+'uploads/UriChunkRequestBody.kt'),/if \(read <= 0\) throw UploadSourceUnavailable/);
 });
 test('late native registration into removed destination preserves physical file in logical trash',()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const start=worker.indexOf('async registerNativeMediaRecoverable(');
  const end=worker.indexOf('/** AUDIO is strictly separate',start);
  const method=worker.slice(start,end);

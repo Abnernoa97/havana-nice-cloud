@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -56,7 +57,7 @@ test('account projections support empty and one-shot storage iterables', () => {
 });
 
 test('Durable Object retains account storage reads, public redaction, and authentication boundary', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const a=worker.indexOf('  async listGoogleAccounts(');
   const b=worker.indexOf('  async getStoredGoogleAccount(',a);
   const section=worker.slice(a,b);

@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -24,7 +25,7 @@ const web=readFileSync('src/app/App.tsx','utf8');
 const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
 const serviceWorker=readFileSync('public/sw.js','utf8');
-const worker=readFileSync('worker/index.ts','utf8');
+const worker=readWorkerImplementation();
 
 const start=web.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.() &&');
 const end=web.indexOf('const index = visibleMedia.findIndex',start);

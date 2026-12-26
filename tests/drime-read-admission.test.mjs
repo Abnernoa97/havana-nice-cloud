@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -74,7 +75,7 @@ test('Drime edge cache uses a separate immutable identity and never leaks cache-
  await seedDrimeEdgeThumbnail(cache,'https://example.test',other,Buffer.from(data).toString('base64'));
  assert.equal((await read(other)).headers.get('x-hn-drime-edge'),'HIT');assert.equal(calls,3);
  const corrupt={...item,key:'drime:3'};const invalid=await deliverDrimeEdgeThumbnail(cache,'https://example.test',corrupt,async()=>new Response(new Uint8Array([255,216,1,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}}),p=>tasks.push(p));assert.equal(invalid.status,502);
- const worker=readFileSync('worker/index.ts','utf8');assert.ok(worker.indexOf("if (!authenticated) {")<worker.indexOf('return await deliverDrimeEdgeThumbnail'));assert.match(worker,/url\.pathname\.startsWith\(DRIME_EDGE_PREFIX\)/);
+ const worker=readWorkerImplementation();assert.ok(worker.indexOf("if (!authenticated) {")<worker.indexOf('return await deliverDrimeEdgeThumbnail'));assert.match(worker,/url\.pathname\.startsWith\(DRIME_EDGE_PREFIX\)/);
 });
 
 test('HD edge delivery is distinct from gallery thumbnail, retains live proof and does not fall back to original',async()=>{
@@ -92,7 +93,7 @@ test('HD edge delivery is distinct from gallery thumbnail, retains live proof an
  const proof=drimeDisplayProof(item,item,null);assert.ok(proof.key.startsWith('display:'));
  assert.equal(drimeDisplayProof(item,item,'pending'),null);assert.equal(drimeDisplayProof(item,item,'offline'),null);assert.equal(drimeDisplayProof(item,{...item,sha256Checksum:'b'.repeat(64)},null),null);
  const m=new DrimeSessionThumbnailMemory();const blob=new Blob([data],{type:'image/jpeg'});m.put(proof,blob,m.generation);assert.equal(m.get(proof),blob);m.clear();assert.equal(m.get(proof),null);
- const w=readFileSync('worker/index.ts','utf8');assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('const drimeDisplayMatch'));assert.match(w,/readDrimeDisplay\(media\),task=>ctx.waitUntil\(task\),true/);
+ const w=readWorkerImplementation();assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('const drimeDisplayMatch'));assert.match(w,/readDrimeDisplay\(media\),task=>ctx.waitUntil\(task\),true/);
 });
 
 test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generation and overwrite revocation',async()=>{
@@ -125,7 +126,7 @@ test('server-owned Drime descriptor cache-first: zero SQL hits, expiry, generati
  const invalidate=raced.begin();invalidate();finish(item);
  assert.equal((await pending).unavailable,true);
  assert.equal((await raced.read(item.key,1,()=>true,async()=>null,()=>false,2000)).record,null);
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  assert.ok(w.indexOf('if (!authenticated) {')<w.indexOf('getDrimeReadableMedia(mediaKey)'));
  assert.equal((w.match(/getDrimeReadableMedia\(mediaKey\)/g)||[]).length,4);
  assert.equal((w.match(/const endReadMutation=this.drimeReadCatalog.begin\((?:key|'drime:'\+id)\)/g)||[]).length,4);
@@ -147,7 +148,7 @@ test('Plan 71 cache-first: verified session derivative precedes local lookup and
  assert.match(g,/rootMargin:'500px'/);
  assert.match(v,/isDrime&&\(localMode==='online'\|\|canRecoverDirect\)&&!sessionUrl\?window.setTimeout/);
  assert.match(v,/cancelled \|\| previewExpired/);
- const row=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8'),w=readFileSync('worker/index.ts','utf8'),config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
+ const row=readFileSync('src/features/drime/DrimeAccountRow.tsx','utf8'),w=readWorkerImplementation(),config=JSON.parse(readFileSync('wrangler.jsonc','utf8'));
  assert.doesNotMatch(row,/MIGRAR CATÁLOGO R2|PROBAR CATÁLOGO R2/);
  assert.doesNotMatch(w,/persistent-catalog|persistent-read-runtime|DRIME_READ_INDEX_MODE/);
  assert.ok(!(config.r2_buckets||[]).some(b=>b.binding==='DRIME_READ_INDEX'));
@@ -253,7 +254,7 @@ test('quota snapshot fallback retrieves exact existing immutable thumbnail, neve
 
 
 test('original Drime range delivery reuses authorized catalog memory and never accepts historical cache hints',()=>{
- const w=readFileSync('worker/index.ts','utf8');const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);const route=w.slice(start,end);
+ const w=readWorkerImplementation();const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);const route=w.slice(start,end);
  assert.ok(start>w.indexOf('if (!authenticated) {'));
  assert.match(route,/if\(mediaKey.startsWith\('drime:'\)\)\{/);
  assert.match(route,/const resolved=await store.getDrimeReadableMedia\(mediaKey\)/);
@@ -266,7 +267,7 @@ test('original Drime range delivery reuses authorized catalog memory and never a
 
 
 test('direct source route is after session authentication and before the catalog lookup; Google remains unchanged',()=>{
- const w=readFileSync('worker/index.ts','utf8');const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const store = googleStore(env);',start);const route=w.slice(start,end);
+ const w=readWorkerImplementation();const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const store = googleStore(env);',start);const route=w.slice(start,end);
  assert.ok(start>w.indexOf('if (!authenticated) {'));
  assert.match(route,/mediaKey.startsWith\('drime:'\)/);
  assert.match(route,/deliverDrimeDirectOriginal\(env.DRIME_STORAGE,url.searchParams,request.headers.get\('range'\)/);
@@ -280,7 +281,7 @@ test('direct derivative uses existing immutable edge identity and provider fallb
  const hint=drimeCachedSnapshotHint(item);assert.deepEqual(drimeSnapshotRecord(item.key,hint).drimeThumbnail,item.drimeThumbnail);assert.equal(drimeSnapshotRecord('drime:other',hint),null);assert.equal(drimeSnapshotRecord(item.key,'invalid'),null);
  const {deliverDrimeDirectThumbnail}=await load('integrations/drime/delivery.ts');let reads=0;const service={resolveOriginal:async()=>Response.json({name:'photo.jpg',mimeType:'image/jpeg'}),readThumbnail:async identity=>{reads++;assert.deepEqual(identity,{remoteId:'1',remoteHash:'a',size:100});return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}});}};
  assert.equal((await deliverDrimeDirectThumbnail(service,new URLSearchParams('drimeId=1&drimeHash=a&drimeSize=100'))).status,200);assert.equal(reads,1);
- const w=readFileSync('worker/index.ts','utf8');const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));assert.doesNotMatch(helper,/getMedia\(|getDrimeReadableMedia|ctx.storage/);assert.match(helper,/deliverDrimeEdgeThumbnail/);
+ const w=readWorkerImplementation();const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));assert.doesNotMatch(helper,/getMedia\(|getDrimeReadableMedia|ctx.storage/);assert.match(helper,/deliverDrimeEdgeThumbnail/);
  assert.equal((w.match(/const direct=await directDrimeDerivative\(request,url,mediaKey,env,ctx\)/g)||[]).length,2);
 });
 
@@ -322,7 +323,7 @@ test('HD and video posters reuse the exact authenticated derivative identity wit
  assert.equal(mediaPosterUrl({...video,storageProvider:'google-drive'},true),p.pathname);
  assert.equal(mediaPosterUrl({...video,trashedAt:'now'},true),p.pathname);
  assert.equal(new URL(mediaPosterUrl({...video,drimeThumbnail:undefined},true),'https://example.test').searchParams.has('drimePoster'),false);
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));
  assert.match(helper,/directDrimeDerivativeReceipt\(request,url,mediaKey,identity,display\)/);
  const receiptSource=readFileSync('integrations/drime/edge-thumbnail.ts','utf8');
@@ -421,7 +422,7 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
  assert.doesNotMatch(subscription+handoff,/\bfetch\(/);
  assert.match(h,/if\(!identity\|\|!src\)return;/);
  assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  const route=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));
  const receiptSource=readFileSync('integrations/drime/edge-thumbnail.ts','utf8');
  assert.match(route,/directDrimeDerivativeReceipt\(request,url,mediaKey,identity,display\)/);
@@ -1046,7 +1047,7 @@ test('D4 first-render Drime original retains its request when the optional deriv
 });
 
 test('D3 executes authenticated direct content and derivative route fragments with catalog SQL unavailable',async()=>{
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  const {deliverDrimeDirectOriginal,deliverDrimeDirectThumbnail,drimeDirectIdentity,drimeCatalogOriginal,deliverDrimeMedia}=await load('integrations/drime/delivery.ts');
  const {drimeSnapshotRecord,drimeCachedSnapshotHint,deliverDrimeEdgeThumbnail,matchingDrimeThumbnail,directDrimeDerivativeReceipt}=await load('integrations/drime/edge-thumbnail.ts');
  const json=(body,init)=>Response.json(body,init);
@@ -1145,7 +1146,7 @@ test('D2 definitive absence avoids a second legacy SQL lookup; invalid existing 
  assert.equal(reads,2);
  const unavailable=await read(8000,()=>{throw Error('quota');});
  assert.equal(unavailable.unavailable,true);assert.equal(unavailable.missing,undefined);
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  const start=w.indexOf('const mediaContentMatch'),end=w.indexOf('const accessToken = await refreshGoogleAccessToken',start);
  const route=w.slice(start,end);
  assert.ok(route.indexOf('if(resolved.unavailable)')<route.indexOf('if(resolved.missing)'));

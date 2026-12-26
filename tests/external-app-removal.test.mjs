@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
@@ -30,11 +31,11 @@ test('the only shipped backend and front-end have no reserved external applicati
 });
 test('independent personal-cloud Drive, Offline and production security remain wired',()=>{
   const app=read('src/app/App.tsx');
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   assert.match(readFileSync(new URL('../src/app/ProfileOverview.tsx', import.meta.url), 'utf8'),/<CloudflareUsage mediaItems=\{offline\.mediaItems\}\s*\/>/);
   assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\.\/features\/offline\/OfflineProfileSection'/);
   assert.match(worker,/if \(!authenticated\)/);
   assert.match(worker,/\/api\/oauth\/google\/callback/);
-  assert.match(worker,/from '\.\/drive-run-cache'/);
+  assert.match(read('worker/storage/gallery-core.ts'),/from '\.\.\/drive-run-cache'/);
   assert.match(read('src/app/main.tsx'),/serviceWorker\.register\('\/sw\.js',\s*\{\s*updateViaCache:\s*'none'/);
 });

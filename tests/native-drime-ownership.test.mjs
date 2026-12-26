@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -12,7 +13,7 @@ test('native modules have physical homes and original JVM component identities',
  for(const file of files)assert.match(read(root+file),/^package com\.havananice\.cloud\s/m);
 });
 test('Drime native is isolated, gated and uses the same durable journal protocol',()=>{
- const worker=read('worker/index.ts'),queue=read(root+'uploads/QueueItem.kt'),store=read(root+'uploads/UploadStore.kt'),native=read(root+'uploads/UploadWorker.kt'),provider=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt'),source=read(root+'providers/drime/NativeDrimeSource.kt');
+ const worker=readWorkerImplementation(),queue=read(root+'uploads/QueueItem.kt'),store=read(root+'uploads/UploadStore.kt'),native=read(root+'uploads/UploadWorker.kt'),provider=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt'),source=read(root+'providers/drime/NativeDrimeSource.kt');
  assert.match(worker,/nativeEnabled:enabled&&env\.DRIME_NATIVE_WRITE_ENABLED==='1'/);
  assert.match(worker,/const nativeRequest=request\.headers\.get\('x-havana-native-drime'\)==='1'/);
  assert.match(worker,/const nativePilotAllowsNew=nativeDrimeAllowsNew\(env\.DRIME_NATIVE_WRITE_ENABLED,env\.DRIME_NATIVE_PILOT_MIB,spec.size\)/);
@@ -37,7 +38,7 @@ test('Drime native is isolated, gated and uses the same durable journal protocol
 
 
 test('native pilot bounds only new admissions, never blocks existing journals or changes PWA admission',async()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const start=worker.indexOf("        const nativeRequest=request.headers.get('x-havana-native-drime')");
  const end=worker.indexOf('        const preferDrime=nativeRequest',start);
  assert.ok(start>0&&end>start);
@@ -217,7 +218,7 @@ test('512 MiB and 20 GB individual video geometry preserves ordered receipts wit
 });
 
 test('native capacity recovery checks live quota without mutations and rechecks the real reservation',async()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const start=worker.indexOf('  async checkDrimeRecovery('),end=worker.indexOf('  async getDrimeUpload(',start);
  assert.ok(start>0&&end>start);
  const {stripTypeScriptTypes}=await import('node:module');
@@ -254,7 +255,7 @@ test('native capacity recovery checks live quota without mutations and rechecks 
 
 
 test('Plan 92 primary native admission does not compare Google quota and old clients retain their route',()=>{
- const worker=read('worker/index.ts'),native=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt');
+ const worker=readWorkerImplementation(),native=read(root+'providers/drime/NativeDrimeUpload.kt'),api=read(root+'providers/drime/NativeDrimeApi.kt');
  const branch=worker.slice(worker.indexOf("if(mode==='primary')"),worker.indexOf('if(mode)return json('));
  assert.match(branch,/checkDrimeRecovery\(spec,false\)/);assert.match(branch,/primary:true/);
  assert.match(worker,/checkDrimeRecovery\(spec,mode!=='recovery'\)/);

@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -70,7 +71,7 @@ test('D: authoritative recent account timestamp protects a second automatic devi
   assert.equal(isRecentDriveFullSync('invalid',now),false);
   assert.equal(isRecentDriveFullSync(account('a',-1).lastSyncAt,now),false);
   assert.equal(isRecentDriveFullSync(null,now),false);
-  const worker=readFileSync('worker/index.ts','utf8');
+  const worker=readWorkerImplementation();
   assert.ok(worker.includes('body?.auto === true && !body.pageToken && isRecentDriveFullSync(account.lastSyncAt, Date.now())'));
   const drive=readFileSync('src/features/drive/runDriveSync.ts','utf8');
   assert.ok(drive.includes('if (!finalCatalogConfirmed) {'));
@@ -80,7 +81,7 @@ test('D: authoritative recent account timestamp protects a second automatic devi
 
 
 test('SQL06A temporary server pause rejects automatic first and continuation pages before any storage or provider call; manual unchanged',async()=>{
- const worker=readFileSync('worker/index.ts','utf8');
+ const worker=readWorkerImplementation();
  const start=worker.indexOf("if (url.pathname === '/api/google/sync' && request.method === 'POST')");
  const end=worker.indexOf('      const store = googleStore(env);',start);
  assert.ok(start>worker.indexOf('if (!authenticated) {')&&end>start);

@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -148,7 +149,7 @@ test('AUDIO permits 3 decimal GB but not one byte more, without allocating a hug
 });
 
 test('large AUDIO chunks remain memory-bounded, independently of gallery settings',()=>{
-  const worker=readFileSync(new URL('../worker/index.ts',import.meta.url),'utf8');
+  const worker=readWorkerImplementation();
   assert.match(worker,/chunkSize: audioUpload \? AUDIO_CHUNK_BYTES : 4 \* 1024 \* 1024/);
   assert.match(worker,/audioChunk && length > AUDIO_CHUNK_BYTES/);
   assert.match(worker,/Number\.isSafeInteger\(start\)/);
