@@ -41,7 +41,8 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
   assert.match(w,/prefix: AUDIO_STORE_PREFIX/);
   assert.match(w,/\[\`\$\{AUDIO_STORE_PREFIX\}\$\{record\.key\}\`\]: record/);
   assert.match(w,/\[indexKey\]: record\.key/);
-  assert.match(w,/url\.pathname === '\/api\/audio' && request\.method === 'GET'/);
+  assert.match(read('worker/audio/routes.ts'),/url\.pathname === '\/api\/audio' && request\.method === 'GET'/);
+  assert.ok(w.indexOf('await handleAudioRequest(')>w.indexOf('if (!authenticated) {'));
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/session'/);
   assert.match(w,/url\.pathname === '\/api\/audio\/upload\/chunk'/);
   assert.match(w,/if \(!matchesAudioUploadRoute\(upload\.category, audioChunk\)\)/);
