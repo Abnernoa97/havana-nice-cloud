@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { DrimeTransport, PART_BYTES, normalizeDrimeQuota } from '../integrations
 import { probeStoredThumbnail } from '../integrations/drime/thumbnail-probe.mjs';
 import { createDirectProvider } from '../integrations/drime/direct/provider.mjs';
 const read = p => readFileSync(p,'utf8');
-const main=read('worker/index.ts');
+const main=readWorkerImplementation();
 const remote=read('integrations/drime/worker.mjs');
 test('Drime is private, independent of Google storage and existing authentication',()=>{
   assert.match(read('wrangler.jsonc'), /"binding": "DRIME_STORAGE", "service": "havana-drime"/);

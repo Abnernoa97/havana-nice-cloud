@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from '../helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -96,7 +97,7 @@ test('explicit HD recovery admission permits one operation and enforces cooldown
  now=120000;assert.equal((await gate.run(async()=>({status:'already'}))).status,'already');
 });
 test('explicit HD recovery route is gated, authenticated by existing upload origin and resolves canonical original',()=>{
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  const route=w.slice(w.indexOf("if(path==='/api/drime/upload/display-recover')"),w.indexOf("const body=await request.json().catch(()=>null) as {id?:string;thumbnail?:string}"));
  assert.match(route,/DRIME_DISPLAY_PREVIEW_ENABLED!=='1'/);
  assert.match(route,/request.body!==null/);

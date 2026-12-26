@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from '../../helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
@@ -10,7 +11,7 @@ const {validDirectNewGeometry,validDirectPilotGeometry}=await import(moduleUrl(s
 const native=read(root+'providers/drime/direct/NativeDrimeDirectUpload.kt');
 const geometry=read(root+'providers/drime/direct/NativeDrimeDirectTransport.kt');
 const legacy=read(root+'providers/drime/NativeDrimeUpload.kt');
-const worker=read('worker/index.ts');
+const worker=readWorkerImplementation();
 assert.match(native,/item\.size in NativeDrimePolicy\.PART_BYTES\.toLong\(\)\.\.minOf/);
 assert.match(native,/if \(size >= 64L\*1024\*1024\) 64L\*1024\*1024 else NativeDrimePolicy\.PART_BYTES\.toLong\(\)/);
 assert.match(geometry,/require\(size in 5L \* MIB\.\.20_000_000_000L\)/);

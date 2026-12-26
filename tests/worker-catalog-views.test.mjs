@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -76,7 +77,7 @@ test('trash view keeps the original descending trashedAt order without repairing
 });
 
 test('Durable Object still owns all reads, batches, catalog revision and persistence', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const mediaStart=worker.indexOf('  async listMedia(');
   const mediaEnd=worker.indexOf('  async getMedia(',mediaStart);
   const section=worker.slice(mediaStart,mediaEnd);
@@ -174,7 +175,7 @@ test('idempotent media registration accepts nonblank metadata and explicit folde
 });
 
 test('Durable Object still owns idempotent remote lookup, write and revision', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async registerMediaIdempotent(');
   const end=worker.indexOf('  async listMedia(',start);
   assert.ok(start>0&&end>start);
@@ -215,7 +216,7 @@ test('legacy remote-id lookup preserves first matching trashed record and lazy i
 });
 
 test('Durable Object still owns indexed reads, stale-key cleanup and legacy backfill', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async getMediaByRemoteId(');
   const end=worker.indexOf('  async registerMediaIdempotent(',start);
   assert.ok(start>0&&end>start);
@@ -279,7 +280,7 @@ test('media move projection changes folder only including on trashed media', () 
 });
 
 test('Durable Object still owns media trash/move reads, writes and revision updates', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async trashMediaFast(');
   const end=worker.indexOf('  async syncDriveBatch(',start);
   assert.ok(start>0&&end>start);
@@ -344,7 +345,7 @@ test('indexed delete key projection retains exact pair order and unexpected key 
 });
 
 test('Durable Object still owns media registration and deletion I/O, indexes and revisions', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const register=worker.slice(
     worker.indexOf('  async registerMedia('),
     worker.indexOf('  async getMediaByRemoteId('),
@@ -384,7 +385,7 @@ test('provider identities preserve Google indexes and isolate Drime accounts wit
   for(const r of [{...d,storageProvider:undefined},{...d,accountId:'123'},{...d,remoteHash:'https://example.invalid'},{...d,remoteId:'9007199254740992'},{...d,remoteHash:undefined},{...d,storageProvider:'unknown'}])assert.equal(validMediaProviderIdentity(r),false);
   assert.equal(isDrimeCatalogAccount('drime:primary'),true);
   assert.equal(isDrimeCatalogAccount('drime:'),false);
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const route=worker.slice(worker.indexOf('  async getMediaByRemoteId('),worker.indexOf('  async registerMediaIdempotent('));
   assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null;')>=0);
   assert.ok(route.indexOf('if (isDrimeCatalogAccount(accountId)) return null;')<route.indexOf('this.ctx.storage.list('));
@@ -450,7 +451,7 @@ test('indexed writes invalidate in-flight scans; malformed or oversized scans fa
 });
 
 test('only absent persistent indexes use the accelerator and unindexed writes remain guarded',()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const route=worker.slice(worker.indexOf('  async getMediaByRemoteId('),worker.indexOf('  async registerMediaIdempotent('));
  assert.ok(route.indexOf('await this.ctx.storage.get<string>(indexKey)')<route.indexOf('definitelyAbsent'));
  assert.match(route,/if \(!indexedMediaKey && this.legacyMediaAbsence.definitelyAbsent\(accountId, remoteId\)\) return null/);
@@ -485,7 +486,7 @@ test('remote index diagnostics identify missing, valid, conflicting and stale re
 });
 
 test('migration inspection stays internal, bounded and read-only; cursor requires revision',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf('  async auditGoogleRemoteIndexes(');
  const end=w.indexOf('  async getMediaByRemoteId(',start);
  assert.ok(start>0&&end>start);
@@ -546,7 +547,7 @@ test('identity generation rejects active and completed unindexed mutation',()=>{
 });
 
 test('backfill is gated, internal, bounded, read once and writes only missing pointers',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const a=w.indexOf('  async prepareGoogleIndexBackfill(');
  const b=w.indexOf('  async applyGoogleIndexBackfillPage(',a);
  const c=w.indexOf('  async auditGoogleRemoteIndexes(',b);
@@ -572,7 +573,7 @@ test('backfill is gated, internal, bounded, read once and writes only missing po
 
 
 test('reuse already-read complete catalog for upload lookup; identical retries do not publish new revisions',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const readStart=w.indexOf('  async listMedia(');
  const readEnd=w.indexOf('  async listTrashedMedia(',readStart);
  const lookupStart=w.indexOf('  async getMediaByRemoteId(');
@@ -631,7 +632,7 @@ test('historical locator hints preserve first match, expire and invalidate on mu
 });
 
 test('E: folder creation scans once and Google restoration reads only referenced folders',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const create=w.slice(w.indexOf("if (url.pathname === '/api/folders')"),w.indexOf("if (url.pathname === '/api/folders/update'"));
  assert.equal((create.match(/const folders = await store\.listFolders\(\)/g)||[]).length,1);
  assert.ok(create.includes("nextFolderSiblingOrder(folders, parentKey)"));
@@ -643,7 +644,7 @@ test('E: folder creation scans once and Google restoration reads only referenced
 });
 
 test('E: trash coalescing retains only a bounded certified unchanged projection',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const trash=w.slice(w.indexOf('  async listTrashedMedia('),w.indexOf('  async restoreDrimeMedia('));
  assert.ok(trash.includes('this.trashReads.run(JSON.stringify([generation, revision]), async () =>'));
  assert.match(trash,/this\.catalogRevisionJournal\.collect\(from, revision\)/);
@@ -663,7 +664,7 @@ test('SQL-03 actual trash read shares verified projection during ordinary upload
  const {CatalogReadCoalescer,TrashSnapshotCache}=await import('data:text/javascript;base64,'+Buffer.from(cacheJs).toString('base64'));
  const journalJs=stripTypeScriptTypes(read('worker/catalog-revision-journal.ts'),{mode:'strip'});
  const {CatalogRevisionJournal}=await import('data:text/javascript;base64,'+Buffer.from(journalJs).toString('base64'));
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf('  async listTrashedMedia('),end=w.indexOf('  // Drime-specific transactional journal.',start);
  assert.ok(start>=0&&end>start);
  const js=stripTypeScriptTypes('class Store {\n'+w.slice(start,end)+'\n}',{mode:'strip'});
@@ -737,7 +738,7 @@ test('SQL-03 trash cache rejects gaps, stale time, oversized or ambiguous rows a
 /** NAT-SQL-03A: run the existing, disabled provider-reserved registration
  * methods against transactional synthetic storage. No production accounts. */
 async function nativeFreshRegistrationFixture(){
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async getMediaByRemoteId(');
   const lookupEnd=worker.indexOf('  async registerMediaIdempotent(',start);
   const freshStart=worker.indexOf('  async reserveFreshNativeGoogleIdentity(');
@@ -807,7 +808,7 @@ test('NAT-SQL-03A fresh registration preserves receipt on uncertain metadata or 
 });
 
 test('SQL07D1 only move opts into bounded 32-row transactions; trash retains default',()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const owner=worker.slice(worker.indexOf('  private async changeMediaRows('),worker.indexOf('  async trashMediaFast('));
  const move=worker.slice(worker.indexOf('  async moveMedia('),worker.indexOf('  async syncDriveBatch('));
  const trash=worker.slice(worker.indexOf('  async trashMediaFast('),worker.indexOf('  async trashExactDuplicateCopies('));

@@ -1,3 +1,4 @@
+import { readWorkerImplementation, assertWorkerOwnership } from '../tests/helpers/worker-source.mjs';
 // HAVANA CLOUD — immutable React release boundaries against approved 40/60.
 // This checks actual Git blob identity, not timestamps or file naming guesses.
 // Any intentional API/Android/SW release must update this independent baseline.
@@ -60,6 +61,39 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
 // SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 const expected={
+  'worker/audio/store.ts':'b63cee91005bc580316c2adb937e8b0043e4d7e0',
+  'worker/auth/store.ts':'b93cbe543be84f104e2dd8c73be8b4df5eebff6b',
+  'worker/books/routes.ts':'237259748078493ffe58bfb00ef6616c525a90e8',
+  'worker/books/store.ts':'edad6805ed73b3d902996ac9afbffffe00c924be',
+  'worker/catalog/admin-routes.ts':'295b94cf31bd74e388f7df9d0f729dbf5f9f5248',
+  'worker/catalog/duplicate-routes.ts':'e486b2c2b64fe9fbcd5c38a5df8248542693efaa',
+  'worker/catalog/folder-routes.ts':'44d56a8099eef4ce0e5f17f7af6d86e95d9d5160',
+  'worker/catalog/folder-store.ts':'2182b25fa1257c5118c98df3e17881de1b6c7277',
+  'worker/catalog/read-routes.ts':'7b221f858bdffeaed2cb30329d589d91c7551893',
+  'worker/catalog/read-store.ts':'180de0cc1687768096b40e743c79f94819a9e378',
+  'worker/catalog/register-store.ts':'b525310aad10230daf13af32de1216ef3e9fada8',
+  'worker/catalog/selection-routes.ts':'e208e3d0969c96c90bf5053616810f332067e005',
+  'worker/catalog/trash-routes.ts':'866a1a4eae5bc6e6182c42c44434ea24fb0b98aa',
+  'worker/catalog/write-store.ts':'74dfc9a6a6a7fc07a42c13abfc6786abe12c441d',
+  'worker/contracts/env.ts':'10777b7f4b7c9d6b21962e8382b4ee9b2cd22b7f',
+  'worker/drime/read-store.ts':'34846891a07956a99240917120f6076566e9c4bb',
+  'worker/drime/storage-routes.ts':'cc96243f365739fa43a9414eb60ec3582e6381ad',
+  'worker/drime/store.ts':'8dbb371349952a6b89976623572b0f0d2ace022d',
+  'worker/drime/upload-routes.ts':'e980185afb3243b7ea72015e3c0231f8b21adb2f',
+  'worker/google/account-routes.ts':'1e4e2fecd7b16a4d988a275888a4cb0aea4f3f94',
+  'worker/google/account-store.ts':'972a31fb189f0f5597dffacc684780efb440b989',
+  'worker/google/sync-routes.ts':'0d18661bb990cc8491ba90e3c76fdafa2bd72e81',
+  'worker/google/sync-store.ts':'901074f0d149cb1bb3e35f6d3ff58805aa7aca3b',
+  'worker/google/upload-routes.ts':'043aec2e43d3ac65098daddacb3b5039c3f96f7c',
+  'worker/http/usage-routes.ts':'3305a307ce31358f6a64b1e0ea5c5d103c0cdd03',
+  'worker/media/delivery-routes.ts':'5f433a3415db614c5658a42b41505cf4cf4ef0d3',
+  'worker/opfs/routes.ts':'6ee98b85c7a9c8cbb13250917e9c08fb15e9d77e',
+  'worker/opfs/store.ts':'aa1ace4b4866b4b3a5d44c03576f7e76001ae639',
+  'worker/storage/gallery-core.ts':'6956d947af10181f8a0a131055c657404b03777c',
+  'worker/storage/keys.ts':'1079ebcb30f272b41fb149405d83dbcbc6fd2be1',
+  'worker/storage/lookup.ts':'45ab457c0fdc80aff7bdfe958548f54212b2003e',
+  'worker/storage/owner.ts':'896e57d30a93d82a5add8dd02f961e03dceb394e',
+  'worker/storage/rpc.ts':'4735ca840d318b14568b5197aafdc09d1c54c370',
   'worker/audio/routes.ts':'1dd2d56903059304253ddc85d37110e89c7a616a',
   // M02: server-only owner extraction; no API, persistence or policy change.
   'worker/auth/routes.ts':'4d1a832725d192433581c4d08507cf90390e76e6',
@@ -234,7 +268,7 @@ const expected={
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
 // 2026-12-26 DR-R05: authenticated Drime originals/thumbnail receipt route only.
 // Exact Worker blob reviewed against the preceding protected release; all other pins remain unchanged.
-const approvedWorkerBlob='b0490f401a38cb12d25428868107a1c49d448a98';
+const approvedWorkerBlob='3a1a67b9060caa3a9b5827e39bb4a4791b2b8d6e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -251,7 +285,8 @@ for(const path of paths) {
 // (2026-11-04) without modifying API response behavior. Later gallery
 // requests gained a bounded ?v revision key for fresh edge thumbnails.
 // Legacy unversioned Android and offline copies retain the same URL.
-const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
+assertWorkerOwnership();
+const worker=readWorkerImplementation();
 const audioRoutes=readFileSync(resolve(root,'worker/audio/routes.ts'),'utf8');
 assert.ok(worker.indexOf('await handleAudioRequest(')>worker.indexOf('if (!authenticated) {'));
 // AUDIO is a separate authenticated catalog: files are kept in Drive but
@@ -334,7 +369,7 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
  // never the catalog reads, authentication, Drive, OPFS, or Durable Object writes.
 // Approved read-only catalog visibility/trash projection extraction.
  // All Durable Object reads, 100-entry orphan repair writes, media deletion,
- // hidden folders, revision bumps and Drive indexing remain in worker/index.ts.
+ // hidden folders, revision bumps and Drive indexing remain in their canonical storage owners.
 const catalogViews=readFileSync(resolve(root,'worker/catalog-views.ts'),'utf8');
 // Account list projection is read-only. Public responses must never include
 // Google refresh tokens; internal list retains the original records and order.

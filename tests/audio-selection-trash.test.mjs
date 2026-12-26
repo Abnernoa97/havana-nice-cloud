@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -54,7 +55,7 @@ test('AUDIO trash list and one-request restore confirm exact original metadata',
 });
 
 test('Worker supports isolated reversible AUDIO trash and never calls Drive delete on first BORRAR',()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const policy=read('worker/audio-upload-policy.ts');
  assert.match(policy,/trashedAt\?: string \| null/);
  const start=worker.indexOf('async listAudio():');

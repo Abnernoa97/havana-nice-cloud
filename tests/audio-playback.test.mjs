@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -45,7 +46,7 @@ test('AUDIO owns one player, uses direct user gesture, pause, and native seeking
 });
 
 test('server streams authenticated MP3 by byte range, not buffered binary or gallery fallback', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const auth=worker.indexOf('if (!authenticated) {');
   const audioRoutes=read('worker/audio/routes.ts');
   const start=audioRoutes.indexOf('const audioContentMatch = url.pathname.match');

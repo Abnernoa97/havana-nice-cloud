@@ -13,12 +13,13 @@ Base verificada: `fb3a9aa28eb8d5e4e9de335797a405f257cf801d`, Worker 1601. `worke
 - Un validador compartido de selección (1–30 UUID deduplicados), sin operaciones de storage ante entrada inválida.
 - index.ts candidato: 4,495 líneas. Validación local: 74 regresiones existentes + prueba sintética de las rutas de audio; exigir CI exacta antes de merge.
 
-## Siguiente secuencia M02 (pendiente; no declarar cerrada)
-1. Completar el propietario de almacenamiento de Audio y libros (sin alterar claves, transacciones ni RPC público).
-2. Separar HTTP de catálogo y carpetas, movimientos y papelera; conservar lecturas puntuales, revisiones y contratos.
-3. Separar HTTP de entrega de originales, miniaturas y vídeo; cada proveedor conserva su ruta validada (DR-R05 y Google).
-4. Separar HTTP de Google/OPFS, registro y transferencias; conservar identidad, idempotencia, reanudación y límites exactos.
-5. Separar responsabilidades persistentes del Durable Object por dominio (cuentas, catálogo, carpetas, sesiones, Drime y multimedia), conservando la identidad de la clase, claves, límites y llamadas RPC.
-6. Inventario final de alcanzabilidad, duplicados semánticos demostrados, código muerto y dependencias; pruebas de equivalencia y compilación final. No eliminar compatibilidad activa por parecido de código.
+## M02.05–M02.10 — Candidato de separación completa
 
-No migrar datos, borrar copias, cambiar el motor de subida ni modificar la interfaz o aplicaciones nativas. Lotes pequeños, pruebas sin cuentas reales, preservación de pines de producción, aprobación separada para promoción. No declarar equivalencia física hasta una prueba del teléfono.
+- M02.05: Audio y libros tienen propietarios persistentes separados (AudioStore y BookStore).
+- M02.06: catálogo, carpetas, movimientos, selección, duplicados y papelera distribuidos por dominio.
+- M02.07: entrega de archivos, miniaturas y previews en media/delivery-routes.ts; rutas de proveedores intactas.
+- M02.08: HTTP de sesiones Google, Drime, OPFS y registro nativo separado por proveedor.
+- M02.09: GoogleAccountStore conserva su nombre y 99 delegaciones explícitas; GalleryStore comparte las revisiones, coalescers y cachés originales; audio, libros, sesiones y login comparten ctx y SqlAudit, sin migración ni nuevo Durable Object.
+- M02.10: index.ts queda en 127 líneas; selección de papelera deduplicada sin alterar los límites 500/30. Auditoría de fuentes reales y pines Git; regresión local de 74 pruebas de entrega. CI integral pendiente; no declarar equivalencia total hasta que pase. Producción 1602 debe mantenerse sin cambios hasta autorización expresa de promoción.
+
+No modificar Android, PWA, motor de transferencia, SQL ni almacenamiento de proveedores. No realizar descargas ni migraciones masivas.

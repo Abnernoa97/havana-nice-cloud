@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -71,7 +72,7 @@ test('two groups preserve stable IDs, earliest-first sort, and largest-group sav
 });
 
 test('retains the unchanged production JSON response contract without new storage or network owners', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   assert.match(worker, /engine: 'multi-provider-checksum',\s*\.\.\.buildExactDuplicateCatalogProjection\(items, enriched\)/);
   assert.match(worker, /const accessToken = await refreshGoogleAccessToken\(account\.refreshToken, env\)/);
   assert.match(worker, /const metadata = await getDriveFileMetadata\(accessToken, item\.remoteId\)/);
@@ -98,11 +99,11 @@ test('cross-provider exact matches require current digest and independent remote
  assert.equal(buildExactDuplicateCatalogProjection([google,item('conflict',{md5Checksum:md5,sha256Checksum:'c'.repeat(64)})],0).groups.length,0);
 });
 test('two phones cannot trash each other’s selected survivor in an exact duplicate review',async()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const start=worker.indexOf('  async trashExactDuplicateCopies('),end=worker.indexOf('  async moveMedia(',start);
  assert.ok(start>0&&end>start);
  const {sameExactDuplicate,duplicateProvider}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(pureSource,{mode:'strip'})).toString('base64'));
- const helper=worker.split('\n').find(line=>line.includes('private atomicMediaRevision('));
+ const helper=worker.split('\n').find(line=>line.includes('protected atomicMediaRevision('));
  assert.ok(helper);
  const {writeAtomicMediaRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
  const source=stripTypeScriptTypes('class Store {\n'+helper+'\n'+worker.slice(start,end)+'\n}',{mode:'strip'});

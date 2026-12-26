@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ const source=read('src/features/trash/describeTrashFailure.ts');
 const app=read('src/app/App.tsx');
 const screen=read('src/features/trash/TrashGalleryScreen.tsx');
 const state=read('src/features/trash/useTrashState.ts');
-const worker=read('worker/index.ts');
+const worker=readWorkerImplementation();
 test('failed operations preserve a visible verified reason instead of only a toast',()=>{
   assert.match(state,/trashFailure, setTrashFailure/);
   assert.match(screen,/className="trashFailureDetail" role="alert"/);

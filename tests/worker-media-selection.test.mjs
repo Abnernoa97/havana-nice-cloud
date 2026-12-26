@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -65,7 +66,7 @@ test('media/move preserves invalid-selection errors before any catalog read or w
     {keys:null}, {keys:[]}, {keys:[null,'  ',5]},
     {keys:Array.from({length:501},(_,i)=>'k'+i)},
   ]) assert.equal(normalizeMediaMoveRequest(value),null);
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const a=worker.indexOf("if (url.pathname === '/api/media/group' && request.method === 'POST')");
   const b=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
   const c=worker.indexOf("if (url.pathname === '/api/media')",b);
@@ -119,7 +120,7 @@ test('move target membership validates exact IDs with no catalog mutations', () 
 });
 
 test('catalog validation still belongs to authorized route, before any media-group writes', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const a=worker.indexOf("if (url.pathname === '/api/media/group' && request.method === 'POST')");
   const b=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
   const group=worker.slice(a,b);
@@ -135,7 +136,7 @@ test('catalog validation still belongs to authorized route, before any media-gro
 });
 
 test('SQL07C destination validation executes actual route using one exact folder read, root uses none',async()=>{
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const a=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
  const b=worker.indexOf("    if (url.pathname === '/api/audio' || url.pathname.startsWith('/api/audio/')) {",a);
  assert.ok(a>=0&&b>a);

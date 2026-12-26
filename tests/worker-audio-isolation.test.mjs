@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -34,7 +35,7 @@ test('category gate bars cross-use of gallery and audio session keys',()=>{
 });
 
 test('Worker isolates audio storage, idempotent recovery, and separate list',()=>{
-  const w=read('worker/index.ts');
+  const w=readWorkerImplementation();
   assert.match(w,/async listAudio\(\)/);
   assert.match(w,/async registerAudioIdempotent\(record: AudioRecord\)/);
   assert.match(w,/this\.ctx\.storage\.transaction\(async \(tx\) =>/);
@@ -55,7 +56,7 @@ test('Worker isolates audio storage, idempotent recovery, and separate list',()=
 });
 
 test('the existing gallery and secondary OPFS retain their exact routing',()=>{
-  const w=read('worker/index.ts');
+  const w=readWorkerImplementation();
   assert.match(w,/if \(url\.pathname === '\/api\/media'\)/);
   assert.match(w,/async listMedia\(auditOperation:[^\n]+='catalog-media-list', knownFolders\?: readonly FolderRecord\[\]\): Promise<MediaRecord\[\]>/);
   assert.match(w,/getByName\('opfs-video-secondary'\)/);
@@ -103,7 +104,7 @@ test('stale incomplete AUDIO metadata expires conservatively; all completed and 
 });
 
 test('cleanup scans AUDIO metadata at most weekly, rechecks within a transaction, never touches files', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   const start = worker.indexOf('async pruneAbandonedAudioUploadSessions(');
   const end = worker.indexOf('async getUploadSession(', start);
   assert.ok(start >= 0 && end > start, 'one cleanup method in canonical session owner');
@@ -127,7 +128,7 @@ test('cleanup scans AUDIO metadata at most weekly, rechecks within a transaction
 
 
 test('a late MP3 upload cannot become invisible after its AUDIO folder is deleted',()=>{
-  const w=read('worker/index.ts');
+  const w=readWorkerImplementation();
   const start=w.indexOf('async registerAudioIdempotent(');
   const end=w.indexOf('async listMedia(',start);
   assert.ok(start>=0&&end>start);
@@ -146,7 +147,7 @@ test('server AUDIO-only policy enforces the exact 3 GB ceiling and gallery isola
   assert.equal(isAllowedAudioUpload('large.mp3',MAX_AUDIO_UPLOAD_BYTES,'audio/mpeg'),true);
   assert.equal(isAllowedAudioUpload('large.mp3',MAX_AUDIO_UPLOAD_BYTES+1,'audio/mpeg'),false);
   assert.equal(isAllowedAudioUpload('large.mp3',1.5,'audio/mpeg'),false);
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
   const end=worker.indexOf("if ((url.pathname === '/api/google/upload/chunk' || url.pathname === '/api/audio/upload/chunk')",start);
   assert.ok(start>=0&&end>start);
@@ -168,13 +169,13 @@ test('M4A server validates MIME and length; canonical MIME follows original exte
   assert.equal(isAllowedAudioUpload('recording.m4a',3_000_000_001,'audio/mp4'),false);
   assert.equal(code.audioMimeType('recording.M4A'),'audio/mp4');
   assert.equal(code.audioMimeType('recording.mp3'),'audio/mpeg');
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   assert.match(worker,/initiateDriveUpload\(accessToken, name, audioUpload \? audioMimeType\(name\) : type, size\)/);
   assert.match(worker,/mimeType: audioUpload \? audioMimeType\(name\) : type/);
 });
 
 test('native direct audio uses the existing AUDIO admission policy, bound session and catalog only',()=>{
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf("if ((url.pathname === '/api/google/upload/session' || url.pathname === '/api/audio/upload/session')");
   const end=worker.indexOf("if (url.pathname === '/api/audio/upload/native-register'",start);
   const session=worker.slice(start,end);
@@ -201,7 +202,7 @@ test('native direct audio uses the existing AUDIO admission policy, bound sessio
 
 test('native AUDIO confirmation replay does not rewrite identical session metadata',async()=>{
  const {stripTypeScriptTypes}=await import('node:module');
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const code=w.slice(w.indexOf('  async confirmNativeAudioSession('),w.indexOf('  async registerAudioIdempotent('));
  const Store=new Function('UPLOAD_PREFIX','uploadSessionStorageKey',stripTypeScriptTypes('class Store {\n'+code+'\n}',{mode:'strip'})+';return Store;')('upload:',(key,prefix)=>prefix+key);
  const s=new Store();let saved={category:'audio',nativeAudio:true},writes=0;

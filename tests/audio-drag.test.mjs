@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,7 +45,7 @@ test('move fails closed if denied, missing, or response does not confirm exact A
 });
 
 test('server atomically updates only audio: metadata; no Drive, photo or video writes',()=>{
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('async moveAudio(key: string, folderKey: string | null)');
   const end=worker.indexOf('async registerAudioIdempotent(',start);
   assert.ok(start>0 && end>start);

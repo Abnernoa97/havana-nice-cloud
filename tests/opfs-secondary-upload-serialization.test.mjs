@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -95,7 +96,7 @@ test('gallery OPFS sync only rescans local files on refresh, not after each comp
 });
 
 test('only secondary Durable Object protects the atomic lease', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   const api = read('worker/opfs-video-api.ts');
   assert.match(worker, /this\.ctx\.storage\.transaction\(async tx =>/);
   assert.match(read('worker/opfs-session-views.ts'), /opfs-upload-init:/);

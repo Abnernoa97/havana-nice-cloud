@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -53,7 +54,7 @@ test('catalog attestation retains exact etag slicing and item counts', () => {
 });
 
 test('worker retains auth, Drive and Durable Object ownership; pure policy has no I/O', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   const sw = read('public/sw.js');
   const src = read('scripts/production-separation-audit.mjs');
   assert.match(worker, /if \(!authenticated\) \{/);
@@ -98,7 +99,7 @@ test('bootstrap response preserves exact JSON shape, reference identity and inte
 });
 
 test('bootstrap route retains sole auth gate, conditional 304 and unchanged no-cache response headers', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
   const end=worker.indexOf("if (url.pathname === '/api/opfs/google/status')",start);
   const flow=worker.slice(start,end);
@@ -116,7 +117,7 @@ test('bootstrap route retains sole auth gate, conditional 304 and unchanged no-c
 
 
 test('shared catalog push is authenticated, same-origin, read-only and after persisted revisions',()=>{
- const worker=read('worker/index.ts'),app=read('src/app/App.tsx');
+ const worker=readWorkerImplementation(),app=read('src/app/App.tsx');
  assert.match(worker,/ctx\.acceptWebSocket\(pair\[1\],\['catalog'\]\)/);
  assert.match(worker,/await isAuthenticated\(request,this.env\)/);
  assert.match(worker,/await this\.ctx\.storage\.put\(CATALOG_REVISION_KEY, crypto\.randomUUID\(\)\);\s+this\.auditPoint\('shared','catalog-revision','writeKeys'\);\s+this\.notifyCatalogChanged\(\)/);
@@ -180,7 +181,7 @@ test('failed shared read propagates to every caller and next call retries',async
 });
 
 test('coalescing preserves 304 fast path and final revision attestation',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
  const end=w.indexOf("if (url.pathname === '/api/opfs/google/status')",start);
  const flow=w.slice(start,end);
@@ -237,7 +238,7 @@ test('revision chains expire and fail closed when history or key budgets are exc
 });
 
 test('registration and changed quota revisions are atomic; journal has only one gated private HTTP caller',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const register=w.slice(w.indexOf('  async registerMedia('),w.indexOf('  /** Internal maintenance RPC only.'));
  const quota=w.slice(w.indexOf('  async applyGoogleQuotaObservations('),w.indexOf('  async listGoogleAccounts('));
  for(const s of [register,quota]){
@@ -346,7 +347,7 @@ test('certified deltas require a recorded base, reject unknown gaps and block ov
 });
 
 test('internal delta reads only certified changed keys, rejects missing folders and strips Google tokens',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const reader=w.slice(w.indexOf('  async readCatalogDelta('),w.indexOf('  async renewCatalogProof('));
  assert.match(reader,/this.ctx.storage.transaction\(async tx =>/);
  assert.match(reader,/collectFromSnapshot\(baseRevision, revision, snapshotProof\)/);
@@ -369,7 +370,7 @@ test('internal delta reads only certified changed keys, rejects missing folders 
 });
 
 test('every non-atomic catalog writer and orphan repair has a complete incremental barrier',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  for(const name of ["upsertGoogleAccount","markDriveFoldersHidden","registerFolder","updateFolder","updateFolders","deleteFolders","updateMedia","deleteMedia","trashMediaFast","moveMedia","syncDriveBatch","finishDriveSync"]){
    const start=w.indexOf('  async '+name+'(');
    const stop=w.indexOf('\n  }',start);
@@ -431,7 +432,7 @@ test('snapshot certificates are bounded and cannot bridge untracked revision gap
 });
 
 test('internal snapshot checks revision, mutation generation and shape before minting proof',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const s=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async readCatalogDelta('));
  assert.match(s,/const revision = await this.getCatalogRevision\(\)/);
  for(const method of ['listGoogleAccounts','listFolders']) assert.ok(s.includes('await this.'+method+'()'));
@@ -453,7 +454,7 @@ test('internal snapshot checks revision, mutation generation and shape before mi
 
 
 test('incremental HTTP negotiation is private, double opt-in and preserves legacy bootstrap',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
  const end=w.indexOf("if (url.pathname === '/api/opfs/google/status')",start);
  const flow=w.slice(start,end);
@@ -494,7 +495,7 @@ test('incremental HTTP negotiation is private, double opt-in and preserves legac
 // The real certified-snapshot method runs with a counted storage fixture.
 // A simultaneous full-read fallback must not repeat the media scan.
 test('two phones and twenty overlapping certified snapshot requests share exactly one full read',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const method=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  /** Internal candidate reader'));
  const js=stripTypeScriptTypes('class Store {\n'+method+'\n}',{mode:'strip'});
  const Store=new Function('hasReadableCatalogShape',js+'\nreturn Store;')(()=>true);
@@ -557,7 +558,7 @@ test('two phones and twenty overlapping certified snapshot requests share exactl
 });
 
 test('SQL scan diagnostics contain only numeric counts and fixed operation names, not identities',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const lines=w.split('\n').filter(line=>line.includes("console.info('hn-sql-scan'"));
  assert.deepEqual(lines.map(line=>line.trim()),[
   "console.info('hn-sql-scan', { operation: 'legacy-remote-lookup', entries: entries.size });",
@@ -600,7 +601,7 @@ test('one Drime HD or metadata mutation cannot black out unrelated warm catalog 
  global();
  assert.deepEqual(await cache.read(b.key,1,stable,quota,()=>true,now),{record:null,unavailable:true,quota:true});
  assert.equal(reads,1);
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  assert.match(worker,/this.drimeReadCatalog.begin\(record.key\)/);
  assert.match(worker,/this.drimeReadCatalog.begin\('drime:'\+id\)/);
 });
@@ -632,7 +633,7 @@ test('unchanged revision renews only a valid incremental proof without another S
  assert.equal(j.renewSnapshot('r0',proof,540000),false);
  const end=j.beginUntrackedMutation();end();
  assert.equal(j.renewSnapshot('r0',proof,400002),false);
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const branchStart=w.indexOf('if (clientHasCurrentCatalogVersion(request.headers, etag))');
  const branchEnd=w.indexOf("if (env.CATALOG_DELTA_ENABLED === '1'",branchStart);
  assert.ok(branchStart>=0&&branchEnd>branchStart,'304 branch boundaries must exist');
@@ -643,7 +644,7 @@ test('unchanged revision renews only a valid incremental proof without another S
 });
 
 test('unchanged quota after trash deletion and identical duplicate metadata do not invalidate catalog',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const quota=w.slice(w.indexOf('for (const accountId of affectedAccountIds)'),w.indexOf("console.error('Quota refresh after trash delete failed'"));
  assert.match(quota,/if \(googleQuotaChanged\(account, nextQuota\)\) \{\s*await store\.applyGoogleQuotaObservations\(\[\{ account, next: nextQuota \}\]\)/);
  assert.doesNotMatch(quota,/store\.upsertGoogleAccount\(/);
@@ -676,7 +677,7 @@ test('G3 large certified catalogs retain a bounded entry; default cap and invali
  assert.equal(large.getVerified('g0:r2',1004),null);
 });
 test('G1/G2 private catalog point lookup is read-only and excludes trash',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf("if (url.pathname === '/api/catalog/item'");
  const end=w.indexOf("if (url.pathname === '/api/bootstrap'",start);
  assert.ok(start>w.indexOf('if (!authenticated) {')&&end>start);
@@ -690,7 +691,7 @@ test('G1/G2 private catalog point lookup is read-only and excludes trash',()=>{
 });
 
 test('G1/G2 execute actual point route: one read, no writes, trash and outage distinguished',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf("if (url.pathname === '/api/catalog/item'");
  const end=w.indexOf("if (url.pathname === '/api/bootstrap'",start);
  const js=stripTypeScriptTypes('async (url,request,env)=>{'+w.slice(start,end)+'}',{mode:'strip'});
@@ -711,7 +712,7 @@ test('G1/G2 execute actual point route: one read, no writes, trash and outage di
 });
 
 test('G6 certified snapshot uses its already-read folders; exceptional repair rereads the original namespaces',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const list=w.slice(w.indexOf('  async listMedia('),w.indexOf('  async listTrashedMedia('));
  assert.match(list,/knownFolders \? Promise.resolve\(new Map/);
  assert.match(list,/if \(!knownFolders\) this.auditScan\('shared',auditOperation\+'-folders',folderEntries\)/);
@@ -721,7 +722,7 @@ test('G6 certified snapshot uses its already-read folders; exceptional repair re
 });
 
 test('G8 delivery-only account cache reuses token only within the same untracked-mutation generation',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf('  private readonly googleDeliveryAccounts');
  const end=w.indexOf('  async markDriveFoldersHidden(',start);
  const js=stripTypeScriptTypes('class Store {\n'+w.slice(start,end)+'\n}',{mode:'strip'});
@@ -742,7 +743,7 @@ test('G8 delivery-only account cache reuses token only within the same untracked
 
 
 test('SQL recovery full response retains an already-certified base; never certifies legacy mixed reads',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const start=w.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
  const end=w.indexOf('    // OPFS secondary Google Drive',start);
  assert.ok(start>=0&&end>start);
@@ -800,7 +801,7 @@ test('SQL recovery full response retains an already-certified base; never certif
 
 
 test('SQL-05A scopes only Drime committed media invalidations to the Drime account',()=>{
- const worker=readFileSync('worker/index.ts','utf8');
+ const worker=readWorkerImplementation();
  for(const [start,end] of [
   ['  async finishDrimeDisplayPreview(','  private readonly drimeDisplayRecoveryAdmission'],
   ['  async recoverDrimeDisplayPreview(','  // Read-only remote reconciliation'],
@@ -834,18 +835,18 @@ test('GEN02 Google page barriers preserve warm and in-flight Drime descriptors w
  const google=j.beginUntrackedMutation('google-only'),global=j.beginUntrackedMutation();assert.equal(j.isDrimeQuiescent(j.drimeGeneration),false);assert.equal((await readKey(item.key,()=>{throw Error('global blocked')})).unavailable,true);
  google();assert.equal(j.isDrimeQuiescent(j.drimeGeneration),false);global();assert.equal(j.isDrimeQuiescent(j.drimeGeneration),true);
  assert.equal((await readKey(item.key,async()=>null)).missing,true);assert.equal(loads,2);
- const worker=read('worker/index.ts');const getter=worker.slice(worker.indexOf('  async getDrimeReadableMedia('),worker.indexOf('  async getMedia('));
+ const worker=readWorkerImplementation();const getter=worker.slice(worker.indexOf('  async getDrimeReadableMedia('),worker.indexOf('  async getMedia('));
  assert.match(getter,/catalogRevisionJournal\.drimeGeneration/);assert.match(getter,/isDrimeQuiescent\(generation\)/);
 });
 
 
 test('GEN02B actual finish, nested deletion and account writers preserve Drime only for Google keys',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const extract=name=>{const start=w.indexOf('  async '+name+'(');return w.slice(start,w.indexOf('\n  }',start)+4);};
- const gateStart=w.indexOf('  private historyEnabled()');
+ const gateStart=w.indexOf('  protected historyEnabled()');
  assert.ok(gateStart>0);
  const gate=w.slice(gateStart,w.indexOf('\n',gateStart));
- const folderStart=w.indexOf('  private async writeFolderCatalog(');
+ const folderStart=w.indexOf('  protected async writeFolderCatalog(');
  assert.ok(folderStart>0);
  const folderWriter=w.slice(folderStart,w.indexOf('\n  }',folderStart)+4);
  const {writeFolderStructure,commitTrackedMediaChange,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
@@ -888,7 +889,7 @@ test('CAT01 unchanged certified catalog and duplicate projections retain exact r
  assert.equal(c.getVerified('g1:r2',later+1),null);
  c.rememberVerified('g1:r2',{items:['x'.repeat(8_000_001)]},later);assert.equal(c.getVerified('g1:r2',later+1),null);
  c.rememberVerified('g1:r2',snapshot,later);assert.equal(c.getVerified('g1:r2',later-1),null);
- const w=read('worker/index.ts');assert.match(w,/duplicateUploadReads = new CatalogReadCoalescer<MediaRecord\[\]>\(8_000_000,true\)/);
+ const w=readWorkerImplementation();assert.match(w,/duplicateUploadReads = new CatalogReadCoalescer<MediaRecord\[\]>\(8_000_000,true\)/);
  assert.match(w,/certifiedSnapshotReads = new CatalogReadCoalescer<\{ accounts: PublicGoogleAccount\[\]; folders: FolderRecord\[\]; items: MediaRecord\[\] \} \| null>\(8_000_000,true\)/);
 });
 
@@ -907,7 +908,7 @@ test('CAT01 trash exact revision survives age, but changed revision and generati
 
 
 test('CAT02C2 quota writer stays identical by default, optional durable history is in its actual transaction',async()=>{
- const w=read('worker/index.ts');const s=w.indexOf('  async applyGoogleQuotaObservations('),e=w.indexOf('  async listGoogleAccounts(',s);
+ const w=readWorkerImplementation();const s=w.indexOf('  async applyGoogleQuotaObservations('),e=w.indexOf('  async listGoogleAccounts(',s);
  const js=stripTypeScriptTypes('class Store {\n'+w.slice(s,e)+'\n}',{mode:'strip'});
  const {writeTrackedCatalogRevision,CATALOG_HISTORY_KEY,emptyHistory,collectHistory}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/catalog-durable-history.ts'),{mode:'strip'})).toString('base64'));
  const Store=new Function('ACCOUNT_PREFIX','CATALOG_REVISION_KEY','mergeGoogleQuotaObservation','writeTrackedCatalogRevision',js+';return Store;')('account:','revision',(current,account,next)=>current.quotaUsage===next.quotaUsage?null:{...current,...next},writeTrackedCatalogRevision);
@@ -928,9 +929,9 @@ test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in
  const {hasReadableCatalogShape,applyCertifiedCatalogDelta}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/services/catalog-conditional-version.ts')+'\n'+read('src/services/catalog-delta-merge.ts').replace("import { hasVerifiedBootstrapCatalog, validSnapshotCertificate } from './catalog-conditional-version';",''),{mode:'strip'})).toString('base64'));
  const {projectPublicGoogleAccounts}=await load('worker/account-views.ts');
  const {projectDeltaMedia,projectDeltaFolders}=await load('worker/catalog-views.ts');
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const methods=w.slice(w.indexOf('  async readCertifiedCatalogSnapshot('),w.indexOf('  async renewCatalogProof('));
- const gate=w.slice(w.indexOf('  private historyEnabled()'),w.indexOf('\n',w.indexOf('  private historyEnabled()')));
+ const gate=w.slice(w.indexOf('  protected historyEnabled()'),w.indexOf('\n',w.indexOf('  protected historyEnabled()')));
  const js=stripTypeScriptTypes('class Store {\n'+methods+'\n'+gate+'\n}',{mode:'strip'});
  const deps={hasReadableCatalogShape,projectPublicGoogleAccounts,projectDeltaMedia,projectDeltaFolders,readDeltaRows:history.readDeltaRows,CATALOG_REVISION_KEY:'revision',MEDIA_PREFIX:'media:',ACCOUNT_PREFIX:'account:',FOLDER_PREFIX:'folder:',certifyDurableFullSnapshot:history.certifyDurableFullSnapshot,verifyDurableSnapshotProof:history.verifyDurableSnapshotProof,collectDurableCertifiedChange:history.collectDurableCertifiedChange,issueDurableSnapshotProof:history.issueDurableSnapshotProof};
  const Store=new Function(...Object.keys(deps),js+'\nreturn Store;')(...Object.values(deps));
@@ -988,7 +989,7 @@ test('CAT02D4 real snapshot/delta reader after simulated restart: six changes in
 
 
 test('CAT02E1 authenticated readiness route returns only boolean, no scan or mutation',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const begin=w.indexOf("    if(url.pathname==='/api/admin/catalog-history-status'");
  const end=w.indexOf("    if(url.pathname==='/api/catalog/events'",begin);
  assert.ok(begin>w.indexOf('if (!authenticated) {')&&end>begin);
@@ -1006,7 +1007,7 @@ test('CAT02E1 authenticated readiness route returns only boolean, no scan or mut
 
 
 test('SQL06B2B catalog diagnostic exposes only fixed proof category and header presence',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const line=w.split('\n').find(x=>x.includes("console.info('hn-catalog-request'"));
  assert.ok(line);
  const samples=[];
@@ -1099,7 +1100,7 @@ test('NAT-SQL-01 rejects corruption, conflicting revision, barriers and failures
 
 test('NAT-SQL-01 endpoint is authenticated, origin-bound, bounded and fail-closed',async()=>{
  const {handleNativeMaintenance,parseMaintenanceQuery}=nativeMaintenance;
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const route=worker.indexOf("if(url.pathname==='/api/catalog/maintenance')");
  assert.ok(route>worker.indexOf('if (!authenticated) {'));
  assert.match(worker,/readNativeMaintenance\(this\.ctx\.storage,CATALOG_REVISION_KEY,MEDIA_PREFIX,query,\(\)=>this\.historyEnabled\(\)&&this\.catalogRevisionJournal\.isQuiescent\(g\),async tx=>canRecoverCatalogHistory\(await tx\.get\(CATALOG_BARRIER_KEY\)\)\)/);
@@ -1126,7 +1127,7 @@ test('NAT-SQL-01 endpoint is authenticated, origin-bound, bounded and fail-close
 });
 
 test('SQL07B3 registerFolder owns the existing live mutation barrier and notification; updates retain structural path',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const create=w.slice(w.indexOf('  async registerFolder('),w.indexOf('  async updateFolder('));
  assert.match(create,/beginUntrackedMutation\(\)/);
  assert.match(create,/await writeFolderCreation\(this.ctx.storage,CATALOG_REVISION_KEY,FOLDER_PREFIX,record,this.historyEnabled\(\)\)/);

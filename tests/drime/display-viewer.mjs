@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from '../helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -106,7 +107,7 @@ test('native-confirmed Drime uploads use the same canonical source proof as PWA;
  assert.match(native,/\.put\("sha256", hash\)/);
  assert.match(native,/receipt\.optString\("sha256Checksum"\), hash, remoteId/);
  assert.match(native,/j\.optString\("stage"\) != "catalogued"\) pending\(\)/);
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  assert.match(w,/journal\?\.stage!=='catalogued'\|\|journal\.item\?\.key!=='drime:'\+id\|\|journal\.item\.sha256Checksum!==sha/);
 });
 

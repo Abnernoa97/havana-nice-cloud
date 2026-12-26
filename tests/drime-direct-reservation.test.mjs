@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -32,7 +33,7 @@ test('legacy journal, catalogued item or missing folder prevents reservation',as
  const h=harness();h.kv.set(DRIME_UPLOAD_PREFIX+id,{stage:'parts'});assert.equal((await h.run()).status,'conflict');h.kv.delete(DRIME_UPLOAD_PREFIX+id);h.kv.set('media:drime:'+id,{});assert.equal((await h.run()).status,'conflict');h.kv.delete('media:drime:'+id);h.kv.delete('folder:album');assert.equal((await h.run()).status,'folder_missing');assert.equal(h.kv.get(DRIME_RESERVATION_KEY),5*MiB);
 });
 test('legacy begin also rejects a pinned v2 ID within its actual reservation transaction',()=>{
- const worker=readFileSync('worker/index.ts','utf8');
+ const worker=readWorkerImplementation();
  const legacy=worker.slice(worker.indexOf('async beginDrimeUpload('),worker.indexOf('async inspectDrimeUploads('));
  assert.match(legacy,/if\(await tx\.get\(DRIME_DIRECT_V2_PREFIX\+spec\.id\)\)return \{conflict:true\}/);
  assert.match(legacy,/if\('conflict' in claim\)return \{selected:true,error:'direct_v2_upload_exists'\}/);

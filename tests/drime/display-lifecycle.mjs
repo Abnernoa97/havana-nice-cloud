@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from '../helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -70,7 +71,7 @@ test('HD delete transport checks private exact parent and name before mutating o
  await assert.rejects(()=>transport.deleteDisplayEntry(item,remote));assert.deepEqual(mutations,['3']);
 });
 test('canonical deletion orders durable HD before thumbnail and original, preserves legacy branch',()=>{
- const w=readFileSync('worker/index.ts','utf8');const owner=w.slice(w.indexOf('  async deleteDrimeMedia('),w.indexOf('  async finishDrimeDisplayPreview('));
+ const w=readWorkerImplementation();const owner=w.slice(w.indexOf('  async deleteDrimeMedia('),w.indexOf('  async finishDrimeDisplayPreview('));
  assert.ok(owner.indexOf('await tx.put(DRIME_DELETE_PREFIX+key,intent)')<owner.indexOf('await service.deleteDisplayEntry'));
  assert.ok(owner.indexOf('displayDone:true')<owner.indexOf('firstThumbnail?await service.deleteCatalogEntry(thumb)'));
  assert.ok(owner.indexOf('firstThumbnail?await service.deleteCatalogEntry(thumb)')<owner.indexOf('firstOriginal?await service.deleteCatalogEntry(claim.intent.identity)'));
@@ -79,7 +80,7 @@ test('canonical deletion orders durable HD before thumbnail and original, preser
 });
 
 test('HD upload pilot is bounded and follows confirmed original only, with no automatic retries',()=>{
- const w=readFileSync('worker/index.ts','utf8');
+ const w=readWorkerImplementation();
  const route=w.slice(w.indexOf("if(path==='/api/drime/upload/display')"),w.indexOf("if(path==='/api/drime/upload/part')"));
  assert.match(route,/DRIME_DISPLAY_PREVIEW_ENABLED!=='1'/);
  assert.match(route,/expected>1024\*1024/);
@@ -133,7 +134,7 @@ test('HD pilot protects originals and durable bounded allowance across devices a
  assert.equal(calls.writes,1);
  assert.equal(m.DRIME_DISPLAY_PILOT.maxBytes,64*1024*1024);
  assert.equal(m.DRIME_DISPLAY_PILOT.minFreeBytes,2*1024*1024*1024);
- const worker=readFileSync('worker/index.ts','utf8');
+ const worker=readWorkerImplementation();
  assert.match(worker,/service as DisplayMutationPort,DRIME_DISPLAY_PILOT/);
 });
 

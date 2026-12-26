@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -107,7 +108,7 @@ test('cleanup 10: initialization lease may only be released by its owner',()=>{
 });
 
 test('OPFS storage, secondary transaction and primary catalog boundaries remain unchanged',()=>{
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async registerUploadSession(');
   const end=worker.indexOf('  async canAttemptLogin(',start);
   const route=worker.slice(start,end);
@@ -134,7 +135,7 @@ test('OPFS storage, secondary transaction and primary catalog boundaries remain 
 
 test('OPFS recovery skips repeated absent sources, but a registered session invalidates absence',async()=>{
  const {stripTypeScriptTypes}=await import('node:module');
- const worker=read('worker/index.ts');
+ const worker=readWorkerImplementation();
  const code=worker.slice(worker.indexOf('  async registerUploadSession('),worker.indexOf('  /**\n   * AUDIO-only maintenance'))+'\n'+worker.slice(worker.indexOf('  async getUploadSession('),worker.indexOf('  /**\n   * Durable, per-source initialization lease.'));
  const Store=new Function('UPLOAD_PREFIX','projectSecondaryUploadWrites','uploadSessionStorageKey','opfsActiveUploadPointerKey','matchesOpfsIndexedSession','projectLatestLegacyOpfsSession',stripTypeScriptTypes('class Store {\n'+code+'\n}',{mode:'strip'})+';return Store;')('upload:',projectSecondaryUploadWrites,uploadSessionStorageKey,opfsActiveUploadPointerKey,matchesOpfsIndexedSession,projectLatestLegacyOpfsSession);
  const {LegacyMediaAbsenceCache}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('worker/legacy-media-lookup.ts'),{mode:'strip'})).toString('base64'));

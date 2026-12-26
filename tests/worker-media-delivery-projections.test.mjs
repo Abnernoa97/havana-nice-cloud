@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -118,7 +119,7 @@ test('cleanup 10: preview headers remain private and quality-tagged', () => {
 });
 
 test('server retains authentication, Google range proxy and edge-thumbnail cache owner', () => {
-  const backend=read('worker/index.ts');
+  const backend=readWorkerImplementation();
   const start=backend.indexOf("const mediaContentMatch = url.pathname.match(");
   const end=backend.indexOf("if (url.pathname === '/api/media/register'",start);
   assert.ok(start>0 && end>start);
@@ -152,7 +153,7 @@ test('server retains authentication, Google range proxy and edge-thumbnail cache
 // Execute the real authenticated route body with instrumented ports; no
 // provider, private files or database is accessed by these synthetic cases.
 function deliveryRoute(deps){
- const backend=read('worker/index.ts');
+ const backend=readWorkerImplementation();
  const start=backend.indexOf('const mediaContentMatch = url.pathname.match(');
  const end=backend.indexOf("if (url.pathname === '/api/media/register'",start);
  assert.ok(start>backend.indexOf('if (!authenticated)')&&end>start);
@@ -200,7 +201,7 @@ test('SQL07F1 Google original range uses exact media and account lookups, no cat
 
 
 test('SQL07F2 delivery telemetry labels existing point reads without additional storage operations',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const media=w.slice(w.indexOf('  async getMedia('),w.indexOf('  async updateMedia('));
  assert.match(media,/kind\?'delivery-'\+kind:'media-by-id','readKeys'/);
  assert.equal((media.match(/this.ctx.storage.get</g)||[]).length,1);

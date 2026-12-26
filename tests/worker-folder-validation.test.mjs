@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -80,7 +81,7 @@ test('invalid reorder fails closed and never writes partial ordering', () => {
 });
 
 test('Worker remains sole owner of authorized catalog reads, writes, errors and folder deletion', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   assert.match(worker,/const parentError = folderParentChangeError\(key, parentKey, folders\)/);
   assert.match(worker,/return json\(\{ error: parentError \}, \{ status: 400 \}\)/);
   assert.match(worker,/const updated = buildFolderReorderProjection\(body, folders\)/);
@@ -170,7 +171,7 @@ test('grouping two folders never changes unrelated siblings or emits partial wri
 });
 
 test('grouping remains in one authenticated route, with no helper-side writes', () => {
-  const worker = read('worker/index.ts');
+  const worker = readWorkerImplementation();
   assert.equal((worker.match(/nextFolderSiblingOrder\(folders, parentKey\)/g)||[]).length,2);
   assert.match(worker,/const grouping = buildFolderGroupProjection\(/);
   assert.match(worker,/await store\.updateFolders\(grouping\.updates\)/);
@@ -255,7 +256,7 @@ test('rename without moving keeps original manualParent and emits one update', (
 });
 
 test('authenticated worker owns both reparent mutation routes and all write operations', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   assert.match(worker,/normalizeFolderCreateInput\(body\)/);
   assert.match(worker,/normalizeFolderUpdateInput\(body, existing\)/);
   assert.match(worker,/normalizeFolderGroupKeys\(body\)/);
@@ -291,7 +292,7 @@ test('canonical folder comparator preserves finite order, missing-order and name
 });
 
 test('the Durable Object and every folder route reuse the same pure display comparator', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   assert.match(worker,/import \{[^\n]*\bcompareFolderDisplayOrder\b[^\n]*\} from '\.\/folder-validation'/);
   assert.equal((worker.match(/function compareFolderDisplayOrder/g)||[]).length,0);
   assert.equal((worker.match(/compareFolderDisplayOrder/g)||[]).length,3);
@@ -375,7 +376,7 @@ test('hidden Drive folder key projection preserves prefix slicing, insertion ord
 });
 
 test('hidden Drive folder persistence stays exclusively with the Durable Object', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async markDriveFoldersHidden(');
   const end=worker.indexOf('  async getAutoDriveSyncCutoff(',start);
   assert.ok(start>0&&end>start);
@@ -384,7 +385,7 @@ test('hidden Drive folder persistence stays exclusively with the Durable Object'
   assert.match(section,/buildHiddenDriveFolderWrites\(folders, HIDDEN_DRIVE_FOLDER_PREFIX\)/);
   assert.match(section,/if \(Object\.keys\(updates\)\.length\)/);
   assert.match(section,/if \(Object\.keys\(updates\)\.length\) \{\s*await this\.writeFolderCatalog\(updates\)/);
-  const owner=worker.slice(worker.indexOf('  private async writeFolderCatalog('),worker.indexOf('  async registerFolder('));
+  const owner=worker.slice(worker.indexOf('  protected async writeFolderCatalog('),worker.indexOf('  async registerFolder('));
   assert.match(owner,/await writeFolderStructure\(this.ctx.storage,CATALOG_REVISION_KEY,writes,this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)/);
   assert.ok(owner.indexOf('await writeFolderStructure(')<owner.indexOf('this.notifyCatalogChanged()'));
   assert.match(section,/this\.ctx\.storage\.list\(\{ prefix \}\)/);
@@ -418,7 +419,7 @@ test('bulk folder delete projection preserves legacy deduplication, order, and t
 });
 
 test('Durable Object still owns all bulk folder storage writes, deletes and revisions', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('  async updateFolders(');
   const end=worker.indexOf('  async listFolders(',start);
   assert.ok(start>0&&end>start);
@@ -431,7 +432,7 @@ test('Durable Object still owns all bulk folder storage writes, deletes and revi
   assert.match(section,/if \(!storageKeys\.length\) return;/);
   assert.match(section,/await this\.writeFolderCatalog\(storageKeys\)/);
   assert.equal((section.match(/await this\.writeFolderCatalog\(/g)||[]).length,2);
-  const owner=worker.slice(worker.indexOf('  private async writeFolderCatalog('),worker.indexOf('  async registerFolder('));
+  const owner=worker.slice(worker.indexOf('  protected async writeFolderCatalog('),worker.indexOf('  async registerFolder('));
   assert.match(owner,/await writeFolderStructure\(this.ctx.storage,CATALOG_REVISION_KEY,writes,this.env\?\.CATALOG_DURABLE_HISTORY_WRITE_ENABLED==='1'\)/);
   assert.ok(owner.indexOf('await writeFolderStructure(')<owner.indexOf('this.notifyCatalogChanged()'));
   const history=read('worker/catalog-durable-history.ts');
