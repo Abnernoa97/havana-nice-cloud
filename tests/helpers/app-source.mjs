@@ -27,10 +27,32 @@ function region(path, name) {
  * in their execution order. No legacy implementation is stored or executed here.
  * Each projected fragment must have exactly one real owner and root invocation.
  */
+function assertTupleWiring(entry) {
+  if (entry.jsxPrefix || !entry.call || entry.region === 'native-bridges') return;
+  const rootCall = entry.call.match(/\b(\w+)\(\[([\s\S]*?)\]\);/);
+  const result = entry.call.match(/const \[([\s\S]*?)\]\s*=/);
+  const owner = entry.path || 'src/app/navigation/cloudNavigationActions.ts';
+  const name = entry.region || 'createCloudNavigationActions';
+  const code = read(owner);
+  const identifiers = value => value.split(',').map(x => x.trim()).filter(Boolean);
+  if (rootCall) {
+    const match = code.match(new RegExp('export function '+name+'\\(\\[([\\s\\S]*?)\\]:'));
+    assert.ok(match, 'typed tuple owner: '+name);
+    assert.deepEqual(identifiers(rootCall[2]), identifiers(match[1]), 'input wiring: '+name);
+  }
+  if (result) {
+    const end = code.split('// endregion '+name+'\n')[1];
+    const returned = end?.match(/return \[([\s\S]*?)\] as const;/);
+    assert.ok(returned, 'typed tuple result: '+name);
+    assert.deepEqual(identifiers(result[1]), identifiers(returned[1]), 'result wiring: '+name);
+  }
+}
+
 export function readAppImplementation() {
   let app = read('src/app/App.tsx');
   for (const entry of owners) {
     if (entry.call) {
+      assertTupleWiring(entry);
       assert.equal(app.split(entry.call).length, 2, 'one root call: ' + (entry.region ?? 'navigation actions'));
       let content = entry.path && !entry.projectionSkip ? region(entry.path, entry.region) : '';
       if (entry.jsxPrefix) content = entry.jsxPrefix + content.trimEnd() + entry.jsxSuffix;

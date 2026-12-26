@@ -8,30 +8,111 @@ import type useInstallHelp from '../../features/profile/useInstallHelp';
 import type useDuplicatesState from '../../features/duplicates/useDuplicatesState';
 import type { MediaRecord } from '../../services/media-types';
 import { type AiReviewDetailState } from '../../features/ai/review-projection';
-import type { useCloudLibraryState } from '../coordination/useCatalogState';
-import type { useSessionState } from '../coordination/useSessionState';
-import type { useGalleryActionState } from './useNavigationState';
-import type { useGallerySearchState } from './useNavigationState';
-import type { useLibraryNavigationState } from './useNavigationState';
-import type { useMediaSelectionState } from './useNavigationState';
-import type { useNavigationHistoryState } from './useNavigationState';
+import type { UseCloudLibraryStateValues } from '../coordination/useCatalogState';
+import type { UseSessionStateValues } from '../coordination/useSessionState';
+import type { UseGalleryActionStateValues } from './useNavigationState';
+import type { UseGallerySearchStateValues } from './useNavigationState';
+import type { UseLibraryNavigationStateValues } from './useNavigationState';
+import type { UseMediaSelectionStateValues } from './useNavigationState';
+import type { UseNavigationHistoryStateValues } from './useNavigationState';
 
 type UseCloudHistoryContext =
-  Pick<ReturnType<typeof useMediaSelectionState>, 'actionMedia' | 'selectedMediaKeys' | 'setActionMedia' | 'setSelectedMediaKeys' | 'setShowMoveMedia' | 'showMoveMedia'> &
+  Pick<UseMediaSelectionStateValues, 'actionMedia' | 'selectedMediaKeys' | 'setActionMedia' | 'setSelectedMediaKeys' | 'setShowMoveMedia' | 'showMoveMedia'> &
   Pick<ReturnType<typeof useAiState <AiReviewDetailState>>, 'aiExpandedModule' | 'aiReviewDetail' | 'setAiExpandedModule' | 'setAiReviewDetail' | 'setAiReviewSelectedKeys' | 'setShowAiPanel' | 'setShowSemanticSearch' | 'showAiPanel' | 'showSemanticSearch'> &
-  Pick<ReturnType<typeof useLibraryNavigationState>, 'audioCreateOpen' | 'audioFolderActionKey' | 'audioFolderKey' | 'audioMenuOpen' | 'currentFolderKey' | 'deletedAudioFolderFallbacksRef' | 'setAudioCreateOpen' | 'setAudioFolderActionKey' | 'setAudioFolderKey' | 'setAudioMenuOpen' | 'setBookId' | 'setBookRoute' | 'setCurrentFolderKey' | 'setShowAudioLibrary' | 'setShowBooks' | 'setShowCreateFolder' | 'setShowPlusMenu' | 'showAudioLibrary' | 'showBooks' | 'showCreateFolder' | 'showPlusMenu'> &
-  Pick<ReturnType<typeof useSessionState>, 'auth'> &
-  Pick<ReturnType<typeof useGalleryActionState>, 'deleteMediaKeys' | 'folderAction' | 'setDeleteMediaKeys' | 'setFolderAction' | 'setFolderActionMode'> &
-  Pick<ReturnType<typeof useCloudLibraryState>, 'folders' | 'mediaItems'> &
-  Pick<ReturnType<typeof useNavigationHistoryState>, 'navigationHistoryReadyRef'> &
+  Pick<UseLibraryNavigationStateValues, 'audioCreateOpen' | 'audioFolderActionKey' | 'audioFolderKey' | 'audioMenuOpen' | 'currentFolderKey' | 'deletedAudioFolderFallbacksRef' | 'setAudioCreateOpen' | 'setAudioFolderActionKey' | 'setAudioFolderKey' | 'setAudioMenuOpen' | 'setBookId' | 'setBookRoute' | 'setCurrentFolderKey' | 'setShowAudioLibrary' | 'setShowBooks' | 'setShowCreateFolder' | 'setShowPlusMenu' | 'showAudioLibrary' | 'showBooks' | 'showCreateFolder' | 'showPlusMenu'> &
+  Pick<UseSessionStateValues, 'auth'> &
+  Pick<UseGalleryActionStateValues, 'deleteMediaKeys' | 'folderAction' | 'setDeleteMediaKeys' | 'setFolderAction' | 'setFolderActionMode'> &
+  Pick<UseCloudLibraryStateValues, 'folders' | 'mediaItems'> &
+  Pick<UseNavigationHistoryStateValues, 'navigationHistoryReadyRef'> &
   Pick<ReturnType<typeof useViewerState>, 'selectedMedia' | 'setSelectedMedia' | 'setViewerControlsVisible' | 'setViewerDuration' | 'setViewerIndex' | 'setViewerPhotoZoom' | 'setViewerPlaying' | 'setViewerTime' | 'viewerIndex' | 'viewerScrollTimerRef' | 'viewerSettledIndexRef' | 'viewerVideoRefs'> &
-  Pick<ReturnType<typeof useGallerySearchState>, 'setGallerySearch' | 'setShowGalleryMenu' | 'setShowGallerySearch' | 'showGalleryMenu' | 'showGallerySearch'> &
+  Pick<UseGallerySearchStateValues, 'setGallerySearch' | 'setShowGalleryMenu' | 'setShowGallerySearch' | 'showGalleryMenu' | 'showGallerySearch'> &
   Pick<ReturnType<typeof useDuplicatesState>, 'setShowDuplicates' | 'showDuplicates'> &
   Pick<ReturnType<typeof useInstallHelp>, 'setShowInstallHelp' | 'showInstallHelp'> &
   Pick<ReturnType<typeof useDriveSetupState>, 'setShowStorageInfo' | 'showStorageInfo'> &
   Pick<ReturnType<typeof useTrashState>, 'setShowTrash' | 'setShowTrashViewMenu' | 'setTrashDeleteKeys' | 'setTrashSelectedKeys' | 'setTrashViewerKey' | 'showTrash' | 'showTrashViewMenu' | 'trashDeleteKeys' | 'trashSelectedKeys' | 'trashViewerKey'>;
 
-export function useCloudHistory({
+type UseCloudHistoryContextArgs = [
+  actionMedia: UseCloudHistoryContext['actionMedia'],
+  aiExpandedModule: UseCloudHistoryContext['aiExpandedModule'],
+  aiReviewDetail: UseCloudHistoryContext['aiReviewDetail'],
+  audioCreateOpen: UseCloudHistoryContext['audioCreateOpen'],
+  audioFolderActionKey: UseCloudHistoryContext['audioFolderActionKey'],
+  audioFolderKey: UseCloudHistoryContext['audioFolderKey'],
+  audioMenuOpen: UseCloudHistoryContext['audioMenuOpen'],
+  auth: UseCloudHistoryContext['auth'],
+  currentFolderKey: UseCloudHistoryContext['currentFolderKey'],
+  deleteMediaKeys: UseCloudHistoryContext['deleteMediaKeys'],
+  deletedAudioFolderFallbacksRef: UseCloudHistoryContext['deletedAudioFolderFallbacksRef'],
+  folderAction: UseCloudHistoryContext['folderAction'],
+  folders: UseCloudHistoryContext['folders'],
+  mediaItems: UseCloudHistoryContext['mediaItems'],
+  navigationHistoryReadyRef: UseCloudHistoryContext['navigationHistoryReadyRef'],
+  selectedMedia: UseCloudHistoryContext['selectedMedia'],
+  selectedMediaKeys: UseCloudHistoryContext['selectedMediaKeys'],
+  setActionMedia: UseCloudHistoryContext['setActionMedia'],
+  setAiExpandedModule: UseCloudHistoryContext['setAiExpandedModule'],
+  setAiReviewDetail: UseCloudHistoryContext['setAiReviewDetail'],
+  setAiReviewSelectedKeys: UseCloudHistoryContext['setAiReviewSelectedKeys'],
+  setAudioCreateOpen: UseCloudHistoryContext['setAudioCreateOpen'],
+  setAudioFolderActionKey: UseCloudHistoryContext['setAudioFolderActionKey'],
+  setAudioFolderKey: UseCloudHistoryContext['setAudioFolderKey'],
+  setAudioMenuOpen: UseCloudHistoryContext['setAudioMenuOpen'],
+  setBookId: UseCloudHistoryContext['setBookId'],
+  setBookRoute: UseCloudHistoryContext['setBookRoute'],
+  setCurrentFolderKey: UseCloudHistoryContext['setCurrentFolderKey'],
+  setDeleteMediaKeys: UseCloudHistoryContext['setDeleteMediaKeys'],
+  setFolderAction: UseCloudHistoryContext['setFolderAction'],
+  setFolderActionMode: UseCloudHistoryContext['setFolderActionMode'],
+  setGallerySearch: UseCloudHistoryContext['setGallerySearch'],
+  setSelectedMedia: UseCloudHistoryContext['setSelectedMedia'],
+  setSelectedMediaKeys: UseCloudHistoryContext['setSelectedMediaKeys'],
+  setShowAiPanel: UseCloudHistoryContext['setShowAiPanel'],
+  setShowAudioLibrary: UseCloudHistoryContext['setShowAudioLibrary'],
+  setShowBooks: UseCloudHistoryContext['setShowBooks'],
+  setShowCreateFolder: UseCloudHistoryContext['setShowCreateFolder'],
+  setShowDuplicates: UseCloudHistoryContext['setShowDuplicates'],
+  setShowGalleryMenu: UseCloudHistoryContext['setShowGalleryMenu'],
+  setShowGallerySearch: UseCloudHistoryContext['setShowGallerySearch'],
+  setShowInstallHelp: UseCloudHistoryContext['setShowInstallHelp'],
+  setShowMoveMedia: UseCloudHistoryContext['setShowMoveMedia'],
+  setShowPlusMenu: UseCloudHistoryContext['setShowPlusMenu'],
+  setShowSemanticSearch: UseCloudHistoryContext['setShowSemanticSearch'],
+  setShowStorageInfo: UseCloudHistoryContext['setShowStorageInfo'],
+  setShowTrash: UseCloudHistoryContext['setShowTrash'],
+  setShowTrashViewMenu: UseCloudHistoryContext['setShowTrashViewMenu'],
+  setTrashDeleteKeys: UseCloudHistoryContext['setTrashDeleteKeys'],
+  setTrashSelectedKeys: UseCloudHistoryContext['setTrashSelectedKeys'],
+  setTrashViewerKey: UseCloudHistoryContext['setTrashViewerKey'],
+  setViewerControlsVisible: UseCloudHistoryContext['setViewerControlsVisible'],
+  setViewerDuration: UseCloudHistoryContext['setViewerDuration'],
+  setViewerIndex: UseCloudHistoryContext['setViewerIndex'],
+  setViewerPhotoZoom: UseCloudHistoryContext['setViewerPhotoZoom'],
+  setViewerPlaying: UseCloudHistoryContext['setViewerPlaying'],
+  setViewerTime: UseCloudHistoryContext['setViewerTime'],
+  showAiPanel: UseCloudHistoryContext['showAiPanel'],
+  showAudioLibrary: UseCloudHistoryContext['showAudioLibrary'],
+  showBooks: UseCloudHistoryContext['showBooks'],
+  showCreateFolder: UseCloudHistoryContext['showCreateFolder'],
+  showDuplicates: UseCloudHistoryContext['showDuplicates'],
+  showGalleryMenu: UseCloudHistoryContext['showGalleryMenu'],
+  showGallerySearch: UseCloudHistoryContext['showGallerySearch'],
+  showInstallHelp: UseCloudHistoryContext['showInstallHelp'],
+  showMoveMedia: UseCloudHistoryContext['showMoveMedia'],
+  showPlusMenu: UseCloudHistoryContext['showPlusMenu'],
+  showSemanticSearch: UseCloudHistoryContext['showSemanticSearch'],
+  showStorageInfo: UseCloudHistoryContext['showStorageInfo'],
+  showTrash: UseCloudHistoryContext['showTrash'],
+  showTrashViewMenu: UseCloudHistoryContext['showTrashViewMenu'],
+  trashDeleteKeys: UseCloudHistoryContext['trashDeleteKeys'],
+  trashSelectedKeys: UseCloudHistoryContext['trashSelectedKeys'],
+  trashViewerKey: UseCloudHistoryContext['trashViewerKey'],
+  viewerIndex: UseCloudHistoryContext['viewerIndex'],
+  viewerScrollTimerRef: UseCloudHistoryContext['viewerScrollTimerRef'],
+  viewerSettledIndexRef: UseCloudHistoryContext['viewerSettledIndexRef'],
+  viewerVideoRefs: UseCloudHistoryContext['viewerVideoRefs'],
+];
+
+export function useCloudHistory([
     actionMedia, aiExpandedModule, aiReviewDetail, audioCreateOpen, audioFolderActionKey,
     audioFolderKey, audioMenuOpen, auth, currentFolderKey, deleteMediaKeys,
     deletedAudioFolderFallbacksRef, folderAction, folders, mediaItems, navigationHistoryReadyRef,
@@ -48,7 +129,7 @@ export function useCloudHistory({
     showMoveMedia, showPlusMenu, showSemanticSearch, showStorageInfo, showTrash,
     showTrashViewMenu, trashDeleteKeys, trashSelectedKeys, trashViewerKey, viewerIndex,
     viewerScrollTimerRef, viewerSettledIndexRef, viewerVideoRefs,
-  }: UseCloudHistoryContext) {
+  ]: UseCloudHistoryContextArgs) {
 // region useCloudHistory
   useEffect(() => {
     if (!auth?.authenticated || navigationHistoryReadyRef.current) return;
@@ -244,15 +325,24 @@ export function useCloudHistory({
 }
 
 type UsePrimaryPanelHistoryContext =
-  Pick<ReturnType<typeof useLibraryNavigationState>, 'audioCreateOpen' | 'audioMenuOpen' | 'showAudioLibrary'> &
+  Pick<UseLibraryNavigationStateValues, 'audioCreateOpen' | 'audioMenuOpen' | 'showAudioLibrary'> &
   Pick<ReturnType<typeof useDuplicatesState>, 'showDuplicates'> &
   Pick<ReturnType<typeof useDriveSetupState>, 'showStorageInfo'> &
   Pick<ReturnType<typeof useTrashState>, 'showTrash'>;
 
-export function usePrimaryPanelHistory({
+type UsePrimaryPanelHistoryContextArgs = [
+  audioCreateOpen: UsePrimaryPanelHistoryContext['audioCreateOpen'],
+  audioMenuOpen: UsePrimaryPanelHistoryContext['audioMenuOpen'],
+  showAudioLibrary: UsePrimaryPanelHistoryContext['showAudioLibrary'],
+  showDuplicates: UsePrimaryPanelHistoryContext['showDuplicates'],
+  showStorageInfo: UsePrimaryPanelHistoryContext['showStorageInfo'],
+  showTrash: UsePrimaryPanelHistoryContext['showTrash'],
+];
+
+export function usePrimaryPanelHistory([
     audioCreateOpen, audioMenuOpen, showAudioLibrary, showDuplicates, showStorageInfo,
     showTrash,
-  }: UsePrimaryPanelHistoryContext) {
+  ]: UsePrimaryPanelHistoryContextArgs) {
 // region usePrimaryPanelHistory
   useEffect(() => {
     if (!showStorageInfo || window.history.state?.hnProfile === true) return;
@@ -320,10 +410,21 @@ type UseReviewHistoryContext =
   Pick<ReturnType<typeof useAiState <AiReviewDetailState>>, 'aiExpandedModule' | 'aiReviewDetail' | 'showAiPanel' | 'showSemanticSearch'> &
   Pick<ReturnType<typeof useTrashState>, 'showTrashViewMenu' | 'trashDeleteKeys' | 'trashSelectedKeys' | 'trashViewerKey'>;
 
-export function useReviewHistory({
+type UseReviewHistoryContextArgs = [
+  aiExpandedModule: UseReviewHistoryContext['aiExpandedModule'],
+  aiReviewDetail: UseReviewHistoryContext['aiReviewDetail'],
+  showAiPanel: UseReviewHistoryContext['showAiPanel'],
+  showSemanticSearch: UseReviewHistoryContext['showSemanticSearch'],
+  showTrashViewMenu: UseReviewHistoryContext['showTrashViewMenu'],
+  trashDeleteKeys: UseReviewHistoryContext['trashDeleteKeys'],
+  trashSelectedKeys: UseReviewHistoryContext['trashSelectedKeys'],
+  trashViewerKey: UseReviewHistoryContext['trashViewerKey'],
+];
+
+export function useReviewHistory([
     aiExpandedModule, aiReviewDetail, showAiPanel, showSemanticSearch, showTrashViewMenu,
     trashDeleteKeys, trashSelectedKeys, trashViewerKey,
-  }: UseReviewHistoryContext) {
+  ]: UseReviewHistoryContextArgs) {
 // region useReviewHistory
   useEffect(() => {
     if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
@@ -402,17 +503,30 @@ export function useReviewHistory({
 }
 
 type UseGalleryLayerHistoryContext =
-  Pick<ReturnType<typeof useGalleryActionState>, 'deleteMediaKeys' | 'folderAction'> &
+  Pick<UseGalleryActionStateValues, 'deleteMediaKeys' | 'folderAction'> &
   Pick<ReturnType<typeof useViewerState>, 'selectedMedia'> &
-  Pick<ReturnType<typeof useMediaSelectionState>, 'selectedMediaKeys' | 'showMoveMedia'> &
-  Pick<ReturnType<typeof useLibraryNavigationState>, 'showCreateFolder' | 'showPlusMenu'> &
-  Pick<ReturnType<typeof useGallerySearchState>, 'showGalleryMenu' | 'showGallerySearch'> &
+  Pick<UseMediaSelectionStateValues, 'selectedMediaKeys' | 'showMoveMedia'> &
+  Pick<UseLibraryNavigationStateValues, 'showCreateFolder' | 'showPlusMenu'> &
+  Pick<UseGallerySearchStateValues, 'showGalleryMenu' | 'showGallerySearch'> &
   Pick<ReturnType<typeof useInstallHelp>, 'showInstallHelp'>;
 
-export function useGalleryLayerHistory({
+type UseGalleryLayerHistoryContextArgs = [
+  deleteMediaKeys: UseGalleryLayerHistoryContext['deleteMediaKeys'],
+  folderAction: UseGalleryLayerHistoryContext['folderAction'],
+  selectedMedia: UseGalleryLayerHistoryContext['selectedMedia'],
+  selectedMediaKeys: UseGalleryLayerHistoryContext['selectedMediaKeys'],
+  showCreateFolder: UseGalleryLayerHistoryContext['showCreateFolder'],
+  showGalleryMenu: UseGalleryLayerHistoryContext['showGalleryMenu'],
+  showGallerySearch: UseGalleryLayerHistoryContext['showGallerySearch'],
+  showInstallHelp: UseGalleryLayerHistoryContext['showInstallHelp'],
+  showMoveMedia: UseGalleryLayerHistoryContext['showMoveMedia'],
+  showPlusMenu: UseGalleryLayerHistoryContext['showPlusMenu'],
+];
+
+export function useGalleryLayerHistory([
     deleteMediaKeys, folderAction, selectedMedia, selectedMediaKeys, showCreateFolder,
     showGalleryMenu, showGallerySearch, showInstallHelp, showMoveMedia, showPlusMenu,
-  }: UseGalleryLayerHistoryContext) {
+  ]: UseGalleryLayerHistoryContextArgs) {
 // region useGalleryLayerHistory
   useEffect(() => {
     if (!showCreateFolder || window.history.state?.hnCreateFolder === true) return;
@@ -526,9 +640,13 @@ export function useGalleryLayerHistory({
 type UseViewerHistoryContext =
   { viewerMedia: MediaRecord | null };
 
-export function useViewerHistory({
+type UseViewerHistoryContextArgs = [
+  viewerMedia: UseViewerHistoryContext['viewerMedia'],
+];
+
+export function useViewerHistory([
     viewerMedia,
-  }: UseViewerHistoryContext) {
+  ]: UseViewerHistoryContextArgs) {
 // region useViewerHistory
   useEffect(() => {
     if (!viewerMedia || window.history.state?.hnViewer === true) return;

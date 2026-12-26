@@ -126,12 +126,12 @@ export default function App() {
   const path = normalizeAppRoutePath(window.location.pathname);
   const publicPage: PublicPage | null = resolveAppPublicPage(path);
 
-  const {
+  const [
     auth, setAuth, offlineMode, setOfflineMode, catalogRecovery,
     setCatalogRecovery, catalogReadOnly, onlineCatalogVerified, setOnlineCatalogVerified, confirmedOnlineCatalogRef,
     awaitingOnlineSession, setAwaitingOnlineSession, fileSessionConfirmed, setFileSessionConfirmed, onlineStartupIndexRef,
     onlineStartupSavedEtagRef, offlineConnectionInfo, setOfflineConnectionInfo, cloudQuotaUntilRef, catalogProofRef,
-  } = useSessionState();
+  ] = useSessionState();
   // Authentication revalidation retains the original effect position/order.
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
     privateDataReadVersionRef.current += 1;
@@ -249,13 +249,13 @@ export default function App() {
   const mediaTrashJobsRef = useRef(0);
   const mediaTrashReconcileTimerRef = useRef<number | null>(null);
   const mediaTrashNeedsDuplicateRefreshRef = useRef(false);
-  const {
+  const [
     privateDataReadVersionRef, automaticCatalogReadRef,
-  } = useCatalogReadState();
-  const {
+  ] = useCatalogReadState();
+  const [
     showGallerySearch, setShowGallerySearch, showGalleryMenu, setShowGalleryMenu, gallerySearch,
     setGallerySearch,
-  } = useGallerySearchState();
+  ] = useGallerySearchState();
   const {
     selectedMedia, setSelectedMedia,
     viewerIndex, setViewerIndex,
@@ -270,10 +270,10 @@ export default function App() {
   } = useViewerState();
   // Diagnostic UI is shown only for the one previously working HEVC video.
   const [videoWebProbeResult, setVideoWebProbeResult] = useState<{key: string; message: string} | null>(null);
-  const {
+  const [
     actionMedia, setActionMedia, selectedMediaKeys, setSelectedMediaKeys, showMoveMedia,
     setShowMoveMedia, movingMedia, setMovingMedia,
-  } = useMediaSelectionState();
+  ] = useMediaSelectionState();
   const [mediaDragVisual, setMediaDragVisual] = useState<{
     keys: string[];
     key: string;
@@ -286,10 +286,10 @@ export default function App() {
     targetFolderKey: string | null;
     targetMediaKey: string | null;
   } | null>(null);
-  const {
+  const [
     deleteMediaKeys, setDeleteMediaKeys, deletingMedia, setDeletingMedia, folderAction,
     setFolderAction, folderActionMode, setFolderActionMode, folderRename, setFolderRename,
-  } = useGalleryActionState();
+  ] = useGalleryActionState();
   const [folderDragVisual, setFolderDragVisual] = useState<{
     key: string;
     x: number;
@@ -307,18 +307,18 @@ export default function App() {
   useEffect(() => observeGalleryMediaResources(), []);
   // One viewer-owned listener; no parallel listener in App.
   usePauseHiddenViewerVideo(viewerVideoRefs);
-  const {
+  const [
     googleStatus, setGoogleStatus, googleAccounts, setGoogleAccounts, drimeQuota,
     setDrimeQuota, driveSyncing, setDriveSyncing, driveSyncText, setDriveSyncText,
     folders, setFolders, mediaItems, setMediaItems,
-  } = useCloudLibraryState();
-  const {
+  ] = useCloudLibraryState();
+  const [
     currentFolderKey, setCurrentFolderKey, showPlusMenu, setShowPlusMenu, showAudioLibrary,
     setShowAudioLibrary, showBooks, setShowBooks, bookRoute, setBookRoute,
     bookId, setBookId, audioFolderKey, setAudioFolderKey, audioMenuOpen,
     setAudioMenuOpen, audioCreateOpen, setAudioCreateOpen, audioFolderActionKey, setAudioFolderActionKey,
     deletedAudioFolderFallbacksRef, showCreateFolder, setShowCreateFolder,
-  } = useLibraryNavigationState();
+  ] = useLibraryNavigationState();
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -387,9 +387,9 @@ export default function App() {
   const folderDragFrameRef = useRef<number | null>(null);
   const folderDragPendingPointRef = useRef<{ x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
-  const {
+  const [
     navigationHistoryReadyRef,
-  } = useNavigationHistoryState();
+  ] = useNavigationHistoryState();
   const oauthAutoSyncStartedRef = useRef(false);
   const foregroundSyncBaselineRef = useRef<DriveBaselineEntry|null>(null);
   const foregroundSyncLastAttemptRef = useRef(0);
@@ -399,9 +399,9 @@ export default function App() {
   const quotaRefreshInFlightRef = useRef(false);
   const quotaLastRefreshRef = useRef(0);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
-  const {
+  const [
     catalogNotificationRef, requestUploadCatalogRefresh,
-  } = useCatalogNotificationState();
+  ] = useCatalogNotificationState();
 
   // Preserve the one document-level drag scroll guard in its gallery owner.
   useDragTouchGuard(folderDragRef, mediaDragRef, folderLongPressStartRef, {
@@ -833,16 +833,16 @@ export default function App() {
       quotaRefreshInFlightRef, quotaLastRefreshRef, setGoogleAccounts,
     }), []);
 
-  const {
+  const [
     loadPrivateData, loadAutomaticPrivateData,
-  } = useCatalogReadCoordinator({
+  ] = useCatalogReadCoordinator([
     automaticCatalogReadRef, catalogProofRef, clearStartupIndex, cloudQuotaUntilRef, confirmedOnlineCatalogRef,
     liveCatalogRef, mediaTrashPendingRef, offlineCatalogSaveRef, onlineStartupIndexRef, onlineStartupSavedEtagRef,
     persistStartupIndex, privateDataReadVersionRef, setAuth, setCatalogRecovery, setFileSessionConfirmed,
     setFolders, setGoogleAccounts, setGoogleStatus, setMediaItems, setOfflineConnectionInfo,
     setOfflineMode, setOnlineCatalogVerified,
-  });
-  useCloudHistory({
+  ]);
+  useCloudHistory([
     actionMedia, aiExpandedModule, aiReviewDetail, audioCreateOpen, audioFolderActionKey,
     audioFolderKey, audioMenuOpen, auth, currentFolderKey, deleteMediaKeys,
     deletedAudioFolderFallbacksRef, folderAction, folders, mediaItems, navigationHistoryReadyRef,
@@ -859,20 +859,20 @@ export default function App() {
     showMoveMedia, showPlusMenu, showSemanticSearch, showStorageInfo, showTrash,
     showTrashViewMenu, trashDeleteKeys, trashSelectedKeys, trashViewerKey, viewerIndex,
     viewerScrollTimerRef, viewerSettledIndexRef, viewerVideoRefs,
-  });
+  ]);
 
-  usePrimaryPanelHistory({
+  usePrimaryPanelHistory([
     audioCreateOpen, audioMenuOpen, showAudioLibrary, showDuplicates, showStorageInfo,
     showTrash,
-  });
+  ]);
 
   // Explicit analysis only; leaving either review surface aborts pending requests.
   useEffect(() => () => duplicateScanInFlightRef.current?.abort(), [showDuplicates, showAiPanel]);
 
-  useReviewHistory({
+  useReviewHistory([
     aiExpandedModule, aiReviewDetail, showAiPanel, showSemanticSearch, showTrashViewMenu,
     trashDeleteKeys, trashSelectedKeys, trashViewerKey,
-  });
+  ]);
 
   useEffect(() => {
     if (!aiReviewSelectedKeys.length) return;
@@ -923,10 +923,10 @@ export default function App() {
   // existing explicit analysis buttons, and the full "Analizar todo" action.
   // Never download thumbnails on a foreground timer or during gallery browsing.
 
-  useGalleryLayerHistory({
+  useGalleryLayerHistory([
     deleteMediaKeys, folderAction, selectedMedia, selectedMediaKeys, showCreateFolder,
     showGalleryMenu, showGallerySearch, showInstallHelp, showMoveMedia, showPlusMenu,
-  });
+  ]);
 
   useEffect(() => {
     let lastReported = '';
@@ -950,20 +950,20 @@ export default function App() {
     };
   }, []);
 
-  useInitialCatalogSession({
+  useInitialCatalogSession([
     auth, catalogProofRef, clearStartupIndex, confirmedOnlineCatalogRef, liveCatalogRef,
     loadPrivateData, onlineStartupIndexRef, onlineStartupSavedEtagRef, setAuth, setAwaitingOnlineSession,
     setCatalogRecovery, setFileSessionConfirmed, setFolders, setGoogleAccounts, setGoogleStatus,
     setMediaItems, setOfflineMode, setOfflinePrefs, setOnlineCatalogVerified,
-  });
+  ]);
 
-  useNavigationCleanup({
+  useNavigationCleanup([
     auth, cancelFolderPointer, clearFolderLongPress, clearMediaLongPress, currentFolderKey,
     folderDragRef, folderLongPressStartRef, folders, resetFolderDrag, setActionMedia,
     setCurrentFolderKey, setFolderAction, setFolderActionMode, setSelectedMediaKeys, setShowMoveMedia,
     showAiPanel, showAudioLibrary, showBooks, showDuplicates, showStorageInfo,
     suppressFolderClickRef, suppressMediaClickRef, viewerIndex,
-  });
+  ]);
 
   useEffect(() => {
     // Opening the profile/SQL monitor must never scan the media catalog.
@@ -1059,18 +1059,18 @@ export default function App() {
     (offlineMode || navigator.onLine === false) && !(viewerMedia && navigator.onLine !== false && originalMediaContentUrl(viewerMedia).includes('?drimeId=')),
   );
   // Counts actual viewer transitions, independent of which tile opened it.
-  const {
+  const [
     viewerWindowCenter, viewerWindowStart, viewerWindowEnd, handleViewerCarouselScroll,
-  } = useViewerCoordinator({
+  ] = useViewerCoordinator([
     setViewerControlsVisible, setViewerDuration, setViewerIndex, setViewerPhotoZoom, setViewerPlaying,
     setViewerTime, setViewerWindowAnchor, videoDurations, viewerCarouselRef, viewerIndex,
     viewerMedia, viewerNeedsPositionRef, viewerPlaying, viewerScrollTimerRef, viewerSettledIndexRef,
     viewerVideoRefs, viewerWindowAnchor, visibleMedia,
-  });
+  ]);
 
-  useViewerHistory({
+  useViewerHistory([
     viewerMedia,
-  });
+  ]);
 
   const oauthParams = new URLSearchParams(window.location.search);
   const oauthMessage = oauthParams.get('google');
@@ -1739,23 +1739,23 @@ export default function App() {
     if (!folderDragRef.current) clearFolderLongPress();
   }
 
-  const {
+  const [
     openFolderWithHistory, backFromFolder, closeHistoryLayer, closeAiExpandedModule, hidePlusMenuWithoutNavigation,
     clearCurrentHistoryFlag, leaveHistoryLayersImmediately, closeFolderActionAfterSuccess,
-  } = createCloudNavigationActions({
+  ] = createCloudNavigationActions([
     currentFolderKey, navigationHistoryReadyRef, setAiExpandedModule, setCurrentFolderKey, setFolderAction,
     setFolderActionMode, setGallerySearch, setShowGalleryMenu, setShowGallerySearch, setShowPlusMenu,
-  });
-  const {
+  ]);
+  const [
     openBooks, backBooks, closeBooksToAlbums, navigateBooks, openAudioFolderActions,
     audioFolderDeleted, openAudioFolder, backAudio, toggleAudioMenu, requestAudioCreate,
     backViewer,
-  } = createLibraryNavigationActions({
+  ] = createLibraryNavigationActions([
     audioFolderKey, audioMenuOpen, closeHistoryLayer, deletedAudioFolderFallbacksRef, hidePlusMenuWithoutNavigation,
     setAudioCreateOpen, setAudioFolderActionKey, setAudioFolderKey, setAudioMenuOpen, setBookId,
     setBookRoute, setShowAudioLibrary, setShowBooks, setShowGalleryMenu, setShowGallerySearch,
     setViewerIndex, viewerVideoRefs,
-  });
+  ]);
   const { renameFolderAction, moveFolderAction, deleteFolderAction } = createFolderActions({
     denyOfflineWrite, folderAction, folderRename, folders, mediaItems, currentFolderKey, privateDataReadVersionRef, setFolders, setMediaItems, setCurrentFolderKey, closeFolderActionAfterSuccess, flashGalleryMessage, loadPrivateData, loadTrashItems,
   });
@@ -2132,13 +2132,13 @@ export default function App() {
     });
   }
 
-  useDriveForegroundCoordinator({
+  useDriveForegroundCoordinator([
     aiPanelOpenRef, aiScanning, auth, awaitingOnlineSession, catalogReadOnly,
     driveSyncInFlightRef, driveSyncing, duplicateBusy, fileSessionConfirmed, foregroundSyncBaselineRef,
     foregroundSyncLastAttemptRef, googleAccounts, lastUserInteractionRef, nativeUploadStatus, oauthAccountId,
     oauthAutoSyncStartedRef, oauthMessage, offlineSyncActiveRef, semanticIndexingRef, setDriveSyncText,
     syncGoogleDrives, uploading,
-  });
+  ]);
 
   async function synchronizeOfflinePhotos(automatic = false, nativeVideoOnly = false) {
     return runPhotoSync(automatic, {
@@ -2197,24 +2197,24 @@ export default function App() {
     }
   }
 
-  useOfflineBackgroundCoordinator({
+  useOfflineBackgroundCoordinator([
     aiPanelOpenRef, aiScanning, auth, catalogReadOnly, confirmedOnlineCatalogRef,
     driveSyncInFlightRef, driveSyncing, duplicateBusy, mediaItems, nativeUploadStatus,
     offlineAutoLastRef, offlinePrefs, offlineSyncActiveRef, onlineCatalogVerified, queueOfflinePhotoSync,
     refreshOfflineOverview, semanticIndexingRef, showStorageInfo, uploading,
-  });
-  useCatalogNotifications({
+  ]);
+  useCatalogNotifications([
     auth, awaitingOnlineSession, catalogNotificationRef, catalogReadOnly, cloudQuotaUntilRef,
     driveSyncInFlightRef, liveCatalogRef, loadAutomaticPrivateData, loadPrivateData, loadTrashItems,
     mediaTrashPendingRef, offlineSyncActiveRef, showStorageInfo, showTrash, trashBusy,
     trashCatalogRevisionRef,
-  });
+  ]);
 
-  useOfflineReconnect({
+  useOfflineReconnect([
     auth, awaitingOnlineSession, catalogReadOnly, clearStartupIndex, cloudQuotaUntilRef,
     confirmedOnlineCatalogRef, loadPrivateData, setAuth, setCatalogRecovery, setFileSessionConfirmed,
     setOfflineConnectionInfo, setOfflineMode, setOnlineCatalogVerified,
-  });
+  ]);
 
   async function logout() {
     if (offlineMode) {

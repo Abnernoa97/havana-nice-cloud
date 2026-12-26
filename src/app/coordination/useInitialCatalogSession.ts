@@ -8,22 +8,44 @@ import { type AuthStatus, type GoogleStatus } from '../../services/auth-types';
 import type { GoogleAccount } from '../../services/drive-types';
 import type { MediaRecord } from '../../services/media-types';
 import { loadOfflineCatalog, loadOfflineCatalogVersion, offlineSettings, loadOnlineStartupCatalog, type OfflineSnapshot } from '../../features/offline/engine';
-import type { useCloudLibraryState } from './useCatalogState';
-import type { useSessionState } from './useSessionState';
+import type { UseCloudLibraryStateValues } from './useCatalogState';
+import type { UseSessionStateValues } from './useSessionState';
 
 type UseInitialCatalogSessionContext =
-  Pick<ReturnType<typeof useSessionState>, 'auth' | 'catalogProofRef' | 'confirmedOnlineCatalogRef' | 'onlineStartupIndexRef' | 'onlineStartupSavedEtagRef' | 'setAuth' | 'setAwaitingOnlineSession' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
+  Pick<UseSessionStateValues, 'auth' | 'catalogProofRef' | 'confirmedOnlineCatalogRef' | 'onlineStartupIndexRef' | 'onlineStartupSavedEtagRef' | 'setAuth' | 'setAwaitingOnlineSession' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
   { clearStartupIndex: () => void } &
   Pick<ReturnType<typeof useOfflineRuntimeState <FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>, 'liveCatalogRef' | 'setOfflinePrefs'> &
   { loadPrivateData: (recoverNativeView?: boolean) => Promise<MediaRecord[] | null | undefined> } &
-  Pick<ReturnType<typeof useCloudLibraryState>, 'setFolders' | 'setGoogleAccounts' | 'setGoogleStatus' | 'setMediaItems'>;
+  Pick<UseCloudLibraryStateValues, 'setFolders' | 'setGoogleAccounts' | 'setGoogleStatus' | 'setMediaItems'>;
 
-export function useInitialCatalogSession({
+type UseInitialCatalogSessionContextArgs = [
+  auth: UseInitialCatalogSessionContext['auth'],
+  catalogProofRef: UseInitialCatalogSessionContext['catalogProofRef'],
+  clearStartupIndex: UseInitialCatalogSessionContext['clearStartupIndex'],
+  confirmedOnlineCatalogRef: UseInitialCatalogSessionContext['confirmedOnlineCatalogRef'],
+  liveCatalogRef: UseInitialCatalogSessionContext['liveCatalogRef'],
+  loadPrivateData: UseInitialCatalogSessionContext['loadPrivateData'],
+  onlineStartupIndexRef: UseInitialCatalogSessionContext['onlineStartupIndexRef'],
+  onlineStartupSavedEtagRef: UseInitialCatalogSessionContext['onlineStartupSavedEtagRef'],
+  setAuth: UseInitialCatalogSessionContext['setAuth'],
+  setAwaitingOnlineSession: UseInitialCatalogSessionContext['setAwaitingOnlineSession'],
+  setCatalogRecovery: UseInitialCatalogSessionContext['setCatalogRecovery'],
+  setFileSessionConfirmed: UseInitialCatalogSessionContext['setFileSessionConfirmed'],
+  setFolders: UseInitialCatalogSessionContext['setFolders'],
+  setGoogleAccounts: UseInitialCatalogSessionContext['setGoogleAccounts'],
+  setGoogleStatus: UseInitialCatalogSessionContext['setGoogleStatus'],
+  setMediaItems: UseInitialCatalogSessionContext['setMediaItems'],
+  setOfflineMode: UseInitialCatalogSessionContext['setOfflineMode'],
+  setOfflinePrefs: UseInitialCatalogSessionContext['setOfflinePrefs'],
+  setOnlineCatalogVerified: UseInitialCatalogSessionContext['setOnlineCatalogVerified'],
+];
+
+export function useInitialCatalogSession([
     auth, catalogProofRef, clearStartupIndex, confirmedOnlineCatalogRef, liveCatalogRef,
     loadPrivateData, onlineStartupIndexRef, onlineStartupSavedEtagRef, setAuth, setAwaitingOnlineSession,
     setCatalogRecovery, setFileSessionConfirmed, setFolders, setGoogleAccounts, setGoogleStatus,
     setMediaItems, setOfflineMode, setOfflinePrefs, setOnlineCatalogVerified,
-  }: UseInitialCatalogSessionContext) {
+  ]: UseInitialCatalogSessionContextArgs) {
 // region useInitialCatalogSession
   useEffect(() => {
     void (async () => {

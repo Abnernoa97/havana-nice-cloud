@@ -11,28 +11,50 @@ import type { MediaRecord } from '../../services/media-types';
 import { type AiReviewDetailState } from '../../features/ai/review-projection';
 import { canStartAutomaticOfflineSync } from '../../features/offline/coordination';
 import { canAutoSyncOnWifi } from '../../features/offline/engine';
-import type { useCloudLibraryState } from './useCatalogState';
-import type { useSessionState } from './useSessionState';
+import type { UseCloudLibraryStateValues } from './useCatalogState';
+import type { UseSessionStateValues } from './useSessionState';
 
 type UseOfflineBackgroundCoordinatorContext =
   Pick<ReturnType<typeof useAiState <AiReviewDetailState>>, 'aiPanelOpenRef' | 'aiScanning' | 'semanticIndexingRef'> &
-  Pick<ReturnType<typeof useSessionState>, 'auth' | 'confirmedOnlineCatalogRef' | 'onlineCatalogVerified'> &
+  Pick<UseSessionStateValues, 'auth' | 'confirmedOnlineCatalogRef' | 'onlineCatalogVerified'> &
   { catalogReadOnly: boolean } &
   { uploading: boolean } &
   { driveSyncInFlightRef: { current: boolean } } &
-  Pick<ReturnType<typeof useCloudLibraryState>, 'driveSyncing' | 'mediaItems'> &
+  Pick<UseCloudLibraryStateValues, 'driveSyncing' | 'mediaItems'> &
   Pick<ReturnType<typeof useDuplicatesState>, 'duplicateBusy'> &
   { nativeUploadStatus: NativeUploadStatus | null } &
   Pick<ReturnType<typeof useOfflineRuntimeState <FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>, 'offlineAutoLastRef' | 'offlinePrefs' | 'offlineSyncActiveRef' | 'refreshOfflineOverview'> &
   { queueOfflinePhotoSync: (automatic?: boolean, nativeVideoOnly?: boolean) => void } &
   Pick<ReturnType<typeof useDriveSetupState>, 'showStorageInfo'>;
 
-export function useOfflineBackgroundCoordinator({
+type UseOfflineBackgroundCoordinatorContextArgs = [
+  aiPanelOpenRef: UseOfflineBackgroundCoordinatorContext['aiPanelOpenRef'],
+  aiScanning: UseOfflineBackgroundCoordinatorContext['aiScanning'],
+  auth: UseOfflineBackgroundCoordinatorContext['auth'],
+  catalogReadOnly: UseOfflineBackgroundCoordinatorContext['catalogReadOnly'],
+  confirmedOnlineCatalogRef: UseOfflineBackgroundCoordinatorContext['confirmedOnlineCatalogRef'],
+  driveSyncInFlightRef: UseOfflineBackgroundCoordinatorContext['driveSyncInFlightRef'],
+  driveSyncing: UseOfflineBackgroundCoordinatorContext['driveSyncing'],
+  duplicateBusy: UseOfflineBackgroundCoordinatorContext['duplicateBusy'],
+  mediaItems: UseOfflineBackgroundCoordinatorContext['mediaItems'],
+  nativeUploadStatus: UseOfflineBackgroundCoordinatorContext['nativeUploadStatus'],
+  offlineAutoLastRef: UseOfflineBackgroundCoordinatorContext['offlineAutoLastRef'],
+  offlinePrefs: UseOfflineBackgroundCoordinatorContext['offlinePrefs'],
+  offlineSyncActiveRef: UseOfflineBackgroundCoordinatorContext['offlineSyncActiveRef'],
+  onlineCatalogVerified: UseOfflineBackgroundCoordinatorContext['onlineCatalogVerified'],
+  queueOfflinePhotoSync: UseOfflineBackgroundCoordinatorContext['queueOfflinePhotoSync'],
+  refreshOfflineOverview: UseOfflineBackgroundCoordinatorContext['refreshOfflineOverview'],
+  semanticIndexingRef: UseOfflineBackgroundCoordinatorContext['semanticIndexingRef'],
+  showStorageInfo: UseOfflineBackgroundCoordinatorContext['showStorageInfo'],
+  uploading: UseOfflineBackgroundCoordinatorContext['uploading'],
+];
+
+export function useOfflineBackgroundCoordinator([
     aiPanelOpenRef, aiScanning, auth, catalogReadOnly, confirmedOnlineCatalogRef,
     driveSyncInFlightRef, driveSyncing, duplicateBusy, mediaItems, nativeUploadStatus,
     offlineAutoLastRef, offlinePrefs, offlineSyncActiveRef, onlineCatalogVerified, queueOfflinePhotoSync,
     refreshOfflineOverview, semanticIndexingRef, showStorageInfo, uploading,
-  }: UseOfflineBackgroundCoordinatorContext) {
+  ]: UseOfflineBackgroundCoordinatorContextArgs) {
 // region useOfflineBackgroundCoordinator
   useEffect(() => {
     if (!auth?.authenticated) return;

@@ -10,17 +10,17 @@ import type { GoogleAccount } from '../../services/drive-types';
 import type useDuplicatesState from '../../features/duplicates/useDuplicatesState';
 import type { MediaRecord } from '../../services/media-types';
 import { type AiReviewDetailState } from '../../features/ai/review-projection';
-import type { useCloudLibraryState } from './useCatalogState';
-import type { useSessionState } from './useSessionState';
+import type { UseCloudLibraryStateValues } from './useCatalogState';
+import type { UseSessionStateValues } from './useSessionState';
 
 type UseDriveForegroundCoordinatorContext =
   Pick<ReturnType<typeof useAiState <AiReviewDetailState>>, 'aiPanelOpenRef' | 'aiScanning' | 'semanticIndexingRef'> &
-  Pick<ReturnType<typeof useSessionState>, 'auth' | 'awaitingOnlineSession' | 'fileSessionConfirmed'> &
+  Pick<UseSessionStateValues, 'auth' | 'awaitingOnlineSession' | 'fileSessionConfirmed'> &
   { catalogReadOnly: boolean } &
   { uploading: boolean } &
   { driveSyncInFlightRef: { current: boolean } } &
   { oauthAutoSyncStartedRef: { current: boolean } } &
-  Pick<ReturnType<typeof useCloudLibraryState>, 'driveSyncing' | 'googleAccounts' | 'setDriveSyncText'> &
+  Pick<UseCloudLibraryStateValues, 'driveSyncing' | 'googleAccounts' | 'setDriveSyncText'> &
   Pick<ReturnType<typeof useDuplicatesState>, 'duplicateBusy'> &
   { foregroundSyncBaselineRef: { current: DriveBaselineEntry | null } } &
   { foregroundSyncLastAttemptRef: { current: number } } &
@@ -31,13 +31,38 @@ type UseDriveForegroundCoordinatorContext =
   Pick<ReturnType<typeof useOfflineRuntimeState <FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>, 'offlineSyncActiveRef'> &
   { syncGoogleDrives: (accountIds?: string[], automatic?: boolean) => Promise<unknown> };
 
-export function useDriveForegroundCoordinator({
+type UseDriveForegroundCoordinatorContextArgs = [
+  aiPanelOpenRef: UseDriveForegroundCoordinatorContext['aiPanelOpenRef'],
+  aiScanning: UseDriveForegroundCoordinatorContext['aiScanning'],
+  auth: UseDriveForegroundCoordinatorContext['auth'],
+  awaitingOnlineSession: UseDriveForegroundCoordinatorContext['awaitingOnlineSession'],
+  catalogReadOnly: UseDriveForegroundCoordinatorContext['catalogReadOnly'],
+  driveSyncInFlightRef: UseDriveForegroundCoordinatorContext['driveSyncInFlightRef'],
+  driveSyncing: UseDriveForegroundCoordinatorContext['driveSyncing'],
+  duplicateBusy: UseDriveForegroundCoordinatorContext['duplicateBusy'],
+  fileSessionConfirmed: UseDriveForegroundCoordinatorContext['fileSessionConfirmed'],
+  foregroundSyncBaselineRef: UseDriveForegroundCoordinatorContext['foregroundSyncBaselineRef'],
+  foregroundSyncLastAttemptRef: UseDriveForegroundCoordinatorContext['foregroundSyncLastAttemptRef'],
+  googleAccounts: UseDriveForegroundCoordinatorContext['googleAccounts'],
+  lastUserInteractionRef: UseDriveForegroundCoordinatorContext['lastUserInteractionRef'],
+  nativeUploadStatus: UseDriveForegroundCoordinatorContext['nativeUploadStatus'],
+  oauthAccountId: UseDriveForegroundCoordinatorContext['oauthAccountId'],
+  oauthAutoSyncStartedRef: UseDriveForegroundCoordinatorContext['oauthAutoSyncStartedRef'],
+  oauthMessage: UseDriveForegroundCoordinatorContext['oauthMessage'],
+  offlineSyncActiveRef: UseDriveForegroundCoordinatorContext['offlineSyncActiveRef'],
+  semanticIndexingRef: UseDriveForegroundCoordinatorContext['semanticIndexingRef'],
+  setDriveSyncText: UseDriveForegroundCoordinatorContext['setDriveSyncText'],
+  syncGoogleDrives: UseDriveForegroundCoordinatorContext['syncGoogleDrives'],
+  uploading: UseDriveForegroundCoordinatorContext['uploading'],
+];
+
+export function useDriveForegroundCoordinator([
     aiPanelOpenRef, aiScanning, auth, awaitingOnlineSession, catalogReadOnly,
     driveSyncInFlightRef, driveSyncing, duplicateBusy, fileSessionConfirmed, foregroundSyncBaselineRef,
     foregroundSyncLastAttemptRef, googleAccounts, lastUserInteractionRef, nativeUploadStatus, oauthAccountId,
     oauthAutoSyncStartedRef, oauthMessage, offlineSyncActiveRef, semanticIndexingRef, setDriveSyncText,
     syncGoogleDrives, uploading,
-  }: UseDriveForegroundCoordinatorContext) {
+  ]: UseDriveForegroundCoordinatorContextArgs) {
 // region useDriveForegroundCoordinator
   // Drive alone owns the gesture-clock subscription; same effect position and ref.
   useDriveInteractionActivity(lastUserInteractionRef);

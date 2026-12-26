@@ -6,12 +6,12 @@ import type useTrashState from '../../features/trash/useTrashState';
 import { type GoogleStatus } from '../../services/auth-types';
 import type { GoogleAccount } from '../../services/drive-types';
 import type { MediaRecord } from '../../services/media-types';
-import type { useCatalogNotificationState } from './useCatalogState';
-import type { useSessionState } from './useSessionState';
+import type { UseCatalogNotificationStateValues } from './useCatalogState';
+import type { UseSessionStateValues } from './useSessionState';
 
 type UseCatalogNotificationsContext =
-  Pick<ReturnType<typeof useSessionState>, 'auth' | 'awaitingOnlineSession' | 'cloudQuotaUntilRef'> &
-  Pick<ReturnType<typeof useCatalogNotificationState>, 'catalogNotificationRef'> &
+  Pick<UseSessionStateValues, 'auth' | 'awaitingOnlineSession' | 'cloudQuotaUntilRef'> &
+  Pick<UseCatalogNotificationStateValues, 'catalogNotificationRef'> &
   { catalogReadOnly: boolean } &
   { driveSyncInFlightRef: { current: boolean } } &
   Pick<ReturnType<typeof useOfflineRuntimeState <FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>, 'liveCatalogRef' | 'offlineSyncActiveRef'> &
@@ -23,12 +23,31 @@ type UseCatalogNotificationsContext =
   Pick<ReturnType<typeof useTrashState>, 'showTrash' | 'trashBusy'> &
   { trashCatalogRevisionRef: { current: string | null } };
 
-export function useCatalogNotifications({
+type UseCatalogNotificationsContextArgs = [
+  auth: UseCatalogNotificationsContext['auth'],
+  awaitingOnlineSession: UseCatalogNotificationsContext['awaitingOnlineSession'],
+  catalogNotificationRef: UseCatalogNotificationsContext['catalogNotificationRef'],
+  catalogReadOnly: UseCatalogNotificationsContext['catalogReadOnly'],
+  cloudQuotaUntilRef: UseCatalogNotificationsContext['cloudQuotaUntilRef'],
+  driveSyncInFlightRef: UseCatalogNotificationsContext['driveSyncInFlightRef'],
+  liveCatalogRef: UseCatalogNotificationsContext['liveCatalogRef'],
+  loadAutomaticPrivateData: UseCatalogNotificationsContext['loadAutomaticPrivateData'],
+  loadPrivateData: UseCatalogNotificationsContext['loadPrivateData'],
+  loadTrashItems: UseCatalogNotificationsContext['loadTrashItems'],
+  mediaTrashPendingRef: UseCatalogNotificationsContext['mediaTrashPendingRef'],
+  offlineSyncActiveRef: UseCatalogNotificationsContext['offlineSyncActiveRef'],
+  showStorageInfo: UseCatalogNotificationsContext['showStorageInfo'],
+  showTrash: UseCatalogNotificationsContext['showTrash'],
+  trashBusy: UseCatalogNotificationsContext['trashBusy'],
+  trashCatalogRevisionRef: UseCatalogNotificationsContext['trashCatalogRevisionRef'],
+];
+
+export function useCatalogNotifications([
     auth, awaitingOnlineSession, catalogNotificationRef, catalogReadOnly, cloudQuotaUntilRef,
     driveSyncInFlightRef, liveCatalogRef, loadAutomaticPrivateData, loadPrivateData, loadTrashItems,
     mediaTrashPendingRef, offlineSyncActiveRef, showStorageInfo, showTrash, trashBusy,
     trashCatalogRevisionRef,
-  }: UseCatalogNotificationsContext) {
+  ]: UseCatalogNotificationsContextArgs) {
 // region useCatalogNotifications
   // Same canonical catalog, pushed invalidations with a conditional fallback.
   // No media transfer, Drive scans, new storage, or cache clearing here.

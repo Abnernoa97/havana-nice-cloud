@@ -1,20 +1,40 @@
 import type useViewerState from '../../features/viewer/useViewerState';
-import type { useGallerySearchState } from './useNavigationState';
-import type { useLibraryNavigationState } from './useNavigationState';
+import type { UseGallerySearchStateValues } from './useNavigationState';
+import type { UseLibraryNavigationStateValues } from './useNavigationState';
 
 type CreateLibraryNavigationActionsContext =
-  Pick<ReturnType<typeof useLibraryNavigationState>, 'audioFolderKey' | 'audioMenuOpen' | 'deletedAudioFolderFallbacksRef' | 'setAudioCreateOpen' | 'setAudioFolderActionKey' | 'setAudioFolderKey' | 'setAudioMenuOpen' | 'setBookId' | 'setBookRoute' | 'setShowAudioLibrary' | 'setShowBooks'> &
+  Pick<UseLibraryNavigationStateValues, 'audioFolderKey' | 'audioMenuOpen' | 'deletedAudioFolderFallbacksRef' | 'setAudioCreateOpen' | 'setAudioFolderActionKey' | 'setAudioFolderKey' | 'setAudioMenuOpen' | 'setBookId' | 'setBookRoute' | 'setShowAudioLibrary' | 'setShowBooks'> &
   { closeHistoryLayer: (marker: string, fallback: () => void) => void } &
   { hidePlusMenuWithoutNavigation: () => void } &
-  Pick<ReturnType<typeof useGallerySearchState>, 'setShowGalleryMenu' | 'setShowGallerySearch'> &
+  Pick<UseGallerySearchStateValues, 'setShowGalleryMenu' | 'setShowGallerySearch'> &
   Pick<ReturnType<typeof useViewerState>, 'setViewerIndex' | 'viewerVideoRefs'>;
 
-export function createLibraryNavigationActions({
+type CreateLibraryNavigationActionsContextArgs = [
+  audioFolderKey: CreateLibraryNavigationActionsContext['audioFolderKey'],
+  audioMenuOpen: CreateLibraryNavigationActionsContext['audioMenuOpen'],
+  closeHistoryLayer: CreateLibraryNavigationActionsContext['closeHistoryLayer'],
+  deletedAudioFolderFallbacksRef: CreateLibraryNavigationActionsContext['deletedAudioFolderFallbacksRef'],
+  hidePlusMenuWithoutNavigation: CreateLibraryNavigationActionsContext['hidePlusMenuWithoutNavigation'],
+  setAudioCreateOpen: CreateLibraryNavigationActionsContext['setAudioCreateOpen'],
+  setAudioFolderActionKey: CreateLibraryNavigationActionsContext['setAudioFolderActionKey'],
+  setAudioFolderKey: CreateLibraryNavigationActionsContext['setAudioFolderKey'],
+  setAudioMenuOpen: CreateLibraryNavigationActionsContext['setAudioMenuOpen'],
+  setBookId: CreateLibraryNavigationActionsContext['setBookId'],
+  setBookRoute: CreateLibraryNavigationActionsContext['setBookRoute'],
+  setShowAudioLibrary: CreateLibraryNavigationActionsContext['setShowAudioLibrary'],
+  setShowBooks: CreateLibraryNavigationActionsContext['setShowBooks'],
+  setShowGalleryMenu: CreateLibraryNavigationActionsContext['setShowGalleryMenu'],
+  setShowGallerySearch: CreateLibraryNavigationActionsContext['setShowGallerySearch'],
+  setViewerIndex: CreateLibraryNavigationActionsContext['setViewerIndex'],
+  viewerVideoRefs: CreateLibraryNavigationActionsContext['viewerVideoRefs'],
+];
+
+export function createLibraryNavigationActions([
     audioFolderKey, audioMenuOpen, closeHistoryLayer, deletedAudioFolderFallbacksRef, hidePlusMenuWithoutNavigation,
     setAudioCreateOpen, setAudioFolderActionKey, setAudioFolderKey, setAudioMenuOpen, setBookId,
     setBookRoute, setShowAudioLibrary, setShowBooks, setShowGalleryMenu, setShowGallerySearch,
     setViewerIndex, viewerVideoRefs,
-  }: CreateLibraryNavigationActionsContext) {
+  ]: CreateLibraryNavigationActionsContextArgs) {
 // region createLibraryNavigationActions
   const openBooks: () => void =
 // region openBooks
@@ -164,5 +184,5 @@ export function createLibraryNavigationActions({
 // endregion backViewer
   ;
 // endregion createLibraryNavigationActions
-  return { openBooks, backBooks, closeBooksToAlbums, navigateBooks, openAudioFolderActions, audioFolderDeleted, openAudioFolder, backAudio, toggleAudioMenu, requestAudioCreate, backViewer };
+  return [ openBooks, backBooks, closeBooksToAlbums, navigateBooks, openAudioFolderActions, audioFolderDeleted, openAudioFolder, backAudio, toggleAudioMenu, requestAudioCreate, backViewer ] as const;
 }

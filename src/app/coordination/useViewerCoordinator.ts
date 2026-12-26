@@ -11,12 +11,33 @@ type UseViewerCoordinatorContext =
   { viewerMedia: MediaRecord | null } &
   { visibleMedia: MediaRecord[] };
 
-export function useViewerCoordinator({
+type UseViewerCoordinatorContextArgs = [
+  setViewerControlsVisible: UseViewerCoordinatorContext['setViewerControlsVisible'],
+  setViewerDuration: UseViewerCoordinatorContext['setViewerDuration'],
+  setViewerIndex: UseViewerCoordinatorContext['setViewerIndex'],
+  setViewerPhotoZoom: UseViewerCoordinatorContext['setViewerPhotoZoom'],
+  setViewerPlaying: UseViewerCoordinatorContext['setViewerPlaying'],
+  setViewerTime: UseViewerCoordinatorContext['setViewerTime'],
+  setViewerWindowAnchor: UseViewerCoordinatorContext['setViewerWindowAnchor'],
+  videoDurations: UseViewerCoordinatorContext['videoDurations'],
+  viewerCarouselRef: UseViewerCoordinatorContext['viewerCarouselRef'],
+  viewerIndex: UseViewerCoordinatorContext['viewerIndex'],
+  viewerMedia: UseViewerCoordinatorContext['viewerMedia'],
+  viewerNeedsPositionRef: UseViewerCoordinatorContext['viewerNeedsPositionRef'],
+  viewerPlaying: UseViewerCoordinatorContext['viewerPlaying'],
+  viewerScrollTimerRef: UseViewerCoordinatorContext['viewerScrollTimerRef'],
+  viewerSettledIndexRef: UseViewerCoordinatorContext['viewerSettledIndexRef'],
+  viewerVideoRefs: UseViewerCoordinatorContext['viewerVideoRefs'],
+  viewerWindowAnchor: UseViewerCoordinatorContext['viewerWindowAnchor'],
+  visibleMedia: UseViewerCoordinatorContext['visibleMedia'],
+];
+
+export function useViewerCoordinator([
     setViewerControlsVisible, setViewerDuration, setViewerIndex, setViewerPhotoZoom, setViewerPlaying,
     setViewerTime, setViewerWindowAnchor, videoDurations, viewerCarouselRef, viewerIndex,
     viewerMedia, viewerNeedsPositionRef, viewerPlaying, viewerScrollTimerRef, viewerSettledIndexRef,
     viewerVideoRefs, viewerWindowAnchor, visibleMedia,
-  }: UseViewerCoordinatorContext) {
+  ]: UseViewerCoordinatorContextArgs) {
 // region useViewerCoordinator
   useEffect(() => {
     if (!viewerMedia) return;
@@ -79,5 +100,5 @@ export function useViewerCoordinator({
     return () => window.cancelAnimationFrame(frame);
   }, [viewerIndex]);
 // endregion useViewerCoordinator
-  return { viewerWindowCenter, viewerWindowStart, viewerWindowEnd, handleViewerCarouselScroll };
+  return [ viewerWindowCenter, viewerWindowStart, viewerWindowEnd, handleViewerCarouselScroll ] as const;
 }

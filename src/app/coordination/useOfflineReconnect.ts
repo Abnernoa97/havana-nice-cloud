@@ -3,19 +3,35 @@ import { clearThumbnailManifest } from '../../features/offline/thumbnails';
 import { clearDrimeSessionThumbnails } from '../../services/drime-thumbnail-memory';
 import { type AuthStatus } from '../../services/auth-types';
 import type { MediaRecord } from '../../services/media-types';
-import type { useSessionState } from './useSessionState';
+import type { UseSessionStateValues } from './useSessionState';
 
 type UseOfflineReconnectContext =
-  Pick<ReturnType<typeof useSessionState>, 'auth' | 'awaitingOnlineSession' | 'cloudQuotaUntilRef' | 'confirmedOnlineCatalogRef' | 'setAuth' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineConnectionInfo' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
+  Pick<UseSessionStateValues, 'auth' | 'awaitingOnlineSession' | 'cloudQuotaUntilRef' | 'confirmedOnlineCatalogRef' | 'setAuth' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineConnectionInfo' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
   { catalogReadOnly: boolean } &
   { clearStartupIndex: () => void } &
   { loadPrivateData: (recoverNativeView?: boolean) => Promise<MediaRecord[] | null | undefined> };
 
-export function useOfflineReconnect({
+type UseOfflineReconnectContextArgs = [
+  auth: UseOfflineReconnectContext['auth'],
+  awaitingOnlineSession: UseOfflineReconnectContext['awaitingOnlineSession'],
+  catalogReadOnly: UseOfflineReconnectContext['catalogReadOnly'],
+  clearStartupIndex: UseOfflineReconnectContext['clearStartupIndex'],
+  cloudQuotaUntilRef: UseOfflineReconnectContext['cloudQuotaUntilRef'],
+  confirmedOnlineCatalogRef: UseOfflineReconnectContext['confirmedOnlineCatalogRef'],
+  loadPrivateData: UseOfflineReconnectContext['loadPrivateData'],
+  setAuth: UseOfflineReconnectContext['setAuth'],
+  setCatalogRecovery: UseOfflineReconnectContext['setCatalogRecovery'],
+  setFileSessionConfirmed: UseOfflineReconnectContext['setFileSessionConfirmed'],
+  setOfflineConnectionInfo: UseOfflineReconnectContext['setOfflineConnectionInfo'],
+  setOfflineMode: UseOfflineReconnectContext['setOfflineMode'],
+  setOnlineCatalogVerified: UseOfflineReconnectContext['setOnlineCatalogVerified'],
+];
+
+export function useOfflineReconnect([
     auth, awaitingOnlineSession, catalogReadOnly, clearStartupIndex, cloudQuotaUntilRef,
     confirmedOnlineCatalogRef, loadPrivateData, setAuth, setCatalogRecovery, setFileSessionConfirmed,
     setOfflineConnectionInfo, setOfflineMode, setOnlineCatalogVerified,
-  }: UseOfflineReconnectContext) {
+  ]: UseOfflineReconnectContextArgs) {
 // region useOfflineReconnect
   useEffect(() => {
     if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;

@@ -39,10 +39,33 @@ export function useSessionState() {
   // The signed certificate belongs to the exact authenticated catalog.
   const catalogProofRef = useRef<{ data: unknown; etag: string; proof: string } | null>(null);
 // endregion useSessionState
-  return {
+  return [
     auth, setAuth, offlineMode, setOfflineMode, catalogRecovery,
     setCatalogRecovery, catalogReadOnly, onlineCatalogVerified, setOnlineCatalogVerified, confirmedOnlineCatalogRef,
     awaitingOnlineSession, setAwaitingOnlineSession, fileSessionConfirmed, setFileSessionConfirmed, onlineStartupIndexRef,
     onlineStartupSavedEtagRef, offlineConnectionInfo, setOfflineConnectionInfo, cloudQuotaUntilRef, catalogProofRef,
-  };
+  ] as const;
 }
+
+export type UseSessionStateValues = {
+  auth: ReturnType<typeof useSessionState>[0];
+  setAuth: ReturnType<typeof useSessionState>[1];
+  offlineMode: ReturnType<typeof useSessionState>[2];
+  setOfflineMode: ReturnType<typeof useSessionState>[3];
+  catalogRecovery: ReturnType<typeof useSessionState>[4];
+  setCatalogRecovery: ReturnType<typeof useSessionState>[5];
+  catalogReadOnly: ReturnType<typeof useSessionState>[6];
+  onlineCatalogVerified: ReturnType<typeof useSessionState>[7];
+  setOnlineCatalogVerified: ReturnType<typeof useSessionState>[8];
+  confirmedOnlineCatalogRef: ReturnType<typeof useSessionState>[9];
+  awaitingOnlineSession: ReturnType<typeof useSessionState>[10];
+  setAwaitingOnlineSession: ReturnType<typeof useSessionState>[11];
+  fileSessionConfirmed: ReturnType<typeof useSessionState>[12];
+  setFileSessionConfirmed: ReturnType<typeof useSessionState>[13];
+  onlineStartupIndexRef: ReturnType<typeof useSessionState>[14];
+  onlineStartupSavedEtagRef: ReturnType<typeof useSessionState>[15];
+  offlineConnectionInfo: ReturnType<typeof useSessionState>[16];
+  setOfflineConnectionInfo: ReturnType<typeof useSessionState>[17];
+  cloudQuotaUntilRef: ReturnType<typeof useSessionState>[18];
+  catalogProofRef: ReturnType<typeof useSessionState>[19];
+};

@@ -10,26 +10,51 @@ import type { GoogleAccount } from '../../services/drive-types';
 import type { MediaRecord } from '../../services/media-types';
 import { retainUnchangedCatalogRecords } from '../../features/gallery/catalog';
 import { loadOfflineCatalog, loadOfflineCatalogVersion, saveOfflineCatalog, type OfflineSnapshot } from '../../features/offline/engine';
-import type { useCatalogReadState } from './useCatalogState';
-import type { useCloudLibraryState } from './useCatalogState';
-import type { useSessionState } from './useSessionState';
+import type { UseCatalogReadStateValues } from './useCatalogState';
+import type { UseCloudLibraryStateValues } from './useCatalogState';
+import type { UseSessionStateValues } from './useSessionState';
 
 type UseCatalogReadCoordinatorContext =
-  Pick<ReturnType<typeof useCatalogReadState>, 'automaticCatalogReadRef' | 'privateDataReadVersionRef'> &
-  Pick<ReturnType<typeof useSessionState>, 'catalogProofRef' | 'cloudQuotaUntilRef' | 'confirmedOnlineCatalogRef' | 'onlineStartupIndexRef' | 'onlineStartupSavedEtagRef' | 'setAuth' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineConnectionInfo' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
+  Pick<UseCatalogReadStateValues, 'automaticCatalogReadRef' | 'privateDataReadVersionRef'> &
+  Pick<UseSessionStateValues, 'catalogProofRef' | 'cloudQuotaUntilRef' | 'confirmedOnlineCatalogRef' | 'onlineStartupIndexRef' | 'onlineStartupSavedEtagRef' | 'setAuth' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineConnectionInfo' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
   { clearStartupIndex: () => void } &
   Pick<ReturnType<typeof useOfflineRuntimeState <FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>, 'liveCatalogRef' | 'offlineCatalogSaveRef'> &
   { mediaTrashPendingRef: { current: Set<string> } } &
   { persistStartupIndex: (data: OfflineSnapshot, etag: string | null, proof?: string) => Promise<void> } &
-  Pick<ReturnType<typeof useCloudLibraryState>, 'setFolders' | 'setGoogleAccounts' | 'setGoogleStatus' | 'setMediaItems'>;
+  Pick<UseCloudLibraryStateValues, 'setFolders' | 'setGoogleAccounts' | 'setGoogleStatus' | 'setMediaItems'>;
 
-export function useCatalogReadCoordinator({
+type UseCatalogReadCoordinatorContextArgs = [
+  automaticCatalogReadRef: UseCatalogReadCoordinatorContext['automaticCatalogReadRef'],
+  catalogProofRef: UseCatalogReadCoordinatorContext['catalogProofRef'],
+  clearStartupIndex: UseCatalogReadCoordinatorContext['clearStartupIndex'],
+  cloudQuotaUntilRef: UseCatalogReadCoordinatorContext['cloudQuotaUntilRef'],
+  confirmedOnlineCatalogRef: UseCatalogReadCoordinatorContext['confirmedOnlineCatalogRef'],
+  liveCatalogRef: UseCatalogReadCoordinatorContext['liveCatalogRef'],
+  mediaTrashPendingRef: UseCatalogReadCoordinatorContext['mediaTrashPendingRef'],
+  offlineCatalogSaveRef: UseCatalogReadCoordinatorContext['offlineCatalogSaveRef'],
+  onlineStartupIndexRef: UseCatalogReadCoordinatorContext['onlineStartupIndexRef'],
+  onlineStartupSavedEtagRef: UseCatalogReadCoordinatorContext['onlineStartupSavedEtagRef'],
+  persistStartupIndex: UseCatalogReadCoordinatorContext['persistStartupIndex'],
+  privateDataReadVersionRef: UseCatalogReadCoordinatorContext['privateDataReadVersionRef'],
+  setAuth: UseCatalogReadCoordinatorContext['setAuth'],
+  setCatalogRecovery: UseCatalogReadCoordinatorContext['setCatalogRecovery'],
+  setFileSessionConfirmed: UseCatalogReadCoordinatorContext['setFileSessionConfirmed'],
+  setFolders: UseCatalogReadCoordinatorContext['setFolders'],
+  setGoogleAccounts: UseCatalogReadCoordinatorContext['setGoogleAccounts'],
+  setGoogleStatus: UseCatalogReadCoordinatorContext['setGoogleStatus'],
+  setMediaItems: UseCatalogReadCoordinatorContext['setMediaItems'],
+  setOfflineConnectionInfo: UseCatalogReadCoordinatorContext['setOfflineConnectionInfo'],
+  setOfflineMode: UseCatalogReadCoordinatorContext['setOfflineMode'],
+  setOnlineCatalogVerified: UseCatalogReadCoordinatorContext['setOnlineCatalogVerified'],
+];
+
+export function useCatalogReadCoordinator([
     automaticCatalogReadRef, catalogProofRef, clearStartupIndex, cloudQuotaUntilRef, confirmedOnlineCatalogRef,
     liveCatalogRef, mediaTrashPendingRef, offlineCatalogSaveRef, onlineStartupIndexRef, onlineStartupSavedEtagRef,
     persistStartupIndex, privateDataReadVersionRef, setAuth, setCatalogRecovery, setFileSessionConfirmed,
     setFolders, setGoogleAccounts, setGoogleStatus, setMediaItems, setOfflineConnectionInfo,
     setOfflineMode, setOnlineCatalogVerified,
-  }: UseCatalogReadCoordinatorContext) {
+  ]: UseCatalogReadCoordinatorContextArgs) {
 // region useCatalogReadCoordinator
   const loadPrivateData = useCallback(async (recoverNativeView = false) => {
     const readVersion = ++privateDataReadVersionRef.current;
@@ -290,5 +315,5 @@ export function useCatalogReadCoordinator({
   }, [loadPrivateData]);
 
 // endregion useCatalogReadCoordinator
-  return { loadPrivateData, loadAutomaticPrivateData };
+  return [ loadPrivateData, loadAutomaticPrivateData ] as const;
 }

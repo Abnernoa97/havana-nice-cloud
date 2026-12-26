@@ -2,22 +2,35 @@ import type useAiState from '../../features/ai/useAiState';
 import { buildFolderNavigationState, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../../components/navigation/history';
 import { type AiReviewDetailState } from '../../features/ai/review-projection';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
-import type { useGalleryActionState } from './useNavigationState';
-import type { useGallerySearchState } from './useNavigationState';
-import type { useLibraryNavigationState } from './useNavigationState';
-import type { useNavigationHistoryState } from './useNavigationState';
+import type { UseGalleryActionStateValues } from './useNavigationState';
+import type { UseGallerySearchStateValues } from './useNavigationState';
+import type { UseLibraryNavigationStateValues } from './useNavigationState';
+import type { UseNavigationHistoryStateValues } from './useNavigationState';
 
 type CreateCloudNavigationActionsContext =
-  Pick<ReturnType<typeof useLibraryNavigationState>, 'currentFolderKey' | 'setCurrentFolderKey' | 'setShowPlusMenu'> &
-  Pick<ReturnType<typeof useNavigationHistoryState>, 'navigationHistoryReadyRef'> &
+  Pick<UseLibraryNavigationStateValues, 'currentFolderKey' | 'setCurrentFolderKey' | 'setShowPlusMenu'> &
+  Pick<UseNavigationHistoryStateValues, 'navigationHistoryReadyRef'> &
   Pick<ReturnType<typeof useAiState <AiReviewDetailState>>, 'setAiExpandedModule'> &
-  Pick<ReturnType<typeof useGalleryActionState>, 'setFolderAction' | 'setFolderActionMode'> &
-  Pick<ReturnType<typeof useGallerySearchState>, 'setGallerySearch' | 'setShowGalleryMenu' | 'setShowGallerySearch'>;
+  Pick<UseGalleryActionStateValues, 'setFolderAction' | 'setFolderActionMode'> &
+  Pick<UseGallerySearchStateValues, 'setGallerySearch' | 'setShowGalleryMenu' | 'setShowGallerySearch'>;
 
-export function createCloudNavigationActions({
+type CreateCloudNavigationActionsContextArgs = [
+  currentFolderKey: CreateCloudNavigationActionsContext['currentFolderKey'],
+  navigationHistoryReadyRef: CreateCloudNavigationActionsContext['navigationHistoryReadyRef'],
+  setAiExpandedModule: CreateCloudNavigationActionsContext['setAiExpandedModule'],
+  setCurrentFolderKey: CreateCloudNavigationActionsContext['setCurrentFolderKey'],
+  setFolderAction: CreateCloudNavigationActionsContext['setFolderAction'],
+  setFolderActionMode: CreateCloudNavigationActionsContext['setFolderActionMode'],
+  setGallerySearch: CreateCloudNavigationActionsContext['setGallerySearch'],
+  setShowGalleryMenu: CreateCloudNavigationActionsContext['setShowGalleryMenu'],
+  setShowGallerySearch: CreateCloudNavigationActionsContext['setShowGallerySearch'],
+  setShowPlusMenu: CreateCloudNavigationActionsContext['setShowPlusMenu'],
+];
+
+export function createCloudNavigationActions([
     currentFolderKey, navigationHistoryReadyRef, setAiExpandedModule, setCurrentFolderKey, setFolderAction,
     setFolderActionMode, setGallerySearch, setShowGalleryMenu, setShowGallerySearch, setShowPlusMenu,
-  }: CreateCloudNavigationActionsContext) {
+  ]: CreateCloudNavigationActionsContextArgs) {
 // region createCloudNavigationActions
   function openFolderWithHistory(folderKey: string | null) {
     if (folderKey) recordDiagnosticAction('openFolder');
@@ -112,5 +125,5 @@ export function createCloudNavigationActions({
     clearCurrentHistoryFlag('hnFolderActionKey');
   }
 // endregion createCloudNavigationActions
-  return { openFolderWithHistory, backFromFolder, closeHistoryLayer, closeAiExpandedModule, hidePlusMenuWithoutNavigation, clearCurrentHistoryFlag, leaveHistoryLayersImmediately, closeFolderActionAfterSuccess };
+  return [ openFolderWithHistory, backFromFolder, closeHistoryLayer, closeAiExpandedModule, hidePlusMenuWithoutNavigation, clearCurrentHistoryFlag, leaveHistoryLayersImmediately, closeFolderActionAfterSuccess ] as const;
 }

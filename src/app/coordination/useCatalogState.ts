@@ -15,22 +15,44 @@ export function useCloudLibraryState() {
   const [folders, setFolders] = useState<FolderRecord[]>([]);
   const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
 // endregion useCloudLibraryState
-  return {
+  return [
     googleStatus, setGoogleStatus, googleAccounts, setGoogleAccounts, drimeQuota,
     setDrimeQuota, driveSyncing, setDriveSyncing, driveSyncText, setDriveSyncText,
     folders, setFolders, mediaItems, setMediaItems,
-  };
+  ] as const;
 }
+
+export type UseCloudLibraryStateValues = {
+  googleStatus: ReturnType<typeof useCloudLibraryState>[0];
+  setGoogleStatus: ReturnType<typeof useCloudLibraryState>[1];
+  googleAccounts: ReturnType<typeof useCloudLibraryState>[2];
+  setGoogleAccounts: ReturnType<typeof useCloudLibraryState>[3];
+  drimeQuota: ReturnType<typeof useCloudLibraryState>[4];
+  setDrimeQuota: ReturnType<typeof useCloudLibraryState>[5];
+  driveSyncing: ReturnType<typeof useCloudLibraryState>[6];
+  setDriveSyncing: ReturnType<typeof useCloudLibraryState>[7];
+  driveSyncText: ReturnType<typeof useCloudLibraryState>[8];
+  setDriveSyncText: ReturnType<typeof useCloudLibraryState>[9];
+  folders: ReturnType<typeof useCloudLibraryState>[10];
+  setFolders: ReturnType<typeof useCloudLibraryState>[11];
+  mediaItems: ReturnType<typeof useCloudLibraryState>[12];
+  setMediaItems: ReturnType<typeof useCloudLibraryState>[13];
+};
 
 export function useCatalogReadState() {
 // region useCatalogReadState
   const privateDataReadVersionRef = useRef(0);
   const automaticCatalogReadRef = useRef<{version:number; task:Promise<MediaRecord[]|null|undefined>}|null>(null);
 // endregion useCatalogReadState
-  return {
+  return [
     privateDataReadVersionRef, automaticCatalogReadRef,
-  };
+  ] as const;
 }
+
+export type UseCatalogReadStateValues = {
+  privateDataReadVersionRef: ReturnType<typeof useCatalogReadState>[0];
+  automaticCatalogReadRef: ReturnType<typeof useCatalogReadState>[1];
+};
 
 export function useCatalogNotificationState() {
 // region useCatalogNotificationState
@@ -46,7 +68,12 @@ export function useCatalogNotificationState() {
     owner.request?.();
   }, []);
 // endregion useCatalogNotificationState
-  return {
+  return [
     catalogNotificationRef, requestUploadCatalogRefresh,
-  };
+  ] as const;
 }
+
+export type UseCatalogNotificationStateValues = {
+  catalogNotificationRef: ReturnType<typeof useCatalogNotificationState>[0];
+  requestUploadCatalogRefresh: ReturnType<typeof useCatalogNotificationState>[1];
+};

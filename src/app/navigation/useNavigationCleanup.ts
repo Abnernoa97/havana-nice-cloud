@@ -4,24 +4,24 @@ import type useDriveSetupState from '../../features/drive/useDriveSetupState';
 import type useViewerState from '../../features/viewer/useViewerState';
 import type useDuplicatesState from '../../features/duplicates/useDuplicatesState';
 import { type AiReviewDetailState } from '../../features/ai/review-projection';
-import type { useCloudLibraryState } from '../coordination/useCatalogState';
-import type { useSessionState } from '../coordination/useSessionState';
-import type { useGalleryActionState } from './useNavigationState';
-import type { useLibraryNavigationState } from './useNavigationState';
-import type { useMediaSelectionState } from './useNavigationState';
+import type { UseCloudLibraryStateValues } from '../coordination/useCatalogState';
+import type { UseSessionStateValues } from '../coordination/useSessionState';
+import type { UseGalleryActionStateValues } from './useNavigationState';
+import type { UseLibraryNavigationStateValues } from './useNavigationState';
+import type { UseMediaSelectionStateValues } from './useNavigationState';
 
 type UseNavigationCleanupContext =
-  Pick<ReturnType<typeof useSessionState>, 'auth'> &
+  Pick<UseSessionStateValues, 'auth'> &
   { cancelFolderPointer: () => void } &
   { clearFolderLongPress: () => void } &
   { clearMediaLongPress: () => void } &
   { resetFolderDrag: () => void } &
-  Pick<ReturnType<typeof useLibraryNavigationState>, 'currentFolderKey' | 'setCurrentFolderKey' | 'showAudioLibrary' | 'showBooks'> &
+  Pick<UseLibraryNavigationStateValues, 'currentFolderKey' | 'setCurrentFolderKey' | 'showAudioLibrary' | 'showBooks'> &
   { folderDragRef: { current: unknown } } &
   { folderLongPressStartRef: { current: unknown } } &
-  Pick<ReturnType<typeof useCloudLibraryState>, 'folders'> &
-  Pick<ReturnType<typeof useMediaSelectionState>, 'setActionMedia' | 'setSelectedMediaKeys' | 'setShowMoveMedia'> &
-  Pick<ReturnType<typeof useGalleryActionState>, 'setFolderAction' | 'setFolderActionMode'> &
+  Pick<UseCloudLibraryStateValues, 'folders'> &
+  Pick<UseMediaSelectionStateValues, 'setActionMedia' | 'setSelectedMediaKeys' | 'setShowMoveMedia'> &
+  Pick<UseGalleryActionStateValues, 'setFolderAction' | 'setFolderActionMode'> &
   Pick<ReturnType<typeof useAiState <AiReviewDetailState>>, 'showAiPanel'> &
   Pick<ReturnType<typeof useDuplicatesState>, 'showDuplicates'> &
   Pick<ReturnType<typeof useDriveSetupState>, 'showStorageInfo'> &
@@ -29,13 +29,39 @@ type UseNavigationCleanupContext =
   { suppressMediaClickRef: { current: string | null } } &
   Pick<ReturnType<typeof useViewerState>, 'viewerIndex'>;
 
-export function useNavigationCleanup({
+type UseNavigationCleanupContextArgs = [
+  auth: UseNavigationCleanupContext['auth'],
+  cancelFolderPointer: UseNavigationCleanupContext['cancelFolderPointer'],
+  clearFolderLongPress: UseNavigationCleanupContext['clearFolderLongPress'],
+  clearMediaLongPress: UseNavigationCleanupContext['clearMediaLongPress'],
+  currentFolderKey: UseNavigationCleanupContext['currentFolderKey'],
+  folderDragRef: UseNavigationCleanupContext['folderDragRef'],
+  folderLongPressStartRef: UseNavigationCleanupContext['folderLongPressStartRef'],
+  folders: UseNavigationCleanupContext['folders'],
+  resetFolderDrag: UseNavigationCleanupContext['resetFolderDrag'],
+  setActionMedia: UseNavigationCleanupContext['setActionMedia'],
+  setCurrentFolderKey: UseNavigationCleanupContext['setCurrentFolderKey'],
+  setFolderAction: UseNavigationCleanupContext['setFolderAction'],
+  setFolderActionMode: UseNavigationCleanupContext['setFolderActionMode'],
+  setSelectedMediaKeys: UseNavigationCleanupContext['setSelectedMediaKeys'],
+  setShowMoveMedia: UseNavigationCleanupContext['setShowMoveMedia'],
+  showAiPanel: UseNavigationCleanupContext['showAiPanel'],
+  showAudioLibrary: UseNavigationCleanupContext['showAudioLibrary'],
+  showBooks: UseNavigationCleanupContext['showBooks'],
+  showDuplicates: UseNavigationCleanupContext['showDuplicates'],
+  showStorageInfo: UseNavigationCleanupContext['showStorageInfo'],
+  suppressFolderClickRef: UseNavigationCleanupContext['suppressFolderClickRef'],
+  suppressMediaClickRef: UseNavigationCleanupContext['suppressMediaClickRef'],
+  viewerIndex: UseNavigationCleanupContext['viewerIndex'],
+];
+
+export function useNavigationCleanup([
     auth, cancelFolderPointer, clearFolderLongPress, clearMediaLongPress, currentFolderKey,
     folderDragRef, folderLongPressStartRef, folders, resetFolderDrag, setActionMedia,
     setCurrentFolderKey, setFolderAction, setFolderActionMode, setSelectedMediaKeys, setShowMoveMedia,
     showAiPanel, showAudioLibrary, showBooks, showDuplicates, showStorageInfo,
     suppressFolderClickRef, suppressMediaClickRef, viewerIndex,
-  }: UseNavigationCleanupContext) {
+  ]: UseNavigationCleanupContextArgs) {
 // region useNavigationCleanup
   useEffect(() => {
     try {
