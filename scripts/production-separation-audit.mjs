@@ -60,10 +60,11 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
 // SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 const expected={
+  'worker/audio/routes.ts':'1dd2d56903059304253ddc85d37110e89c7a616a',
   // M02: server-only owner extraction; no API, persistence or policy change.
   'worker/auth/routes.ts':'4d1a832725d192433581c4d08507cf90390e76e6',
   'worker/auth/session.ts':'4b677aaa8fe0cc95934352c09f17be5b732ca762',
-  'worker/google/transport.ts':'6b21cd464cc83e10edf118b45af97438ebde515b',
+  'worker/google/transport.ts':'a77cc1a18a69935b79c00b42e4175818551c1eb1',
   'worker/contracts/records.ts':'6f3717a89925377e797f2de470fdebc0baef33e7',
   'worker/http/response.ts':'5c239d2967c8dff7e3de9193d6eab9c5ec5ade14',
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "ccba00deab4a0e275bde818131d00a23401bfdbb",
@@ -233,7 +234,7 @@ const expected={
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
 // 2026-12-26 DR-R05: authenticated Drime originals/thumbnail receipt route only.
 // Exact Worker blob reviewed against the preceding protected release; all other pins remain unchanged.
-const approvedWorkerBlob='e0957712ef00661c55402b8abfb3e765c24c48dd';
+const approvedWorkerBlob='b0490f401a38cb12d25428868107a1c49d448a98';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -251,6 +252,8 @@ for(const path of paths) {
 // requests gained a bounded ?v revision key for fresh edge thumbnails.
 // Legacy unversioned Android and offline copies retain the same URL.
 const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
+const audioRoutes=readFileSync(resolve(root,'worker/audio/routes.ts'),'utf8');
+assert.ok(worker.indexOf('await handleAudioRequest(')>worker.indexOf('if (!authenticated) {'));
 // AUDIO is a separate authenticated catalog: files are kept in Drive but
 // never indexed as visual media or in OPFS. The attached original Android
 // APK keeps its original photo/video-only picker and upload queue;
@@ -261,17 +264,17 @@ assert.match(audioFolderPolicy,/export const AUDIO_FOLDER_PREFIX/);
 assert.match(audioFolderPolicy,/export function normalizeAudioFolderName/);
 assert.match(worker,/async listAudioFolders\(\): Promise<AudioFolderRecord\[\]>/);
 assert.match(worker,/async moveAudio\(key: string, folderKey: string \| null\)/);
-assert.match(worker,/url.pathname === '\/api\/audio\/move' && request.method === 'POST'/);
-assert.match(worker,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
+assert.match(audioRoutes,/url.pathname === '\/api\/audio\/move' && request.method === 'POST'/);
+assert.match(audioRoutes,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
 assert.match(worker,/async createAudioFolder\(name: string, parentKey: string \| null = null\)/);
-assert.match(worker,/await googleStore\(env\).createAudioFolder\(name, parentKey\)/);
+assert.match(audioRoutes,/await googleStore\(env\).createAudioFolder\(name, parentKey\)/);
 assert.doesNotMatch(audioFolderPolicy,/\bfetch\(|\bcaches\.|\bindexedDB\b|\blocalStorage\b/);
 assert.match(worker,/async listAudio\(\): Promise<AudioRecord\[\]>/);
 assert.match(worker,/async getAudio\(key: string\): Promise<AudioRecord \| null>/);
-assert.match(worker,/audioContentMatch && request.method === 'GET'/);
-assert.match(worker,/await store.getAudio\(audioKey\)/);
-assert.match(worker,/driveHeaders.set\('range', requestedRange\)/);
-assert.match(worker,/'cache-control': 'private, no-store, no-transform'/);
+assert.match(audioRoutes,/audioContentMatch && request.method === 'GET'/);
+assert.match(audioRoutes,/await store.getAudio\(audioKey\)/);
+assert.match(audioRoutes,/driveHeaders.set\('range', requestedRange\)/);
+assert.match(audioRoutes,/'cache-control': 'private, no-store, no-transform'/);
 assert.match(worker,/async registerAudioIdempotent\(record: AudioRecord\)/);
 assert.match(worker,/matchesAudioUploadRoute\(upload\.category, audioChunk\)/);
 assert.match(worker,/audioUpload && !isAllowedAudioUpload\(name, size, type\)/);
@@ -483,7 +486,7 @@ assert.match(mediaSelection, /export function normalizeMediaGroupRequest/);
 assert.match(mediaSelection, /export function normalizeMediaMoveRequest/);
 assert.match(worker, /validateMediaGroupCatalog\(keys, sourceItems, target\)/);
 assert.match(worker, /folderKey && !await store\.getFolder\(folderKey\)/);
-const moveRoute=worker.slice(worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')"),worker.indexOf('    // AUDIO folder metadata',worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')")));
+const moveRoute=worker.slice(worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')"),worker.indexOf("    if (url.pathname === '/api/audio' || url.pathname.startsWith('/api/audio/')) {",worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')")));
 assert.doesNotMatch(moveRoute,/store\.listFolders\(/);
 assert.match(mediaSelection, /export function validateMediaGroupCatalog\(/);
 assert.match(mediaSelection, /export function mediaMoveTargetExists\(/);

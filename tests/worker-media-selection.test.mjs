@@ -137,7 +137,7 @@ test('catalog validation still belongs to authorized route, before any media-gro
 test('SQL07C destination validation executes actual route using one exact folder read, root uses none',async()=>{
  const worker=read('worker/index.ts');
  const a=worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')");
- const b=worker.indexOf('    // AUDIO folder metadata',a);
+ const b=worker.indexOf("    if (url.pathname === '/api/audio' || url.pathname.startsWith('/api/audio/')) {",a);
  assert.ok(a>=0&&b>a);
  const code=stripTypeScriptTypes('async function run(normalizeMediaMoveRequest,googleStore,json,request,url,env){'+worker.slice(a,b)+'}',{mode:'strip'});
  const run=new Function(code+';return run;')();

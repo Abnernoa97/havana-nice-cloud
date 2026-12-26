@@ -84,9 +84,10 @@ test('Durable Object stores virtual AUDIO hierarchy atomically and validates des
   }
   assert.doesNotMatch(methods,/registerMedia\(|getMedia\(|catalogChanged\(|caches\.default/);
   const auth=w.indexOf('if (!authenticated) {');
-  const route=w.indexOf("url.pathname === '/api/audio/folders' && request.method === 'GET'");
-  assert.ok(auth>0 && route>auth);
-  const body=w.slice(route,w.indexOf('// Dedicated authenticated AUDIO list',route));
+  const audioRoutes=read('worker/audio/routes.ts');
+  const route=audioRoutes.indexOf("url.pathname === '/api/audio/folders' && request.method === 'GET'");
+  assert.ok(auth>0 && w.indexOf('await handleAudioRequest(')>auth && route>0);
+  const body=audioRoutes.slice(route,audioRoutes.indexOf('// Dedicated authenticated AUDIO list',route));
   for(const marker of ['normalizeAudioFolderName(body?.name)',"request.method === 'POST'",
     'createAudioFolder(name, parentKey)',"status: result.created ? 201 : 200",
     "'cache-control': 'private, no-store'"]) assert.ok(body.includes(marker),marker);
@@ -168,8 +169,9 @@ test('AUDIO folder update and delete are atomic, image-only and never delete MP3
     'await tx.delete(batch.flatMap(folder => [',
   ]) assert.ok(owner.includes(marker),marker);
   assert.doesNotMatch(owner,/fetch\(|googleapis|refreshGoogleAccessToken|registerMedia|trashMedia|deleteMedia|\.deleteAll\(/);
-  const route=w.slice(w.indexOf("url.pathname === '/api/audio/folders/update'"),
-    w.indexOf("// Dedicated authenticated AUDIO list"));
+  const audioRoutes=read('worker/audio/routes.ts');
+  const route=audioRoutes.slice(audioRoutes.indexOf("url.pathname === '/api/audio/folders/update'"),
+    audioRoutes.indexOf("// Dedicated authenticated AUDIO list"));
   assert.match(route,/await googleStore\(env\)\.updateAudioFolder\(key, changes\)/);
   assert.match(route,/await googleStore\(env\)\.deleteAudioFolder\(body\.key\)/);
   assert.match(route,/status: result\.done \? 200 : 202/);
@@ -223,9 +225,10 @@ test('AUDIO folder delete repeats bounded metadata batches and never calls Drive
 
 test('legacy gallery image keys are accepted as cover references only after server catalog validation',()=>{
   const w=read('worker/index.ts');
-  const start=w.indexOf("url.pathname === '/api/audio/folders/update'");
-  const end=w.indexOf("url.pathname === '/api/audio/folders/delete'",start);
-  const route=w.slice(start,end);
+  const audioRoutes=read('worker/audio/routes.ts');
+  const start=audioRoutes.indexOf("url.pathname === '/api/audio/folders/update'");
+  const end=audioRoutes.indexOf("url.pathname === '/api/audio/folders/delete'",start);
+  const route=audioRoutes.slice(start,end);
   assert.match(route,/const isPhotoReference = \(value: unknown\)/);
   assert.match(route,/!isPhotoReference\(body\.coverMediaKey\)/);
   assert.match(route,/!isKey\(key\)/);
