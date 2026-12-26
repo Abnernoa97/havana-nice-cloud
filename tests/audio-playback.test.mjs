@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -45,12 +46,13 @@ test('AUDIO owns one player, uses direct user gesture, pause, and native seeking
 });
 
 test('server streams authenticated MP3 by byte range, not buffered binary or gallery fallback', () => {
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const auth=worker.indexOf('if (!authenticated) {');
-  const start=worker.indexOf('const audioContentMatch = url.pathname.match');
-  const end=worker.indexOf("if (url.pathname === '/api/media')", start);
-  assert.ok(auth > 0 && start > auth && end > start, 'all AUDIO reads remain behind session gate');
-  const route=worker.slice(start,end);
+  const audioRoutes=read('worker/audio/routes.ts');
+  const start=audioRoutes.indexOf('const audioContentMatch = url.pathname.match');
+  const end=audioRoutes.lastIndexOf('    return null;');
+  assert.ok(auth > 0 && worker.indexOf('await handleAudioRequest(')>auth && start>0 && end > start, 'all AUDIO reads remain behind session gate');
+  const route=audioRoutes.slice(start,end);
   assert.match(worker, /async getAudio\(key: string\): Promise<AudioRecord \| null>/);
   assert.match(worker, /\`\$\{AUDIO_STORE_PREFIX\}\$\{key\}\`/);
   assert.match(route, /request\.method === 'GET'/);

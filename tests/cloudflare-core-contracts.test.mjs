@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -7,7 +8,7 @@ import vm from 'node:vm';
 // Production build, strict frontend+Worker types and synthetic unit tests run in
 // havana-cloud-main-ci.yml; this file preserves the previously unique guards.
 
-const backend = readFileSync('worker/index.ts', 'utf8');
+const backend = readWorkerImplementation();
 const panel = readFileSync('src/features/profile/CloudflareUsage.tsx', 'utf8');
 
 test('quota refresh changes catalog revision only when account quota changes', () => {

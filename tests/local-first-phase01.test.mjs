@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 // Baseline recovery tests: synthetic fixtures only. NEVER fetch remote,
  // touch Google Drive, Cloudflare, phone storage, or modify real catalogs.
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ const swSource = readFileSync('public/sw.js', 'utf8');
 const offlineSource = readFileSync('src/features/offline/engine.ts', 'utf8');
 const mainSource = readFileSync('src/app/App.tsx', 'utf8');
 const viewerSource = readFileSync('src/features/viewer/ViewerPhotoSurface.tsx', 'utf8');
-const workerSource = readFileSync('worker/index.ts', 'utf8');
+const workerSource = readWorkerImplementation();
 const videoSource = readFileSync('android/app/src/main/java/com/havananice/cloud/NativeVideoActivity.kt', 'utf8');
 const docsSource = readFileSync('docs/LOCAL_FIRST_PHASE_01_GUARDRAILS.md', 'utf8');
 

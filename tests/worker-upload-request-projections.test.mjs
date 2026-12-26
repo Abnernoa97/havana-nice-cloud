@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -97,7 +98,7 @@ test('cleanup 10: upload recovery and fresh completion preserve different metada
   assert.equal(JSON.stringify(upload),before);
 });
 test('Worker retains Google network calls, durable upload sessions and catalog ownership',()=>{
-  const w=read('worker/index.ts');
+  const w=readWorkerImplementation();
   const start=w.indexOf("if (url.pathname === '/api/google/upload/fast'");
   const end=w.indexOf("if (url.pathname === '/api/oauth/google/start'",start);
   assert.ok(start>0&&end>start);
@@ -124,7 +125,7 @@ test('Worker retains Google network calls, durable upload sessions and catalog o
 // transactional storage fixture, not a reimplementation of the algorithm.
 const catalogSource=read('worker/catalog-views.ts');
 const {validMediaProviderIdentity, projectMediaRegistrationWrites, projectTrashedMediaRecord, projectProviderRemoteIndexKey}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(catalogSource,{mode:'strip'})).toString('base64'));
-const workerSource=read('worker/index.ts');
+const workerSource=readWorkerImplementation();
 const first=workerSource.indexOf('  async reserveFreshNativeGoogleIdentity(');
 const last=workerSource.indexOf('  async registerNativeMediaRecoverable(',first);
 assert.ok(first>0&&last>first);
@@ -221,7 +222,7 @@ test('native quota boundary has conservative 128 MiB margin and rejects unknown 
 });
 
 test('native admission checks live quota only near capacity, moves to a verified available account and does not start an unsafe session',async()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const begin=w.indexOf("if (url.pathname === '/api/google/upload/native-session'");
  const end=w.indexOf("if ((url.pathname === '/api/google/upload/session'",begin);
  const route=w.slice(begin,end);

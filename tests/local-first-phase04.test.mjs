@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -104,7 +105,7 @@ const main=readFileSync('src/app/App.tsx','utf8');
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
 const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
 const thumbnail=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');
-const backend=readFileSync('worker/index.ts','utf8');
+const backend=readWorkerImplementation();
 const sw=readFileSync('public/sw.js','utf8');
 const offlineCode=readFileSync('src/features/offline/engine.ts','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');

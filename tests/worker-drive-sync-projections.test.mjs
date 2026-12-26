@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -166,7 +167,7 @@ test('advance 10: new imported media preserves Drive identity, dates and nullish
 });
 
 test('all ten extraction points still retain original Durable Object ownership',()=>{
-  const backend=read('worker/index.ts');
+  const backend=readWorkerImplementation();
   const start=backend.indexOf('  async syncDriveBatch(');
   const end=backend.indexOf('  async finishDriveSync(',start);
   const sync=backend.slice(start,end);
@@ -286,7 +287,7 @@ test('cleanup 10: successful sync completion updates only root and time without 
   assert.strictEqual(next.extra,original.extra);
 });
 test('reconciliation cleanup keeps Durable Object authoritative storage and ordered deletion paths',()=>{
-  const backend=read('worker/index.ts');
+  const backend=readWorkerImplementation();
   const start=backend.indexOf('  async finishDriveSync(');
   const end=backend.indexOf('  async registerUploadSession(',start);
   assert.ok(start>0&&end>start);
@@ -333,7 +334,7 @@ test('fresh import claims only absent Google index; existing live identity rejec
 });
 
 test('new Drive imports and absent pointers are committed together without overwriting historical pointers',()=>{
- const w=read('worker/index.ts');
+ const w=readWorkerImplementation();
  const sync=w.slice(w.indexOf('  async syncDriveBatch('),w.indexOf('  async finishDriveSync('));
  assert.equal((sync.match(/newMedia.push\(record\)/g)||[]).length,1);
  assert.ok(sync.indexOf('projectNewDriveMedia(')<sync.indexOf('newMedia.push(record)'));
@@ -352,7 +353,7 @@ test('new Drive imports and absent pointers are committed together without overw
 });
 
 test('D: page snapshots read only canonical folders of the current account; historical media remains authoritative',()=>{
-  const w=read('worker/index.ts');
+  const w=readWorkerImplementation();
   const sync=w.slice(w.indexOf('  async syncDriveBatch('),w.indexOf('  async finishDriveSync('));
   assert.ok(sync.includes("FOLDER_PREFIX + driveFolderKey(account.id, '')"));
   assert.ok(sync.includes('get<FolderRecord>(FOLDER_PREFIX + accountFolderKey)'));
@@ -364,7 +365,7 @@ test('D: page snapshots read only canonical folders of the current account; hist
 });
 
 test('D: empty hidden seeds skip parent SQL scan, existing hidden flags are not rewritten',()=>{
-  const w=read('worker/index.ts');
+  const w=readWorkerImplementation();
   const finish=w.slice(w.indexOf('  async finishDriveSync('),w.indexOf('  async registerUploadSession('));
   assert.match(finish,/originalHidden\.size\s*\? await this\.ctx\.storage\.list\(\{ prefix: parentPrefix \}\)/);
   assert.ok(finish.includes('filter(id => !originalHidden.has(id))'));

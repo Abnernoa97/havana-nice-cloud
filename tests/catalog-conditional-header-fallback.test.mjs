@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -39,10 +40,11 @@ test('version mismatch does not skip reloading the authoritative full catalog', 
 });
 
 test('fallback changes neither authentication nor user content nor local photo cache', () => {
-  const worker = readFileSync(new URL('../worker/index.ts', import.meta.url), 'utf8');
+  const worker = readWorkerImplementation();
   const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
   // The same canonical module now also validates certified snapshot shape.
-  assert.ok(worker.includes("import { clientHasCurrentCatalogVersion, hasReadableCatalogShape, validSnapshotCertificate } from '../src/services/catalog-conditional-version';"));
+  assert.ok(readFileSync(new URL('../worker/catalog/read-routes.ts', import.meta.url), 'utf8').includes("import { clientHasCurrentCatalogVersion, validSnapshotCertificate } from '../../src/services/catalog-conditional-version';"));
+  assert.ok(readFileSync(new URL('../worker/catalog/read-store.ts', import.meta.url), 'utf8').includes("import { hasReadableCatalogShape } from '../../src/services/catalog-conditional-version';"));
   assert.ok(worker.includes('validSnapshotCertificate(snapshotProof)'));
   assert.ok(worker.includes("if (clientHasCurrentCatalogVersion(request.headers, etag)) {"));
   assert.ok(worker.includes('if (!authenticated) {'));
@@ -135,7 +137,7 @@ test('frontend verifies 200 before replacing UI, saved catalog or synced content
 });
 
 test('backend verifies revision twice and attests completed list reads', () => {
-  const worker=readFileSync(new URL('../worker/index.ts',import.meta.url),'utf8');
+  const worker=readWorkerImplementation();
   const begin=worker.indexOf("if (url.pathname === '/api/bootstrap' && request.method === 'GET')");
   const end=worker.indexOf("if (url.pathname === '/api/oauth/google/status')",begin);
   const flow=worker.slice(begin,end);

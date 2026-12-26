@@ -1,3 +1,4 @@
+import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -44,7 +45,7 @@ test('move fails closed if denied, missing, or response does not confirm exact A
 });
 
 test('server atomically updates only audio: metadata; no Drive, photo or video writes',()=>{
-  const worker=read('worker/index.ts');
+  const worker=readWorkerImplementation();
   const start=worker.indexOf('async moveAudio(key: string, folderKey: string | null)');
   const end=worker.indexOf('async registerAudioIdempotent(',start);
   assert.ok(start>0 && end>start);
@@ -59,8 +60,9 @@ test('server atomically updates only audio: metadata; no Drive, photo or video w
     'await tx.put(storageKey, updated)',
   ]) assert.ok(method.includes(term),term);
   assert.doesNotMatch(method,/registerMedia\(|moveMedia\(|catalogChanged\(|refreshGoogleAccessToken|googleapis|fetch\(|caches\.|OPFS|ctx\.waitUntil/);
-  const route=worker.slice(worker.indexOf("url.pathname === '/api/audio/move'"),
-    worker.indexOf('// Dedicated authenticated AUDIO list'));
+  const audioRoutes=read('worker/audio/routes.ts');
+  const route=audioRoutes.slice(audioRoutes.indexOf("url.pathname === '/api/audio/move'"),
+    audioRoutes.indexOf('// Dedicated authenticated AUDIO list'));
   assert.match(route,/request\.method === 'POST'/);
   assert.match(route,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
   assert.match(route,/status: 400/);
@@ -68,7 +70,7 @@ test('server atomically updates only audio: metadata; no Drive, photo or video w
   assert.match(route,/'cache-control': 'private, no-store'/);
   assert.doesNotMatch(route,/moveMedia\(|\/api\/media\/move|drive\/v3|fetch\(/);
   const auth=worker.indexOf('if (!authenticated) {');
-  assert.ok(auth>0 && worker.indexOf("url.pathname === '/api/audio/move'")>auth);
+  assert.ok(auth>0 && worker.indexOf('await handleAudioRequest(')>auth);
 });
 
 test('hold-to-drag matches gallery thresholds while taps still play and scrolling stays natural',()=>{

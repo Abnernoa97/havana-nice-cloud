@@ -1,3 +1,4 @@
+import { readWorkerImplementation, assertWorkerOwnership } from '../tests/helpers/worker-source.mjs';
 // HAVANA CLOUD — immutable React release boundaries against approved 40/60.
 // This checks actual Git blob identity, not timestamps or file naming guesses.
 // Any intentional API/Android/SW release must update this independent baseline.
@@ -60,10 +61,44 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
 // SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 const expected={
+  'worker/audio/store.ts':'b63cee91005bc580316c2adb937e8b0043e4d7e0',
+  'worker/auth/store.ts':'b93cbe543be84f104e2dd8c73be8b4df5eebff6b',
+  'worker/books/routes.ts':'237259748078493ffe58bfb00ef6616c525a90e8',
+  'worker/books/store.ts':'edad6805ed73b3d902996ac9afbffffe00c924be',
+  'worker/catalog/admin-routes.ts':'7d204a084149f23ff5275eb3e407842229eb7373',
+  'worker/catalog/duplicate-routes.ts':'e486b2c2b64fe9fbcd5c38a5df8248542693efaa',
+  'worker/catalog/folder-routes.ts':'44d56a8099eef4ce0e5f17f7af6d86e95d9d5160',
+  'worker/catalog/folder-store.ts':'2182b25fa1257c5118c98df3e17881de1b6c7277',
+  'worker/catalog/read-routes.ts':'7b221f858bdffeaed2cb30329d589d91c7551893',
+  'worker/catalog/read-store.ts':'180de0cc1687768096b40e743c79f94819a9e378',
+  'worker/catalog/register-store.ts':'b525310aad10230daf13af32de1216ef3e9fada8',
+  'worker/catalog/selection-routes.ts':'e208e3d0969c96c90bf5053616810f332067e005',
+  'worker/catalog/trash-routes.ts':'866a1a4eae5bc6e6182c42c44434ea24fb0b98aa',
+  'worker/catalog/write-store.ts':'74dfc9a6a6a7fc07a42c13abfc6786abe12c441d',
+  'worker/contracts/env.ts':'10777b7f4b7c9d6b21962e8382b4ee9b2cd22b7f',
+  'worker/drime/read-store.ts':'34846891a07956a99240917120f6076566e9c4bb',
+  'worker/drime/storage-routes.ts':'cc96243f365739fa43a9414eb60ec3582e6381ad',
+  'worker/drime/store.ts':'8dbb371349952a6b89976623572b0f0d2ace022d',
+  'worker/drime/upload-routes.ts':'e980185afb3243b7ea72015e3c0231f8b21adb2f',
+  'worker/google/account-routes.ts':'1e4e2fecd7b16a4d988a275888a4cb0aea4f3f94',
+  'worker/google/account-store.ts':'972a31fb189f0f5597dffacc684780efb440b989',
+  'worker/google/sync-routes.ts':'0d18661bb990cc8491ba90e3c76fdafa2bd72e81',
+  'worker/google/sync-store.ts':'901074f0d149cb1bb3e35f6d3ff58805aa7aca3b',
+  'worker/google/upload-routes.ts':'043aec2e43d3ac65098daddacb3b5039c3f96f7c',
+  'worker/http/usage-routes.ts':'3305a307ce31358f6a64b1e0ea5c5d103c0cdd03',
+  'worker/media/delivery-routes.ts':'5f433a3415db614c5658a42b41505cf4cf4ef0d3',
+  'worker/opfs/routes.ts':'6ee98b85c7a9c8cbb13250917e9c08fb15e9d77e',
+  'worker/opfs/store.ts':'aa1ace4b4866b4b3a5d44c03576f7e76001ae639',
+  'worker/storage/gallery-core.ts':'6956d947af10181f8a0a131055c657404b03777c',
+  'worker/storage/keys.ts':'1079ebcb30f272b41fb149405d83dbcbc6fd2be1',
+  'worker/storage/lookup.ts':'45ab457c0fdc80aff7bdfe958548f54212b2003e',
+  'worker/storage/owner.ts':'896e57d30a93d82a5add8dd02f961e03dceb394e',
+  'worker/storage/rpc.ts':'4735ca840d318b14568b5197aafdc09d1c54c370',
+  'worker/audio/routes.ts':'1dd2d56903059304253ddc85d37110e89c7a616a',
   // M02: server-only owner extraction; no API, persistence or policy change.
   'worker/auth/routes.ts':'4d1a832725d192433581c4d08507cf90390e76e6',
   'worker/auth/session.ts':'4b677aaa8fe0cc95934352c09f17be5b732ca762',
-  'worker/google/transport.ts':'6b21cd464cc83e10edf118b45af97438ebde515b',
+  'worker/google/transport.ts':'a77cc1a18a69935b79c00b42e4175818551c1eb1',
   'worker/contracts/records.ts':'6f3717a89925377e797f2de470fdebc0baef33e7',
   'worker/http/response.ts':'5c239d2967c8dff7e3de9193d6eab9c5ec5ade14',
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "ccba00deab4a0e275bde818131d00a23401bfdbb",
@@ -233,7 +268,7 @@ const expected={
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
 // 2026-12-26 DR-R05: authenticated Drime originals/thumbnail receipt route only.
 // Exact Worker blob reviewed against the preceding protected release; all other pins remain unchanged.
-const approvedWorkerBlob='e0957712ef00661c55402b8abfb3e765c24c48dd';
+const approvedWorkerBlob='3a1a67b9060caa3a9b5827e39bb4a4791b2b8d6e';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
@@ -250,7 +285,10 @@ for(const path of paths) {
 // (2026-11-04) without modifying API response behavior. Later gallery
 // requests gained a bounded ?v revision key for fresh edge thumbnails.
 // Legacy unversioned Android and offline copies retain the same URL.
-const worker=readFileSync(resolve(root,'worker/index.ts'),'utf8');
+assertWorkerOwnership();
+const worker=readWorkerImplementation();
+const audioRoutes=readFileSync(resolve(root,'worker/audio/routes.ts'),'utf8');
+assert.ok(worker.indexOf('await handleAudioRequest(')>worker.indexOf('if (!authenticated) {'));
 // AUDIO is a separate authenticated catalog: files are kept in Drive but
 // never indexed as visual media or in OPFS. The attached original Android
 // APK keeps its original photo/video-only picker and upload queue;
@@ -261,17 +299,17 @@ assert.match(audioFolderPolicy,/export const AUDIO_FOLDER_PREFIX/);
 assert.match(audioFolderPolicy,/export function normalizeAudioFolderName/);
 assert.match(worker,/async listAudioFolders\(\): Promise<AudioFolderRecord\[\]>/);
 assert.match(worker,/async moveAudio\(key: string, folderKey: string \| null\)/);
-assert.match(worker,/url.pathname === '\/api\/audio\/move' && request.method === 'POST'/);
-assert.match(worker,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
+assert.match(audioRoutes,/url.pathname === '\/api\/audio\/move' && request.method === 'POST'/);
+assert.match(audioRoutes,/await googleStore\(env\).moveAudio\(key, folderKey\)/);
 assert.match(worker,/async createAudioFolder\(name: string, parentKey: string \| null = null\)/);
-assert.match(worker,/await googleStore\(env\).createAudioFolder\(name, parentKey\)/);
+assert.match(audioRoutes,/await googleStore\(env\).createAudioFolder\(name, parentKey\)/);
 assert.doesNotMatch(audioFolderPolicy,/\bfetch\(|\bcaches\.|\bindexedDB\b|\blocalStorage\b/);
 assert.match(worker,/async listAudio\(\): Promise<AudioRecord\[\]>/);
 assert.match(worker,/async getAudio\(key: string\): Promise<AudioRecord \| null>/);
-assert.match(worker,/audioContentMatch && request.method === 'GET'/);
-assert.match(worker,/await store.getAudio\(audioKey\)/);
-assert.match(worker,/driveHeaders.set\('range', requestedRange\)/);
-assert.match(worker,/'cache-control': 'private, no-store, no-transform'/);
+assert.match(audioRoutes,/audioContentMatch && request.method === 'GET'/);
+assert.match(audioRoutes,/await store.getAudio\(audioKey\)/);
+assert.match(audioRoutes,/driveHeaders.set\('range', requestedRange\)/);
+assert.match(audioRoutes,/'cache-control': 'private, no-store, no-transform'/);
 assert.match(worker,/async registerAudioIdempotent\(record: AudioRecord\)/);
 assert.match(worker,/matchesAudioUploadRoute\(upload\.category, audioChunk\)/);
 assert.match(worker,/audioUpload && !isAllowedAudioUpload\(name, size, type\)/);
@@ -331,7 +369,7 @@ assert.match(worker, /if \(!driveResponse\.ok\)\s*\{\s*failed\.push\(\{ key, err
  // never the catalog reads, authentication, Drive, OPFS, or Durable Object writes.
 // Approved read-only catalog visibility/trash projection extraction.
  // All Durable Object reads, 100-entry orphan repair writes, media deletion,
- // hidden folders, revision bumps and Drive indexing remain in worker/index.ts.
+ // hidden folders, revision bumps and Drive indexing remain in their canonical storage owners.
 const catalogViews=readFileSync(resolve(root,'worker/catalog-views.ts'),'utf8');
 // Account list projection is read-only. Public responses must never include
 // Google refresh tokens; internal list retains the original records and order.
@@ -483,13 +521,17 @@ assert.match(mediaSelection, /export function normalizeMediaGroupRequest/);
 assert.match(mediaSelection, /export function normalizeMediaMoveRequest/);
 assert.match(worker, /validateMediaGroupCatalog\(keys, sourceItems, target\)/);
 assert.match(worker, /folderKey && !await store\.getFolder\(folderKey\)/);
-const moveRoute=worker.slice(worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')"),worker.indexOf('    // AUDIO folder metadata',worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')")));
+const moveRoute=worker.slice(worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')"),worker.indexOf("    if (url.pathname === '/api/audio' || url.pathname.startsWith('/api/audio/')) {",worker.indexOf("if (url.pathname === '/api/media/move' && request.method === 'POST')")));
 assert.doesNotMatch(moveRoute,/store\.listFolders\(/);
 assert.match(mediaSelection, /export function validateMediaGroupCatalog\(/);
 assert.match(mediaSelection, /export function mediaMoveTargetExists\(/);
 assert.doesNotMatch(mediaSelection, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
-assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
-  'Catalog contract must still have one canonical shared import');
+const catalogReadRoutes=readFileSync(resolve(root,'worker/catalog/read-routes.ts'),'utf8');
+const catalogReadStore=readFileSync(resolve(root,'worker/catalog/read-store.ts'),'utf8');
+assert.match(catalogReadRoutes,/import \{ clientHasCurrentCatalogVersion, validSnapshotCertificate \} from '\.\.\/\.\.\/src\/services\/catalog-conditional-version'/);
+assert.match(catalogReadStore,/import \{ hasReadableCatalogShape \} from '\.\.\/\.\.\/src\/services\/catalog-conditional-version'/);
+assert.equal(worker.split("from '../../src/services/catalog-conditional-version'").length,3,
+  'HTTP and storage owners must import the same canonical catalog contract, with no extra implementation');
 for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
   'HAVANA_APP_MEDIA_PREFIX','havana-v2-app-space']) {
   assert.equal(worker.includes(retired),false,'Obsolete external integration survived: '+retired);
