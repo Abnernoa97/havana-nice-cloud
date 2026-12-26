@@ -65,7 +65,7 @@ const expected={
   'worker/auth/store.ts':'b93cbe543be84f104e2dd8c73be8b4df5eebff6b',
   'worker/books/routes.ts':'237259748078493ffe58bfb00ef6616c525a90e8',
   'worker/books/store.ts':'edad6805ed73b3d902996ac9afbffffe00c924be',
-  'worker/catalog/admin-routes.ts':'295b94cf31bd74e388f7df9d0f729dbf5f9f5248',
+  'worker/catalog/admin-routes.ts':'7d204a084149f23ff5275eb3e407842229eb7373',
   'worker/catalog/duplicate-routes.ts':'e486b2c2b64fe9fbcd5c38a5df8248542693efaa',
   'worker/catalog/folder-routes.ts':'44d56a8099eef4ce0e5f17f7af6d86e95d9d5160',
   'worker/catalog/folder-store.ts':'2182b25fa1257c5118c98df3e17881de1b6c7277',
@@ -526,8 +526,12 @@ assert.doesNotMatch(moveRoute,/store\.listFolders\(/);
 assert.match(mediaSelection, /export function validateMediaGroupCatalog\(/);
 assert.match(mediaSelection, /export function mediaMoveTargetExists\(/);
 assert.doesNotMatch(mediaSelection, /\bfetch\(|\bcaches\.|\bindexedDB\b|\.storage\.|getByName\(|\.put\(|\.delete\(/);
-assert.equal(worker.split("from '../src/services/catalog-conditional-version'").length,2,
-  'Catalog contract must still have one canonical shared import');
+const catalogReadRoutes=readFileSync(resolve(root,'worker/catalog/read-routes.ts'),'utf8');
+const catalogReadStore=readFileSync(resolve(root,'worker/catalog/read-store.ts'),'utf8');
+assert.match(catalogReadRoutes,/import \{ clientHasCurrentCatalogVersion, validSnapshotCertificate \} from '\.\.\/\.\.\/src\/services\/catalog-conditional-version'/);
+assert.match(catalogReadStore,/import \{ hasReadableCatalogShape \} from '\.\.\/\.\.\/src\/services\/catalog-conditional-version'/);
+assert.equal(worker.split("from '../../src/services/catalog-conditional-version'").length,3,
+  'HTTP and storage owners must import the same canonical catalog contract, with no extra implementation');
 for(const retired of ['/api/havana-nice-app/status','getHavanaNiceAppStatus',
   'HAVANA_APP_MEDIA_PREFIX','havana-v2-app-space']) {
   assert.equal(worker.includes(retired),false,'Obsolete external integration survived: '+retired);

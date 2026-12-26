@@ -1,4 +1,4 @@
-import { readNativeMaintenance, handleNativeMaintenance } from '../native-maintenance';
+import { handleNativeMaintenance } from '../native-maintenance';
 import { json } from '../http/response';
 import type { Env } from '../contracts/env';
 import { googleStore } from '../storage/lookup';
