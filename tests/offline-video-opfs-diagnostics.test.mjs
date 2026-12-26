@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -106,7 +107,7 @@ test('failed cleanup is never incorrectly reported as success',async()=>{
 });
 test('diagnostic is never imported by App, Service Worker or Smart Offline Sync',()=>{
   assert.doesNotMatch(source,/\bfetch\(|\/api\/|caches\.open|indexedDB\.open/);
-  assert.doesNotMatch(read('src/app/App.tsx'),/opfs-diagnostics|probeVideoOpfs/);
+  assert.doesNotMatch(readAppImplementation(),/opfs-diagnostics|probeVideoOpfs/);
   assert.doesNotMatch(read('src/features/offline/engine.ts'),/opfs-diagnostics|probeVideoOpfs/);
   assert.doesNotMatch(read('public/sw.js'),/opfs-diagnostics|probeVideoOpfs/);
 });

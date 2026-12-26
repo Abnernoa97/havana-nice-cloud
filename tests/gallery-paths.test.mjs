@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,7 +51,7 @@ test('local app-managed and unlinked Drive locations retain original fallback la
 
 test('path labels never access network, storage or change folder arrays', () => {
   const source = readFileSync(new URL('../src/features/gallery/paths.ts', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const app = readAppImplementation();
   assert.match(app, /from '\.\.\/features\/gallery\/paths';/);
   assert.doesNotMatch(app, /function buildFolderPath|function buildDriveLocation/);
   assert.match(source, /export function buildFolderPath/);
@@ -65,7 +66,7 @@ test('path labels never access network, storage or change folder arrays', () => 
 
 test('album and Drive path formatting share one cycle-safe ancestor walk; App only adapts the callback', () => {
   const source=readFileSync(new URL('../src/features/gallery/paths.ts',import.meta.url),'utf8');
-  const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const app=readAppImplementation();
   assert.equal((source.match(/while \(cursor && !visited\.has\(cursor\.key\)\)/g)||[]).length,1);
   assert.doesNotMatch(app,/function folderDisplayPath\(/);
   assert.equal(formatFolderDisplayPath(folders[2],folders),'Eventos / Boda / Fotos');

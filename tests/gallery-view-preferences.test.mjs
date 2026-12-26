@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -83,7 +84,7 @@ test('malformed, unknown or unavailable storage does not break the gallery', () 
 });
 
 test('App routes picker, pinch and trash through one scoped view owner, never Cloudflare or Drive', () => {
-  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const app = readAppImplementation();
   const hook = readFileSync(new URL('../src/features/gallery/useGalleryViewPreferences.ts', import.meta.url),'utf8');
   assert.match(app, /useGalleryViewPreferences\(currentFolderKey\)/);
   assert.match(app, /useGalleryPinchDensity\(setActiveViewDensity\)/);

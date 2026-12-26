@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { strippedOfflineEngineForLab } from './helpers/load-offline-engine.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +11,7 @@ const offline = await import('data:text/javascript;base64,' +
   Buffer.from(strippedOfflineEngineForLab()).toString('base64'));
 const ui = read('src/features/offline/OfflineProfileSection.tsx');
 const runtime = read('src/features/offline/useOfflineRuntimeState.ts');
-const app = read('src/app/App.tsx');
+const app = readAppImplementation();
 
 const photo = (key, version='v1') => ({
   key, mimeType:'image/jpeg', uploadedAt:version,

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -61,7 +62,7 @@ test('album display order respects numeric positions and falls back to names', (
 
 test('catalog pure functions remain separated from private or network services', () => {
   const source = readFileSync(new URL('../src/features/gallery/catalog.ts', import.meta.url), 'utf8');
-  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const main = readAppImplementation();
   assert.match(main, /from '\.\.\/features\/gallery\/catalog';/);
   assert.doesNotMatch(main, /function retainUnchangedCatalogRecords|function compareFolderDisplayOrder/);
   assert.match(source, /export function retainUnchangedCatalogRecords/);
@@ -109,7 +110,7 @@ test('album cover index still keeps only four newest direct and inherited covers
 });
 
 test('single owner for album aggregation and folder size in catalog, not App', () => {
-  const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const app=readAppImplementation();
   const catalog=readFileSync(new URL('../src/features/gallery/catalog.ts',import.meta.url),'utf8');
   for(const name of ['getFolderDescendantKeys','getFolderStats','buildAlbumCoverIndex']) {
     assert.match(catalog,new RegExp('export function '+name+'\\('));

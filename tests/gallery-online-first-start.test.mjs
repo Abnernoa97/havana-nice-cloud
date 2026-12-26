@@ -1,8 +1,9 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=p=>readFileSync(new URL('../'+p, import.meta.url),'utf8');
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 const thumb=read('src/features/gallery/GalleryThumbnail.tsx');
 const list=read('src/features/gallery/GalleryAlbumList.tsx');
 const tile=read('src/features/gallery/GalleryAlbumTile.tsx');

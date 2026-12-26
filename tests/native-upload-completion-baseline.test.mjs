@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -53,7 +54,7 @@ test('only a transition to fresh completion updates upload diagnostics', () => {
 
 // Execute the actual App notification scheduler against deterministic time.
 // The fixture counts network starts, not billable SQL rows.
-const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+const app=readAppImplementation();
 const schedulerStart=app.indexOf('    const notificationDelay=');
 const schedulerEnd=app.indexOf('    const disconnect=()=>{',schedulerStart);
 assert.ok(schedulerStart>=0&&schedulerEnd>schedulerStart);

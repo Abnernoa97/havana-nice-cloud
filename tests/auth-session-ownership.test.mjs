@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -83,7 +84,7 @@ test('quotas keep one inflight call, 30s throttle, explicit refresh and same-ori
 });
 
 test('the session watcher and logout keep one owner and no new cache writer',()=>{
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const watcher=read('src/features/profile/useOnlineSessionVerification.ts');
   assert.match(app,/useOnlineSessionVerification\(auth\?\.authenticated, onlineCatalogVerified, offlineMode/);
   assert.equal(watcher.split("fetch('/api/auth/status'").length-1,1);

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -117,7 +118,7 @@ test('bootstrap route retains sole auth gate, conditional 304 and unchanged no-c
 
 
 test('shared catalog push is authenticated, same-origin, read-only and after persisted revisions',()=>{
- const worker=readWorkerImplementation(),app=read('src/app/App.tsx');
+ const worker=readWorkerImplementation(),app=readAppImplementation();
  assert.match(worker,/ctx\.acceptWebSocket\(pair\[1\],\['catalog'\]\)/);
  assert.match(worker,/await isAuthenticated\(request,this.env\)/);
  assert.match(worker,/await this\.ctx\.storage\.put\(CATALOG_REVISION_KEY, crypto\.randomUUID\(\)\);\s+this\.auditPoint\('shared','catalog-revision','writeKeys'\);\s+this\.notifyCatalogChanged\(\)/);

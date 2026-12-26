@@ -1,9 +1,10 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
-const app = read('src/app/App.tsx');
+const app = readAppImplementation();
 const image = read('src/features/ai/AiThumbnailImage.tsx');
 const aiGrid = read('src/features/ai/AiModulesPanel.tsx');
 const review = read('src/features/ai/AiReviewScreen.tsx');

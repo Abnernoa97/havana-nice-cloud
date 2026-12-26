@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -42,7 +43,7 @@ test('exact-duplicate review protects chosen copy and never empties a group',()=
 });
 
 test('no automatic hashing, worker startup, network or storage side effects in duplicate projections',()=>{
- const owner=read('src/features/duplicates/scan-projections.ts');const app=read('src/app/App.tsx');
+ const owner=read('src/features/duplicates/scan-projections.ts');const app=readAppImplementation();
  assert.doesNotMatch(owner,/fetch\(|new Worker\(|localStorage|indexedDB|setTimeout\(|\bcrypto\./);
  assert.match(app,/if \(semanticIndexingRef.current \|\| duplicateScanInFlightRef.current\) return/);
  assert.match(app,/const maxPasses = fullScan \? 120 : 1/);
@@ -53,7 +54,7 @@ test('no automatic hashing, worker startup, network or storage side effects in d
 
 
 test('IA01 duplicate review opens without speculative scans and aborts when leaving',()=>{
- const app=read('src/app/App.tsx'),screen=read('src/features/duplicates/DuplicatesScreen.tsx');
+ const app=readAppImplementation(),screen=read('src/features/duplicates/DuplicatesScreen.tsx');
  assert.doesNotMatch(app,/if \(!showDuplicates\) return;\s*void loadDuplicateGroups\(true\)/);
  assert.match(app,/useEffect\(\(\) => \(\) => duplicateScanInFlightRef.current\?\.abort\(\), \[showDuplicates, showAiPanel\]\)/);
  assert.match(app,/signal: controller.signal/);

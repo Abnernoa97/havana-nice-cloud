@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { canSkipPreparedAutoPhotoSync } from '../src/offline-sync-guard-test-build.mjs';
@@ -32,7 +33,7 @@ for (const [label, update, expected] of cases) {
 }
 
 // Keep the safety-critical ordering visible in the integration point.
-const main=readFileSync('src/app/App.tsx','utf8');
+const main=readAppImplementation();
 const entry=main.indexOf('async function synchronizeOfflinePhotos(automatic = false, nativeVideoOnly = false)');
 const exit=main.indexOf('function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false)',entry);
 assert(entry!==-1 && exit>entry,'the original Smart Offline Sync entrypoint must remain');

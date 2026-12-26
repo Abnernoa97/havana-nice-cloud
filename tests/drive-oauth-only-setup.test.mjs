@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const screen=read('src/features/drive/DriveAccountsSection.tsx');
 const state=read('src/features/drive/useDriveSetupState.ts');
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 const css=read('src/styles/drive/setup.css');
 
 test('manual Google Cloud link is completely absent from runtime UI and logic',()=>{

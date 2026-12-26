@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 // CI-only verification note: the gallery route includes the guarded one-video web probe; this file must not trigger a Cloudflare production build when updated alone.
 import assert from 'node:assert/strict';
@@ -54,7 +55,7 @@ assert.deepEqual([...readPreviouslyOpenedOfflineVideos(broken)],[]);
 assert.doesNotThrow(()=>noteNativeVideoOpenedOffline('x',broken));
 assert.deepEqual([...readPreviouslyOpenedOfflineVideos({getItem:()=>'{not-json'})],[]);
 
-const main=readFileSync('src/app/App.tsx','utf8');
+const main=readAppImplementation();
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
 const worker=readWorkerImplementation();
 const handler=main.slice(main.indexOf('if (isVideo && window.HavanaNativeMedia?.isAvailable?.()'),

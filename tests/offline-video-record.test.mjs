@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -43,5 +44,5 @@ test('invalid identity/byte lengths rejected without touching live app',async()=
     await assert.rejects(()=>beginVideoReceipt(identity,n),/invalid-video-length/);
   assert.doesNotMatch(source,/fetch\(|getDirectory\(|localStorage|indexedDB|caches\.|\/api\/media/);
   for(const p of ['src/app/App.tsx','src/features/offline/engine.ts','public/sw.js'])
-    assert.doesNotMatch(read(p),/video-record/);
+    assert.doesNotMatch(p==='src/app/App.tsx'?readAppImplementation():read(p),/video-record/);
 });

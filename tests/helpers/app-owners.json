@@ -1,0 +1,210 @@
+[
+  {
+    "path": "src/app/navigation/useNavigationState.ts",
+    "region": "useGallerySearchState",
+    "call": "  const {\n    showGallerySearch, setShowGallerySearch, showGalleryMenu, setShowGalleryMenu, gallerySearch,\n    setGallerySearch,\n  } = useGallerySearchState();\n"
+  },
+  {
+    "path": "src/app/navigation/useNavigationState.ts",
+    "region": "useMediaSelectionState",
+    "call": "  const {\n    actionMedia, setActionMedia, selectedMediaKeys, setSelectedMediaKeys, showMoveMedia,\n    setShowMoveMedia, movingMedia, setMovingMedia,\n  } = useMediaSelectionState();\n"
+  },
+  {
+    "path": "src/app/navigation/useNavigationState.ts",
+    "region": "useGalleryActionState",
+    "call": "  const {\n    deleteMediaKeys, setDeleteMediaKeys, deletingMedia, setDeletingMedia, folderAction,\n    setFolderAction, folderActionMode, setFolderActionMode, folderRename, setFolderRename,\n  } = useGalleryActionState();\n"
+  },
+  {
+    "path": "src/app/navigation/useNavigationState.ts",
+    "region": "useLibraryNavigationState",
+    "call": "  const {\n    currentFolderKey, setCurrentFolderKey, showPlusMenu, setShowPlusMenu, showAudioLibrary,\n    setShowAudioLibrary, showBooks, setShowBooks, bookRoute, setBookRoute,\n    bookId, setBookId, audioFolderKey, setAudioFolderKey, audioMenuOpen,\n    setAudioMenuOpen, audioCreateOpen, setAudioCreateOpen, audioFolderActionKey, setAudioFolderActionKey,\n    deletedAudioFolderFallbacksRef, showCreateFolder, setShowCreateFolder,\n  } = useLibraryNavigationState();\n"
+  },
+  {
+    "path": "src/app/navigation/useNavigationState.ts",
+    "region": "useNavigationHistoryState",
+    "call": "  const {\n    navigationHistoryReadyRef,\n  } = useNavigationHistoryState();\n"
+  },
+  {
+    "path": "src/app/coordination/useSessionState.ts",
+    "region": "useSessionState",
+    "call": "  const {\n    auth, setAuth, offlineMode, setOfflineMode, catalogRecovery,\n    setCatalogRecovery, catalogReadOnly, onlineCatalogVerified, setOnlineCatalogVerified, confirmedOnlineCatalogRef,\n    awaitingOnlineSession, setAwaitingOnlineSession, fileSessionConfirmed, setFileSessionConfirmed, onlineStartupIndexRef,\n    onlineStartupSavedEtagRef, offlineConnectionInfo, setOfflineConnectionInfo, cloudQuotaUntilRef, catalogProofRef,\n  } = useSessionState();\n"
+  },
+  {
+    "path": "src/app/coordination/useCatalogState.ts",
+    "region": "useCloudLibraryState",
+    "call": "  const {\n    googleStatus, setGoogleStatus, googleAccounts, setGoogleAccounts, drimeQuota,\n    setDrimeQuota, driveSyncing, setDriveSyncing, driveSyncText, setDriveSyncText,\n    folders, setFolders, mediaItems, setMediaItems,\n  } = useCloudLibraryState();\n"
+  },
+  {
+    "path": "src/app/coordination/useCatalogState.ts",
+    "region": "useCatalogReadState",
+    "call": "  const {\n    privateDataReadVersionRef, automaticCatalogReadRef,\n  } = useCatalogReadState();\n"
+  },
+  {
+    "path": "src/app/coordination/useCatalogState.ts",
+    "region": "useCatalogNotificationState",
+    "call": "  const {\n    catalogNotificationRef, requestUploadCatalogRefresh,\n  } = useCatalogNotificationState();\n"
+  },
+  {
+    "path": "src/app/navigation/useCloudHistory.ts",
+    "region": "useCloudHistory",
+    "call": "  useCloudHistory({\n    actionMedia, aiExpandedModule, aiReviewDetail, audioCreateOpen, audioFolderActionKey,\n    audioFolderKey, audioMenuOpen, auth, currentFolderKey, deleteMediaKeys,\n    deletedAudioFolderFallbacksRef, folderAction, folders, mediaItems, navigationHistoryReadyRef,\n    selectedMedia, selectedMediaKeys, setActionMedia, setAiExpandedModule, setAiReviewDetail,\n    setAiReviewSelectedKeys, setAudioCreateOpen, setAudioFolderActionKey, setAudioFolderKey, setAudioMenuOpen,\n    setBookId, setBookRoute, setCurrentFolderKey, setDeleteMediaKeys, setFolderAction,\n    setFolderActionMode, setGallerySearch, setSelectedMedia, setSelectedMediaKeys, setShowAiPanel,\n    setShowAudioLibrary, setShowBooks, setShowCreateFolder, setShowDuplicates, setShowGalleryMenu,\n    setShowGallerySearch, setShowInstallHelp, setShowMoveMedia, setShowPlusMenu, setShowSemanticSearch,\n    setShowStorageInfo, setShowTrash, setShowTrashViewMenu, setTrashDeleteKeys, setTrashSelectedKeys,\n    setTrashViewerKey, setViewerControlsVisible, setViewerDuration, setViewerIndex, setViewerPhotoZoom,\n    setViewerPlaying, setViewerTime, showAiPanel, showAudioLibrary, showBooks,\n    showCreateFolder, showDuplicates, showGalleryMenu, showGallerySearch, showInstallHelp,\n    showMoveMedia, showPlusMenu, showSemanticSearch, showStorageInfo, showTrash,\n    showTrashViewMenu, trashDeleteKeys, trashSelectedKeys, trashViewerKey, viewerIndex,\n    viewerScrollTimerRef, viewerSettledIndexRef, viewerVideoRefs,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/useCloudHistory.ts",
+    "region": "usePrimaryPanelHistory",
+    "call": "  usePrimaryPanelHistory({\n    audioCreateOpen, audioMenuOpen, showAudioLibrary, showDuplicates, showStorageInfo,\n    showTrash,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/useCloudHistory.ts",
+    "region": "useReviewHistory",
+    "call": "  useReviewHistory({\n    aiExpandedModule, aiReviewDetail, showAiPanel, showSemanticSearch, showTrashViewMenu,\n    trashDeleteKeys, trashSelectedKeys, trashViewerKey,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/useCloudHistory.ts",
+    "region": "useGalleryLayerHistory",
+    "call": "  useGalleryLayerHistory({\n    deleteMediaKeys, folderAction, selectedMedia, selectedMediaKeys, showCreateFolder,\n    showGalleryMenu, showGallerySearch, showInstallHelp, showMoveMedia, showPlusMenu,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/useCloudHistory.ts",
+    "region": "useViewerHistory",
+    "call": "  useViewerHistory({\n    viewerMedia,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/useNavigationCleanup.ts",
+    "region": "useNavigationCleanup",
+    "call": "  useNavigationCleanup({\n    auth, cancelFolderPointer, clearFolderLongPress, clearMediaLongPress, currentFolderKey,\n    folderDragRef, folderLongPressStartRef, folders, resetFolderDrag, setActionMedia,\n    setCurrentFolderKey, setFolderAction, setFolderActionMode, setSelectedMediaKeys, setShowMoveMedia,\n    showAiPanel, showAudioLibrary, showBooks, showDuplicates, showStorageInfo,\n    suppressFolderClickRef, suppressMediaClickRef, viewerIndex,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/cloudNavigationActions.ts",
+    "region": "createCloudNavigationActions",
+    "call": ""
+  },
+  {
+    "path": null,
+    "region": null,
+    "call": "  const {\n    openFolderWithHistory, backFromFolder, closeHistoryLayer, closeAiExpandedModule, hidePlusMenuWithoutNavigation,\n    clearCurrentHistoryFlag, leaveHistoryLayersImmediately, closeFolderActionAfterSuccess,\n  } = createCloudNavigationActions({\n    currentFolderKey, navigationHistoryReadyRef, setAiExpandedModule, setCurrentFolderKey, setFolderAction,\n    setFolderActionMode, setGallerySearch, setShowGalleryMenu, setShowGallerySearch, setShowPlusMenu,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useCatalogReadCoordinator.ts",
+    "region": "useCatalogReadCoordinator",
+    "call": "  const {\n    loadPrivateData, loadAutomaticPrivateData,\n  } = useCatalogReadCoordinator({\n    automaticCatalogReadRef, catalogProofRef, clearStartupIndex, cloudQuotaUntilRef, confirmedOnlineCatalogRef,\n    liveCatalogRef, mediaTrashPendingRef, offlineCatalogSaveRef, onlineStartupIndexRef, onlineStartupSavedEtagRef,\n    persistStartupIndex, privateDataReadVersionRef, setAuth, setCatalogRecovery, setFileSessionConfirmed,\n    setFolders, setGoogleAccounts, setGoogleStatus, setMediaItems, setOfflineConnectionInfo,\n    setOfflineMode, setOnlineCatalogVerified,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useInitialCatalogSession.ts",
+    "region": "useInitialCatalogSession",
+    "call": "  useInitialCatalogSession({\n    auth, catalogProofRef, clearStartupIndex, confirmedOnlineCatalogRef, liveCatalogRef,\n    loadPrivateData, onlineStartupIndexRef, onlineStartupSavedEtagRef, setAuth, setAwaitingOnlineSession,\n    setCatalogRecovery, setFileSessionConfirmed, setFolders, setGoogleAccounts, setGoogleStatus,\n    setMediaItems, setOfflineMode, setOfflinePrefs, setOnlineCatalogVerified,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useViewerCoordinator.ts",
+    "region": "useViewerCoordinator",
+    "call": "  const {\n    viewerWindowCenter, viewerWindowStart, viewerWindowEnd, handleViewerCarouselScroll,\n  } = useViewerCoordinator({\n    setViewerControlsVisible, setViewerDuration, setViewerIndex, setViewerPhotoZoom, setViewerPlaying,\n    setViewerTime, setViewerWindowAnchor, videoDurations, viewerCarouselRef, viewerIndex,\n    viewerMedia, viewerNeedsPositionRef, viewerPlaying, viewerScrollTimerRef, viewerSettledIndexRef,\n    viewerVideoRefs, viewerWindowAnchor, visibleMedia,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useDriveForegroundCoordinator.ts",
+    "region": "useDriveForegroundCoordinator",
+    "call": "  useDriveForegroundCoordinator({\n    aiPanelOpenRef, aiScanning, auth, awaitingOnlineSession, catalogReadOnly,\n    driveSyncInFlightRef, driveSyncing, duplicateBusy, fileSessionConfirmed, foregroundSyncBaselineRef,\n    foregroundSyncLastAttemptRef, googleAccounts, lastUserInteractionRef, nativeUploadStatus, oauthAccountId,\n    oauthAutoSyncStartedRef, oauthMessage, offlineSyncActiveRef, semanticIndexingRef, setDriveSyncText,\n    syncGoogleDrives, uploading,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useOfflineBackgroundCoordinator.ts",
+    "region": "useOfflineBackgroundCoordinator",
+    "call": "  useOfflineBackgroundCoordinator({\n    aiPanelOpenRef, aiScanning, auth, catalogReadOnly, confirmedOnlineCatalogRef,\n    driveSyncInFlightRef, driveSyncing, duplicateBusy, mediaItems, nativeUploadStatus,\n    offlineAutoLastRef, offlinePrefs, offlineSyncActiveRef, onlineCatalogVerified, queueOfflinePhotoSync,\n    refreshOfflineOverview, semanticIndexingRef, showStorageInfo, uploading,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useCatalogNotifications.ts",
+    "region": "useCatalogNotifications",
+    "call": "  useCatalogNotifications({\n    auth, awaitingOnlineSession, catalogNotificationRef, catalogReadOnly, cloudQuotaUntilRef,\n    driveSyncInFlightRef, liveCatalogRef, loadAutomaticPrivateData, loadPrivateData, loadTrashItems,\n    mediaTrashPendingRef, offlineSyncActiveRef, showStorageInfo, showTrash, trashBusy,\n    trashCatalogRevisionRef,\n  });\n"
+  },
+  {
+    "path": "src/app/coordination/useOfflineReconnect.ts",
+    "region": "useOfflineReconnect",
+    "call": "  useOfflineReconnect({\n    auth, awaitingOnlineSession, catalogReadOnly, clearStartupIndex, cloudQuotaUntilRef,\n    confirmedOnlineCatalogRef, loadPrivateData, setAuth, setCatalogRecovery, setFileSessionConfirmed,\n    setOfflineConnectionInfo, setOfflineMode, setOnlineCatalogVerified,\n  });\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "openBooks",
+    "call": "        onBooks={openBooks}\n",
+    "jsxPrefix": "        onBooks={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "backBooks",
+    "call": "            onBack={backBooks}\n",
+    "jsxPrefix": "            onBack={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "closeBooksToAlbums",
+    "call": "            onAlbums={closeBooksToAlbums}\n",
+    "jsxPrefix": "            onAlbums={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "navigateBooks",
+    "call": "            onNavigate={navigateBooks}\n",
+    "jsxPrefix": "            onNavigate={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "openAudioFolderActions",
+    "call": "            onFolderActions={openAudioFolderActions}\n",
+    "jsxPrefix": "            onFolderActions={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "audioFolderDeleted",
+    "call": "            onFolderDeleted={audioFolderDeleted}\n",
+    "jsxPrefix": "            onFolderDeleted={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "openAudioFolder",
+    "call": "            onOpenFolder={openAudioFolder}\n",
+    "jsxPrefix": "            onOpenFolder={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "backAudio",
+    "call": "            onBack={backAudio}\n",
+    "jsxPrefix": "            onBack={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "toggleAudioMenu",
+    "call": "            onToggleMenu={toggleAudioMenu}\n",
+    "jsxPrefix": "            onToggleMenu={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "requestAudioCreate",
+    "call": "            onCreateRequested={requestAudioCreate}\n",
+    "jsxPrefix": "            onCreateRequested={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "backViewer",
+    "call": "            onBack={backViewer}\n",
+    "jsxPrefix": "            onBack={",
+    "jsxSuffix": "}\n"
+  },
+  {
+    "path": "src/app/navigation/libraryNavigationActions.ts",
+    "region": "createLibraryNavigationActions",
+    "call": "  const {\n    openBooks, backBooks, closeBooksToAlbums, navigateBooks, openAudioFolderActions,\n    audioFolderDeleted, openAudioFolder, backAudio, toggleAudioMenu, requestAudioCreate,\n    backViewer,\n  } = createLibraryNavigationActions({\n    audioFolderKey, audioMenuOpen, closeHistoryLayer, deletedAudioFolderFallbacksRef, hidePlusMenuWithoutNavigation,\n    setAudioCreateOpen, setAudioFolderActionKey, setAudioFolderKey, setAudioMenuOpen, setBookId,\n    setBookRoute, setShowAudioLibrary, setShowBooks, setShowGalleryMenu, setShowGallerySearch,\n    setViewerIndex, viewerVideoRefs,\n  });\n",
+    "projectionSkip": true
+  },
+  {
+    "path": "src/app/coordination/native-bridges.ts",
+    "region": "native-bridges",
+    "call": "import './coordination/native-bridges';\n"
+  }
+]

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -103,7 +104,7 @@ test('HTTP 413 prevents registration and catalog refresh and always releases upl
 });
 
 test('App keeps account/Offline/duplicate-click gates; upload lives in one feature and Android remains untouched',()=>{
- const app=read('src/app/App.tsx'),batch=read('src/features/media/runWebUploadBatch.ts'),math=read('src/features/media/upload-math.ts');
+ const app=readAppImplementation(),batch=read('src/features/media/runWebUploadBatch.ts'),math=read('src/features/media/upload-math.ts');
  assert.match(app,/async function uploadFiles\(files: File\[\]\)/);
  assert.match(app,/if \(!files\.length \|\| uploading\) return/);
  assert.match(app,/if \(!googleAccounts\.length\)/);
@@ -391,7 +392,7 @@ test('Google partial acknowledgement resumes exact confirmed offset and shrinks 
 });
 
 test('browser upload code is deferred, but duplicate entry is reserved before the import',()=>{
- const app=read('src/app/App.tsx');
+ const app=readAppImplementation();
  const start=app.indexOf('async function uploadFiles(');
  const end=app.indexOf('const viewModeClass',start);
  const flow=app.slice(start,end);

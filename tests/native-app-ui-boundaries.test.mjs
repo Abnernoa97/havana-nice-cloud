@@ -1,9 +1,10 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(path, 'utf8');
-const app = read('src/app/App.tsx');
+const app = readAppImplementation();
 const observer = read('src/features/media/useNativeUploadStatus.ts');
 const banner = read('src/features/media/NativeUploadBanner.tsx');
 const dialog = read('src/features/media/NativeVideoDiagnosticDialog.tsx');

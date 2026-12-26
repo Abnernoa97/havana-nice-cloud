@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -37,7 +38,7 @@ assert.equal(seen.net,0);
 assert.equal(seen.writes,0);
 assert.equal((await readLocalPhotoObjectUrl({...photo,accountId:'wrong'},'preview',{...access,catalogItem:{...photo,accountId:'wrong'}},{ports,createObjectUrl:creator})).status,'miss');
 assert.equal((await readLocalPhotoObjectUrl({...photo,driveModifiedAt:'new-version'},'thumbnail',{...access,catalogItem:{...photo,driveModifiedAt:'new-version'}},{ports,createObjectUrl:creator})).status,'miss');
-const code=readFileSync('src/app/App.tsx','utf8');
+const code=readAppImplementation();
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
 const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
 const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
@@ -418,7 +419,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // Failed catalog refresh must not discard an already authenticated view.
 // Cold startup and real offline retain their existing protected fallback.
 {
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  const start=app.indexOf('    const restoreOfflineView = async'),end=app.indexOf('    // Pause expensive reads',start);
  const source=app.slice(start,end);
  assert.ok(start>=0&&end>start);
@@ -712,7 +713,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  time=12100;await api.read();assert.equal(settingsReads,2,'publication does not extend settings freshness');assert.equal(snapshotReads,2);
  api.clear();await api.read();assert.equal(snapshotReads,3,'explicit security boundary still clears manifest');
  assert.equal(nativeResets,2,'both catalog publication and explicit clear invalidate the Android reader');
- const app=readFileSync('src/app/App.tsx','utf8');const body=app.slice(app.indexOf('      const data = payload as {'),app.indexOf('    // The only failure path is read-only recovery'));
+ const app=readAppImplementation();const body=app.slice(app.indexOf('      const data = payload as {'),app.indexOf('    // The only failure path is read-only recovery'));
  assert.doesNotMatch(body,/clearThumbnailManifest\(/);assert.match(body,/saveOfflineCatalog\([\s\S]*?\(\) => publishThumbnailManifest/);
  console.log('PASS manifest adoption after committed local catalog, no repeated local reads, security invalidation preserved');
 }

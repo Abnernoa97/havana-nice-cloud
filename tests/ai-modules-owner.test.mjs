@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const app=readFileSync('src/app/App.tsx','utf8');
+const app=readAppImplementation();
 const modules=readFileSync('src/features/ai/AiModulesPanel.tsx','utf8');
 
 test('AI Duplicate, Similar, Quality and Semantic views have one purely visual owner',()=>{

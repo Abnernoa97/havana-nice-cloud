@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -21,7 +22,7 @@ test('abandoned integration has no component, stylesheet, module, or legacy posi
 });
 test('the only shipped backend and front-end have no reserved external application endpoint or UI',()=>{
   for(const path of core){
-    const source=read(path);
+    const source=path==='src/app/App.tsx'?readAppImplementation():read(path);
     for(const dead of ['HavanaNiceAppProfile','havana-nice-app/status',
       'getHavanaNiceAppStatus','HAVANA_APP_MEDIA_PREFIX','havana-v2-app-space',
       'hnAppProfile','havana-nice-app-profile.css']){
@@ -30,7 +31,7 @@ test('the only shipped backend and front-end have no reserved external applicati
   }
 });
 test('independent personal-cloud Drive, Offline and production security remain wired',()=>{
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const worker=readWorkerImplementation();
   assert.match(readFileSync(new URL('../src/app/ProfileOverview.tsx', import.meta.url), 'utf8'),/<CloudflareUsage mediaItems=\{offline\.mediaItems\}\s*\/>/);
   assert.match(read('src/app/ProfileOverview.tsx'),/from '\.\.\/features\/offline\/OfflineProfileSection'/);

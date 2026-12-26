@@ -1,43 +1,28 @@
 import { FormEvent, PointerEvent as ReactPointerEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
 import useAiState from '../features/ai/useAiState';
-
-
 import AiOverviewCard from '../features/ai/AiOverviewCard';
-const AiModulesPanel=lazy(()=>import('../features/ai/AiModulesPanel'));
-const AiReviewScreen=lazy(()=>import('../features/ai/AiReviewScreen'));
-
- import type { DrimeQuota } from '../services/drime-types';
+import type { DrimeQuota } from '../services/drime-types';
 import { createFolderActions } from '../features/gallery/folder-actions';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
 import NativeUploadBanner from '../features/media/NativeUploadBanner';
-
 import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
-
 import { toggleSelectedKey } from '../services/media-utilities';
 import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, usedStorageBytes, freeStorageBytes, trashStorageBytes, selectedTrashStorageBytes, findTrashViewerMedia, galleryViewDensityClass, mediaSelectedForDownload } from './view-projections';
 import type { PublicPage } from '../features/public/PublicInfoPage';
 import { recordCloudActivity } from '../services/cloud-activity';
 import { postCloudMutation } from '../services/mutation-client';
-import { catalogVersionRequestHeaders, hasReadableCatalogShape, hasVerifiedBootstrapCatalog, describeBootstrapFailure, nextCloudQuotaProbeUtc, type BootstrapFailureDetail } from '../services/catalog-conditional-version';
-import { dueAutoDriveAccounts, driveBaselineScope, ensureDriveBaseline, type DriveBaselineEntry } from '../features/drive/schedule';
-import useDriveInteractionActivity from '../features/drive/useDriveInteractionActivity';
+import { type DriveBaselineEntry } from '../features/drive/schedule';
 import useDriveSetupState from '../features/drive/useDriveSetupState';
 import { runDriveSync } from '../features/drive/runDriveSync';
 import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas';
-import { clearThumbnailManifest, publishThumbnailManifest, clearPhotoCopiesIncludingNative, setPhotoRepairWifi } from '../features/offline/thumbnails';
+import { clearThumbnailManifest, clearPhotoCopiesIncludingNative, setPhotoRepairWifi } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
 import { runPhotoSync } from '../features/offline/runPhotoSync';
-import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState, projectCloudHistoryLayers } from '../components/navigation/history';
-
-
 import GalleryThumbnail, { GalleryFileSession } from '../features/gallery/GalleryThumbnail';
-
 import GalleryCollection from '../features/gallery/GalleryCollection';
-const MoveMediaSheet = lazy(() => import('../features/gallery/MoveMediaSheet'));
-const FolderActionSheet = lazy(() => import('../features/gallery/FolderActionSheet'));
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
 import CloudStatus from '../components/common/CloudStatus';
 import GalleryPlusMenu from '../features/gallery/GalleryPlusMenu';
@@ -45,22 +30,17 @@ import CreateFolderSheet from '../features/gallery/CreateFolderSheet';
 import DeleteMediaSheet from '../features/gallery/DeleteMediaSheet';
 import type { FolderRecord } from '../services/folder-types';
 import GalleryToolbar from '../features/gallery/GalleryToolbar';
-
 import ViewerMediaCarousel from '../features/viewer/ViewerMediaCarousel';
 import { ViewerTopBar } from '../features/viewer/ViewerControls';
-import { createViewerCarouselScrollHandler, projectViewerWindow } from '../features/viewer/carousel-coordination';
 import ViewerPlaybackActions from '../features/viewer/ViewerPlaybackActions';
 import ViewerScreenFrame from '../features/viewer/ViewerScreenFrame';
-
 import useViewerState from '../features/viewer/useViewerState';
-import useViewerAutoHideControls from '../features/viewer/useViewerAutoHideControls';
 import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow';
 import useGalleryPinchDensity from '../features/gallery/useGalleryPinchDensity';
 import useGalleryViewPreferences from '../features/gallery/useGalleryViewPreferences';
 import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashGalleryScreen from '../features/trash/TrashGalleryScreen';
-
 import TrashViewer from '../features/trash/TrashViewer';
 import TrashPermanentSheet from '../features/trash/TrashPermanentSheet';
 import useTrashState from '../features/trash/useTrashState';
@@ -68,28 +48,13 @@ import { prependMissingTrashItems } from '../features/trash/prependMissingTrashI
 import { describeTrashFailure } from '../features/trash/describeTrashFailure';
 import { runQueuedMediaTrashWrites, runTrashRestoreWrites, runConfirmedTrashDeleteWrites } from '../features/trash/runTrashMutations';
 import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
-// Load the complete profile only when opened, not in the gallery entry bundle.
-const CloudExplanation=lazy(()=>import('../components/common/CloudExplanation'));
-const ProfileOverview = lazy(() => import('./ProfileOverview'));
-const PublicInfoPage = lazy(() => import('../features/public/PublicInfoPage'));
-const NativeVideoDiagnosticDialog=lazy(()=>import('../features/media/NativeVideoDiagnosticDialog'));
-const ViewerDetailsSheet=lazy(()=>import('../features/viewer/ViewerDetailsSheet'));
-
-
-
-
-
-
 import useInstallHelp from '../features/profile/useInstallHelp';
 import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
 import { clearDrimeSessionThumbnails } from '../services/drime-thumbnail-memory';
 import { runLogin } from '../features/profile/runLogin';
 import PrivateAccessGate from '../features/profile/PrivateAccessGate';
-import { thumbnailReadPermission, type AuthStatus, type GoogleStatus } from '../services/auth-types';
-
+import { thumbnailReadPermission, type GoogleStatus } from '../services/auth-types';
 import type { GoogleAccount } from '../services/drive-types';
-// Duplicate review is entered from Profile, not needed for the first gallery paint.
-const DuplicatesScreen = lazy(() => import('../features/duplicates/DuplicatesScreen'));
 import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import { projectScannedDuplicateGroups, keepDuplicateGroupSelections, protectedDuplicateReviewKey, excludeQueuedDuplicateItems, disposableExactDuplicateKeys } from '../features/duplicates/scan-projections';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
@@ -104,7 +69,6 @@ import { buildAiQualityItems, suggestSimilarReviewPhoto, selectPendingVisualScan
 import { buildAiReviewProjection, type AiReviewDetailState } from '../features/ai/review-projection';
 import { createSharedVisualFingerprint, buildAiSimilarGroupsInBackground, yieldAiWorkToInterface } from '../features/ai/visual-analysis';
 import { saveAiVisualCache, type AiVisualFingerprint } from '../features/ai/fingerprint-cache';
-import { canStartAutomaticOfflineSync } from '../features/offline/coordination';
 import { nativeVideoContentUrl, originalMediaContentUrl, noteNativeVideoOpenedOffline, readPreviouslyOpenedOfflineVideos } from '../features/media/native-video-cache-recovery';
 import { mediaPosterUrl } from '../services/mediaPosterUrl';
 import { findPlayableOpfsVideo } from '../features/offline/opfs-video-local';
@@ -113,50 +77,40 @@ import useOpfsGalleryPlayback from '../features/offline/useOpfsGalleryPlayback';
 import { isIncidentVideo, shouldProbeWithExistingWebViewer, describeWebVideoError } from '../features/media/video-web-probe';
 import { observeGalleryMediaResources } from '../services/gallery-resource-telemetry';
 import { installCloudDiagnostics, recordDiagnosticAction, recordDiagnosticIssue } from '../services/cloud-diagnostics';
-import {
-  canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData,
-  clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, loadOfflineCatalog, loadOfflineCatalogVersion,
-  offlineSettings, saveOfflineCatalog, loadOnlineStartupCatalog, saveOnlineStartupCatalog, clearOnlineStartupCatalog,
-  type OfflineSnapshot,
-} from '../features/offline/engine';
+import { canAutoSyncOnWifi, changeOfflineSettings, clearAllOfflineData, clearOfflinePhotoCopies, removeConfirmedDeletedOfflineCopies, offlineSettings, saveOnlineStartupCatalog, clearOnlineStartupCatalog, type OfflineSnapshot } from '../features/offline/engine';
+import { useGalleryActionState, useGallerySearchState, useLibraryNavigationState, useMediaSelectionState, useNavigationHistoryState } from './navigation/useNavigationState';
+import { useSessionState } from './coordination/useSessionState';
+import { useCatalogNotificationState, useCatalogReadState, useCloudLibraryState } from './coordination/useCatalogState';
+import { useCloudHistory, useGalleryLayerHistory, usePrimaryPanelHistory, useReviewHistory, useViewerHistory } from './navigation/useCloudHistory';
+import { useNavigationCleanup } from './navigation/useNavigationCleanup';
+import { createCloudNavigationActions } from './navigation/cloudNavigationActions';
+import { useCatalogReadCoordinator } from './coordination/useCatalogReadCoordinator';
+import { useInitialCatalogSession } from './coordination/useInitialCatalogSession';
+import { useViewerCoordinator } from './coordination/useViewerCoordinator';
+import { useDriveForegroundCoordinator } from './coordination/useDriveForegroundCoordinator';
+import { useOfflineBackgroundCoordinator } from './coordination/useOfflineBackgroundCoordinator';
+import { useCatalogNotifications } from './coordination/useCatalogNotifications';
+import { useOfflineReconnect } from './coordination/useOfflineReconnect';
+import { createLibraryNavigationActions } from './navigation/libraryNavigationActions';
 
 
-declare global {
-  interface Window {
-    HavanaNativeUploads?: {
-      isAvailable(): boolean;
-      supportsAudioPicker?(): boolean;
-      supportsNativeAudioUpload?(): boolean;
-      pickAudioFiles?(folderKey: string, folderName: string): void;
-      cancelAudioPending?(): void;
-      supportsQueueRecovery?(): boolean;
-      retryPending?(): void;
-      pickFiles(folderKey: string, folderName: string): void;
-      getStatus(): string;
-      cancelAll?(): void;
-    };
-    HavanaNativeMedia?: {
-      isAvailable(): boolean;
-      openVideos(payload: string): void;
-    };
-    HavanaNativeDownloads?: {
-      isAvailable(): boolean;
-      downloadItems(payload: string): number;
-    };
-    HavanaNativeDiagnostics?: {
-      getPlaybackMetrics?: () => string;
-      isAvailable(): boolean;
-      getReport(): string;
-      clearReport(): void;
-      copyReport(): boolean;
-    };
-  }
-}
+const AiModulesPanel=lazy(()=>import('../features/ai/AiModulesPanel'));
+const AiReviewScreen=lazy(()=>import('../features/ai/AiReviewScreen'));
 
+const MoveMediaSheet = lazy(() => import('../features/gallery/MoveMediaSheet'));
+const FolderActionSheet = lazy(() => import('../features/gallery/FolderActionSheet'));
 
+// Load the complete profile only when opened, not in the gallery entry bundle.
+const CloudExplanation=lazy(()=>import('../components/common/CloudExplanation'));
+const ProfileOverview = lazy(() => import('./ProfileOverview'));
+const PublicInfoPage = lazy(() => import('../features/public/PublicInfoPage'));
+const NativeVideoDiagnosticDialog=lazy(()=>import('../features/media/NativeVideoDiagnosticDialog'));
+const ViewerDetailsSheet=lazy(()=>import('../features/viewer/ViewerDetailsSheet'));
 
+// Duplicate review is entered from Profile, not needed for the first gallery paint.
+const DuplicatesScreen = lazy(() => import('../features/duplicates/DuplicatesScreen'));
 
-
+import './coordination/native-bridges';
 
 // Books loads only when the user enters its separate library.
 const BooksScreen = lazy(() => import('../features/books/BooksScreen'));
@@ -172,39 +126,12 @@ export default function App() {
   const path = normalizeAppRoutePath(window.location.pathname);
   const publicPage: PublicPage | null = resolveAppPublicPage(path);
 
-  const [auth, setAuth] = useState<AuthStatus | null>(null);
-  // Connectivity and catalog availability are separate facts.
-  const [offlineMode, setOfflineMode] = useState(!navigator.onLine);
-  const [catalogRecovery,setCatalogRecovery]=useState(false);
-  const catalogReadOnly=offlineMode||catalogRecovery;
-  useEffect(()=>{
-    const disconnected=()=>{setOfflineMode(true);setFileSessionConfirmed(false);};
-    window.addEventListener('offline',disconnected);
-    return()=>window.removeEventListener('offline',disconnected);
-  },[]);
-  // Only a successful, authenticated /api/bootstrap (200 or 304) grants
-  // cache-first thumbnail access while online. Never trust the optimistic
-  // saved-catalog state at startup before the server answers.
-  const [onlineCatalogVerified, setOnlineCatalogVerified] = useState<Map<string, MediaRecord> | null>(null);
-  const confirmedOnlineCatalogRef=useRef(false);
-  const [awaitingOnlineSession, setAwaitingOnlineSession] = useState(false);
-  // Separate confirmed HTTP session from the catalog's bootstrap completion.
-  const [fileSessionConfirmed,setFileSessionConfirmed]=useState(false);
-  // A previously verified index is for startup browsing, not a current SQL proof.
-  const onlineStartupIndexRef=useRef(false);
-  const onlineStartupSavedEtagRef=useRef<string|null>(null);
-  // Read-only, device-local diagnosis of private API access; no secrets or tokens.
-  const [offlineConnectionInfo, setOfflineConnectionInfo] = useState('');
-  // Cloudflare's free Durable Object row quota resets at midnight UTC.
-  // Keep this local backoff across WebView restarts, never in the photo cache.
-  const cloudQuotaUntilRef = useRef<number>((() => {
-    try {
-      const stored = Number(window.localStorage.getItem('hn-cloud-quota-until') || 0);
-      return stored > Date.now() && stored <= nextCloudQuotaProbeUtc(new Date()) ? stored : 0;
-    } catch { return 0; }
-  })());
-  // The signed certificate belongs to the exact authenticated catalog.
-  const catalogProofRef = useRef<{ data: unknown; etag: string; proof: string } | null>(null);
+  const {
+    auth, setAuth, offlineMode, setOfflineMode, catalogRecovery,
+    setCatalogRecovery, catalogReadOnly, onlineCatalogVerified, setOnlineCatalogVerified, confirmedOnlineCatalogRef,
+    awaitingOnlineSession, setAwaitingOnlineSession, fileSessionConfirmed, setFileSessionConfirmed, onlineStartupIndexRef,
+    onlineStartupSavedEtagRef, offlineConnectionInfo, setOfflineConnectionInfo, cloudQuotaUntilRef, catalogProofRef,
+  } = useSessionState();
   // Authentication revalidation retains the original effect position/order.
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
     privateDataReadVersionRef.current += 1;
@@ -322,11 +249,13 @@ export default function App() {
   const mediaTrashJobsRef = useRef(0);
   const mediaTrashReconcileTimerRef = useRef<number | null>(null);
   const mediaTrashNeedsDuplicateRefreshRef = useRef(false);
-  const privateDataReadVersionRef = useRef(0);
-  const automaticCatalogReadRef = useRef<{version:number; task:Promise<MediaRecord[]|null|undefined>}|null>(null);
-  const [showGallerySearch, setShowGallerySearch] = useState(false);
-  const [showGalleryMenu, setShowGalleryMenu] = useState(false);
-  const [gallerySearch, setGallerySearch] = useState('');
+  const {
+    privateDataReadVersionRef, automaticCatalogReadRef,
+  } = useCatalogReadState();
+  const {
+    showGallerySearch, setShowGallerySearch, showGalleryMenu, setShowGalleryMenu, gallerySearch,
+    setGallerySearch,
+  } = useGallerySearchState();
   const {
     selectedMedia, setSelectedMedia,
     viewerIndex, setViewerIndex,
@@ -341,10 +270,10 @@ export default function App() {
   } = useViewerState();
   // Diagnostic UI is shown only for the one previously working HEVC video.
   const [videoWebProbeResult, setVideoWebProbeResult] = useState<{key: string; message: string} | null>(null);
-  const [actionMedia, setActionMedia] = useState<MediaRecord | null>(null);
-  const [selectedMediaKeys, setSelectedMediaKeys] = useState<string[]>([]);
-  const [showMoveMedia, setShowMoveMedia] = useState(false);
-  const [movingMedia, setMovingMedia] = useState(false);
+  const {
+    actionMedia, setActionMedia, selectedMediaKeys, setSelectedMediaKeys, showMoveMedia,
+    setShowMoveMedia, movingMedia, setMovingMedia,
+  } = useMediaSelectionState();
   const [mediaDragVisual, setMediaDragVisual] = useState<{
     keys: string[];
     key: string;
@@ -357,11 +286,10 @@ export default function App() {
     targetFolderKey: string | null;
     targetMediaKey: string | null;
   } | null>(null);
-  const [deleteMediaKeys, setDeleteMediaKeys] = useState<string[] | null>(null);
-  const [deletingMedia, setDeletingMedia] = useState(false);
-  const [folderAction, setFolderAction] = useState<FolderRecord | null>(null);
-  const [folderActionMode, setFolderActionMode] = useState<'details' | 'rename' | 'move' | 'delete'>('details');
-  const [folderRename, setFolderRename] = useState('');
+  const {
+    deleteMediaKeys, setDeleteMediaKeys, deletingMedia, setDeletingMedia, folderAction,
+    setFolderAction, folderActionMode, setFolderActionMode, folderRename, setFolderRename,
+  } = useGalleryActionState();
   const [folderDragVisual, setFolderDragVisual] = useState<{
     key: string;
     x: number;
@@ -379,26 +307,18 @@ export default function App() {
   useEffect(() => observeGalleryMediaResources(), []);
   // One viewer-owned listener; no parallel listener in App.
   usePauseHiddenViewerVideo(viewerVideoRefs);
-  const [googleStatus, setGoogleStatus] = useState<GoogleStatus | null>(null);
-  const [googleAccounts, setGoogleAccounts] = useState<GoogleAccount[]>([]);
-  const [drimeQuota, setDrimeQuota] = useState<DrimeQuota|null>(null);
-  const [driveSyncing, setDriveSyncing] = useState(false);
-  const [driveSyncText, setDriveSyncText] = useState('');
-  const [folders, setFolders] = useState<FolderRecord[]>([]);
-  const [mediaItems, setMediaItems] = useState<MediaRecord[]>([]);
-  const [currentFolderKey, setCurrentFolderKey] = useState<string | null>(null);
-  const [showPlusMenu, setShowPlusMenu] = useState(false);
-  const [showAudioLibrary, setShowAudioLibrary] = useState(false);
-  const [showBooks, setShowBooks] = useState(false);
-  const [bookRoute, setBookRoute] = useState<'library' | 'editor' | 'reader'>('library');
-  const [bookId, setBookId] = useState<string | null>(null);
-  const [audioFolderKey, setAudioFolderKey] = useState<string | null>(null);
-  const [audioMenuOpen, setAudioMenuOpen] = useState(false);
-  const [audioCreateOpen, setAudioCreateOpen] = useState(false);
-  const [audioFolderActionKey, setAudioFolderActionKey] = useState<string | null>(null);
-  // Deleting a virtual AUDIO folder must never reopen it via Android/PWA Back.
-  const deletedAudioFolderFallbacksRef = useRef<Map<string, string | null>>(new Map());
-  const [showCreateFolder, setShowCreateFolder] = useState(false);
+  const {
+    googleStatus, setGoogleStatus, googleAccounts, setGoogleAccounts, drimeQuota,
+    setDrimeQuota, driveSyncing, setDriveSyncing, driveSyncText, setDriveSyncText,
+    folders, setFolders, mediaItems, setMediaItems,
+  } = useCloudLibraryState();
+  const {
+    currentFolderKey, setCurrentFolderKey, showPlusMenu, setShowPlusMenu, showAudioLibrary,
+    setShowAudioLibrary, showBooks, setShowBooks, bookRoute, setBookRoute,
+    bookId, setBookId, audioFolderKey, setAudioFolderKey, audioMenuOpen,
+    setAudioMenuOpen, audioCreateOpen, setAudioCreateOpen, audioFolderActionKey, setAudioFolderActionKey,
+    deletedAudioFolderFallbacksRef, showCreateFolder, setShowCreateFolder,
+  } = useLibraryNavigationState();
   const [newFolderName, setNewFolderName] = useState('');
   const [creatingFolder, setCreatingFolder] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -467,7 +387,9 @@ export default function App() {
   const folderDragFrameRef = useRef<number | null>(null);
   const folderDragPendingPointRef = useRef<{ x: number; y: number } | null>(null);
   const suppressFolderClickRef = useRef<string | null>(null);
-  const navigationHistoryReadyRef = useRef(false);
+  const {
+    navigationHistoryReadyRef,
+  } = useNavigationHistoryState();
   const oauthAutoSyncStartedRef = useRef(false);
   const foregroundSyncBaselineRef = useRef<DriveBaselineEntry|null>(null);
   const foregroundSyncLastAttemptRef = useRef(0);
@@ -477,17 +399,9 @@ export default function App() {
   const quotaRefreshInFlightRef = useRef(false);
   const quotaLastRefreshRef = useRef(0);
   const nativeUploadProgressRef = useRef<{ current: number; completed: boolean } | null>(null);
-  // Native progress/completion and remote invalidations share ONE automatic
-  // catalog refresh owner. Keep the lock across effect re-subscriptions.
-  const catalogNotificationRef = useRef<{
-    request: (() => void) | null; pending: boolean; pendingFresh: boolean; busy: boolean; lastAttempt: number;
-  }>({ request: null, pending: false, pendingFresh: false, busy: false, lastAttempt: 0 });
-  const requestUploadCatalogRefresh = useCallback(async () => {
-    const owner = catalogNotificationRef.current;
-    owner.pending = true;
-    owner.pendingFresh = true;
-    owner.request?.();
-  }, []);
+  const {
+    catalogNotificationRef, requestUploadCatalogRefresh,
+  } = useCatalogNotificationState();
 
   // Preserve the one document-level drag scroll guard in its gallery owner.
   useDragTouchGuard(folderDragRef, mediaDragRef, folderLongPressStartRef, {
@@ -919,591 +833,46 @@ export default function App() {
       quotaRefreshInFlightRef, quotaLastRefreshRef, setGoogleAccounts,
     }), []);
 
-  const loadPrivateData = useCallback(async (recoverNativeView = false) => {
-    const readVersion = ++privateDataReadVersionRef.current;
-    const isLatestRead = () => readVersion === privateDataReadVersionRef.current;
-    const visibleRecords = (records: MediaRecord[]) =>
-      records.filter((item) => !mediaTrashPendingRef.current.has(item.key));
-    // This is the ONLY failure recovery path. It reads an already opted-in
-    // device snapshot without authorizing a new online catalog revision.
-    // No four-endpoint reconstruction, no mutation of local catalog receipts.
-    const restoreOfflineView = async (): Promise<void> => {
-      // A failed refresh is not a session revocation. Preserve the last
-      // authenticated live view and decoded bytes while connectivity remains.
-      // Explicit 401/403 and logout still revoke the proof below.
-      if (!isLatestRead()) return;
-      // A catalog failure is never evidence that the network is down.
-      setCatalogRecovery(true);
-      if(!navigator.onLine)setOfflineMode(true);
-      if (navigator.onLine && confirmedOnlineCatalogRef.current) return;
-      // Retain the authenticated index and existing read-only safeguards.
-      if(navigator.onLine && onlineStartupIndexRef.current)return;
-      const cached = await loadOfflineCatalog<
-        OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
-      >().catch(() => null);
-      if (!cached || !hasReadableCatalogShape(cached) || !isLatestRead() || (navigator.onLine && confirmedOnlineCatalogRef.current)) return;
-      catalogProofRef.current = null;
-      confirmedOnlineCatalogRef.current=false;
-      setOnlineCatalogVerified(null);
-      clearDrimeSessionThumbnails();
-      clearThumbnailManifest();
-      if(!navigator.onLine)setOfflineMode(true);
-      setGoogleStatus(cached.google);
-      setGoogleAccounts(cached.accounts);
-      setFolders(current => current.length ? current : cached.folders);
-      setMediaItems(current => current.length ? current : visibleRecords(cached.items));
-    };
-    // Pause expensive reads, but do not treat a delayed quota error as proof
-    // of unavailability until tomorrow. Keep the local catalogue readable.
-    if (Date.now() < cloudQuotaUntilRef.current) {
-      if(isLatestRead())setOfflineConnectionInfo('Catálogo: límite diario de Cloudflare SQL · se conserva la última vista verificada.');
-      await restoreOfflineView();
-      return null;
-    }
-    // Use the saved version only with its corresponding verified local
-    // snapshot. A 304 response then needs no account/folder/media scans.
-    const localCatalog = liveCatalogRef.current ?? await loadOfflineCatalogVersion<
-      OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
-    >().catch(() => null);
-    // A newer read or logout may have superseded the local disk wait.
-    if (!isLatestRead()) return null;
-    // A legacy/unverified snapshot must request a fresh full response instead
-    // of using 304 to perpetuate a potentially incomplete private catalog.
-    const verifiedLocalCatalog = localCatalog &&
-      hasVerifiedBootstrapCatalog(localCatalog.data, localCatalog.etag) ? localCatalog : null;
-    const controller = new AbortController();
-    const deadline = Date.now() + 30_000;
-    let timeout: number | undefined;
-    const savedProof = catalogProofRef.current;
-    const baseProof = savedProof && verifiedLocalCatalog &&
-      savedProof.data === verifiedLocalCatalog.data && savedProof.etag === verifiedLocalCatalog.etag
-      ? savedProof.proof : null;
-    const requestBootstrap = async (incremental: boolean) => {
-      if (!isLatestRead() || controller.signal.aborted || Date.now() >= deadline) return null;
-      window.clearTimeout(timeout);
-      // Keep the original fast header deadline. A successful response can
-      // finish transferring its body on a congested connection, within the
-      // same absolute budget (including the existing single delta fallback).
-      timeout = window.setTimeout(() => controller.abort(), Math.min(9000, deadline - Date.now()));
-      recordCloudActivity('bootstrapRequests');
-      const headers = incremental ? {
-        ...catalogVersionRequestHeaders(verifiedLocalCatalog?.etag),
-        'X-HN-Catalog-Delta': '1',
-        'X-HN-Catalog-Folders': '1',
-        'X-HN-Catalog-Large': '1',
-        ...(baseProof ? { 'X-HN-Catalog-Snapshot-Proof': baseProof } : {}),
-      } : {};
-      if (!incremental || !verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapWithoutEtag');
-      return fetch('/api/bootstrap', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers,
-        signal: controller.signal,
-      }).then(response => {
-        if (response.ok && !controller.signal.aborted) {
-          window.clearTimeout(timeout);
-          timeout = window.setTimeout(() => controller.abort(), Math.max(0, deadline - Date.now()));
-        }
-        return response;
-      }).catch((error: unknown) => {
-        const kind = controller.signal.aborted ? 'tiempo de espera del servidor agotado' :
-          error instanceof Error ? error.name : 'error de red';
-        if (isLatestRead()) setOfflineConnectionInfo('Catálogo: sin respuesta · ' + kind);
-        return null;
-      });
-    };
-    const { negotiateCatalogBootstrap } = await import('../services/catalog-delta-merge');
-    const negotiated = await negotiateCatalogBootstrap(
-      verifiedLocalCatalog, baseProof, requestBootstrap, isLatestRead,
-      event => recordCloudActivity(event === 'deltaAccepted' ? 'bootstrapDeltaResponse' : 'bootstrapDeltaRejected'),
-    ).finally(() => window.clearTimeout(timeout));
-    const bootstrapResponse = negotiated.response;
-    // Report response outcomes, not SQL cost per response.
-    if (!bootstrapResponse) recordCloudActivity('bootstrapFailed');
-    else if (bootstrapResponse.status === 304) recordCloudActivity('bootstrapNotModified');
-    else if (bootstrapResponse.ok) {
-      if (!negotiated.usedDelta) {
-        recordCloudActivity('bootstrapFullResponse');
-        const responseEtag = bootstrapResponse.headers.get('etag');
-        if (!responseEtag) recordCloudActivity('bootstrapFullMissingResponseEtag');
-        else if (verifiedLocalCatalog?.etag === responseEtag) recordCloudActivity('bootstrapFullMatchingEtag');
-        else if (verifiedLocalCatalog?.etag) recordCloudActivity('bootstrapFullChangedEtag');
-      }
-    }
-    else recordCloudActivity('bootstrapFailed');
-    if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {
-      // A superseded 304 is not proof for the *current* offline sync.
-      // Ignore it for UI AND for the caller that may start media downloads.
-      if (!isLatestRead()) return null;
-      confirmedOnlineCatalogRef.current=true;
-      onlineStartupIndexRef.current=false;
-      if(verifiedLocalCatalog.etag && onlineStartupSavedEtagRef.current!==verifiedLocalCatalog.etag){
-        offlineCatalogSaveRef.current=offlineCatalogSaveRef.current.catch(()=>undefined)
-          .then(()=>persistStartupIndex(verifiedLocalCatalog.data,verifiedLocalCatalog.etag,baseProof??undefined)).catch(()=>undefined);
-      }
-      setOnlineCatalogVerified(new Map(verifiedLocalCatalog.data.items.map(item => [item.key, item])));
-      setOfflineConnectionInfo('');
-      setCatalogRecovery(false);
-      if(navigator.onLine)setOfflineMode(false);
-      setGoogleStatus(verifiedLocalCatalog.data.google);
-      setGoogleAccounts(verifiedLocalCatalog.data.accounts);
-      // A native offline screen may hold nonempty, stale lists. The verified
-      // snapshot, including an empty folder list, is authoritative on recovery.
-      // Normal online 304s retain optimistic UI while mutations are in flight.
-      liveCatalogRef.current = verifiedLocalCatalog;
-      if (recoverNativeView) {
-        setFolders(current => retainUnchangedCatalogRecords(current, verifiedLocalCatalog.data.folders));
-        setMediaItems(current => retainUnchangedCatalogRecords(current, visibleRecords(verifiedLocalCatalog.data.items)));
-      } else {
-        setFolders((current) => current.length ? current : verifiedLocalCatalog.data.folders);
-        setMediaItems((current) => current.length ? current : visibleRecords(verifiedLocalCatalog.data.items));
-      }
-      return verifiedLocalCatalog.data.items;
-    }
-    if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {
-      // A real authorization refusal cannot be reinterpreted as offline
-      // consent. Keep private bytes untouched, but revoke their display gate.
-      if (isLatestRead()) {
-        confirmedOnlineCatalogRef.current=false;
-        setOnlineCatalogVerified(null);
-        clearStartupIndex();
-        setFileSessionConfirmed(false);
-        clearDrimeSessionThumbnails();
-        clearThumbnailManifest();
-        liveCatalogRef.current = null; catalogProofRef.current = null;
-        setCatalogRecovery(false);
-        setOfflineMode(!navigator.onLine);
-        setAuth(current=>current?{...current,authenticated:false}:current);
-        setMediaItems([]);
-        setFolders([]);
-        setGoogleAccounts([]);
-        setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + ' · sesión no autorizada.');
-      }
-      return null;
-    }
-    if (bootstrapResponse && !bootstrapResponse.ok && isLatestRead()) {
-      const detail = await bootstrapResponse.clone().json().catch(() => null) as
-        BootstrapFailureDetail | null;
-      if (!isLatestRead()) return null;
-      setOfflineConnectionInfo(describeBootstrapFailure(bootstrapResponse.status, detail));
-      if (detail?.error === 'bootstrap_storage_read_failed' && detail.reason === 'daily_quota') {
-        const reset = nextCloudQuotaProbeUtc(new Date());
-        cloudQuotaUntilRef.current = reset;
-        try { window.localStorage.setItem('hn-cloud-quota-until', String(reset)); } catch { /* optional */ }
-        await restoreOfflineView();
-        // Do not retry older catalog endpoints: they hit the same exhausted
-        // SQLite quota and amplify daily read usage.
-        return null;
-      }
-    }
+  const {
+    loadPrivateData, loadAutomaticPrivateData,
+  } = useCatalogReadCoordinator({
+    automaticCatalogReadRef, catalogProofRef, clearStartupIndex, cloudQuotaUntilRef, confirmedOnlineCatalogRef,
+    liveCatalogRef, mediaTrashPendingRef, offlineCatalogSaveRef, onlineStartupIndexRef, onlineStartupSavedEtagRef,
+    persistStartupIndex, privateDataReadVersionRef, setAuth, setCatalogRecovery, setFileSessionConfirmed,
+    setFolders, setGoogleAccounts, setGoogleStatus, setMediaItems, setOfflineConnectionInfo,
+    setOfflineMode, setOnlineCatalogVerified,
+  });
+  useCloudHistory({
+    actionMedia, aiExpandedModule, aiReviewDetail, audioCreateOpen, audioFolderActionKey,
+    audioFolderKey, audioMenuOpen, auth, currentFolderKey, deleteMediaKeys,
+    deletedAudioFolderFallbacksRef, folderAction, folders, mediaItems, navigationHistoryReadyRef,
+    selectedMedia, selectedMediaKeys, setActionMedia, setAiExpandedModule, setAiReviewDetail,
+    setAiReviewSelectedKeys, setAudioCreateOpen, setAudioFolderActionKey, setAudioFolderKey, setAudioMenuOpen,
+    setBookId, setBookRoute, setCurrentFolderKey, setDeleteMediaKeys, setFolderAction,
+    setFolderActionMode, setGallerySearch, setSelectedMedia, setSelectedMediaKeys, setShowAiPanel,
+    setShowAudioLibrary, setShowBooks, setShowCreateFolder, setShowDuplicates, setShowGalleryMenu,
+    setShowGallerySearch, setShowInstallHelp, setShowMoveMedia, setShowPlusMenu, setShowSemanticSearch,
+    setShowStorageInfo, setShowTrash, setShowTrashViewMenu, setTrashDeleteKeys, setTrashSelectedKeys,
+    setTrashViewerKey, setViewerControlsVisible, setViewerDuration, setViewerIndex, setViewerPhotoZoom,
+    setViewerPlaying, setViewerTime, showAiPanel, showAudioLibrary, showBooks,
+    showCreateFolder, showDuplicates, showGalleryMenu, showGallerySearch, showInstallHelp,
+    showMoveMedia, showPlusMenu, showSemanticSearch, showStorageInfo, showTrash,
+    showTrashViewMenu, trashDeleteKeys, trashSelectedKeys, trashViewerKey, viewerIndex,
+    viewerScrollTimerRef, viewerSettledIndexRef, viewerVideoRefs,
+  });
 
-    if (bootstrapResponse?.ok) {
-      const payload: unknown = negotiated.payload;
-      const responseEtag = bootstrapResponse.headers.get('etag');
-      if (!hasVerifiedBootstrapCatalog(payload, responseEtag)) {
-        // A 200 with broken/missing proof must NOT overwrite UI or IndexedDB.
-        // Use the last authorized local snapshot if the page has no live list.
-        if (isLatestRead()) {
-          setOfflineConnectionInfo(controller.signal.aborted
-            ? 'Catálogo: descarga agotó el tiempo de espera; se conservan las fotos guardadas.'
-            : payload === null
-              ? 'Catálogo: descarga interrumpida o JSON inválido; se conservan las fotos guardadas.'
-              : 'Catálogo: respuesta incompleta; se conservan las fotos guardadas.');
-          await restoreOfflineView();
-        }
-        return null;
-      }
-      const data = payload as {
-        google: GoogleStatus;
-        accounts: GoogleAccount[];
-        folders: FolderRecord[];
-        items: MediaRecord[];
-      };
-
-      // A completed but superseded 200 must never enter offline synchronization.
-      if (!isLatestRead()) return null;
-      cloudQuotaUntilRef.current = 0;
-      try { window.localStorage.removeItem('hn-cloud-quota-until'); } catch { /* optional */ }
-      setOfflineConnectionInfo('');
-      setCatalogRecovery(false);
-      if(navigator.onLine)setOfflineMode(false);
-      confirmedOnlineCatalogRef.current=true;
-      onlineStartupIndexRef.current=false;
-      setOnlineCatalogVerified(new Map(data.items.map(item => [item.key, item])));
-      liveCatalogRef.current = { data, etag: responseEtag };
-      catalogProofRef.current = negotiated.snapshotProof && responseEtag
-        ? { data, etag: responseEtag, proof: negotiated.snapshotProof } : null;
-      setGoogleStatus(data.google);
-      setGoogleAccounts(data.accounts);
-      setFolders((current) => retainUnchangedCatalogRecords(current, data.folders));
-      setMediaItems((current) => retainUnchangedCatalogRecords(current, visibleRecords(data.items)));
-      offlineCatalogSaveRef.current = offlineCatalogSaveRef.current
-        .catch(() => undefined)
-        .then(()=>persistStartupIndex(data,responseEtag,negotiated.snapshotProof??undefined).catch(()=>undefined))
-        .then(() => saveOfflineCatalog(
-          data, bootstrapResponse.headers.get('etag') ?? undefined,
-          () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
-        ))
-        .catch(error => {
-          if (error instanceof Error && error.message === 'native_catalog_unconfirmed')
-            setOfflineConnectionInfo('El catálogo sin conexión de Android quedó pendiente. Reintenta Sincronizar.');
-        });
-      return data.items;
-    }
-
-    // The only failure path is read-only recovery from the existing opted-in
-    // private snapshot. Four independent legacy endpoints cannot certify one
-    // atomic catalog revision and must never repopulate the live gallery.
-    if (bootstrapResponse?.status === 304 && !verifiedLocalCatalog) {
-      if (isLatestRead()) {
-        setOfflineConnectionInfo('Catálogo: HTTP 304 sin copia verificada; se conservan las fotos guardadas.');
-      }
-    }
-    await restoreOfflineView();
-    return null;
-  }, []);
-
-  // Share only currently running routine automatic reads, not manual reads,
-  // recovery, writes or push invalidations. A version change breaks sharing.
-  const loadAutomaticPrivateData = useCallback(() => {
-    const pending=automaticCatalogReadRef.current;
-    if(pending && pending.version===privateDataReadVersionRef.current) return pending.task;
-    const task=loadPrivateData();
-    const entry={version:privateDataReadVersionRef.current,task};
-    automaticCatalogReadRef.current=entry;
-    void task.finally(()=>{
-      if(automaticCatalogReadRef.current===entry)automaticCatalogReadRef.current=null;
-    }).catch(()=>undefined);
-    return task;
-  }, [loadPrivateData]);
-
-  useEffect(() => {
-    if (!auth?.authenticated || navigationHistoryReadyRef.current) return;
-
-    const initialFolderKey = currentFolderKey;
-    if (initialFolderKey && !folders.some((folder) => folder.key === initialFolderKey)) {
-      return;
-    }
-
-    const chain = buildFolderNavigationChain(initialFolderKey, folders);
-
-    window.history.replaceState(
-      buildInitialCloudHistoryState(window.history.state),
-      '',
-      window.location.href,
-    );
-
-    chain.forEach((folderKey) => {
-      window.history.pushState(
-        {
-          ...(window.history.state ?? {}),
-          hnFolder: folderKey,
-        },
-        '',
-        window.location.href,
-      );
-    });
-
-    navigationHistoryReadyRef.current = true;
-  }, [auth?.authenticated, folders, currentFolderKey]);
-
-  useEffect(() => {
-    const handleCloudBack = (event: PopStateEvent) => {
-      let state = (event.state ?? {}) as Record<string, unknown>;
-      // Repair old history entries after AUDIO folder deletion without a new
-      // listener or redirects. Only AUDIO state is changed; gallery is untouched.
-      if (state.hnAudio === true && typeof state.hnAudioFolderKey === 'string'
-        && deletedAudioFolderFallbacksRef.current.has(state.hnAudioFolderKey)) {
-        state = {
-          ...state,
-          hnAudioFolderKey: deletedAudioFolderFallbacksRef.current.get(state.hnAudioFolderKey) ?? null,
-          hnAudioFolderActionKey: null,
-          hnAudioPlus: false,
-          hnAudioCreate: false,
-        };
-        window.history.replaceState(state, '', window.location.href);
-      }
-      const targetFolderKey = typeof state.hnFolder === 'string' ? state.hnFolder : null;
-
-      // Temporary screens sometimes close directly after moving, organizing or
-      // selecting files, leaving a stale pushState entry behind. Android Back
-      // must NOT replay invisible actions in the same folder. If no overlay is
-      // actually open, skip those entries until a different folder (or the
-      // previous real browser page) is reached.
-      const hasVisibleHistoryLayer = Boolean(
-        viewerIndex !== null ||
-        selectedMediaKeys.length ||
-        selectedMedia ||
-        actionMedia ||
-        folderAction ||
-        showStorageInfo ||
-        showAudioLibrary ||
-        showBooks ||
-        showTrash ||
-        showDuplicates ||
-        trashViewerKey ||
-        trashSelectedKeys.length ||
-        showTrashViewMenu ||
-        trashDeleteKeys?.length ||
-        showAiPanel ||
-        showSemanticSearch ||
-        aiExpandedModule ||
-        aiReviewDetail ||
-        showCreateFolder ||
-        showInstallHelp ||
-        showMoveMedia ||
-        deleteMediaKeys?.length ||
-        showPlusMenu ||
-        showGallerySearch ||
-        showGalleryMenu
-      );
-      if (shouldSkipStaleHistoryEntry({
-        historyReady: navigationHistoryReadyRef.current,
-        destination: state,
-        targetFolderKey, currentFolderKey, hasVisibleHistoryLayer,
-      })) {
-        window.history.back();
-        return;
-      }
-
-      // The gallery and its fullscreen viewer share the SAME popstate owner.
-      // Android WebView Back, browser Back and iPhone PWA Back all pass through
-      // this handler; a nested layer retaining hnViewer does not close media.
-      if (shouldCloseViewerOnHistoryChange(viewerIndex !== null, state)) {
-        Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
-        setViewerIndex(null);
-        setViewerPlaying(false);
-        setViewerTime(0);
-        setViewerDuration(0);
-        setViewerControlsVisible(true);
-        setViewerPhotoZoom(1);
-        viewerSettledIndexRef.current = null;
-        if (viewerScrollTimerRef.current !== null) {
-          window.clearTimeout(viewerScrollTimerRef.current);
-          viewerScrollTimerRef.current = null;
-        }
-      }
-
-      const layers = projectCloudHistoryLayers(state, selectedMediaKeys.length);
-      setCurrentFolderKey(targetFolderKey);
-      setGallerySearch('');
-      setShowGallerySearch(layers.gallerySearchOpen);
-      setShowGalleryMenu(layers.galleryMenuOpen);
-      setShowPlusMenu(layers.plusMenuOpen);
-
-      if (layers.clearPlusOnSelectionExit) {
-        window.history.replaceState(
-          {
-            ...state,
-            hnPlus: false,
-          },
-          '',
-          window.location.href,
-        );
-      }
-
-      setShowStorageInfo(layers.profileOpen);
-      setShowAudioLibrary(layers.audioOpen);
-      setShowBooks(state.hnBooks === true);
-      setBookRoute(state.hnBooksMode === 'editor' || state.hnBooksMode === 'reader' ? state.hnBooksMode : 'library');
-      setBookId(typeof state.hnBooksId === 'string' ? state.hnBooksId : null);
-      setAudioFolderKey(layers.audioFolderKey);
-      setAudioMenuOpen(layers.audioMenuOpen);
-      setAudioCreateOpen(layers.audioCreateOpen);
-      setAudioFolderActionKey(layers.audioFolderActionKey);
-      setShowTrash(layers.trashOpen);
-      setShowDuplicates(layers.duplicatesOpen);
-      setTrashViewerKey(layers.trashViewerKey);
-      if (layers.clearTrashSelection) setTrashSelectedKeys([]);
-      setShowTrashViewMenu(layers.trashMenuOpen);
-      if (layers.clearTrashDelete) setTrashDeleteKeys(null);
-      setShowAiPanel(layers.aiOpen);
-      setShowSemanticSearch(layers.semanticOpen);
-      setAiExpandedModule(layers.aiModule);
-      if (layers.clearAiReview) {
-        setAiReviewDetail(null);
-        setAiReviewSelectedKeys([]);
-      }
-      setShowCreateFolder(layers.createFolderOpen);
-      setShowInstallHelp(layers.installHelpOpen);
-      setShowMoveMedia(layers.moveMediaOpen);
-
-      if (layers.clearDeleteConfirm) {
-        setDeleteMediaKeys(null);
-      }
-
-      if (layers.clearMediaSelection) {
-        setSelectedMediaKeys([]);
-      }
-
-      setSelectedMedia(
-        layers.mediaDetailsKey
-          ? mediaItems.find((item) => item.key === layers.mediaDetailsKey) ?? null
-          : null,
-      );
-
-      setFolderAction(
-        layers.folderActionKey
-          ? folders.find((folder) => folder.key === layers.folderActionKey) ?? null
-          : null,
-      );
-
-      if (!layers.folderActionKey) {
-        setFolderActionMode('details');
-      }
-
-      setActionMedia(null);
-    };
-
-    window.addEventListener('popstate', handleCloudBack);
-    return () => window.removeEventListener('popstate', handleCloudBack);
-  }, [
-    folders, mediaItems, currentFolderKey, viewerIndex,
-    selectedMediaKeys.length, selectedMedia?.key, actionMedia?.key,
-    folderAction?.key, showStorageInfo, showAudioLibrary, showBooks, audioFolderKey, audioMenuOpen, audioCreateOpen, audioFolderActionKey, showTrash, showDuplicates,
-    trashViewerKey, trashSelectedKeys.length, showTrashViewMenu,
-    trashDeleteKeys?.length, showAiPanel, showSemanticSearch, aiExpandedModule,
-    aiReviewDetail?.id, showCreateFolder, showInstallHelp,
-    showMoveMedia, deleteMediaKeys?.length, showPlusMenu,
-    showGallerySearch, showGalleryMenu,
-  ]);
-
-  useEffect(() => {
-    if (!showStorageInfo || window.history.state?.hnProfile === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnProfile: true },
-      '',
-      window.location.href,
-    );
-  }, [showStorageInfo]);
-
-  // Reuse the sole App history owner for Android and PWA Back.
-  useEffect(() => {
-    if (!showAudioLibrary || window.history.state?.hnAudio === true) return;
-    window.history.pushState(
-      {
-        ...(window.history.state ?? {}),
-        hnAudio: true,
-        hnAudioFolderKey: null,
-        hnAudioPlus: false,
-        hnAudioCreate: false,
-      },
-      '',
-      window.location.href,
-    );
-  }, [showAudioLibrary]);
-
-  // Nested AUDIO layers use the same sole App popstate owner as Álbumes.
-  useEffect(() => {
-    if (!showAudioLibrary || !audioMenuOpen || window.history.state?.hnAudioPlus === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAudio: true, hnAudioPlus: true },
-      '', window.location.href,
-    );
-  }, [showAudioLibrary, audioMenuOpen]);
-
-  useEffect(() => {
-    if (!showAudioLibrary || !audioCreateOpen || window.history.state?.hnAudioCreate === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAudio: true, hnAudioCreate: true },
-      '', window.location.href,
-    );
-  }, [showAudioLibrary, audioCreateOpen]);
-
-  useEffect(() => {
-    if (!showTrash || window.history.state?.hnTrash === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrash: true },
-      '',
-      window.location.href,
-    );
-  }, [showTrash]);
-
-  useEffect(() => {
-    if (!showDuplicates || window.history.state?.hnDuplicates === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnDuplicates: true },
-      '',
-      window.location.href,
-    );
-  }, [showDuplicates]);
+  usePrimaryPanelHistory({
+    audioCreateOpen, audioMenuOpen, showAudioLibrary, showDuplicates, showStorageInfo,
+    showTrash,
+  });
 
   // Explicit analysis only; leaving either review surface aborts pending requests.
   useEffect(() => () => duplicateScanInFlightRef.current?.abort(), [showDuplicates, showAiPanel]);
 
-  useEffect(() => {
-    if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashViewerKey: trashViewerKey },
-      '',
-      window.location.href,
-    );
-  }, [trashViewerKey]);
-
-  useEffect(() => {
-    if (!trashSelectedKeys.length || window.history.state?.hnTrashSelection === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashSelection: true },
-      '',
-      window.location.href,
-    );
-  }, [trashSelectedKeys.length]);
-
-  useEffect(() => {
-    if (!showTrashViewMenu || window.history.state?.hnTrashViewMenu === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashViewMenu: true },
-      '',
-      window.location.href,
-    );
-  }, [showTrashViewMenu]);
-
-  useEffect(() => {
-    if (!trashDeleteKeys?.length || window.history.state?.hnTrashDelete === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashDelete: true },
-      '',
-      window.location.href,
-    );
-  }, [trashDeleteKeys?.length]);
-
-  useEffect(() => {
-    if (!showAiPanel || window.history.state?.hnAi === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAi: true },
-      '',
-      window.location.href,
-    );
-  }, [showAiPanel]);
-
-  // Android's native Back gesture returns from semantic search to the AI hub.
-  // The semantic layer must have its own history entry, just like other panels.
-  useEffect(() => {
-    if (!showAiPanel || !showSemanticSearch || window.history.state?.hnSemantic === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAi: true, hnSemantic: true },
-      '',
-      window.location.href,
-    );
-  }, [showAiPanel, showSemanticSearch]);
-
-  useEffect(() => {
-    if (!showAiPanel || !aiExpandedModule || window.history.state?.hnAiModule === aiExpandedModule) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAi: true, hnAiModule: aiExpandedModule },
-      '',
-      window.location.href,
-    );
-  }, [showAiPanel, aiExpandedModule]);
-
-  useEffect(() => {
-    if (!aiReviewDetail || window.history.state?.hnAiReview === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAiReview: true },
-      '',
-      window.location.href,
-    );
-  }, [aiReviewDetail?.id, aiReviewDetail?.kind]);
+  useReviewHistory({
+    aiExpandedModule, aiReviewDetail, showAiPanel, showSemanticSearch, showTrashViewMenu,
+    trashDeleteKeys, trashSelectedKeys, trashViewerKey,
+  });
 
   useEffect(() => {
     if (!aiReviewSelectedKeys.length) return;
@@ -1554,112 +923,10 @@ export default function App() {
   // existing explicit analysis buttons, and the full "Analizar todo" action.
   // Never download thumbnails on a foreground timer or during gallery browsing.
 
-  useEffect(() => {
-    if (!showCreateFolder || window.history.state?.hnCreateFolder === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnCreateFolder: true },
-      '',
-      window.location.href,
-    );
-  }, [showCreateFolder]);
-
-  useEffect(() => {
-    if (!showInstallHelp || window.history.state?.hnInstallHelp === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnInstallHelp: true },
-      '',
-      window.location.href,
-    );
-  }, [showInstallHelp]);
-
-  useEffect(() => {
-    if (!selectedMedia || window.history.state?.hnMediaDetailsKey === selectedMedia.key) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnMediaDetailsKey: selectedMedia.key },
-      '',
-      window.location.href,
-    );
-  }, [selectedMedia?.key]);
-
-  useEffect(() => {
-    if (!folderAction || window.history.state?.hnFolderActionKey === folderAction.key) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnFolderActionKey: folderAction.key },
-      '',
-      window.location.href,
-    );
-  }, [folderAction?.key]);
-
-  useEffect(() => {
-    if (!showMoveMedia || window.history.state?.hnMoveMedia === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnMoveMedia: true },
-      '',
-      window.location.href,
-    );
-  }, [showMoveMedia]);
-
-  useEffect(() => {
-    if (!deleteMediaKeys?.length || window.history.state?.hnDeleteConfirm === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnDeleteConfirm: true },
-      '',
-      window.location.href,
-    );
-  }, [deleteMediaKeys?.length]);
-
-  useEffect(() => {
-    if (!selectedMediaKeys.length || window.history.state?.hnSelection === true) return;
-
-    const currentState = (window.history.state ?? {}) as Record<string, unknown>;
-    if (currentState.hnPlus === true && !showPlusMenu) {
-      window.history.replaceState(
-        {
-          ...currentState,
-          hnPlus: false,
-        },
-        '',
-        window.location.href,
-      );
-    }
-
-    window.history.pushState(
-      {
-        ...(window.history.state ?? {}),
-        hnSelection: true,
-        hnPlus: false,
-      },
-      '',
-      window.location.href,
-    );
-  }, [selectedMediaKeys.length, showPlusMenu]);
-
-  useEffect(() => {
-    if (!showPlusMenu || window.history.state?.hnPlus === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnPlus: true },
-      '',
-      window.location.href,
-    );
-  }, [showPlusMenu]);
-
-  useEffect(() => {
-    if (!showGallerySearch || window.history.state?.hnSearch === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnSearch: true },
-      '',
-      window.location.href,
-    );
-  }, [showGallerySearch]);
-
-  useEffect(() => {
-    if (!showGalleryMenu || window.history.state?.hnGalleryMenu === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnGalleryMenu: true },
-      '',
-      window.location.href,
-    );
-  }, [showGalleryMenu]);
+  useGalleryLayerHistory({
+    deleteMediaKeys, folderAction, selectedMedia, selectedMediaKeys, showCreateFolder,
+    showGalleryMenu, showGallerySearch, showInstallHelp, showMoveMedia, showPlusMenu,
+  });
 
   useEffect(() => {
     let lastReported = '';
@@ -1683,201 +950,20 @@ export default function App() {
     };
   }, []);
 
-  useEffect(() => {
-    void (async () => {
-      // Begin the online session check before waiting on IndexedDB catalog
-      // hydration. Its result is consumed through the same existing auth
-      // gate; no thumbnail, profile or private API access is granted early.
-      const requestInitialSession = async (): Promise<AuthStatus> => {
-        const controller = new AbortController();
-        const timeout = window.setTimeout(() => controller.abort(), 9000);
-        try {
-          const response = await fetch('/api/auth/status', {
-            credentials: 'same-origin', signal: controller.signal,
-          });
-          if (!response.ok) throw Error('session_check_failed');
-          return await response.json() as AuthStatus;
-        } finally { window.clearTimeout(timeout); }
-      };
-      // Resolve rejection into a result so IndexedDB completion cannot
-      // produce an unhandled promise rejection before we consume the check.
-      const onlineSessionCheck = navigator.onLine
-        ? requestInitialSession().then(
-          status => ({ok: true as const, status}),
-          error => ({ok: false as const, error}),
-        ) : null;
-      // Read the online launch index concurrently with the session request.
-      const onlineIndexRead=navigator.onLine?loadOnlineStartupCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null):Promise.resolve(null);
-      // Render the already verified phone catalog IMMEDIATELY, whether
-      // Android reports Wi-Fi or not. Authentication is then checked silently.
-      // Nothing here downloads photos or turns on offline storage for opt-outs.
-      const previous = await loadOfflineCatalogVersion<
-        OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
-      >().catch(() => null);
-      const cached = previous?.data;
-      if (cached && hasReadableCatalogShape(cached)) {
-        liveCatalogRef.current = previous;
-        // The saved catalog is allowed only under the existing opt-in and
-        // authentication rules. Don't block the ONLINE first gallery paint
-        // on Offline settings or a scan of thousands of cache keys.
-        const offlinePrefsRead = offlineSettings().catch(() => null);
-        if (navigator.onLine) {
-          void offlinePrefsRead.then(prefs => { if (prefs) setOfflinePrefs(prefs); });
-        } else {
-          const prefs = await offlinePrefsRead;
-          if (prefs) setOfflinePrefs(prefs);
-        }
-        // Withhold online thumbnail requests while restoring an existing
-        // offline catalog; the server still must confirm session/canonical
-        // catalog before a local-first image can be exposed.
-        if (navigator.onLine) setAwaitingOnlineSession(true);
-        setAuth({ configured: true, authenticated: true });
-        setOfflineMode(!navigator.onLine);
-        setGoogleStatus(cached.google);
-        setGoogleAccounts(cached.accounts);
-        setFolders(cached.folders);
-        setMediaItems(cached.items);
-        if (!navigator.onLine) return;
-      }
-      // Only a confirmed live session can expose the separate online index.
-      const restoreOnlineStartupIndex=async()=>{
-        const saved=await onlineIndexRead;
-        const verifiedSaved=saved&&hasVerifiedBootstrapCatalog(saved.data,saved.etag)?saved:null;
-        onlineStartupSavedEtagRef.current=verifiedSaved?.etag??null;
-        const index=verifiedSaved?verifiedSaved:
-          previous&&hasVerifiedBootstrapCatalog(previous.data,previous.etag)?previous:null;
-        if(!navigator.onLine||!index)return;
-        setAwaitingOnlineSession(true);
-        setCatalogRecovery(true);
-        liveCatalogRef.current=index;
-        catalogProofRef.current=verifiedSaved===index&&verifiedSaved.etag&&verifiedSaved.snapshotProof
-          ? {data:index.data,etag:verifiedSaved.etag,proof:verifiedSaved.snapshotProof}:null;
-        onlineStartupIndexRef.current=true;
-        setOfflineMode(!navigator.onLine);
-        setGoogleStatus(index.data.google);
-        setGoogleAccounts(index.data.accounts);
-        setFolders(index.data.folders);
-        setMediaItems(index.data.items);
-      };
-      try {
-        const sessionCheck = await (onlineSessionCheck ?? requestInitialSession().then(
-          status => ({ok: true as const, status}),
-          error => ({ok: false as const, error}),
-        ));
-        if (!sessionCheck.ok) throw sessionCheck.error;
-        const status = sessionCheck.status;
+  useInitialCatalogSession({
+    auth, catalogProofRef, clearStartupIndex, confirmedOnlineCatalogRef, liveCatalogRef,
+    loadPrivateData, onlineStartupIndexRef, onlineStartupSavedEtagRef, setAuth, setAwaitingOnlineSession,
+    setCatalogRecovery, setFileSessionConfirmed, setFolders, setGoogleAccounts, setGoogleStatus,
+    setMediaItems, setOfflineMode, setOfflinePrefs, setOnlineCatalogVerified,
+  });
 
-        if (status.authenticated) {
-          await restoreOnlineStartupIndex();
-          setOfflineMode(!navigator.onLine);
-          setFileSessionConfirmed(true);
-          setAuth(status);
-          try { await loadPrivateData(); }
-          finally { setAwaitingOnlineSession(false); }
-          return;
-        }
-
-        if (window.HavanaNativeUploads?.isAvailable?.()) {
-          const token = window.localStorage.getItem('hn_trusted_device_token');
-
-          if (token) {
-            const trustedResponse = await fetch('/api/auth/device', {
-              method: 'POST',
-              credentials: 'same-origin',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify({ token }),
-            });
-
-            if (trustedResponse.ok) {
-              const trusted = await trustedResponse.json() as {
-                ok: boolean;
-                deviceToken?: string;
-              };
-
-              if (trusted.deviceToken) {
-                window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
-              }
-
-              await restoreOnlineStartupIndex();
-              setOfflineMode(!navigator.onLine);
-              setFileSessionConfirmed(true);
-              setAuth({ configured: true, authenticated: true });
-              try { await loadPrivateData(); }
-              finally { setAwaitingOnlineSession(false); }
-              return;
-            }
-
-            window.localStorage.removeItem('hn_trusted_device_token');
-          }
-        }
-
-        liveCatalogRef.current = null; catalogProofRef.current = null;
-        confirmedOnlineCatalogRef.current=false;
-        setOnlineCatalogVerified(null);
-        clearDrimeSessionThumbnails();
-        clearThumbnailManifest();
-        clearStartupIndex();
-        setFileSessionConfirmed(false);
-        setAwaitingOnlineSession(false);
-        setAuth(status);
-      } catch {
-        setAwaitingOnlineSession(false);
-        // Offline access is explicit opt-in on this device. Never override an
-        // authoritative unauthenticated server response with a local snapshot.
-        try {
-          const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>();
-          if (cached && hasReadableCatalogShape(cached)) {
-            setAuth({configured: true, authenticated: true});
-            setOfflineMode(true);
-            setGoogleStatus(cached.google);
-            setGoogleAccounts(cached.accounts);
-            setFolders(cached.folders);
-            setMediaItems(cached.items);
-            return;
-          }
-        } catch { /* Offline storage may not be available. */ }
-        setAuth({ configured: true, authenticated: false });
-      }
-    })();
-  }, [loadPrivateData]);
-
-  useEffect(() => {
-    try {
-      window.localStorage.removeItem('hn_current_folder');
-    } catch {
-      // Old persisted folder state is optional and can be ignored.
-    }
-  }, []);
-
-  useEffect(() => {
-    if (
-      currentFolderKey &&
-      folders.length > 0 &&
-      !folders.some((folder) => folder.key === currentFolderKey)
-    ) {
-      setCurrentFolderKey(null);
-    }
-  }, [folders, currentFolderKey]);
-
-  useEffect(() => {
-    setSelectedMediaKeys([]);
-    setShowMoveMedia(false);
-    setActionMedia(null);
-
-    clearMediaLongPress();
-    suppressMediaClickRef.current = null;
-
-    clearFolderLongPress();
-    if (folderDragRef.current) resetFolderDrag();
-    suppressFolderClickRef.current = null;
-    setFolderAction(null);
-    setFolderActionMode('details');
-  }, [currentFolderKey]);
-
-  // No gesture can outlive a change of screen.
-  useEffect(() => {
-    if (folderDragRef.current || folderLongPressStartRef.current) cancelFolderPointer();
-  }, [viewerIndex, showStorageInfo, showAudioLibrary, showBooks, showAiPanel, showDuplicates, auth?.authenticated]);
+  useNavigationCleanup({
+    auth, cancelFolderPointer, clearFolderLongPress, clearMediaLongPress, currentFolderKey,
+    folderDragRef, folderLongPressStartRef, folders, resetFolderDrag, setActionMedia,
+    setCurrentFolderKey, setFolderAction, setFolderActionMode, setSelectedMediaKeys, setShowMoveMedia,
+    showAiPanel, showAudioLibrary, showBooks, showDuplicates, showStorageInfo,
+    suppressFolderClickRef, suppressMediaClickRef, viewerIndex,
+  });
 
   useEffect(() => {
     // Opening the profile/SQL monitor must never scan the media catalog.
@@ -1973,75 +1059,18 @@ export default function App() {
     (offlineMode || navigator.onLine === false) && !(viewerMedia && navigator.onLine !== false && originalMediaContentUrl(viewerMedia).includes('?drimeId=')),
   );
   // Counts actual viewer transitions, independent of which tile opened it.
-  useEffect(() => {
-    if (!viewerMedia) return;
-    recordDiagnosticAction(viewerMedia.mimeType.startsWith('video/') ? 'openVideoWeb' : 'openPhoto');
-  }, [viewerMedia?.key]);
   const {
-    center: viewerWindowCenter,
-    start: viewerWindowStart,
-    end: viewerWindowEnd,
-  } = projectViewerWindow(viewerIndex, viewerWindowAnchor, visibleMedia.length);
-
-  // The existing carousel owns one 90ms timer and the same viewer state refs.
-  // No new effect or listener is added by delegating its scroll calculation.
-  const handleViewerCarouselScroll = createViewerCarouselScrollHandler({
-    visibleMedia, videoDurations, viewerWindowCenter,
-    viewerNeedsPositionRef, viewerScrollTimerRef, viewerSettledIndexRef,
-    viewerVideoRefs, setViewerWindowAnchor, setViewerIndex,
-    setViewerPlaying, setViewerTime, setViewerDuration,
-    setViewerControlsVisible, setViewerPhotoZoom,
-    onSwipe: () => recordDiagnosticAction('viewerSwipe'),
+    viewerWindowCenter, viewerWindowStart, viewerWindowEnd, handleViewerCarouselScroll,
+  } = useViewerCoordinator({
+    setViewerControlsVisible, setViewerDuration, setViewerIndex, setViewerPhotoZoom, setViewerPlaying,
+    setViewerTime, setViewerWindowAnchor, videoDurations, viewerCarouselRef, viewerIndex,
+    viewerMedia, viewerNeedsPositionRef, viewerPlaying, viewerScrollTimerRef, viewerSettledIndexRef,
+    viewerVideoRefs, viewerWindowAnchor, visibleMedia,
   });
 
-  useEffect(() => {
-    if (viewerIndex === null) {
-      setViewerWindowAnchor(null);
-      return;
-    }
-    setViewerControlsVisible(true);
-    setViewerPhotoZoom(1);
-  }, [viewerIndex]);
-
-  useViewerAutoHideControls(
-    viewerMedia?.key,
-    viewerMedia?.mimeType.startsWith('video/') === true,
-    viewerPlaying,
-    setViewerControlsVisible,
-  );
-
-  // The virtual viewer already mounts the preceding and next thumbnail.
-  // Avoid creating two more detached Image objects on every slide change.
-
-  useEffect(() => {
-    if (viewerIndex === null || !viewerNeedsPositionRef.current) return;
-
-    const frame = window.requestAnimationFrame(() => {
-      const carousel = viewerCarouselRef.current;
-      if (!carousel || !carousel.clientWidth) return;
-
-      viewerSettledIndexRef.current = viewerIndex;
-      carousel.scrollTo({
-        left: viewerIndex * carousel.clientWidth,
-        behavior: 'auto',
-      });
-
-      window.requestAnimationFrame(() => {
-        viewerNeedsPositionRef.current = false;
-      });
-    });
-
-    return () => window.cancelAnimationFrame(frame);
-  }, [viewerIndex]);
-
-  useEffect(() => {
-    if (!viewerMedia || window.history.state?.hnViewer === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnViewer: true },
-      '',
-      window.location.href,
-    );
-  }, [viewerMedia?.key]);
+  useViewerHistory({
+    viewerMedia,
+  });
 
   const oauthParams = new URLSearchParams(window.location.search);
   const oauthMessage = oauthParams.get('google');
@@ -2710,6 +1739,23 @@ export default function App() {
     if (!folderDragRef.current) clearFolderLongPress();
   }
 
+  const {
+    openFolderWithHistory, backFromFolder, closeHistoryLayer, closeAiExpandedModule, hidePlusMenuWithoutNavigation,
+    clearCurrentHistoryFlag, leaveHistoryLayersImmediately, closeFolderActionAfterSuccess,
+  } = createCloudNavigationActions({
+    currentFolderKey, navigationHistoryReadyRef, setAiExpandedModule, setCurrentFolderKey, setFolderAction,
+    setFolderActionMode, setGallerySearch, setShowGalleryMenu, setShowGallerySearch, setShowPlusMenu,
+  });
+  const {
+    openBooks, backBooks, closeBooksToAlbums, navigateBooks, openAudioFolderActions,
+    audioFolderDeleted, openAudioFolder, backAudio, toggleAudioMenu, requestAudioCreate,
+    backViewer,
+  } = createLibraryNavigationActions({
+    audioFolderKey, audioMenuOpen, closeHistoryLayer, deletedAudioFolderFallbacksRef, hidePlusMenuWithoutNavigation,
+    setAudioCreateOpen, setAudioFolderActionKey, setAudioFolderKey, setAudioMenuOpen, setBookId,
+    setBookRoute, setShowAudioLibrary, setShowBooks, setShowGalleryMenu, setShowGallerySearch,
+    setViewerIndex, viewerVideoRefs,
+  });
   const { renameFolderAction, moveFolderAction, deleteFolderAction } = createFolderActions({
     denyOfflineWrite, folderAction, folderRename, folders, mediaItems, currentFolderKey, privateDataReadVersionRef, setFolders, setMediaItems, setCurrentFolderKey, closeFolderActionAfterSuccess, flashGalleryMessage, loadPrivateData, loadTrashItems,
   });
@@ -3071,98 +2117,6 @@ export default function App() {
     }
   }
 
-  function openFolderWithHistory(folderKey: string | null) {
-    if (folderKey) recordDiagnosticAction('openFolder');
-    setGallerySearch('');
-    setShowGallerySearch(false);
-    setShowGalleryMenu(false);
-
-    if (navigationHistoryReadyRef.current) {
-      window.history.pushState(
-        buildFolderNavigationState(window.history.state, folderKey),
-        '',
-        window.location.href,
-      );
-    }
-
-    setCurrentFolderKey(folderKey);
-  }
-
-  function backFromFolder(fallbackParentKey: string | null) {
-    if (
-      navigationHistoryReadyRef.current &&
-      window.history.state?.hnFolder === currentFolderKey &&
-      window.history.length > 1
-    ) {
-      window.history.back();
-      return;
-    }
-
-    setCurrentFolderKey(fallbackParentKey);
-  }
-
-  function closeHistoryLayer(
-    marker: string,
-    fallback: () => void,
-  ) {
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-    if (shouldNavigateBackForLayer(state, marker)) {
-      window.history.back();
-      return;
-    }
-    fallback();
-  }
-
-  function closeAiExpandedModule() {
-    closeHistoryLayer('hnAiModule', () => setAiExpandedModule(null));
-  }
-
-  function hidePlusMenuWithoutNavigation() {
-    setShowPlusMenu(false);
-
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-    if (state.hnPlus === true) {
-      window.history.replaceState(
-        {
-          ...state,
-          hnPlus: false,
-        },
-        '',
-        window.location.href,
-      );
-    }
-  }
-
-  function clearCurrentHistoryFlag(marker: string) {
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-    const next = clearHistoryFlagState(state, marker);
-    if (!next) return;
-    window.history.replaceState(next, '', window.location.href);
-  }
-
-  function leaveHistoryLayersImmediately(markers: string[]) {
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-    const backDepth = activeHistoryLayerCount(state, markers);
-    if (backDepth > 0) {
-      window.history.go(-backDepth);
-      return;
-    }
-    window.history.replaceState(resetHistoryLayersState(state, markers), '', window.location.href);
-  }
-
-  function closeFolderActionAfterSuccess() {
-    const state = (window.history.state ?? {}) as Record<string, unknown>;
-
-    setFolderAction(null);
-    setFolderActionMode('details');
-
-    if (state.hnFolderActionKey) {
-      window.history.back();
-      return;
-    }
-
-    clearCurrentHistoryFlag('hnFolderActionKey');
-  }
 
   function authorizeFullDrive(account: GoogleAccount) {
     if (driveSyncing) return;
@@ -3178,134 +2132,13 @@ export default function App() {
     });
   }
 
-  // Drive alone owns the gesture-clock subscription; same effect position and ref.
-  useDriveInteractionActivity(lastUserInteractionRef);
-
-  const baselineScope=driveBaselineScope(googleAccounts);
-  useEffect(()=>{
-    if(!auth?.authenticated||!baselineScope){foregroundSyncBaselineRef.current=null;return;}
-    if(foregroundSyncBaselineRef.current?.scope!==baselineScope)foregroundSyncBaselineRef.current=null;
-  },[auth?.authenticated,baselineScope]);
-
-  // Foreground-only: establish a non-destructive Drive import boundary,
-  // then reconcile approximately every ten minutes while the app is visible.
-  useEffect(() => {
-    if (!auth?.authenticated || !fileSessionConfirmed || awaitingOnlineSession || catalogReadOnly || !baselineScope) return;
-
-    const prepareBaseline = () => ensureDriveBaseline(foregroundSyncBaselineRef,baselineScope,async()=>{
-      const response=await fetch('/api/google/auto-sync/baseline',{method:'POST',credentials:'same-origin'});
-      return response.ok;
-    });
-
-    const runForegroundSync = () => {
-      if (foregroundSyncBaselineRef.current?.scope!==baselineScope || !foregroundSyncBaselineRef.current.ready) {
-        void prepareBaseline();
-        return;
-      }
-      if (
-        document.visibilityState !== 'visible' ||
-        offlineSyncActiveRef.current ||
-        driveSyncInFlightRef.current ||
-        driveSyncing ||
-        uploading ||
-        nativeUploadStatus?.active ||
-        aiScanning ||
-        semanticIndexingRef.current ||
-        aiPanelOpenRef.current ||
-        duplicateBusy
-      ) return;
-
-      // A full Drive scan rewrites the catalog. Keep it infrequent across
-      // restarts; users can always request an immediate manual synchronization.
-      let lastFullSync = 0;
-      try { lastFullSync = Number(window.localStorage.getItem('hn-cloud-drive-last-full-sync-v1')) || 0; }
-      catch { /* Private browsing may reject localStorage. */ }
-      const dueAccountIds = dueAutoDriveAccounts(
-        googleAccounts, Date.now(), lastFullSync, lastUserInteractionRef.current,
-      );
-      if (!dueAccountIds.length) return;
-      if (Date.now() - foregroundSyncLastAttemptRef.current < 10 * 60_000) return;
-      // Only old accounts need a scan; another phone's recent successful
-      // Drive reconciliation is already visible in server lastSyncAt.
-      void syncGoogleDrives(dueAccountIds, true);
-    };
-
-    void prepareBaseline();
-    const initial = window.setTimeout(runForegroundSync, 45_000);
-    const interval = window.setInterval(runForegroundSync, 2 * 60_000);
-    document.addEventListener('visibilitychange', runForegroundSync);
-    window.addEventListener('online', runForegroundSync);
-
-    return () => {
-      window.clearTimeout(initial);
-      window.clearInterval(interval);
-      document.removeEventListener('visibilitychange', runForegroundSync);
-      window.removeEventListener('online', runForegroundSync);
-    };
-  }, [
-    auth?.authenticated, fileSessionConfirmed, awaitingOnlineSession, catalogReadOnly, baselineScope,
-    googleAccounts,
-    driveSyncing,
-    uploading,
-    nativeUploadStatus?.active,
-    aiScanning,
-    duplicateBusy,
-  ]);
-
-  useEffect(() => {
-    if (
-      !auth?.authenticated ||
-      oauthAutoSyncStartedRef.current ||
-      driveSyncing ||
-      !googleAccounts.length
-    ) {
-      return;
-    }
-
-    const oauthTarget = oauthAccountId
-      ? googleAccounts.find((account) => account.id === oauthAccountId)
-      : null;
-
-    if (oauthMessage === 'connected' && oauthAccountId && !oauthTarget) return;
-
-    const unsyncedAccounts = googleAccounts.filter(
-      (account) => account.fullDriveAccess && !account.lastSyncAt,
-    );
-
-    const targets = oauthMessage === 'connected'
-      ? (oauthTarget
-          ? [oauthTarget]
-          : googleAccounts.filter((account) => account.fullDriveAccess))
-      : unsyncedAccounts;
-
-    if (!targets.length) return;
-
-    oauthAutoSyncStartedRef.current = true;
-    setDriveSyncText(
-      oauthMessage === 'connected'
-        ? 'Cuenta conectada · buscando fotos y videos…'
-        : 'Buscando fotos y videos de Google Drive…',
-    );
-
-    if (oauthMessage === 'connected') {
-      const cleanUrl = new URL(window.location.href);
-      cleanUrl.searchParams.delete('google');
-      cleanUrl.searchParams.delete('accountId');
-      window.history.replaceState(
-        window.history.state,
-        '',
-        cleanUrl.pathname + cleanUrl.search + cleanUrl.hash,
-      );
-    }
-
-    void syncGoogleDrives(targets.map((account) => account.id));
-  }, [
-    oauthMessage,
-    oauthAccountId,
-    auth?.authenticated,
-    googleAccounts,
-    driveSyncing,
-  ]);
+  useDriveForegroundCoordinator({
+    aiPanelOpenRef, aiScanning, auth, awaitingOnlineSession, catalogReadOnly,
+    driveSyncInFlightRef, driveSyncing, duplicateBusy, fileSessionConfirmed, foregroundSyncBaselineRef,
+    foregroundSyncLastAttemptRef, googleAccounts, lastUserInteractionRef, nativeUploadStatus, oauthAccountId,
+    oauthAutoSyncStartedRef, oauthMessage, offlineSyncActiveRef, semanticIndexingRef, setDriveSyncText,
+    syncGoogleDrives, uploading,
+  });
 
   async function synchronizeOfflinePhotos(automatic = false, nativeVideoOnly = false) {
     return runPhotoSync(automatic, {
@@ -3364,280 +2197,24 @@ export default function App() {
     }
   }
 
-  useEffect(() => {
-    if (!auth?.authenticated) return;
-    // Gallery-first startup: do not let a 6,000+ key physical Offline scan
-    // compete with the first online album covers and video thumbnails.
-    // Profile requests an immediate real scan; airplane mode retains the
-    // existing local-first behavior. An unchanged catalog is checked idle.
-    const check = () => { void refreshOfflineOverview(mediaItems, false, showStorageInfo && !catalogReadOnly ? () => confirmedOnlineCatalogRef.current : undefined); };
-    if (showStorageInfo || catalogReadOnly) {
-      check();
-      return;
-    }
-    if (typeof window.requestIdleCallback === 'function') {
-      const handle = window.requestIdleCallback(check, {timeout: 4000});
-      return () => window.cancelIdleCallback(handle);
-    }
-    const handle = window.setTimeout(check, 1800);
-    return () => window.clearTimeout(handle);
-  }, [auth?.authenticated, showStorageInfo, mediaItems, catalogReadOnly, refreshOfflineOverview, onlineCatalogVerified]);
+  useOfflineBackgroundCoordinator({
+    aiPanelOpenRef, aiScanning, auth, catalogReadOnly, confirmedOnlineCatalogRef,
+    driveSyncInFlightRef, driveSyncing, duplicateBusy, mediaItems, nativeUploadStatus,
+    offlineAutoLastRef, offlinePrefs, offlineSyncActiveRef, onlineCatalogVerified, queueOfflinePhotoSync,
+    refreshOfflineOverview, semanticIndexingRef, showStorageInfo, uploading,
+  });
+  useCatalogNotifications({
+    auth, awaitingOnlineSession, catalogNotificationRef, catalogReadOnly, cloudQuotaUntilRef,
+    driveSyncInFlightRef, liveCatalogRef, loadAutomaticPrivateData, loadPrivateData, loadTrashItems,
+    mediaTrashPendingRef, offlineSyncActiveRef, showStorageInfo, showTrash, trashBusy,
+    trashCatalogRevisionRef,
+  });
 
-  useEffect(() => {
-    if (!auth?.authenticated || catalogReadOnly || !offlinePrefs?.enabled || !offlinePrefs.autoWifi) return;
-    const attempt = () => {
-      // A busy phone is NOT a completed attempt. Defer silently, do not
-      // consume the 15-minute cooldown; keep all manual actions unchanged.
-      const now = Date.now();
-      const browserWifi=canAutoSyncOnWifi();
-      const nativeWifi=(() => {
-        try {
-          const bridge=(window as Window & {HavanaNativeUploads?: {
-            isNativeVideoWifiAvailable?:()=>boolean;
-          }}).HavanaNativeUploads;
-          return bridge?.isNativeVideoWifiAvailable?.()===true;
-        } catch { return false; }
-      })();
-      if (!canStartAutomaticOfflineSync({
-        authenticated: auth?.authenticated === true,
-        offlineMode: catalogReadOnly,
-        enabled: offlinePrefs?.enabled === true,
-        autoWifi: offlinePrefs?.autoWifi === true,
-        confirmedWifi: browserWifi || nativeWifi,
-        visible: document.visibilityState === 'visible',
-        offlineSyncBusy: offlineSyncActiveRef.current,
-        driveSyncBusy: driveSyncInFlightRef.current || driveSyncing,
-        uploadBusy: uploading || Boolean(nativeUploadStatus?.active),
-        analysisBusy: semanticIndexingRef.current || aiPanelOpenRef.current ||
-          aiScanning || duplicateBusy,
-        now,
-        lastAttemptAt: offlineAutoLastRef.current,
-      })) return;
-      offlineAutoLastRef.current = now;
-      if (browserWifi) queueOfflinePhotoSync(true);
-      else if (nativeWifi) queueOfflinePhotoSync(true,true);
-    };
-    const start = window.setTimeout(attempt, 20_000);
-    const repeat = window.setInterval(attempt, 15 * 60_000);
-    window.addEventListener('online', attempt);
-    document.addEventListener('visibilitychange', attempt);
-    return () => {
-      window.clearTimeout(start);
-      window.clearInterval(repeat);
-      window.removeEventListener('online', attempt);
-      document.removeEventListener('visibilitychange', attempt);
-    };
-  }, [auth?.authenticated, catalogReadOnly, offlinePrefs?.enabled, offlinePrefs?.autoWifi, mediaItems.length, uploading, nativeUploadStatus?.active, driveSyncing, aiScanning, duplicateBusy]);
-
-  // Same canonical catalog, pushed invalidations with a conditional fallback.
-  // No media transfer, Drive scans, new storage, or cache clearing here.
-  useEffect(() => {
-    if (!auth?.authenticated || awaitingOnlineSession || catalogReadOnly) return;
-    const owner=catalogNotificationRef.current;
-    let disposed=false, failures=0;
-    let socket:WebSocket|null=null;
-    let refreshTimer:number|null=null, reconnectTimer:number|null=null;
-    const visible=()=>!disposed&&document.visibilityState==='visible'&&navigator.onLine;
-    const blocked=()=>Date.now()<cloudQuotaUntilRef.current||mediaTrashPendingRef.current.size>0||
-      driveSyncInFlightRef.current||offlineSyncActiveRef.current;
-    // First idle notification stays fast. During a burst, native and remote
-    // clients perform at most one automatic catalog read per 15 seconds.
-    // Explicit writes, auth, recovery and manual reads retain their own path.
-    const notificationDelay=()=>Math.max(0,15_000-(Date.now()-owner.lastAttempt));
-    const refresh=()=>{
-      refreshTimer=null;
-      if(!visible()||owner.busy||!owner.pending)return;
-      if(blocked()){refreshTimer=window.setTimeout(refresh,3000);return;}
-      const remaining=notificationDelay();
-      if(remaining>0){refreshTimer=window.setTimeout(refresh,remaining);return;}
-      const fresh=owner.pendingFresh;
-      owner.pending=false;owner.pendingFresh=false;owner.busy=true;owner.lastAttempt=Date.now();
-      const before=liveCatalogRef.current?.etag;
-      void (fresh ? loadPrivateData() : loadAutomaticPrivateData()).then(items=>{
-        if(items===null){owner.pendingFresh ||= fresh;return;}
-        if(disposed)return;
-        const after=liveCatalogRef.current?.etag;
-        // If a remote change arrived while Trash was busy, a later
-        // unchanged bootstrap must still reconcile its separate list.
-        if(showStorageInfo&&showTrash&&!trashBusy&&trashCatalogRevisionRef.current!== (after??null))void loadTrashItems();
-        if(showStorageInfo&&!showTrash&&before!==after)window.dispatchEvent(new Event('hn-drime-quota-refresh'));
-      }).catch(()=>{owner.pendingFresh ||= fresh;}).finally(()=>{
-        owner.busy=false;
-        // If the effect changed while this request was in flight, wake the
-        // new owner instead of accidentally using the disposed timer.
-        if(owner.pending)owner.request?.();
-      });
-    };
-    const queueRefresh=()=>{
-      owner.pending=true;
-      if(!visible())return;
-      if(!owner.busy&&refreshTimer===null)refreshTimer=window.setTimeout(refresh,Math.max(300,notificationDelay()));
-    };
-    owner.request=queueRefresh;
-    if(owner.pending)queueRefresh();
-    const disconnect=()=>{
-      if(reconnectTimer!==null){window.clearTimeout(reconnectTimer);reconnectTimer=null;}
-      const previous=socket;socket=null;previous?.close();
-    };
-    const connect=()=>{
-      if(!visible()||socket||reconnectTimer!==null)return;
-      try{
-        const url=new URL('/api/catalog/events',window.location.href);
-        url.protocol=url.protocol==='https:'?'wss:':'ws:';
-        const ws=new WebSocket(url);socket=ws;
-        ws.onopen=()=>{if(socket===ws){failures=0;queueRefresh();}};
-        ws.onmessage=event=>{if(socket===ws&&event.data==='catalog-changed'){owner.pendingFresh=true;queueRefresh();}};
-        ws.onerror=()=>{if(socket===ws)ws.close();};
-        ws.onclose=()=>{
-          if(socket!==ws)return;
-          socket=null;
-          if(!visible())return;
-          failures+=1;
-          reconnectTimer=window.setTimeout(()=>{reconnectTimer=null;connect();},Math.min(60000,2000*2**Math.min(failures,5)));
-        };
-      }catch{failures+=1;}
-    };
-    const onVisible=()=>{if(visible()){connect();queueRefresh();}else disconnect();};
-    // Android can resume a suspended WebView with a stale socket object.
-    const onNativeResume=()=>{disconnect();onVisible();};
-    const fallback=window.setInterval(()=>{if(visible()){connect();queueRefresh();}},60_000);
-    connect();
-    window.addEventListener('focus',onVisible);
-    window.addEventListener('pageshow',onVisible);
-    window.addEventListener('hn-native-catalog-resume',onNativeResume);
-    window.addEventListener('online',onVisible);
-    window.addEventListener('offline',disconnect);
-    document.addEventListener('visibilitychange',onVisible);
-    return()=>{
-      disposed=true;disconnect();window.clearInterval(fallback);
-      if(owner.request===queueRefresh)owner.request=null;
-      if(refreshTimer!==null)window.clearTimeout(refreshTimer);
-      window.removeEventListener('focus',onVisible);
-      window.removeEventListener('pageshow',onVisible);
-      window.removeEventListener('hn-native-catalog-resume',onNativeResume);
-      window.removeEventListener('online',onVisible);
-      window.removeEventListener('offline',disconnect);
-      document.removeEventListener('visibilitychange',onVisible);
-    };
-  },[auth?.authenticated,awaitingOnlineSession,catalogReadOnly,loadPrivateData,loadAutomaticPrivateData,showStorageInfo,showTrash,trashBusy,loadTrashItems]);
-
-  useEffect(() => {
-    if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;
-    let disposed = false;
-    let reconnectInProgress = false;
-    let lastAttemptAt = 0;
-    let failedAttempts = 0;
-    let retryTimer: number | null = null;
-    // The reconnect probe belongs to this effect lifecycle: abort it when
-    // leaving Offline, logging out or unmounting, without touching photo sync.
-    let activeReconnectController: AbortController | null = null;
-
-    const reconnect = () => {
-      if (disposed || reconnectInProgress || document.visibilityState === 'hidden') return;
-      if (!navigator.onLine) return;
-      // Even an exhausted SQL quota cannot suppress this session/network probe.
-      // Android can fire "online" before Wi-Fi actually routes traffic. A failed
-      // probe must not impose the old 90-second blackout on every later event.
-      if (Date.now() - lastAttemptAt < 2_500) return;
-      lastAttemptAt = Date.now();
-      reconnectInProgress = true;
-      let authReachable = false;
-      let resolved = false;
-      const controller = new AbortController();
-      activeReconnectController = controller;
-      const timeout = window.setTimeout(() => controller.abort(), 9_000);
-      void fetch('/api/auth/status', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-      }).then(async response => {
-        if (disposed) return;
-        authReachable = true;
-        if (!response.ok && response.status!==401 && response.status!==403) {
-          setOfflineConnectionInfo('Sesión: HTTP ' + response.status);
-          return;
-        }
-        const status:AuthStatus = response.ok ? await response.json() as AuthStatus : {configured:true,authenticated:false};
-        if (!status.authenticated) {
-          setFileSessionConfirmed(false);
-          setCatalogRecovery(false);
-          clearStartupIndex();
-          setOfflineConnectionInfo('Sesión no autenticada · recuperación de acceso necesaria');
-          confirmedOnlineCatalogRef.current=false;
-          setOnlineCatalogVerified(null);
-          clearDrimeSessionThumbnails();
-          clearThumbnailManifest();
-          setAuth(status);
-          setOfflineMode(false);
-          resolved = true;
-          return;
-        }
-        setFileSessionConfirmed(true);
-        setOfflineMode(false);
-        // Keep administrative operations guarded until a fresh catalog succeeds.
-        setCatalogRecovery(true);
-        if(Date.now()<cloudQuotaUntilRef.current){
-          setOfflineConnectionInfo('Catálogo: límite diario de Cloudflare SQL · se conserva la última vista verificada.');
-          resolved=true;
-          return;
-        }
-        setOfflineConnectionInfo('Sesión confirmada · consultando catálogo…');
-        // Only a verified 200/304 can reopen online mutations. Images remain
-        // usable from their existing local cache during an interrupted probe.
-        const items = window.HavanaNativeUploads?.isAvailable?.()
-          ? await loadPrivateData(true) : await loadPrivateData();
-        resolved = items !== null;
-      }).catch((error: unknown) => {
-        if (disposed) return;
-        if(!authReachable){setOfflineMode(true);setFileSessionConfirmed(false);}
-        const kind = controller.signal.aborted ? 'tiempo de espera agotado (9 s)' :
-          error instanceof Error ? error.name : 'error de red';
-        setOfflineConnectionInfo('Sesión: sin respuesta · ' + kind);
-      }).finally(() => {
-        window.clearTimeout(timeout);
-        if (activeReconnectController === controller) activeReconnectController = null;
-        reconnectInProgress = false;
-        if (disposed || resolved) return;
-        // Retry only while the offline screen is active. Auth probes are cheap;
-        // once the server answers, slow down catalog retries to protect D.O.
-        // free-tier reads when the backend is reachable but the catalog fails.
-        failedAttempts += 1;
-        const baseDelay = authReachable ? 45_000 : 4_000;
-        const maxDelay = authReachable ? 180_000 : 30_000;
-        const delay = Math.min(baseDelay * 2 ** Math.min(failedAttempts - 1, 3), maxDelay);
-        if (retryTimer !== null) window.clearTimeout(retryTimer);
-        retryTimer = window.setTimeout(() => {
-          retryTimer = null;
-          reconnect();
-        }, delay);
-      });
-    };
-    // Resume and connectivity events wake the same recovery path; short
-    // bounded retries also cover Android WebViews that emit no second event.
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') reconnect();
-    };
-    const first = window.setTimeout(reconnect, 600);
-    const interval = window.setInterval(reconnect, 15 * 60_000);
-    window.addEventListener('online', reconnect);
-    window.addEventListener('focus', reconnect);
-    window.addEventListener('pageshow', reconnect);
-    window.addEventListener('hn-native-catalog-resume', reconnect);
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      disposed = true;
-      activeReconnectController?.abort();
-      activeReconnectController = null;
-      window.clearTimeout(first);
-      window.clearInterval(interval);
-      if (retryTimer !== null) window.clearTimeout(retryTimer);
-      window.removeEventListener('online', reconnect);
-      window.removeEventListener('focus', reconnect);
-      window.removeEventListener('pageshow', reconnect);
-      window.removeEventListener('hn-native-catalog-resume', reconnect);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [auth?.authenticated, awaitingOnlineSession, catalogReadOnly, loadPrivateData]);
+  useOfflineReconnect({
+    auth, awaitingOnlineSession, catalogReadOnly, clearStartupIndex, cloudQuotaUntilRef,
+    confirmedOnlineCatalogRef, loadPrivateData, setAuth, setCatalogRecovery, setFileSessionConfirmed,
+    setOfflineConnectionInfo, setOfflineMode, setOnlineCatalogVerified,
+  });
 
   async function logout() {
     if (offlineMode) {
@@ -3861,18 +2438,7 @@ export default function App() {
           closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
         }}
         onCloseMenu={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
-        onBooks={() => {
-          hidePlusMenuWithoutNavigation();
-          setShowGalleryMenu(false);
-          setShowGallerySearch(false);
-          setBookRoute('library');
-          setBookId(null);
-          setShowBooks(true);
-          window.history.pushState({
-            ...(window.history.state ?? {}),
-            hnBooks: true, hnBooksMode: 'library', hnBooksId: null, hnBooksDepth: 1,
-          }, '', window.location.href);
-        }}
+        onBooks={openBooks}
       />
 
       <GalleryDragOverlays
@@ -4076,31 +2642,9 @@ export default function App() {
             mediaItems={mediaItems}
             localMode={thumbnailLocalMode}
             authenticatedCatalog={onlineCatalogVerified}
-            onBack={() => {
-              if (window.history.state?.hnBooks === true) window.history.back();
-              else setShowBooks(false);
-            }}
-            onAlbums={() => {
-              // One shared popstate owner restores the gallery in a single Back jump.
-              const depth = Number(window.history.state?.hnBooksDepth);
-              if (Number.isSafeInteger(depth) && depth > 0 && depth <= 20) {
-                window.history.go(-depth);
-              } else {
-                setShowBooks(false);
-                window.history.replaceState({ ...(window.history.state ?? {}), hnBooks: false }, '', window.location.href);
-              }
-            }}
-            onNavigate={(mode, id = null, replace = false) => {
-              setBookRoute(mode);
-              setBookId(id);
-              const state = {
-                ...(window.history.state ?? {}),
-                hnBooks: true, hnBooksMode: mode, hnBooksId: id,
-                hnBooksDepth: Number(window.history.state?.hnBooksDepth || 1) + (replace ? 0 : 1),
-              };
-              if (replace) window.history.replaceState(state, '', window.location.href);
-              else window.history.pushState(state, '', window.location.href);
-            }}
+            onBack={backBooks}
+            onAlbums={closeBooksToAlbums}
+            onNavigate={navigateBooks}
           />
         </Suspense>
       )}
@@ -4118,65 +2662,13 @@ export default function App() {
             galleryFolders={folders}
             galleryMedia={mediaItems}
             googleAccounts={googleAccounts}
-            onFolderActions={(key) => {
-              setAudioFolderActionKey(key);
-              window.history.pushState({
-                ...(window.history.state ?? {}),
-                hnAudio: true,
-                hnAudioFolderActionKey: key,
-                hnAudioPlus: false,
-                hnAudioCreate: false,
-              }, '', window.location.href);
-            }}
+            onFolderActions={openAudioFolderActions}
             onCloseFolderActions={() => closeHistoryLayer('hnAudioFolderActionKey', () => setAudioFolderActionKey(null))}
-            onFolderDeleted={(deletedKeys, parentKey) => {
-              deletedKeys.forEach(key => deletedAudioFolderFallbacksRef.current.set(key, parentKey));
-              setAudioFolderActionKey(null);
-              setAudioFolderKey(parentKey);
-              window.history.replaceState({
-                ...(window.history.state ?? {}),
-                hnAudio: true,
-                hnAudioFolderKey: parentKey,
-                hnAudioFolderActionKey: null,
-                hnAudioPlus: false,
-                hnAudioCreate: false,
-              }, '', window.location.href);
-            }}
-            onOpenFolder={(key) => {
-              setAudioFolderKey(key);
-              window.history.pushState({
-                ...(window.history.state ?? {}),
-                hnAudio: true,
-                hnAudioFolderKey: key,
-                hnAudioPlus: false,
-                hnAudioCreate: false,
-                hnAudioFolderActionKey: null,
-              }, '', window.location.href);
-            }}
-            onBack={() => {
-              if (audioFolderKey) {
-                window.history.back();
-              } else {
-                closeHistoryLayer('hnAudio', () => setShowAudioLibrary(false));
-              }
-            }}
-            onToggleMenu={() => {
-              if (audioMenuOpen) {
-                closeHistoryLayer('hnAudioPlus', () => setAudioMenuOpen(false));
-              } else {
-                setAudioMenuOpen(true);
-              }
-            }}
-            onCreateRequested={() => {
-              setAudioMenuOpen(false);
-              if (window.history.state?.hnAudioPlus === true) {
-                window.history.replaceState(
-                  { ...window.history.state, hnAudioPlus: false },
-                  '', window.location.href,
-                );
-              }
-              setAudioCreateOpen(true);
-            }}
+            onFolderDeleted={audioFolderDeleted}
+            onOpenFolder={openAudioFolder}
+            onBack={backAudio}
+            onToggleMenu={toggleAudioMenu}
+            onCreateRequested={requestAudioCreate}
             onCloseCreate={() => closeHistoryLayer('hnAudioCreate', () => setAudioCreateOpen(false))}
           />
         </Suspense>
@@ -4218,14 +2710,7 @@ export default function App() {
             name={viewerMedia.name}
             position={viewerIndex + 1}
             total={visibleMedia.length}
-            onBack={() => {
-              Object.values(viewerVideoRefs.current).forEach((video) => video?.pause());
-              if (window.history.state?.hnViewer === true) {
-                window.history.back();
-              } else {
-                setViewerIndex(null);
-              }
-            }}
+            onBack={backViewer}
           />
 
           <ViewerMediaCarousel

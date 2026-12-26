@@ -1,8 +1,9 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+const app=readAppImplementation();
 
 test('three AI scan progress branches share one ordered main/module status policy',()=>{
   const start=app.indexOf('const runAiVisualScan = useCallback(async (');

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -78,6 +79,6 @@ test('refuses missing/invalid data rather than faking permission to download',()
 test('pure architecture does not read sensitive data or mutate the production app',()=>{
   assert.doesNotMatch(source,/fetch\(|getDirectory\(|\\.write\(|\\.delete\(|localStorage|indexedDB|cookies|\/api\/media/);
   for (const file of ['src/app/App.tsx','src/features/offline/engine.ts','public/sw.js']){
-    assert.doesNotMatch(read(file),/video-budget/);
+    assert.doesNotMatch(file==='src/app/App.tsx'?readAppImplementation():read(file),/video-budget/);
   }
 });

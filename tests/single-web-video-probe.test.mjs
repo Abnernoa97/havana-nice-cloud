@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -21,7 +22,7 @@ assert.match(describeWebVideoError(4,3,0),/formato/);
 assert.match(describeWebVideoError(1,1,0),/interrumpida/);
 assert.match(describeWebVideoError(null,0,0),/no identificado/);
 
-const web=readFileSync('src/app/App.tsx','utf8');
+const web=readAppImplementation();
 const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
 const serviceWorker=readFileSync('public/sw.js','utf8');

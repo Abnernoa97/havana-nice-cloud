@@ -1,9 +1,10 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { shouldCloseViewerOnHistoryChange, buildFolderNavigationState, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../src/navigation-history-test-build.mjs';
 
-const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+const app = readAppImplementation();
 const android = readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt', import.meta.url), 'utf8');
 
 test('One browser popstate owner handles fullscreen viewer without parallel listeners', () => {
@@ -96,4 +97,20 @@ test('close layer preserves null-key and true-flag semantics and original go dep
   assert.equal(state.hnPlus,true);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g)||[]).length,1);
   assert.equal((app.match(/removeEventListener\(['"]popstate['"]/g)||[]).length,1);
+});
+
+test('M03 has one actual history owner; App delegates instead of rebuilding history', () => {
+  const source = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const history = readFileSync(new URL('../src/app/navigation/useCloudHistory.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /window\.history\.(?:pushState|replaceState|back|go)\(/);
+  assert.doesNotMatch(source, /addEventListener\(['"]popstate['"]/);
+  assert.equal((history.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1);
+  assert.equal((history.match(/removeEventListener\(['"]popstate['"]/g) || []).length, 1);
+  assert.equal((source.match(/\buseCloudHistory\(/g) || []).length, 1);
+  assert.equal((source.match(/\bcreateCloudNavigationActions\(/g) || []).length, 1);
+  assert.equal((source.match(/\bcreateLibraryNavigationActions\(/g) || []).length, 1);
+  for (const name of ['useCatalogReadCoordinator','useInitialCatalogSession','useDriveForegroundCoordinator',
+    'useOfflineBackgroundCoordinator','useCatalogNotifications','useOfflineReconnect','useViewerCoordinator']) {
+    assert.equal((source.match(new RegExp('\\b'+name+'\\(', 'g')) || []).length, 1, name);
+  }
 });

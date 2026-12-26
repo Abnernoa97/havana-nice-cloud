@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -113,7 +114,7 @@ test('viewer keeps original guards for positioning and zero-width carousel', () 
 });
 
 test('App delegates scroll but retains the single viewer and native/OPFS policies', () => {
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const module=read('src/features/viewer/carousel-coordination.ts');
   assert.match(app,/createViewerCarouselScrollHandler\(\{/);
   assert.match(app,/projectViewerWindow\(viewerIndex, viewerWindowAnchor, visibleMedia\.length\)/);

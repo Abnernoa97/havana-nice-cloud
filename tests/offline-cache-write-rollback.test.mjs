@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { strippedOfflineEngineForLab } from './helpers/load-offline-engine.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -222,7 +223,7 @@ test('partial catalog absent keys never become deletions without confirmation',(
 });
 
 test('permanent-delete integration requires server-confirmed deletedKeys and settles sync',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const start=main.indexOf('async function permanentlyDeleteTrashItems(keys: string[])');
   const end=main.indexOf('function confirmDeleteMedia()',start);
   assert.ok(start>=0 && end>start);
@@ -409,7 +410,7 @@ test('confirmed deletion shares physical cleanup but cannot set sync timestamp',
 });
 
 test('the one main sync captures live read revision and rejects superseded cleanup',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const flow=readFileSync(new URL('../src/features/offline/runPhotoSync.ts',import.meta.url),'utf8');
   assert(main.includes('runPhotoSync(automatic, {'), 'App preserves one guarded Offline coordinator call');
   const verified=flow.indexOf('const liveItems = await loadPrivateData();');

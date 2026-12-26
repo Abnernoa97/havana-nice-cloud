@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -78,7 +79,7 @@ test('unknown AI modules and nested semantic flags never show a screen with AI c
 });
 
 test('App still owns the only popstate listener and delegates pure decision only', () => {
-  const app = read('src/app/App.tsx');
+  const app = readAppImplementation();
   const history = read('src/components/navigation/history.ts');
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g) ?? []).length,1);
   assert.equal((app.match(/removeEventListener\(['"]popstate['"]/g) ?? []).length,1);

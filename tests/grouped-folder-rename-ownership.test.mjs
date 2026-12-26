@@ -1,8 +1,9 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+const app = readAppImplementation();
 
 test('media grouping preserves ONE rename presentation; folder drop no longer creates a wrapper', () => {
   const begin = app.indexOf('function presentNewGroupedFolder(folder: FolderRecord)');

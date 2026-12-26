@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -57,7 +58,7 @@ test('permanent delete reports only explicit deletedKeys with no device-copy sid
  const missing=[],uncertain=[];
  await withMock(async()=>json({deletedKeys:['a'],failed:[]}),()=>runConfirmedTrashDeleteWrites(['a','b'],missing,uncertain));
  assert.deepEqual(missing,['a']);assert.deepEqual(uncertain,[{key:'b',error:'unconfirmed_server_result'}]);
- const source=read('src/features/trash/runTrashMutations.ts'),app=read('src/app/App.tsx');
+ const source=read('src/features/trash/runTrashMutations.ts'),app=readAppImplementation();
  assert.doesNotMatch(source,/removeConfirmedDeletedOfflineCopies|clearOfflinePhotoCopies|clearAllOfflineData|indexedDB/);
  assert.match(app,/if \(deletedKeys.length\) \{/);
  assert.match(app,/await offlineSyncTaskRef.current\?\.catch/);

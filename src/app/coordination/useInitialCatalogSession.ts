@@ -1,0 +1,186 @@
+import { useEffect } from 'react';
+import { hasReadableCatalogShape, hasVerifiedBootstrapCatalog } from '../../services/catalog-conditional-version';
+import { clearThumbnailManifest } from '../../features/offline/thumbnails';
+import type useOfflineRuntimeState from '../../features/offline/useOfflineRuntimeState';
+import type { FolderRecord } from '../../services/folder-types';
+import { clearDrimeSessionThumbnails } from '../../services/drime-thumbnail-memory';
+import { type AuthStatus, type GoogleStatus } from '../../services/auth-types';
+import type { GoogleAccount } from '../../services/drive-types';
+import type { MediaRecord } from '../../services/media-types';
+import { loadOfflineCatalog, loadOfflineCatalogVersion, offlineSettings, loadOnlineStartupCatalog, type OfflineSnapshot } from '../../features/offline/engine';
+import type { useCloudLibraryState } from './useCatalogState';
+import type { useSessionState } from './useSessionState';
+
+type UseInitialCatalogSessionContext =
+  Pick<ReturnType<typeof useSessionState>, 'auth' | 'catalogProofRef' | 'confirmedOnlineCatalogRef' | 'onlineStartupIndexRef' | 'onlineStartupSavedEtagRef' | 'setAuth' | 'setAwaitingOnlineSession' | 'setCatalogRecovery' | 'setFileSessionConfirmed' | 'setOfflineMode' | 'setOnlineCatalogVerified'> &
+  { clearStartupIndex: () => void } &
+  Pick<ReturnType<typeof useOfflineRuntimeState <FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>, 'liveCatalogRef' | 'setOfflinePrefs'> &
+  { loadPrivateData: (recoverNativeView?: boolean) => Promise<MediaRecord[] | null | undefined> } &
+  Pick<ReturnType<typeof useCloudLibraryState>, 'setFolders' | 'setGoogleAccounts' | 'setGoogleStatus' | 'setMediaItems'>;
+
+export function useInitialCatalogSession({
+    auth, catalogProofRef, clearStartupIndex, confirmedOnlineCatalogRef, liveCatalogRef,
+    loadPrivateData, onlineStartupIndexRef, onlineStartupSavedEtagRef, setAuth, setAwaitingOnlineSession,
+    setCatalogRecovery, setFileSessionConfirmed, setFolders, setGoogleAccounts, setGoogleStatus,
+    setMediaItems, setOfflineMode, setOfflinePrefs, setOnlineCatalogVerified,
+  }: UseInitialCatalogSessionContext) {
+// region useInitialCatalogSession
+  useEffect(() => {
+    void (async () => {
+      // Begin the online session check before waiting on IndexedDB catalog
+      // hydration. Its result is consumed through the same existing auth
+      // gate; no thumbnail, profile or private API access is granted early.
+      const requestInitialSession = async (): Promise<AuthStatus> => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 9000);
+        try {
+          const response = await fetch('/api/auth/status', {
+            credentials: 'same-origin', signal: controller.signal,
+          });
+          if (!response.ok) throw Error('session_check_failed');
+          return await response.json() as AuthStatus;
+        } finally { window.clearTimeout(timeout); }
+      };
+      // Resolve rejection into a result so IndexedDB completion cannot
+      // produce an unhandled promise rejection before we consume the check.
+      const onlineSessionCheck = navigator.onLine
+        ? requestInitialSession().then(
+          status => ({ok: true as const, status}),
+          error => ({ok: false as const, error}),
+        ) : null;
+      // Read the online launch index concurrently with the session request.
+      const onlineIndexRead=navigator.onLine?loadOnlineStartupCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null):Promise.resolve(null);
+      // Render the already verified phone catalog IMMEDIATELY, whether
+      // Android reports Wi-Fi or not. Authentication is then checked silently.
+      // Nothing here downloads photos or turns on offline storage for opt-outs.
+      const previous = await loadOfflineCatalogVersion<
+        OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
+      >().catch(() => null);
+      const cached = previous?.data;
+      if (cached && hasReadableCatalogShape(cached)) {
+        liveCatalogRef.current = previous;
+        // The saved catalog is allowed only under the existing opt-in and
+        // authentication rules. Don't block the ONLINE first gallery paint
+        // on Offline settings or a scan of thousands of cache keys.
+        const offlinePrefsRead = offlineSettings().catch(() => null);
+        if (navigator.onLine) {
+          void offlinePrefsRead.then(prefs => { if (prefs) setOfflinePrefs(prefs); });
+        } else {
+          const prefs = await offlinePrefsRead;
+          if (prefs) setOfflinePrefs(prefs);
+        }
+        // Withhold online thumbnail requests while restoring an existing
+        // offline catalog; the server still must confirm session/canonical
+        // catalog before a local-first image can be exposed.
+        if (navigator.onLine) setAwaitingOnlineSession(true);
+        setAuth({ configured: true, authenticated: true });
+        setOfflineMode(!navigator.onLine);
+        setGoogleStatus(cached.google);
+        setGoogleAccounts(cached.accounts);
+        setFolders(cached.folders);
+        setMediaItems(cached.items);
+        if (!navigator.onLine) return;
+      }
+      // Only a confirmed live session can expose the separate online index.
+      const restoreOnlineStartupIndex=async()=>{
+        const saved=await onlineIndexRead;
+        const verifiedSaved=saved&&hasVerifiedBootstrapCatalog(saved.data,saved.etag)?saved:null;
+        onlineStartupSavedEtagRef.current=verifiedSaved?.etag??null;
+        const index=verifiedSaved?verifiedSaved:
+          previous&&hasVerifiedBootstrapCatalog(previous.data,previous.etag)?previous:null;
+        if(!navigator.onLine||!index)return;
+        setAwaitingOnlineSession(true);
+        setCatalogRecovery(true);
+        liveCatalogRef.current=index;
+        catalogProofRef.current=verifiedSaved===index&&verifiedSaved.etag&&verifiedSaved.snapshotProof
+          ? {data:index.data,etag:verifiedSaved.etag,proof:verifiedSaved.snapshotProof}:null;
+        onlineStartupIndexRef.current=true;
+        setOfflineMode(!navigator.onLine);
+        setGoogleStatus(index.data.google);
+        setGoogleAccounts(index.data.accounts);
+        setFolders(index.data.folders);
+        setMediaItems(index.data.items);
+      };
+      try {
+        const sessionCheck = await (onlineSessionCheck ?? requestInitialSession().then(
+          status => ({ok: true as const, status}),
+          error => ({ok: false as const, error}),
+        ));
+        if (!sessionCheck.ok) throw sessionCheck.error;
+        const status = sessionCheck.status;
+
+        if (status.authenticated) {
+          await restoreOnlineStartupIndex();
+          setOfflineMode(!navigator.onLine);
+          setFileSessionConfirmed(true);
+          setAuth(status);
+          try { await loadPrivateData(); }
+          finally { setAwaitingOnlineSession(false); }
+          return;
+        }
+
+        if (window.HavanaNativeUploads?.isAvailable?.()) {
+          const token = window.localStorage.getItem('hn_trusted_device_token');
+
+          if (token) {
+            const trustedResponse = await fetch('/api/auth/device', {
+              method: 'POST',
+              credentials: 'same-origin',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ token }),
+            });
+
+            if (trustedResponse.ok) {
+              const trusted = await trustedResponse.json() as {
+                ok: boolean;
+                deviceToken?: string;
+              };
+
+              if (trusted.deviceToken) {
+                window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
+              }
+
+              await restoreOnlineStartupIndex();
+              setOfflineMode(!navigator.onLine);
+              setFileSessionConfirmed(true);
+              setAuth({ configured: true, authenticated: true });
+              try { await loadPrivateData(); }
+              finally { setAwaitingOnlineSession(false); }
+              return;
+            }
+
+            window.localStorage.removeItem('hn_trusted_device_token');
+          }
+        }
+
+        liveCatalogRef.current = null; catalogProofRef.current = null;
+        confirmedOnlineCatalogRef.current=false;
+        setOnlineCatalogVerified(null);
+        clearDrimeSessionThumbnails();
+        clearThumbnailManifest();
+        clearStartupIndex();
+        setFileSessionConfirmed(false);
+        setAwaitingOnlineSession(false);
+        setAuth(status);
+      } catch {
+        setAwaitingOnlineSession(false);
+        // Offline access is explicit opt-in on this device. Never override an
+        // authoritative unauthenticated server response with a local snapshot.
+        try {
+          const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>();
+          if (cached && hasReadableCatalogShape(cached)) {
+            setAuth({configured: true, authenticated: true});
+            setOfflineMode(true);
+            setGoogleStatus(cached.google);
+            setGoogleAccounts(cached.accounts);
+            setFolders(cached.folders);
+            setMediaItems(cached.items);
+            return;
+          }
+        } catch { /* Offline storage may not be available. */ }
+        setAuth({ configured: true, authenticated: false });
+      }
+    })();
+  }, [loadPrivateData]);
+// endregion useInitialCatalogSession
+}

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -470,14 +471,14 @@ test('opening an active Drime photo requires its direct locator and session, not
  assert.equal(choose(true,false,'offline',undefined,undefined,undefined,url,true),url);
  assert.equal(choose(false,false,'pending',undefined,undefined,undefined,url,false),undefined);
  assert.equal(choose(false,false,'online',undefined,undefined,undefined,url,true),undefined);
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\);\s*setOfflineMode\(!navigator.onLine\);\s*setFileSessionConfirmed\(true\);\s*setAuth\(status\);\s*try \{ await loadPrivateData\(\);/);
  assert.match(app,/fileSessionConfirmed=\{auth.authenticated && fileSessionConfirmed\}/);
  assert.match(v,/const canRequestOriginal=canOpenDirect\|\|/);
 });
 
 test('startup online index remains independent of offline opt-in, SQL and authorization; signed proof is continuity only',async()=>{
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  const engine=readFileSync('src/features/offline/engine.ts','utf8');
  const storage=engine.slice(engine.indexOf('const ONLINE_STARTUP_CATALOG_KEY'),engine.indexOf('/** Last genuinely verified device inventory'));
  assert.match(storage,/ONLINE_STARTUP_CATALOG_KEY = 'online-startup-catalog-v1'/);
@@ -517,7 +518,7 @@ test('startup online index remains independent of offline opt-in, SQL and author
 });
 
 test('catalog failure cannot declare network offline; auth recovery runs independently of SQL quota',async()=>{
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  const start=app.indexOf('    const restoreOfflineView = async'),end=app.indexOf('    // Pause expensive reads',start);
  const body=app.slice(start,end);
  assert.match(body,/if\(!navigator.onLine\)setOfflineMode\(true\)/);
@@ -559,7 +560,7 @@ test('catalog pending blocks local receipts but not a confirmed direct Drime thu
  assert.equal(select(true,true,true,direct,'offline',null),direct);
  assert.match(g,/\(localMode !== 'pending' \|\| canReadDirect\)/);
  assert.match(g,/useLocalPhotoReadAccess\(\{\s*item, localMode, authenticatedItem, identity, rejectVideo: false/);
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  assert.match(app,/<GalleryFileSession.Provider value=\{fileSessionConfirmed\}>/);
  assert.ok(app.indexOf('if (!auth || !auth.configured || !auth.authenticated)')<app.indexOf('<GalleryFileSession.Provider'));
 });
