@@ -495,7 +495,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
  const block=owner.slice(start,end);
  assert.equal((block.match(/this.drimeReadAdmission.admit\('thumbnail'\)/g)||[]).length,1);
  assert.equal((block.match(/this.drimeThumbnailMemory.read\(/g)||[]).length,1);
- assert.match(block,/return this.readDrimeDerivative\(media,false\)/);
+ assert.match(block,/return this.readDrimeDerivative\(media,false,trustedCatalog\)/);
  assert.match(block,/return this.readDrimeDerivative\(media,true\)/);
  console.log('PASS one Drime derivative admission owner, one catalog failure response');
 }

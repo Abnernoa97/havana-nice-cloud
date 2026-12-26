@@ -23,7 +23,7 @@ import { handleDrimeDiagnostics } from '../integrations/drime/diagnostics';
 import { inspectDirectDiagnosticPage } from '../integrations/drime/direct/diagnostics';
 import { deliverDrimeMedia, deliverDrimeThumbnail, deliverDrimeDisplay, deliverDrimeDirectOriginal, deliverDrimeDirectThumbnail, drimeDirectIdentity, drimeCatalogOriginal, deliverDrimeCatalogThumbnail, type DrimeReadService } from '../integrations/drime/delivery';
 import { DrimeReadAdmission, DrimeThumbnailMemory } from '../integrations/drime/read-admission';
-import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot, drimeSnapshotRecord, drimeDerivativeDescriptor } from '../integrations/drime/edge-thumbnail';
+import { DRIME_EDGE_PREFIX, deliverDrimeEdgeThumbnail, seedDrimeEdgeThumbnail, readDrimeCachedSnapshot, directDrimeDerivativeReceipt, matchingDrimeThumbnail } from '../integrations/drime/edge-thumbnail';
 import { DrimeReadCatalogMemory, drimeCatalogUnavailableResponse } from '../integrations/drime/read-catalog-memory';
 import { DISPLAY_JOURNAL_PREFIX, DRIME_DISPLAY_PILOT, finishDisplay, recoverDisplayReceipt, DisplayRecoveryAdmission, planDisplayDeletion, type DisplayJournal, type DisplayMutationPort, type DisplayRecoveryPort, type DisplayResult } from '../integrations/drime/display-preview';
 import { DRIME_DELETE_PREFIX, DRIME_UPLOAD_PREFIX, DRIME_RESERVATION_KEY, DRIME_PART_BYTES, catalogDrimeIdentity, sameIdentity, validDrimeSpec, sameDrimeSpec, newDrimeJournal, claimDrimePart, ackDrimePart, completeDrimeParts, confirmedDrimeParts, safeDrimeRemote, projectDrimeMedia, chooseDrimeForUpload, publicDrimeJournal, inspectDrimeJournal, validDrimeThumbnailBytes, safeDrimeThumbnail, catalogDrimeThumbnail, DRIME_THUMB_MAX, type DrimeDeleteIntent, type DrimeUploadSpec, type DrimeUploadJournal, type DrimeMutationService } from '../integrations/drime/coordinator';
@@ -2410,34 +2410,18 @@ async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () 
   return response;
 }
 
-/** Authenticated owner read: exact immutable JPEG cache first, provider on
- * miss. Reuse an exact confirmed in-memory catalog record when available;
- * otherwise the provider independently verifies the parent and sidecar.
- * No SQL or R2 lookup, and no original download for a gallery tile. */
+/** Authenticated derivative: edge cache first; provider on miss, without SQL. */
 async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env:Env,ctx:ExecutionContext,display=false):Promise<Response|null>{
  const identity=drimeDirectIdentity(url.searchParams);
  if(!identity)return ['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))?json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}}):null;
- const headerHint=request.headers.get('x-hn-drime-snapshot');
- // Native and browser video posters cannot set this header. Accept only the
- // same bounded descriptor on thumbnail GET, never an arbitrary URL or token.
- const posterHint=url.searchParams.get('drimePoster');
- if(url.searchParams.has('drimePoster')&&(display||!url.pathname.endsWith('/thumbnail')||url.searchParams.getAll('drimePoster').length!==1||!posterHint||headerHint&&headerHint!==posterHint))return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
- // Native image loading cannot attach a custom header. The same exact
- // immutable descriptor is accepted on authenticated derivative GETs only.
- const imageHint=url.searchParams.get('drimeImage');
- if(url.searchParams.has('drimeImage')&&(url.searchParams.getAll('drimeImage').length!==1||!imageHint||imageHint.length>8192||posterHint||headerHint&&headerHint!==imageHint))return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
- const hint=headerHint||posterHint||imageHint;
- if(hint){
-  const media=drimeSnapshotRecord(mediaKey,hint,display);
-  if(!media||media.remoteId!==identity.remoteId||media.remoteHash!==identity.remoteHash||media.size!==identity.size)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+ const media=directDrimeDerivativeReceipt(request,url,mediaKey,identity,display);
+ if(media===false)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+ if(media){
   return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,async()=>{
    const admission=env.GOOGLE_ACCOUNTS.getByName('drime-read-admission');
    if(display)return admission.readDrimeDisplay(media);
-   // On an edge miss only, reuse a matching immutable, server-owned receipt.
-   // A cold/invalidated catalog record still uses the existing live model check.
    const cached=await Promise.resolve().then(()=>googleStore(env).getCachedDrimeReadableMedia(mediaKey)).catch(()=>null);
-   const receipt=drimeDerivativeDescriptor(media);
-   const trusted=cached&&receipt&&drimeDerivativeDescriptor(cached)?.identity===receipt.identity?cached:null;
+   const trusted=matchingDrimeThumbnail(media,cached);
    return trusted?admission.readDrimeThumbnail(trusted,true):admission.readDrimeThumbnail(media);
   },task=>ctx.waitUntil(task),display,request);
  }

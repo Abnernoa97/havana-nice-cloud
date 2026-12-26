@@ -324,10 +324,12 @@ test('HD and video posters reuse the exact authenticated derivative identity wit
  assert.equal(new URL(mediaPosterUrl({...video,drimeThumbnail:undefined},true),'https://example.test').searchParams.has('drimePoster'),false);
  const w=readFileSync('worker/index.ts','utf8');
  const helper=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));
- assert.match(helper,/drimeSnapshotRecord\(mediaKey,hint,display\)/);
+ assert.match(helper,/directDrimeDerivativeReceipt\(request,url,mediaKey,identity,display\)/);
+ const receiptSource=readFileSync('integrations/drime/edge-thumbnail.ts','utf8');
+ assert.match(receiptSource,/drimeSnapshotRecord\(mediaKey,hint,display\)/);
  assert.match(helper,/const admission=env.GOOGLE_ACCOUNTS.getByName\('drime-read-admission'\);\s*if\(display\)return admission.readDrimeDisplay\(media\);/);
- assert.match(helper,/url.searchParams.getAll\('drimePoster'\).length!==1/);
- assert.match(helper,/headerHint&&headerHint!==posterHint/);
+ assert.match(receiptSource,/url.searchParams.getAll\('drimePoster'\).length!==1/);
+ assert.match(receiptSource,/headerHint&&headerHint!==posterHint/);
  assert.doesNotMatch(helper,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
  assert.match(w,/const direct=await directDrimeDerivative\(request,url,mediaKey,env,ctx,true\)/);
  const v=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
@@ -421,10 +423,12 @@ test('connected Drime image URLs bypass the JavaScript request queue and keep th
  assert.match(h,/if\(direct\)return \{url:directUrl,status:directUrl\?'ready':'idle'\};/);
  const w=readFileSync('worker/index.ts','utf8');
  const route=w.slice(w.indexOf('async function directDrimeDerivative'),w.indexOf('function googleStore(env: Env)'));
- assert.match(route,/url.searchParams.getAll\('drimeImage'\).length!==1/);
- assert.match(route,/headerHint&&headerHint!==imageHint/);
- assert.match(route,/const hint=headerHint\|\|posterHint\|\|imageHint/);
- assert.match(route,/media.remoteId!==identity.remoteId\|\|media.remoteHash!==identity.remoteHash\|\|media.size!==identity.size/);
+ const receiptSource=readFileSync('integrations/drime/edge-thumbnail.ts','utf8');
+ assert.match(route,/directDrimeDerivativeReceipt\(request,url,mediaKey,identity,display\)/);
+ assert.match(receiptSource,/url.searchParams.getAll\('drimeImage'\).length!==1/);
+ assert.match(receiptSource,/headerHint&&headerHint!==imageHint/);
+ assert.match(receiptSource,/const hint=headerHint\|\|posterHint\|\|imageHint/);
+ assert.match(receiptSource,/media.remoteId!==identity.remoteId\|\|media.remoteHash!==identity.remoteHash\|\|media.size!==identity.size/);
  assert.doesNotMatch(route,/getMedia\(|getDrimeReadableMedia|ctx.storage/);
 });
 
@@ -1044,7 +1048,7 @@ test('D4 first-render Drime original retains its request when the optional deriv
 test('D3 executes authenticated direct content and derivative route fragments with catalog SQL unavailable',async()=>{
  const w=readFileSync('worker/index.ts','utf8');
  const {deliverDrimeDirectOriginal,deliverDrimeDirectThumbnail,drimeDirectIdentity,drimeCatalogOriginal,deliverDrimeMedia}=await load('integrations/drime/delivery.ts');
- const {drimeSnapshotRecord,drimeCachedSnapshotHint,deliverDrimeEdgeThumbnail,drimeDerivativeDescriptor}=await load('integrations/drime/edge-thumbnail.ts');
+ const {drimeSnapshotRecord,drimeCachedSnapshotHint,deliverDrimeEdgeThumbnail,matchingDrimeThumbnail,directDrimeDerivativeReceipt}=await load('integrations/drime/edge-thumbnail.ts');
  const json=(body,init)=>Response.json(body,init);
  const auth=w.slice(w.indexOf('if (!authenticated) {'),w.indexOf('    httpSqlAudit.request'));
  const begin=w.indexOf('const mediaContentMatch'),end=w.indexOf('const store = googleStore(env);',begin);
@@ -1052,7 +1056,7 @@ test('D3 executes authenticated direct content and derivative route fragments wi
  const route=async(request,authenticated,env,googleStore)=>new Function('request','url','authenticated','env','googleStore','json','admitDrimeDelivery','deliverDrimeDirectOriginal','drimeDirectIdentity','drimeCatalogOriginal','deliverDrimeMedia','return (async()=>{'+auth+w.slice(begin,end)+'return googleStore(env); }})();')(request,new URL(request.url),authenticated,env,googleStore,json,async(_env,_kind,run)=>run(),deliverDrimeDirectOriginal,drimeDirectIdentity,drimeCatalogOriginal,deliverDrimeMedia);
  const start=w.indexOf('async function directDrimeDerivative'),stop=w.indexOf('function googleStore(env: Env)',start);
  assert.ok(start>=0&&stop>start);
- const helper=new Function('json','drimeDirectIdentity','drimeSnapshotRecord','deliverDrimeEdgeThumbnail','admitDrimeDelivery','deliverDrimeDirectThumbnail','caches','googleStore','drimeDerivativeDescriptor',stripTypeScriptTypes(w.slice(start,stop),{mode:'strip'})+';return directDrimeDerivative;');
+ const helper=new Function('json','drimeDirectIdentity','directDrimeDerivativeReceipt','deliverDrimeEdgeThumbnail','admitDrimeDelivery','deliverDrimeDirectThumbnail','caches','googleStore','matchingDrimeThumbnail',stripTypeScriptTypes(w.slice(start,stop),{mode:'strip'})+';return directDrimeDerivative;');
  const jpeg=new Uint8Array([255,216,255,217]),sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',jpeg)),x=>x.toString(16).padStart(2,'0')).join('');
  const item={key:'drime:1',storageProvider:'drime',accountId:'drime:primary',remoteId:'1',remoteHash:'source',size:4,name:'photo.jpg',mimeType:'image/jpeg',uploadedAt:'v1',sha256Checksum:'a'.repeat(64),drimeThumbnail:{remoteId:'2',remoteHash:'thumb',size:4,sha256:sha},drimeDisplayPreview:{remoteId:'3',remoteHash:'hd',size:4,sha256:sha,width:120,height:80}};
  const calls={sql:0,identity:0,original:0,vendor:0,stored:0,hd:0};
@@ -1072,7 +1076,7 @@ test('D3 executes authenticated direct content and derivative route fragments wi
  const full=await route(original,true,env,memory);assert.equal(full.status,200);assert.deepEqual(new Uint8Array(await full.arrayBuffer()),jpeg);
  const range=await route(new Request(original,{headers:{range:'bytes=1-2'}}),true,env,memory);assert.equal(range.status,206);assert.equal(range.headers.get('content-range'),'bytes 1-2/4');await range.arrayBuffer();
  const cache={match:async()=>undefined,put:async()=>{}},waits=[],ctx={waitUntil:p=>waits.push(p)};
- const derivative=helper(json,drimeDirectIdentity,drimeSnapshotRecord,deliverDrimeEdgeThumbnail,async(_env,_kind,run)=>run(),deliverDrimeDirectThumbnail,{default:cache},memory,drimeDerivativeDescriptor);
+ const derivative=helper(json,drimeDirectIdentity,directDrimeDerivativeReceipt,deliverDrimeEdgeThumbnail,async(_env,_kind,run)=>run(),deliverDrimeDirectThumbnail,{default:cache},memory,matchingDrimeThumbnail);
  const read=async(kind,hint,display=false)=>{const url=new URL(base+kind+locator);if(hint)url.searchParams.set('drimeImage',hint);return derivative(new Request(url),url,item.key,env,ctx,display);};
  for(const [kind,hint,hd] of [['thumbnail',undefined,false],['thumbnail',drimeCachedSnapshotHint(item),false],['preview',drimeCachedSnapshotHint(item),false],['display',drimeCachedSnapshotHint(item,true),true]]){
   const r=await read(kind,hint,hd);assert.equal(r.status,200);await r.arrayBuffer();
@@ -1080,6 +1084,10 @@ test('D3 executes authenticated direct content and derivative route fragments wi
  await Promise.all(waits);
  assert.deepEqual(calls,{sql:0,identity:3,original:2,vendor:1,stored:2,hd:1});
  assert.equal((await read('display',undefined,true)).status,400);
+ const malformed=new URL(base+'thumbnail'+locator+'&drimeImage=invalid');
+ assert.equal((await derivative(new Request(malformed),malformed,item.key,env,ctx)).status,400);
+ const conflicting=new URL(base+'thumbnail'+locator+'&drimePoster='+encodeURIComponent(drimeCachedSnapshotHint(item))+'&drimeImage='+encodeURIComponent(drimeCachedSnapshotHint(item)));
+ assert.equal((await derivative(new Request(conflicting),conflicting,item.key,env,ctx)).status,400);
  status=404;assert.equal((await route(original,true,env,memory)).status,404);assert.equal((await read('thumbnail')).status,404);
  assert.equal(calls.original,2);assert.equal(calls.vendor,1);assert.equal(calls.sql,0);
  // Missing locators and Google must not enter the Drime shortcut.
