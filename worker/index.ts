@@ -196,7 +196,8 @@ export class GoogleAccountStore extends DurableObject<Env> {
     },Date.now(),display);
   }
   async readDrimeThumbnail(media:MediaRecord,trustedCatalog=false):Promise<Response>{
-    return this.readDrimeDerivative(media,false,trustedCatalog);
+    if(trustedCatalog)return this.readDrimeDerivative(media,false,true);
+    return this.readDrimeDerivative(media,false);
   }
   async readDrimeDisplay(media:MediaRecord):Promise<Response>{
     return this.readDrimeDerivative(media,true);
