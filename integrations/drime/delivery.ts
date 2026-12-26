@@ -159,6 +159,45 @@ export function drimeDirectIdentity(params:URLSearchParams):{remoteId:string;rem
  if(['drimeId','drimeHash','drimeSize'].some(k=>params.getAll(k).length!==1)||! /^[1-9][0-9]{0,15}$/.test(remoteId)||!Number.isSafeInteger(Number(remoteId))||! /^[A-Za-z0-9_-]{1,512}$/.test(remoteHash)||! /^[1-9][0-9]{0,15}$/.test(rawSize)||!Number.isSafeInteger(size))return null;
  return {remoteId,remoteHash,size};
 }
+/** Exact match against a server-owned, current catalog record, not a client hint.
+ * This is the same authenticated provider byte route used for ordinary catalog reads. */
+export function drimeCatalogOriginal(record:MediaRecord|null,identity:ReturnType<typeof drimeDirectIdentity>):MediaRecord|null{
+ if(!record||!identity||record.storageProvider!=='drime'||record.accountId!=='drime:primary'||
+  record.trashedAt||record.driveTrashed||record.remoteId!==identity.remoteId||record.remoteHash!==identity.remoteHash||record.size!==identity.size||
+  typeof record.name!=='string'||!record.name.length||record.name.length>255||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(record.name))return null;
+ const mimeType=canonicalInlineMime(record.mimeType);
+ return mimeType?{...record,mimeType}:null;
+}
+
+/** A server-confirmed immutable JPEG receipt already binds the stored bytes to
+ * its original. Read the authenticated hash directly; prove exact length,
+ * JPEG markers and SHA again. Never pass a client-supplied receipt here. */
+export async function deliverDrimeCatalogThumbnail(service:DrimeReadService|undefined,record:MediaRecord):Promise<Response>{
+ const t=record.drimeThumbnail;
+ if(!service||record.storageProvider!=='drime'||record.accountId!=='drime:primary'||record.trashedAt||record.driveTrashed||
+  !t||!t.remoteHash||t.remoteHash===record.remoteHash||t.remoteId===record.remoteId||
+  !/^[A-Za-z0-9_-]{1,512}$/.test(t.remoteHash)||!Number.isSafeInteger(t.size)||t.size<4||t.size>128*1024||!/^[a-f0-9]{64}$/.test(t.sha256))return failure('invalid_drime_record',502);
+ try{
+  const r=await service.readMedia(t.remoteHash);
+  if(r.status===429){await r.body?.cancel().catch(()=>{});return throttled(r);}
+  const rejected=await upstreamFailure(r,'drime_thumbnail_provider_failed');if(rejected)return rejected;
+  const mime=(r.headers.get('content-type')||'').split(';')[0].trim().toLowerCase();
+  const length=r.headers.get('content-length');
+  if(r.status!==200||!r.body||r.headers.has('content-range')||!['image/jpeg','application/octet-stream'].includes(mime)||
+    (length!==null&&(!/^\d+$/.test(length)||Number(length)!==t.size))){
+   await r.body?.cancel().catch(()=>{});return failure('drime_thumbnail_unavailable',502);
+  }
+  const bytes=new Uint8Array(t.size);let used=0;const reader=r.body.getReader();
+  try{for(;;){const {done,value}=await reader.read();if(done)break;
+   if(used+value.length>bytes.length)return failure('drime_thumbnail_unavailable',502);
+   bytes.set(value,used);used+=value.length;}}
+  finally{await reader.cancel().catch(()=>{});}
+  if(used!==bytes.length||bytes[0]!==255||bytes[1]!==216||bytes[used-2]!==255||bytes[used-1]!==217)return failure('drime_thumbnail_unavailable',502);
+  const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+  if(sha!==t.sha256)return failure('drime_thumbnail_unavailable',502);
+  return deliverThumbnailResponse(new Response(bytes,{headers:{'content-type':'image/jpeg','content-length':String(used)}}));
+ }catch{return failure('drime_thumbnail_failed',502);}
+}
 export async function deliverDrimeDirectOriginal(service:DrimeReadService|undefined,params:URLSearchParams,range:string|null,attachment:boolean):Promise<Response>{
  const identity=drimeDirectIdentity(params);
  if(!identity)return failure('invalid_drime_source',400);

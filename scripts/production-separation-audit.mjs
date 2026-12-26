@@ -225,7 +225,9 @@ const expected={
 // Approved direct-v2 creation lifecycle, internal and disabled.
 // Direct-v2 internal authorization/reconciliation RPC (disabled).
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
-const approvedWorkerBlob='4df3be0e34cec6eb82f557adf793808f128bcbc8';
+// 2026-12-26 DR-R05: authenticated Drime originals/thumbnail receipt route only.
+// Exact Worker blob reviewed against the preceding protected release; all other pins remain unchanged.
+const approvedWorkerBlob='0711c8cf84c179f9301b50dc1f5df85cde659197';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

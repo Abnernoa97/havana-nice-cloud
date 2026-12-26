@@ -15,6 +15,11 @@ export function drimeDerivativeDescriptor(record:MediaRecord,display=false){
  !Number.isSafeInteger(record.size)||record.size<=0||!Number.isSafeInteger(t.size)||t.size<4||t.size>(display?1024*1024:LIMIT)||!/^[a-f0-9]{64}$/.test(t.sha256))return null;
  return {size:t.size,sha:t.sha256,identity:JSON.stringify([record.key,record.accountId,record.remoteId,record.remoteHash,record.size,record.driveModifiedAt||record.uploadedAt,t.remoteId,t.remoteHash,t.size,t.sha256,...(display?['display',record.sha256Checksum,record.drimeDisplayPreview?.width,record.drimeDisplayPreview?.height]:[])])};
 }
+/** Compare the full immutable receipt against a server-owned catalog record. */
+export function matchingDrimeThumbnail(record:MediaRecord,cached:MediaRecord|null):MediaRecord|null{
+ const receipt=drimeDerivativeDescriptor(record);
+ return cached&&receipt&&drimeDerivativeDescriptor(cached)?.identity===receipt.identity?cached:null;
+}
 async function cacheKey(origin:string,identity:string):Promise<Request>{
  const encoded=new TextEncoder().encode(identity);
  const bytes=new ArrayBuffer(encoded.byteLength);new Uint8Array(bytes).set(encoded);
@@ -63,6 +68,24 @@ export function drimeSnapshotRecord(mediaKey:string,hint:string|null,display=fal
   const d=drimeDerivativeDescriptor(record,display);
   return d&&d.identity===identity?record:null;
  }catch{return null;}
+}
+/** Validate direct derivative locators before any cache or provider access.
+ * false: malformed/conflicting hints; null: no receipt; record: exact receipt. */
+export function directDrimeDerivativeReceipt(request:Request,url:URL,mediaKey:string,identity:{remoteId:string;remoteHash:string;size:number},display=false):MediaRecord|false|null{
+ const headerHint=request.headers.get('x-hn-drime-snapshot');
+ // Native and browser video posters cannot set this header. Accept only the
+ // same bounded descriptor on thumbnail GET, never an arbitrary URL or token.
+ const posterHint=url.searchParams.get('drimePoster');
+ if(url.searchParams.has('drimePoster')&&(display||!url.pathname.endsWith('/thumbnail')||url.searchParams.getAll('drimePoster').length!==1||!posterHint||headerHint&&headerHint!==posterHint))return false;
+ // Native image loading cannot attach a custom header. The same exact
+ // immutable descriptor is accepted on authenticated derivative GETs only.
+ const imageHint=url.searchParams.get('drimeImage');
+ if(url.searchParams.has('drimeImage')&&(url.searchParams.getAll('drimeImage').length!==1||!imageHint||imageHint.length>8192||posterHint||headerHint&&headerHint!==imageHint))return false;
+ const hint=headerHint||posterHint||imageHint;
+ if(!hint)return null;
+ const media=drimeSnapshotRecord(mediaKey,hint,display);
+ if(!media||media.remoteId!==identity.remoteId||media.remoteHash!==identity.remoteHash||media.size!==identity.size)return false;
+ return media;
 }
 export async function readDrimeCachedSnapshot(cache:CachePort,origin:string,mediaKey:string,request:Request):Promise<Response|null>{
  if(request.headers.get('x-hn-offline-sync')!=='1')return null;

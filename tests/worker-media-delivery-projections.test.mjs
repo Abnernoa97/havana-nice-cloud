@@ -161,9 +161,11 @@ function deliveryRoute(deps){
 }
 
 test('SQL07F1 direct Drime original/derivative and Drive edge hit bypass SQL lookup',async()=>{
- let direct=0,derivatives=0,cacheHits=0;
+ let direct=0,derivatives=0,cacheHits=0,peek=0;
  const route=deliveryRoute({
-  googleStore:()=>{throw Error('unexpected SQL access');},
+  googleStore:()=>({getCachedDrimeReadableMedia:async()=>{peek++;return null;},getMedia:()=>{throw Error('unexpected SQL access');}}),
+  drimeDirectIdentity:()=>({remoteId:'123',remoteHash:'abc',size:4}),
+  drimeCatalogOriginal:()=>null,
   admitDrimeDelivery:async(_env,_kind,fn)=>fn(),
   deliverDrimeDirectOriginal:async(_service,params,range)=>{direct++;assert.equal(params.get('drimeId'),'123');assert.equal(range,'bytes=0-3');return new Response('test',{status:206});},
   directDrimeDerivative:async()=>{derivatives++;return new Response('jpeg',{headers:{'content-type':'image/jpeg'}});},
@@ -173,7 +175,7 @@ test('SQL07F1 direct Drime original/derivative and Drive edge hit bypass SQL loo
  assert.equal((await run('/api/media/drime%3Afixture/content?drimeId=123&drimeHash=abc&drimeSize=4',{range:'bytes=0-3'})).status,206);
  for(const kind of ['thumbnail','preview','display'])assert.equal((await run('/api/media/drime%3Afixture/'+kind+'?drimeId=123')).status,200);
  const hit=await run('/api/media/drive-fixture/thumbnail?v=version1');assert.equal(hit.headers.get('x-hn-thumbnail-cache'),'HIT');
- assert.equal(direct,1);assert.equal(derivatives,3);assert.equal(cacheHits,1);
+ assert.equal(direct,1);assert.equal(derivatives,3);assert.equal(cacheHits,1);assert.equal(peek,1);
 });
 
 test('SQL07F1 Google original range uses exact media and account lookups, no catalog enumeration',async()=>{
