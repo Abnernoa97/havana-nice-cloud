@@ -111,8 +111,86 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
 
 test('ordinary status checks preserve offline receipt session binding; renew only near expiry',()=>{
  const worker=read('worker/index.ts');
- const status=worker.slice(worker.indexOf("url.pathname === '/api/auth/status'"),worker.indexOf("url.pathname === '/api/auth/device'"));
+ const routes=read('worker/auth/routes.ts');
+ const status=routes.slice(routes.indexOf("url.pathname === '/api/auth/status'"),routes.indexOf("url.pathname === '/api/auth/device'"));
+ assert.ok(worker.indexOf('await handleAuthRequest(')>0);
+ assert.ok(worker.indexOf('if (authResponse) return authResponse;')<worker.indexOf('if (!authenticated) {'));
  assert.match(status,/if \(authenticated && accessPassword\)/);
  assert.match(status,/expires - Math.floor\(Date.now\(\) \/ 1000\) <= 7 \* 86400/);
  assert.ok(status.indexOf('if (Number.isFinite(expires)')<status.indexOf("headers.append('set-cookie'"));
+});
+
+const moduleUrl=path=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read(path),{mode:'strip'})).toString('base64');
+const session=await import(moduleUrl('worker/auth/session.ts'));
+const routeJs=stripTypeScriptTypes(read('worker/auth/routes.ts'),{mode:'strip'})
+  .replace("'./session'",JSON.stringify(moduleUrl('worker/auth/session.ts')))
+  .replace("'../http/response'",JSON.stringify(moduleUrl('worker/http/response.ts')));
+const {handleAuthRequest}=await import('data:text/javascript;base64,'+Buffer.from(routeJs).toString('base64'));
+
+test('server auth owner preserves private cookie, token and rate-limit contracts',async()=>{
+  const secret='test-only-secret',env={APP_ACCESS_PASSWORD:secret};
+  let reads=0,failures=0,clears=0,blocked=0;
+  const getStore=()=>({canAttemptLogin:async()=>{reads++;return blocked},recordLoginFailure:async()=>{failures++},clearLoginFailures:async()=>{clears++}});
+  const invoke=async(path,body,cookie)=>{
+    const url=new URL(path,'https://example.test');
+    const request=new Request(url,{method:body===undefined?'GET':'POST',headers:cookie?{cookie}:{},body:body===undefined?undefined:JSON.stringify(body)});
+    return handleAuthRequest(request,url,secret,await session.isAuthenticated(request,env),getStore);
+  };
+  assert.equal((await invoke('/api/health')).status,200);
+  assert.equal(await invoke('/api/media'),null);
+  assert.equal(reads,0);
+  assert.equal((await invoke('/api/auth/login',{password:'incorrect'})).status,401);
+  assert.equal(failures,1);
+  blocked=1001;
+  const limited=await invoke('/api/auth/login',{password:secret});
+  assert.equal(limited.status,429);
+  assert.equal((await limited.json()).retryAfterSeconds,2);
+  blocked=0;
+  const signed=await invoke('/api/auth/login',{password:secret});
+  assert.equal(signed.status,200);
+  assert.equal(clears,1);
+  const cookieHeader=signed.headers.get('set-cookie');
+  assert.match(cookieHeader,/HttpOnly; Secure; SameSite=Lax/);
+  const cookie=cookieHeader.split(';')[0];
+  const req=new Request('https://example.test',{headers:{cookie}});
+  assert.equal(await session.isAuthenticated(req,env),true);
+  assert.equal(await session.isAuthenticated(req,{APP_ACCESS_PASSWORD:'different'}),false);
+  const status=await invoke('/api/auth/status',undefined,cookie);
+  assert.deepEqual(await status.json(),{configured:true,authenticated:true});
+  assert.equal(status.headers.get('set-cookie'),null);
+  const token=(await signed.json()).deviceToken;
+  assert.equal(await session.deviceTokenMatches(token,secret),true);
+  assert.equal(await session.deviceTokenMatches(token+'.bad',secret),false);
+  assert.equal((await invoke('/api/auth/device',{token})).status,200);
+  assert.equal((await invoke('/api/auth/device',{token:'invalid'})).status,401);
+  assert.match((await invoke('/api/auth/logout',{})).headers.get('set-cookie'),/Max-Age=0/);
+  assert.equal(reads,3,'only login accesses the rate-limit store');
+});
+
+test('Google transport preserves token reuse and resumable request geometry without real network',async()=>{
+  const google=await import(moduleUrl('worker/google/transport.ts'));
+  const originalFetch=globalThis.fetch,calls=[];
+  const env={GOOGLE_CLIENT_ID:'test-id',GOOGLE_CLIENT_SECRET:'test-secret'};
+  try{
+    globalThis.fetch=async(url,options)=>{
+      calls.push({url,options});
+      if(url==='https://oauth2.googleapis.com/token')return Response.json({access_token:'test-access',expires_in:3600});
+      if(url.includes('generateIds'))return Response.json({ids:['fresh-id']});
+      if(url.includes('uploadType=resumable'))return new Response(null,{headers:{location:'https://example.test/upload/session'}});
+      return Response.json({id:'remote-id'});
+    };
+    assert.equal(await google.refreshGoogleAccessToken('test-refresh',env),'test-access');
+    assert.equal(await google.refreshGoogleAccessToken('test-refresh',env),'test-access');
+    assert.equal(calls.length,1);
+    assert.equal(calls[0].options.body.get('grant_type'),'refresh_token');
+    assert.equal(await google.generateFreshNativeGoogleId('test-access'),'fresh-id');
+    assert.equal(await google.initiateDriveUpload('test-access','photo.jpg','image/jpeg',1048577,'fresh-id'),'https://example.test/upload/session');
+    const upload=calls[2].options;
+    assert.equal(upload.headers['x-upload-content-length'],'1048577');
+    assert.deepEqual(JSON.parse(upload.body),{name:'photo.jpg',mimeType:'image/jpeg',id:'fresh-id'});
+    assert.deepEqual(await google.getDriveFileMetadata('test-access','remote-id'),{id:'remote-id'});
+    assert.match(calls[3].url,/supportsAllDrives=true/);
+    globalThis.fetch=async()=>new Response(null,{status:404});
+    await assert.rejects(google.getDriveFileMetadata('test-access','remote-id'),/google_drive_file_metadata_failed_404/);
+  }finally{globalThis.fetch=originalFetch;}
 });

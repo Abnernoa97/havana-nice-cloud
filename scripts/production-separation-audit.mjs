@@ -60,6 +60,12 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
 // SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 const expected={
+  // M02: server-only owner extraction; no API, persistence or policy change.
+  'worker/auth/routes.ts':'4d1a832725d192433581c4d08507cf90390e76e6',
+  'worker/auth/session.ts':'4b677aaa8fe0cc95934352c09f17be5b732ca762',
+  'worker/google/transport.ts':'6b21cd464cc83e10edf118b45af97438ebde515b',
+  'worker/contracts/records.ts':'6f3717a89925377e797f2de470fdebc0baef33e7',
+  'worker/http/response.ts':'5c239d2967c8dff7e3de9193d6eab9c5ec5ade14',
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "ccba00deab4a0e275bde818131d00a23401bfdbb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "6dffc34a56d9d6965c09c99ee04269cbf310939d",
@@ -227,7 +233,7 @@ const expected={
 // Candidate direct-v2 finish and shared catalog publication; no HTTP activation.
 // 2026-12-26 DR-R05: authenticated Drime originals/thumbnail receipt route only.
 // Exact Worker blob reviewed against the preceding protected release; all other pins remain unchanged.
-const approvedWorkerBlob='0711c8cf84c179f9301b50dc1f5df85cde659197';
+const approvedWorkerBlob='e0957712ef00661c55402b8abfb3e765c24c48dd';
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],
