@@ -22,10 +22,12 @@
 }
 .albumSeparatorHandle span, .albumSeparatorGhost {
   display: block;
-  height: 2px;
-  width: 100%;
   border-radius: 2px;
   background: linear-gradient(90deg, transparent, #9daab3 16%, #9daab3 84%, transparent);
+}
+.albumSeparatorHandle span {
+  height: 2px;
+  width: 100%;
 }
 .albumSeparatorActions {
   display: flex;
