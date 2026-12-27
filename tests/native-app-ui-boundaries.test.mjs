@@ -90,5 +90,12 @@ test('native failures remain visible after resume and Drime details identify the
  const details=read('src/features/viewer/ViewerDetailsSheet.tsx');
  assert.match(details,/selectedMedia.storageProvider==='drime'\|\|selectedMedia.accountId==='drime:primary'/);
  assert.match(details,/isDrime\?'Drime Cloud':\x60Google Drive/);
- for(const name of ['AiModulesPanel','AiReviewScreen'])assert.match(app,new RegExp('const '+name+'=lazy\\('));
+ assert.match(app, /const AiReviewScreen=lazy\(/);
+ assert.match(app, /const AiFeatureEntry=lazy\(\(\)=>import\('\.\.\/features\/ai\/AiFeatureEntry'\)\)/);
+ assert.doesNotMatch(app, /from ['"]\.\.\/features\/ai\/(AiModulesPanel|SemanticSearch)['"]/);
+ const aiEntry=read('src/features/ai/AiFeatureEntry.tsx');
+ assert.match(aiEntry, /import AiModulesPanel from '\.\/AiModulesPanel'/);
+ assert.match(aiEntry, /import SemanticSearch from '\.\/SemanticSearch'/);
+ assert.match(app, /<AiFeatureEntry screen="modules"/);
+ assert.match(app, /<AiFeatureEntry screen="semantic"/);
 });
