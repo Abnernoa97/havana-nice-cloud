@@ -955,6 +955,7 @@ test('CSS extraction preserves the complete original stylesheet unchanged, in or
     '../styles/gallery/folder-actions.css',
     '../styles/gallery/drag-drop.css',
     '../styles/gallery/list.css',
+    '../styles/gallery/album-separators.css',
     '../styles/trash/storage-clarity.css',
     '../styles/duplicates/core.css',
     '../styles/duplicates/mobile-layout.css',
