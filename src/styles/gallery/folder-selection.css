@@ -1,0 +1,91 @@
+/* Folder selection is an independent gallery interaction. */
+.folderSelectionHeader {
+  position: sticky;
+  top: 0;
+  z-index: 35;
+  background: #f5f6f8;
+  padding: calc(10px + env(safe-area-inset-top)) 14px 8px;
+  color: #17639b;
+}
+.folderSelectionTitle, .folderSelectionDestination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.folderSelectionTitle > div { min-width: 0; }
+.folderSelectionTitle strong, .folderSelectionTitle small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folderSelectionTitle strong { font-size: 17px; }
+.folderSelectionTitle small { font-size: 12px; color: #657783; }
+.folderSelectionHeader button, .folderSelectionDock button {
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  min-height: 44px;
+}
+.folderSelectionTitle button { font-size: 14px; font-weight: 600; }
+.folderSelectionDestination {
+  margin-top: 8px;
+  padding-block: 4px;
+  border-top: 1px solid #dbe2e7;
+  font-size: 12px;
+}
+.folderSelectionDestination > span {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.folderSelectionDestination button {
+  background: #e0eaf1;
+  border-radius: 9px;
+  font-weight: 600;
+  padding: 0 12px;
+  white-space: nowrap;
+}
+.folderSelectionDock {
+  position: fixed;
+  z-index: 65;
+  inset: auto 0 0;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  background: #f7f5ef;
+  color: #17639b;
+  padding: 8px 6px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid #d9e0e4;
+}
+.folderSelectionDock button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 11px;
+}
+.folderSelectionDock svg { width: 23px; height: 23px; }
+.folderSelectionMode .samsungAlbumTile:not(.folderSelected):not(.folderGroupTarget),
+.folderSelectionMode .mediaTile { opacity: .38; }
+.folderSelectionMode .albumSeparator { pointer-events: none; }
+.samsungAlbumTile.folderSelected { position: relative; }
+.folderSelectedCheck {
+  position: absolute;
+  inset: 8px auto auto 8px;
+  z-index: 4;
+  width: 25px;
+  height: 25px;
+  display: grid;
+  place-items: center;
+  background: #1769a2;
+  border: 2px solid white;
+  border-radius: 50%;
+  color: white;
+  font-size: 16px;
+}
+.folderSelectionMode .folderGroupTarget { opacity: 1; }

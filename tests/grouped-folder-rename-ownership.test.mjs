@@ -13,7 +13,7 @@ test('media grouping preserves ONE rename presentation; folder drop no longer cr
   const fragment = app.slice(begin,begin+145);
   assert.match(fragment,/presentFolderAction\(folder, 'rename'\)/);
   assert.equal((app.match(/function presentFolderAction\(/g)||[]).length,1);
-  assert.match(app,/function openFolderAction\(folder: FolderRecord\) \{\s*presentFolderAction\(folder, 'details'\)/);
+  assert.match(app,/presentFolderAction\(folder, mode\)/);
   const owner = app.slice(app.indexOf('function presentFolderAction('), app.indexOf('function presentNewGroupedFolder('));
   for (const marker of [
     'setFolderAction(folder)',
@@ -30,9 +30,9 @@ test('media grouping preserves ONE rename presentation; folder drop no longer cr
 test('distinct backend routes, record updates and error handling remain untouched', () => {
   assert.match(app, /postCloudMutation\('\/api\/media\/group'/);
   assert.doesNotMatch(app, /postCloudMutation\('\/api\/folders\/group'/);
-  const drop=app.slice(app.indexOf('async function groupDraggedFolders'),app.indexOf('function finishFolderPointer'));
+  const drop=readFileSync(new URL('../src/features/gallery/folder-actions.ts',import.meta.url),'utf8');
   assert.match(drop,/postCloudMutation\('\/api\/folders\/update'/);
-  assert.match(drop,/getFolderDescendantKeys\(sourceKey, folders\)\.has\(targetKey\)/);
+  assert.match(drop,/canMoveSelectedFolder\(folders, sourceKey, parentKey\)/);
   assert.doesNotMatch(drop,/targetAlreadyContainsSomething|presentNewGroupedFolder/);
   assert.match(app, /setMediaItems\(\(current\) => current\.map\(\(item\) => movedByKey/);
   assert.match(app, /void loadPrivateData\(\)/);

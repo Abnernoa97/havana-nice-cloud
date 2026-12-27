@@ -60,11 +60,12 @@ import useDuplicatesState from '../features/duplicates/useDuplicatesState';
 import { projectScannedDuplicateGroups, keepDuplicateGroupSelections, protectedDuplicateReviewKey, excludeQueuedDuplicateItems, disposableExactDuplicateKeys } from '../features/duplicates/scan-projections';
 import type { DuplicateGroup, DuplicateScanResponse } from '../services/duplicate-types';
 import type { MediaRecord, LocalThumbnailPermission } from '../services/media-types';
-import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../features/gallery/drag-order';
-import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, renderMediaDragFrame, pointerMovedBeyond, copyFolderCoverToGhost } from '../features/gallery/drag-runtime';
+import useFolderSelection from '../features/gallery/useFolderSelection';
+import FolderSelectionControls from '../features/gallery/FolderSelectionControls';
+import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderMediaDragFrame, pointerMovedBeyond } from '../features/gallery/drag-runtime';
 import GalleryDragOverlays from '../features/gallery/GalleryDragOverlays';
 import useDragTouchGuard from '../features/gallery/useDragTouchGuard';
-import { retainUnchangedCatalogRecords, replaceFolderByKey, getFolderDescendantKeys, getFolderStats, updateFolderSortOrder, buildOptimisticFolderMove } from '../features/gallery/catalog';
+import { retainUnchangedCatalogRecords, getFolderDescendantKeys, getFolderStats, selectChildFolders, updateFolderSortOrder } from '../features/gallery/catalog';
 import { buildFolderPath, buildDriveLocation, formatFolderDisplayPath } from '../features/gallery/paths';
 import { buildAiQualityItems, suggestSimilarReviewPhoto, selectPendingVisualScan, wouldRemoveAllSimilarReviewItems } from '../features/ai/review-pure';
 import { buildAiReviewProjection, type AiReviewDetailState } from '../features/ai/review-projection';
@@ -291,16 +292,6 @@ export default function App() {
     deleteMediaKeys, setDeleteMediaKeys, deletingMedia, setDeletingMedia, folderAction,
     setFolderAction, folderActionMode, setFolderActionMode, folderRename, setFolderRename,
   ] = useGalleryActionState();
-  const [folderDragVisual, setFolderDragVisual] = useState<{
-    key: string;
-    x: number;
-    y: number;
-    offsetX: number;
-    offsetY: number;
-    width: number;
-    groupTargetKey: string | null;
-  } | null>(null);
-  const [folderDragOrder, setFolderDragOrder] = useState<string[] | null>(null);
   const [videoDurations, setVideoDurations] = useState<Record<string, number>>({});
   // Central request/action monitor: local only; no extra backend requests.
   useEffect(() => installCloudDiagnostics(), []);
@@ -362,32 +353,17 @@ export default function App() {
   const trashLongPressTimerRef = useRef<number | null>(null);
   const trashLongPressStartRef = useRef<{ key: string; x: number; y: number } | null>(null);
   const suppressTrashClickRef = useRef<string | null>(null);
-  const folderLongPressTimerRef = useRef<number | null>(null);
-  const folderLongPressStartRef = useRef<{
-    key: string;
-    x: number;
-    y: number;
-    pointerId: number;
-    element: HTMLButtonElement;
-  } | null>(null);
-  const folderDragRef = useRef<{
-    key: string;
-    folder: FolderRecord;
-    startX: number;
-    startY: number;
-    pointerId: number;
-    element: HTMLButtonElement;
-    moved: boolean;
-    groupTargetKey: string | null;
-  } | null>(null);
-  const folderDragOrderRef = useRef<string[] | null>(null);
-  const folderDragLastReorderPreviewAtRef = useRef<number | null>(null);
-  const folderGroupHoverTimerRef = useRef<number | null>(null);
-  const folderGroupHoverKeyRef = useRef<string | null>(null);
-  const folderDragGhostRef = useRef<HTMLDivElement | null>(null);
-  const folderDragFrameRef = useRef<number | null>(null);
-  const folderDragPendingPointRef = useRef<{ x: number; y: number } | null>(null);
-  const suppressFolderClickRef = useRef<string | null>(null);
+  const folderSelection = useFolderSelection({
+    folders, currentFolderKey, gallerySearch,
+    enabled: Boolean(auth?.authenticated && !showStorageInfo && !showAudioLibrary && !showBooks && !showAiPanel && !showDuplicates && viewerIndex === null),
+    mediaSelected: selectedMediaKeys.length > 0,
+    onMove: commitFolderMove, onReorder: persistFolderOrder,
+  });
+  const {
+    folderDragVisual, folderDragOrder, folderDragRef, folderDragGhostRef, folderLongPressStartRef,
+    suppressFolderClickRef, clearFolderLongPress, resetFolderDrag, cloneFolderDragCover,
+    beginFolderLongPress, trackFolderLongPress, finishFolderPointer, cancelFolderPointer, leaveFolderPointer,
+  } = folderSelection;
   const [
     navigationHistoryReadyRef,
   ] = useNavigationHistoryState();
@@ -1040,15 +1016,16 @@ export default function App() {
     currentFolder, childFolders, visibleMedia, albumCoverIndex,
     normalizedSearch, shownFolders, shownMedia,
   } = useGalleryCatalogView({
-    folders, mediaItems, currentFolderKey, gallerySearch, folderDragOrder,
+    folders, mediaItems, currentFolderKey: folderSelection.viewFolderKey,
+    gallerySearch: folderSelection.selection && folderSelection.viewFolderKey !== currentFolderKey ? '' : gallerySearch, folderDragOrder,
   });
-  const albumSeparators = useAlbumSeparators(currentFolderKey, childFolders.length);
+  const albumSeparators = useAlbumSeparators(folderSelection.viewFolderKey, childFolders.length);
 
   const {
     galleryGridRef, virtualizeGalleryGrid, galleryRenderMedia,
     galleryTopSpacer, galleryBottomSpacer,
   } = useGalleryVirtualWindow({
-    currentFolderKey, viewDensity, normalizedSearch,
+    currentFolderKey: folderSelection.viewFolderKey, viewDensity, normalizedSearch,
     shownFoldersCount: shownFolders.length,
     shownMedia, mediaDragging: Boolean(mediaDragVisual),
     folderDragging: Boolean(folderDragVisual),
@@ -1182,6 +1159,7 @@ export default function App() {
   }
 
   function beginMediaLongPress(key: string, event: ReactPointerEvent<HTMLButtonElement>) {
+    if (folderSelection.selection) return;
     if (selectedMediaKeys.length > 0 && !selectedMediaKeys.includes(key)) return;
 
     clearMediaLongPress();
@@ -1309,7 +1287,7 @@ export default function App() {
 
   // Media grouping retains the existing rename UI; folder moves never create a wrapper.
   // Keep backend mutations and their error/rollback paths separate.
-  function presentFolderAction(folder: FolderRecord, mode: 'rename' | 'details') {
+  function presentFolderAction(folder: FolderRecord, mode: 'rename' | 'details' | 'move' | 'delete') {
     setFolderAction(folder);
     setFolderActionMode(mode);
     setFolderRename(folder.name);
@@ -1440,201 +1418,16 @@ export default function App() {
     }
   }
 
-  function clearFolderLongPress() {
-    if (folderLongPressTimerRef.current !== null) {
-      window.clearTimeout(folderLongPressTimerRef.current);
-      folderLongPressTimerRef.current = null;
-    }
-    folderLongPressStartRef.current = null;
-  }
-
-  function clearFolderGroupHover() {
-    if (folderGroupHoverTimerRef.current !== null) {
-      window.clearTimeout(folderGroupHoverTimerRef.current);
-      folderGroupHoverTimerRef.current = null;
-    }
-    folderGroupHoverKeyRef.current = null;
-
-    if (folderDragRef.current?.groupTargetKey) {
-      folderDragRef.current.groupTargetKey = null;
-      setFolderDragVisual((current) => current ? { ...current, groupTargetKey: null } : current);
-    }
-  }
-
-  // Snapshot existing album cover DOM. Do not mount another set of
-  // GalleryThumbnail components or start new local-first reads for the ghost.
-  // A cover not yet loaded can be visually incomplete: physical QA is required.
-  function cloneFolderDragCover(node: HTMLSpanElement | null) {
-    copyFolderCoverToGhost(node, folderDragRef.current?.element);
-  }
-
-  function resetFolderDrag() {
-    clearFolderLongPress();
-    clearFolderGroupHover();
-
-    const drag = folderDragRef.current;
-    folderDragRef.current = null;
-    if (drag) releaseDragPointer(drag);
-
-    if (folderDragFrameRef.current !== null) {
-      window.cancelAnimationFrame(folderDragFrameRef.current);
-      folderDragFrameRef.current = null;
-    }
-    folderDragPendingPointRef.current = null;
-    folderDragOrderRef.current = null;
-    folderDragLastReorderPreviewAtRef.current = null;
-    setFolderDragVisual(null);
-    setFolderDragOrder(null);
-    document.body.classList.remove('hnFolderDragging');
-  }
-
-  function openFolderAction(folder: FolderRecord) {
-    presentFolderAction(folder, 'details');
-  }
-
-  function beginFolderLongPress(folder: FolderRecord, event: ReactPointerEvent<HTMLButtonElement>) {
-    if (selectedMediaKeys.length > 0 || !event.isPrimary || event.button !== 0) return;
-    suppressFolderClickRef.current = null;
-    clearFolderLongPress();
-    folderLongPressStartRef.current = { key: folder.key, ...dragPointerStart(event) };
-
-    folderLongPressTimerRef.current = window.setTimeout(() => {
-      const start = folderLongPressStartRef.current;
-      if (!start || start.key !== folder.key) return;
-
-      suppressFolderClickRef.current = folder.key;
-      folderLongPressTimerRef.current = null;
-      folderLongPressStartRef.current = null;
-
-      // Search results keep the familiar long-press action sheet. Reordering only
-      // applies when the full sibling set is visible.
-      if (normalizedSearch) {
-        openFolderAction(folder);
-        if ('vibrate' in navigator) navigator.vibrate?.(18);
-        return;
-      }
-
-      const rect = start.element.getBoundingClientRect();
-      const order = childFolders.map((entry) => entry.key);
-
-      folderDragRef.current = {
-        key: folder.key,
-        folder,
-        ...dragStartFields(start),
-        groupTargetKey: null,
-      };
-      folderDragOrderRef.current = order;
-      folderDragLastReorderPreviewAtRef.current = null;
-      setFolderDragOrder(order);
-      setFolderDragVisual({
-        key: folder.key,
-        ...dragVisualOrigin(start, rect),
-        groupTargetKey: null,
-      });
-
-      document.body.classList.add('hnFolderDragging');
-
-      captureDragPointer(start);
-
-      if ('vibrate' in navigator) navigator.vibrate?.(18);
-    }, 340);
-  }
-
-  function scheduleFolderGroupTarget(targetKey: string) {
-    const drag = folderDragRef.current;
-    if (!drag || targetKey === drag.key) return;
-
-    if (folderGroupHoverKeyRef.current === targetKey) return;
-
-    clearFolderGroupHover();
-    folderGroupHoverKeyRef.current = targetKey;
-    folderGroupHoverTimerRef.current = window.setTimeout(() => {
-      const currentDrag = folderDragRef.current;
-      if (!currentDrag || folderGroupHoverKeyRef.current !== targetKey) return;
-
-      currentDrag.groupTargetKey = targetKey;
-      setFolderDragVisual((current) => (
-        current ? { ...current, groupTargetKey: targetKey } : current
-      ));
-      folderGroupHoverTimerRef.current = null;
-
-      if ('vibrate' in navigator) navigator.vibrate?.(10);
-    }, 360);
-  }
-
-  function reorderFolderDragAround(targetKey: string, clientX: number, clientY: number, finalize = false) {
-    const drag = folderDragRef.current;
-    const order = folderDragOrderRef.current;
-    if (!drag || !order || targetKey === drag.key) return;
-
-    const targetElement = document.querySelector<HTMLElement>(
-      `[data-folder-key="${CSS.escape(targetKey)}"]`,
-    );
-    if (!targetElement) return;
-    const rect = targetElement.getBoundingClientRect();
-    const next = nextFolderDragOrder(order, drag.key, targetKey, clientX, clientY, rect);
-    if (!next) return;
-
-    const now = performance.now();
-    if (!shouldPreviewFolderDrag(folderDragLastReorderPreviewAtRef.current, now, finalize)) return;
-    folderDragLastReorderPreviewAtRef.current = now;
-    folderDragOrderRef.current = next;
-    if (!finalize) setFolderDragOrder(next);
-  }
-
-  function processFolderDragFrame() {
-    folderDragFrameRef.current = null;
-    const drag = folderDragRef.current;
-    const point = folderDragPendingPointRef.current;
-    if (!drag || !point) return;
-    renderFolderDragFrame({
-      drag, point, ghost: folderDragGhostRef.current,
-      onClearGroup: clearFolderGroupHover,
-      onScheduleGroup: scheduleFolderGroupTarget,
-      onReorder: reorderFolderDragAround,
-    });
-  }
-
-  function trackFolderLongPress(event: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'preventDefault'>) {
-    const drag = folderDragRef.current;
-
-    if (!drag) {
-      const start = folderLongPressStartRef.current;
-      if (!start || start.pointerId !== event.pointerId) return;
-
-      if (pointerMovedBeyond(start, event, 20)) {
-        clearFolderLongPress();
-      }
-      return;
-    }
-
-    if (event.pointerId !== drag.pointerId) return;
-    event.preventDefault();
-
-    if (pointerMovedBeyond({ x: drag.startX, y: drag.startY }, event, 6)) {
-      drag.moved = true;
-    }
-
-    folderDragPendingPointRef.current = {
-      x: event.clientX,
-      y: event.clientY,
-    };
-
-    if (folderDragFrameRef.current === null) {
-      folderDragFrameRef.current = window.requestAnimationFrame(processFolderDragFrame);
-    }
-  }
-
-  async function persistFolderOrder(orderedKeys: string[]) {
+  async function persistFolderOrder(orderedKeys: string[], parentKey: string | null) {
     if (denyOfflineWrite()) return;
-    const originalOrder = childFolders.map((folder) => folder.key);
+    const originalOrder = selectChildFolders(folders, parentKey).map((folder) => folder.key);
     if (orderedKeys.join('|') === originalOrder.join('|')) return;
 
-    setFolders((current) => updateFolderSortOrder(current, currentFolderKey, orderedKeys));
+    setFolders((current) => updateFolderSortOrder(current, parentKey, orderedKeys));
 
     try {
       const response = await postCloudMutation('/api/folders/reorder', {
-          parentKey: currentFolderKey,
+          parentKey,
           orderedKeys,
         });
 
@@ -1646,99 +1439,14 @@ export default function App() {
     }
   }
 
-  async function groupDraggedFolders(sourceKey: string, targetKey: string) {
-    if (denyOfflineWrite()) return;
-    const original = folders.find((folder) => folder.key === sourceKey);
-    const target = folders.find((folder) => folder.key === targetKey);
-    if (!original || !target || sourceKey === targetKey ||
-        original.parentKey === targetKey || getFolderDescendantKeys(sourceKey, folders).has(targetKey)) {
-      flashGalleryMessage('Elige otra carpeta de destino.');
-      return;
-    }
-
-    // A deliberate center drop always moves inside the target, even if empty.
-    // Edge drops still use the existing sibling reorder path.
-    const optimistic = buildOptimisticFolderMove(original, targetKey, folders);
-    privateDataReadVersionRef.current += 1;
-    setFolders((current) => replaceFolderByKey(current, sourceKey, optimistic));
-    setShowGalleryMenu(false);
-    setShowGallerySearch(false);
-    setActionMedia(null);
-    flashGalleryMessage('Moviendo carpeta…');
-
-    try {
-      const response = await postCloudMutation('/api/folders/update', {
-        key: sourceKey,
-        parentKey: targetKey,
-      });
-      const data = await response.json().catch(() => ({})) as {
-        folder?: FolderRecord;
-        error?: string;
-      };
-      if (!response.ok || !data.folder) throw new Error(data.error || 'folder_move_failed');
-      setFolders((current) => current.map((folder) => (
-        folder.key === data.folder?.key ? data.folder : folder
-      )));
-      flashGalleryMessage('Carpeta movida.');
-      void loadPrivateData();
-    } catch {
-      setFolders((current) => replaceFolderByKey(current, original.key, original));
-      flashGalleryMessage('No se pudo mover la carpeta.');
-      void loadPrivateData();
-    }
-  }
-
-  function finishFolderPointer(folder: FolderRecord, event: Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'preventDefault'>) {
-    const drag = folderDragRef.current;
-    if (!drag || drag.key !== folder.key || drag.pointerId !== event.pointerId) {
-      if (folderLongPressStartRef.current?.pointerId === event.pointerId) clearFolderLongPress();
-      return;
-    }
-    event.preventDefault();
-    const moved = drag.moved || pointerMovedBeyond({ x: drag.startX, y: drag.startY }, event, 6);
-    const hit = moved ? document.elementFromPoint(event.clientX, event.clientY) : null;
-    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
-    const targetKey = tile?.dataset.folderKey;
-    const cover = tile?.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
-    const centerDrop = cover && event.clientX > cover.left + cover.width * 0.22 &&
-      event.clientX < cover.right - cover.width * 0.22 &&
-      event.clientY > cover.top + cover.height * 0.18 &&
-      event.clientY < cover.bottom - cover.height * 0.18;
-    const groupTargetKey = centerDrop && targetKey === drag.groupTargetKey ? drag.groupTargetKey : null;
-
-    // Final drop must be exact even if the most recent preview was throttled.
-    const edgeDrop = moved && !groupTargetKey && !centerDrop && targetKey &&
-      targetKey !== drag.key && folderDragOrderRef.current?.includes(targetKey);
-    if (edgeDrop) reorderFolderDragAround(targetKey, event.clientX, event.clientY, true);
-    const orderedKeys = edgeDrop ? folderDragOrderRef.current : null;
-    resetFolderDrag();
-
-    if (!moved) {
-      openFolderAction(folder);
-      return;
-    }
-
-    if (groupTargetKey) {
-      void groupDraggedFolders(folder.key, groupTargetKey);
-      return;
-    }
-
-    if (orderedKeys) {
-      void persistFolderOrder(orderedKeys);
-    }
-  }
-
-  function cancelFolderPointer(event?: { pointerId: number }) {
-    const active = folderDragRef.current ?? folderLongPressStartRef.current;
-    if (event && active?.pointerId !== event.pointerId) return;
-    if (folderDragRef.current) {
-      suppressFolderClickRef.current = folderDragRef.current.key;
-      resetFolderDrag();
-    } else clearFolderLongPress();
-  }
-
-  function leaveFolderPointer() {
-    if (!folderDragRef.current) clearFolderLongPress();
+  function commitFolderMove(sourceKey: string, targetKey: string | null, scope: string | null) {
+    void moveFolderByKey(sourceKey, targetKey, () => {
+      if (scope !== currentFolderKey) openFolderWithHistory(scope);
+      setShowGalleryMenu(false);
+      setShowGallerySearch(false);
+      setGallerySearch('');
+      setActionMedia(null);
+    });
   }
 
   const [
@@ -1758,7 +1466,7 @@ export default function App() {
     setBookRoute, setShowAudioLibrary, setShowBooks, setShowGalleryMenu, setShowGallerySearch,
     setViewerIndex, viewerVideoRefs,
   ]);
-  const { renameFolderAction, moveFolderAction, deleteFolderAction } = createFolderActions({
+  const { renameFolderAction, moveFolderAction, moveFolderByKey, deleteFolderAction } = createFolderActions({
     denyOfflineWrite, folderAction, folderRename, folders, mediaItems, currentFolderKey, privateDataReadVersionRef, setFolders, setMediaItems, setCurrentFolderKey, closeFolderActionAfterSuccess, flashGalleryMessage, loadPrivateData, loadTrashItems,
   });
 
@@ -2280,6 +1988,7 @@ export default function App() {
   }
 
   async function openGalleryMedia(item: MediaRecord) {
+    if (folderSelection.selection) return;
     if (folderDragRef.current) cancelFolderPointer();
     const isVideo = item.mimeType.startsWith('video/');
 
@@ -2387,7 +2096,7 @@ export default function App() {
 
   return (
     <GalleryFileSession.Provider value={fileSessionConfirmed}>
-    <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''}`}>
+    <main className={`shell cloudBrowser minimalCloud ${currentFolder ? 'galleryInsideAlbum' : 'galleryAlbumsRoot'} ${selectedMediaKeys.length ? 'selectionMode' : ''} ${folderSelection.selection ? 'folderSelectionMode' : ''}`}>
       {nativeVideoDiagnostic && <Suspense fallback={null}><NativeVideoDiagnosticDialog
         report={nativeVideoDiagnostic}
         onCopy={() => void copyNativeVideoDiagnostic()}
@@ -2406,7 +2115,12 @@ export default function App() {
         <CloudStatus variant="error">La conexión con Google Drive falló. Intenta de nuevo.</CloudStatus>
       )}
 
-      <GalleryToolbar
+      {folderSelection.selectedFolder && folderSelection.selection ? (
+        <FolderSelectionControls position="header" folder={folderSelection.selectedFolder} scopeName={currentFolder?.name ?? 'Álbumes'}
+          hasParent={folderSelection.viewFolderKey !== null} canMoveHere={folderSelection.canMoveHere} grouping={folderSelection.selection.grouping}
+          onCancel={folderSelection.cancelSelection} onBack={folderSelection.goUp}
+          onMoveHere={() => folderSelection.commitSelection(folderSelection.viewFolderKey)} />
+      ) : <GalleryToolbar
         selectedCount={selectedMediaKeys.length}
         currentFolder={currentFolder}
         searchOpen={showGallerySearch}
@@ -2445,7 +2159,7 @@ export default function App() {
           closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
         } : undefined}
         onBooks={openBooks}
-      />
+      />}
 
       <GalleryDragOverlays
         mediaDragVisual={mediaDragVisual}
@@ -2476,6 +2190,7 @@ export default function App() {
           folders: shownFolders, covers: albumCoverIndex,
           separators: normalizedSearch || !shownFolders.length ? [] : albumSeparators.separators,
           onMoveSeparator: albumSeparators.move, onRemoveSeparator: albumSeparators.remove,
+          selectedFolderKey: folderSelection.selection?.key ?? null,
           draggingFolderKey: folderDragVisual?.key ?? null,
           groupingFolderKey: folderDragVisual?.groupTargetKey ?? null,
           mediaDropFolderKey: mediaDragVisual?.targetFolderKey ?? null,
@@ -2497,13 +2212,14 @@ export default function App() {
         virtualize={virtualizeGalleryGrid}
         topSpacer={galleryTopSpacer}
         bottomSpacer={galleryBottomSpacer}
-        onFolderActions={(folder) => { if (!folderDragRef.current) openFolderAction(folder); }}
+        onFolderActions={(folder) => { if (!folderDragRef.current && !selectedMediaKeys.length) folderSelection.selectFolder(folder); }}
         onFolderOpen={(folder) => {
           if (folderDragRef.current) return;
           if (suppressFolderClickRef.current === folder.key) {
             suppressFolderClickRef.current = null;
             return;
           }
+          if (folderSelection.selection) { folderSelection.openSelectedDestination(folder); return; }
           openFolderWithHistory(folder.key);
         }}
         onMediaPointerDown={beginMediaLongPress}
@@ -2512,7 +2228,7 @@ export default function App() {
         onMediaPointerCancel={cancelMediaPointer}
         onMediaPointerLeave={leaveMediaPointer}
         onMediaContextSelect={(key) => {
-          if (!selectedMediaKeys.includes(key)) toggleMediaSelection(key);
+          if (!folderSelection.selection && !selectedMediaKeys.includes(key)) toggleMediaSelection(key);
         }}
         onMediaOpen={openGalleryMedia}
       />
@@ -2606,7 +2322,14 @@ export default function App() {
         />
       )}
 
-      <CloudBottomDock
+      {folderSelection.selectedFolder ? <FolderSelectionControls position="actions" folder={folderSelection.selectedFolder}
+        onGroup={folderSelection.startGrouping}
+        onAction={(mode) => {
+          const folder = folderSelection.selectedFolder;
+          if (!folder) return;
+          folderSelection.cancelSelection();
+          presentFolderAction(folder, mode);
+        }} /> : <CloudBottomDock
         plusOpen={showPlusMenu}
         onAudio={() => {
           hidePlusMenuWithoutNavigation();
@@ -2640,7 +2363,7 @@ export default function App() {
             setShowAiPanel(true);
           }
         }}
-      />
+      />}
 
       {showBooks && (
         <Suspense fallback={<div role="status" className="hnBooksScreen">Cargando Books…</div>}>

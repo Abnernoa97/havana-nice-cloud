@@ -13,8 +13,8 @@ const { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartField
 );
 
 test('media and folder gestures share one best-effort capture/release policy', () => {
-  assert.equal((app.match(/captureDragPointer\(start\);/g)||[]).length,2);
-  assert.equal((app.match(/releaseDragPointer\(drag\);/g)||[]).length,2);
+  assert.equal((app.match(/captureDragPointer\(start\);/g)||[]).length,1);
+  assert.equal((app.match(/releaseDragPointer\(drag\);/g)||[]).length,1);
   assert.equal((runtime.match(/function captureDragPointer\(/g)||[]).length,1);
   assert.equal((runtime.match(/function releaseDragPointer\(/g)||[]).length,1);
   assert.doesNotMatch(app,/\.setPointerCapture\(|\.releasePointerCapture\(|\.hasPointerCapture\?\./);

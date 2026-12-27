@@ -11,7 +11,7 @@ import { pathToFileURL } from 'node:url';
 const root = resolve(import.meta.dirname, '..');
 const entry = readFileSync(join(root, 'src/app/main.tsx'), 'utf8');
 const paths = [...entry.matchAll(/^import '\.\.\/([^']+\.css)';$/gm)].map(m => 'src/' + m[1]);
-assert.equal(paths.length, 41, 'Original styles plus approved Books tab, provider breakdown and album separators');
+assert.equal(paths.length, 42, 'Original styles plus approved Books tab, provider breakdown and album separators');
 assert.equal(paths.indexOf('src/styles/profile/provider-breakdown.css'),paths.indexOf('src/styles/profile/galaxy-profile.css')+1,'Provider breakdown keeps its isolated cascade slot');
 assert.equal(paths.indexOf('src/styles/gallery/album-separators.css'),paths.indexOf('src/styles/gallery/list.css')+1,'Album separator keeps its isolated cascade slot');
 assert.equal(new Set(paths).size, paths.length, 'No duplicate bootstrap CSS');

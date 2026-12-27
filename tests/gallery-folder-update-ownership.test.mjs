@@ -40,8 +40,8 @@ test('missing key and duplicated input keys preserve original Array.map semantic
 });
 
 test('App uses one pure folder catalog helper for six optimistic/rollback paths',()=>{
-  assert.equal(((app+actions).match(/replaceFolderByKey\(current, /g)||[]).length,6);
-  assert.equal((app.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '..\/features\/gallery\/catalog'/g)||[]).length,1);
+  assert.equal(((app+actions).match(/replaceFolderByKey\(current, /g)||[]).length,4);
+  assert.equal((app.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '..\/features\/gallery\/catalog'/g)||[]).length,0);
   assert.equal((actions.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '\.\/catalog'/g)||[]).length,1);
   assert.equal((app.match(/createFolderActions\(\{/g)||[]).length,1);
   assert.equal((source.match(/function replaceFolderByKey</g)||[]).length,1);

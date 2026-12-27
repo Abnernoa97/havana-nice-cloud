@@ -10,6 +10,7 @@ export default function GalleryAlbumTile({
   firstCoverPriority,
   albumMediaCount,
   nestedFolders,
+  isSelected, selectionActive,
   isDraggingSource,
   isGroupTarget,
   isMediaDropTarget,
@@ -28,6 +29,8 @@ export default function GalleryAlbumTile({
   firstCoverPriority: boolean;
   albumMediaCount: number;
   nestedFolders: number;
+  isSelected: boolean;
+  selectionActive: boolean;
   isDraggingSource: boolean;
   isGroupTarget: boolean;
   isMediaDropTarget: boolean;
@@ -44,7 +47,7 @@ export default function GalleryAlbumTile({
   return (
     <button
       data-folder-key={folder.key}
-      className={`contentTile folderTile samsungAlbumTile ${isDraggingSource ? 'folderDraggingSource' : ''} ${isGroupTarget ? 'folderGroupTarget' : ''} ${isMediaDropTarget ? 'mediaDropFolderTarget' : ''}`}
+      className={`contentTile folderTile samsungAlbumTile ${isSelected ? 'folderSelected' : ''} ${isDraggingSource ? 'folderDraggingSource' : ''} ${isGroupTarget ? 'folderGroupTarget' : ''} ${isMediaDropTarget ? 'mediaDropFolderTarget' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -56,7 +59,9 @@ export default function GalleryAlbumTile({
       }}
       onClick={onOpen}
       aria-label={'Abrir álbum ' + folder.name}
+      aria-pressed={selectionActive ? isSelected : undefined}
     >
+      {isSelected && <span className="folderSelectedCheck" aria-hidden="true">✓</span>}
       <span
         className={'folderPreview albumCover albumCover-' + Math.max(1, previewMedia.length)}
         aria-hidden="true"

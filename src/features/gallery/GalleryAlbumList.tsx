@@ -17,9 +17,10 @@ export default function GalleryAlbumList({
   folders, covers, draggingFolderKey, groupingFolderKey, mediaDropFolderKey,
   localMode, authenticatedCatalog, onPointerDown, onPointerMove,
   onPointerUp, onPointerCancel, onPointerLeave, onActions, onOpen,
-  separators, onMoveSeparator, onRemoveSeparator,
+  separators, onMoveSeparator, onRemoveSeparator, selectedFolderKey,
 }: {
   folders: FolderRecord[];
+  selectedFolderKey: string | null;
   separators: AlbumSeparatorRecord[];
   onMoveSeparator: (id: string, slot: number) => void;
   onRemoveSeparator: (id: string) => void;
@@ -64,6 +65,8 @@ export default function GalleryAlbumList({
             firstCoverPriority={albumIndex < 3}
             albumMediaCount={albumMediaCount}
             nestedFolders={nestedFolders}
+            isSelected={selectedFolderKey === folder.key}
+            selectionActive={selectedFolderKey !== null}
             isDraggingSource={draggingFolderKey === folder.key}
             isGroupTarget={groupingFolderKey === folder.key}
             isMediaDropTarget={mediaDropFolderKey === folder.key}

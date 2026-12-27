@@ -43,7 +43,7 @@ test('Gallery and Media pure helpers have unique owners and no old copies', () =
   }
 });
 
-test('one real separated App and bootstrap retain 41 CSS imports, one root and one SW', () => {
+test('one real separated App and bootstrap retain 42 CSS imports, one root and one SW', () => {
   assert.match(index, /src="\/src\/app\/main\.tsx"/);
   assert.equal(existsSync(resolve(root, 'src/main.tsx')), false, 'Original combined entry must be deleted');
   assert.equal(existsSync(resolve(root, 'src/app/main.tsx')), true);
@@ -54,7 +54,7 @@ test('one real separated App and bootstrap retain 41 CSS imports, one root and o
   assert.equal((main.match(/\bcreateRoot\(/g) || []).length, 0, 'The feature composition must not bootstrap again');
   assert.equal((bootstrap.match(/navigator\.serviceWorker\.register\(/g) || []).length, 1);
   assert.equal((main.match(/navigator\.serviceWorker\.register\(/g) || []).length, 0);
-  assert.equal((bootstrap.match(/^import '\.\.\/styles\/[^']+\.css';$/gm) || []).length, 41, 'Preserve source CSS cascade');
+  assert.equal((bootstrap.match(/^import '\.\.\/styles\/[^']+\.css';$/gm) || []).length, 42, 'Preserve source CSS cascade');
   assert.ok(bootstrap.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';"));
   assert.equal((main.match(/^import .*\.css';$/gm) || []).length, 0, 'No second CSS imports in App');
   assert.equal((main.match(/addEventListener\(['"]popstate['"]/g) || []).length, 1);
@@ -524,15 +524,15 @@ test('canonical HTTP mutation transport owns all ten album, media and trash JSON
   const trashTransport=read('src/features/trash/runTrashMutations.ts');
   const folderActions=read('src/features/gallery/folder-actions.ts');
   const albumAndMedia=main+folderActions;
-  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,5);
+  assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,4);
   assert.equal((folderActions.match(/\bpostCloudMutation\(/g) || []).length,2);
-  assert.equal((albumAndMedia.match(/\bpostCloudMutation\(/g) || []).length,7);
+  assert.equal((albumAndMedia.match(/\bpostCloudMutation\(/g) || []).length,6);
   assert.equal((trashTransport.match(/\bpostCloudMutation\(/g) || []).length,2);
-  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,9);
+  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,8);
   for(const [route,count] of Object.entries({
     '/api/media/move':2,
     '/api/media/group':1,
-    '/api/folders/update':3,
+    '/api/folders/update':2,
     '/api/folders/group':0,
     '/api/folders/reorder':1,
     '/api/trash/restore':1,
