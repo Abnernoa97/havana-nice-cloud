@@ -48,9 +48,10 @@ const readHook=readFileSync(join(root,'src/hooks/useLocalPhotoReadAccess.ts'),'u
 const sw=readFileSync(join(root,'public/sw.js'),'utf8');
 const viewer=readFileSync(join(root,'src/features/viewer/ViewerPhotoSurface.tsx'),'utf8');
 const bootstrapStyles = [...bootstrap.matchAll(/^import '(\.\.\/styles\/[^']+\.css)';$/gm)].map(match => match[1]);
-assert.equal(bootstrapStyles.length,40,'Original 38 bootstrap sheets plus approved Books tab and provider breakdown sheets');
-assert.equal(new Set(bootstrapStyles).size,40,'No duplicate bootstrap styles');
+assert.equal(bootstrapStyles.length,41,'Original 38 bootstrap sheets plus approved Books tab, provider breakdown and album separators');
+assert.equal(new Set(bootstrapStyles).size,41,'No duplicate bootstrap styles');
 assert.equal(bootstrapStyles.indexOf('../styles/profile/provider-breakdown.css'),bootstrapStyles.indexOf('../styles/profile/galaxy-profile.css')+1,'Provider breakdown owns its isolated cascade slot');
+assert.equal(bootstrapStyles.indexOf('../styles/gallery/album-separators.css'),bootstrapStyles.indexOf('../styles/gallery/list.css')+1,'Album separator owns its isolated cascade slot');
 assert.equal(bootstrapStyles.indexOf('../styles/books/tab.css'),
   bootstrapStyles.indexOf('../styles/gallery/one-ui.css')+1,'Books tab belongs immediately after gallery One UI');
 assert.equal(bootstrapStyles.indexOf('../styles/media/one-ui-viewer-feedback.css'),
