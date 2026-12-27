@@ -1,5 +1,5 @@
 import { FormEvent, PointerEvent as ReactPointerEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import SemanticSearch, { clearSemanticSearchIndex } from '../features/ai/SemanticSearch';
+import { clearSemanticSearchIndex } from '../features/ai/semantic-search-session';
 import useAiState from '../features/ai/useAiState';
 import AiOverviewCard from '../features/ai/AiOverviewCard';
 import type { DrimeQuota } from '../services/drime-types';
@@ -94,7 +94,7 @@ import { useOfflineReconnect } from './coordination/useOfflineReconnect';
 import { createLibraryNavigationActions } from './navigation/libraryNavigationActions';
 
 
-const AiModulesPanel=lazy(()=>import('../features/ai/AiModulesPanel'));
+const AiFeatureEntry=lazy(()=>import('../features/ai/AiFeatureEntry'));
 const AiReviewScreen=lazy(()=>import('../features/ai/AiReviewScreen'));
 
 const MoveMediaSheet = lazy(() => import('../features/gallery/MoveMediaSheet'));
@@ -2851,7 +2851,7 @@ export default function App() {
               <section className="aiModuleSection">
                 <h2>Herramientas IA</h2>
                 <Suspense fallback={<span role="status">Cargando herramientas…</span>}>
-                <AiModulesPanel
+                <AiFeatureEntry screen="modules"
                   aiExpandedModule={aiExpandedModule}
                   setAiExpandedModule={setAiExpandedModule}
                   closeAiExpandedModule={closeAiExpandedModule}
@@ -2887,7 +2887,8 @@ export default function App() {
       })()}
 
       {semanticSessionMounted && (
-        <SemanticSearch
+        <Suspense fallback={null}>
+        <AiFeatureEntry screen="semantic"
           canAutoSyncOnWifi={canAutoSyncOnWifi}
           visible={showAiPanel && showSemanticSearch}
           onIndexingChange={(active) => { semanticIndexingRef.current = active; }}
@@ -2904,6 +2905,7 @@ export default function App() {
             openFolderWithHistory(folderKey);
           }}
         />
+        </Suspense>
       )}
 
       {aiReviewDetail && (() => {

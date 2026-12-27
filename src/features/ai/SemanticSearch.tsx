@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { recordCloudActivity, type CloudOperation } from '../../services/cloud-activity';
 import { recordDiagnosticAction } from '../../services/cloud-diagnostics';
 import '../../styles/ai/semantic-search.css';
+import { setActiveSemanticWorker } from './semantic-search-session';
 
 interface SearchMedia {
   key: string; name: string; mimeType: string; size: number;
@@ -74,20 +75,6 @@ type WorkerReply =
   | { type: 'stage'; message: string }
   | { type: 'error'; message: string; code?: string; detail?: string }
   | { type: 'cleared' };
-
-let activeSemanticWorker: Worker | null = null;
-export function clearSemanticSearchIndex(): Promise<void> {
-  activeSemanticWorker?.terminate();
-  activeSemanticWorker = null;
-  // Only the semantic-search database; the photo offline cache is separate.
-  return new Promise((resolve, reject) => {
-    if (typeof indexedDB === 'undefined') { resolve(); return; }
-    const request = indexedDB.deleteDatabase('hn_semantic_visual_search_v1');
-    request.onsuccess = () => resolve();
-    request.onerror = () => reject(request.error || new Error('semantic_index_clear_failed'));
-    request.onblocked = () => reject(new Error('semantic_index_blocked'));
-  });
-}
 
 export default function SemanticSearch({ visible, items, folders, onClose, onIndexingChange, onOpenFolder, canAutoSyncOnWifi }: SearchProps) {
   const workerRef = useRef<Worker | null>(null);
@@ -184,7 +171,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
       }
     };
     workerRef.current = worker;
-    activeSemanticWorker = worker;
+    setActiveSemanticWorker(worker);
     return worker;
   }
   // Keep the search session (reference, description and results) while navigating
@@ -194,7 +181,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
       onIndexingChange(false);
       workerRef.current?.terminate();
       workerRef.current = null;
-      activeSemanticWorker = null;
+      setActiveSemanticWorker(null);
       setBusy(null);
       return;
     }
@@ -208,7 +195,7 @@ export default function SemanticSearch({ visible, items, folders, onClose, onInd
     onIndexingChange(false);
     workerRef.current?.terminate();
     workerRef.current = null;
-    activeSemanticWorker = null;
+    setActiveSemanticWorker(null);
   }, []);
 
   const mediaByKey = useMemo(() => new Map(items.map((item) => [item.key, item])), [items]);

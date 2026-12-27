@@ -126,7 +126,11 @@ test('one real AI feature owns semantic search, inference workers and pure revie
     assert.doesNotMatch(read(newPath), /^export \* from /m, 'No wrapper allowed');
   }
   const semantic = read('src/features/ai/SemanticSearch.tsx');
-  assert.ok(main.includes("from '../features/ai/SemanticSearch'"));
+  assert.match(main, /lazy\(\(\)=>import\('\.\.\/features\/ai\/AiFeatureEntry'\)\)/);
+  assert.ok(main.includes("from '../features/ai/semantic-search-session'"));
+  assert.ok(read('src/features/ai/AiFeatureEntry.tsx').includes("from './SemanticSearch'"));
+  assert.ok(semantic.includes("from './semantic-search-session'"));
+  assert.doesNotMatch(main, /from ['"]\.\.\/features\/ai\/SemanticSearch['"]/);
   assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
   assert.doesNotMatch(semantic,/from '\.\.\/offline\/engine'/);
   assert.match(semantic,/canAutoSyncOnWifi: \(\) => boolean/);
