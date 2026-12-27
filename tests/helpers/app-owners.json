@@ -206,5 +206,10 @@
     "path": "src/app/coordination/native-bridges.ts",
     "region": "native-bridges",
     "call": "import './coordination/native-bridges';\n"
+  },
+  {
+    "path": "src/features/gallery/useFolderSelection.ts",
+    "region": "folder-selection-gesture",
+    "call": "  const folderSelection = useFolderSelection({\n    folders, currentFolderKey, gallerySearch,\n    enabled: Boolean(auth?.authenticated && !showStorageInfo && !showAudioLibrary && !showBooks && !showAiPanel && !showDuplicates && viewerIndex === null),\n    mediaSelected: selectedMediaKeys.length > 0,\n    onMove: commitFolderMove, onReorder: persistFolderOrder,\n  });\n  const {\n    folderDragVisual, folderDragOrder, folderDragRef, folderDragGhostRef, folderLongPressStartRef,\n    suppressFolderClickRef, clearFolderLongPress, resetFolderDrag, cloneFolderDragCover,\n    beginFolderLongPress, trackFolderLongPress, finishFolderPointer, cancelFolderPointer, leaveFolderPointer,\n  } = folderSelection;\n"
   }
 ]

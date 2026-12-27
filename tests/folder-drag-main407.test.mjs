@@ -56,9 +56,9 @@ test('runtime only changes drag rendering, not server mutation or offline policy
   assert.match(s, /shouldPreviewFolderDrag\(folderDragLastReorderPreviewAtRef\.current, now, finalize\)/);
   assert.match(s, /reorderFolderDragAround\(targetKey, event\.clientX, event\.clientY, true\)/);
   const client = readFileSync('src/services/mutation-client.ts', 'utf8');
-  assert.match(s, /postCloudMutation\('\/api\/folders\/update'/);
+  assert.match(readFileSync(new URL('../src/features/gallery/folder-actions.ts',import.meta.url),'utf8'), /postCloudMutation\('\/api\/folders\/update'/);
   assert.doesNotMatch(s, /postCloudMutation\('\/api\/folders\/group'/);
-  assert.match(s,/const groupTargetKey = centerDrop && targetKey === drag\.groupTargetKey/);
+  assert.match(s,/const groupTargetKey = centerDrop && targetKey && canMoveSelectedFolder/);
   assert.match(client, /credentials: 'same-origin'/);
   assert.match(client, /method: 'POST'/);
   assert.match(s, /function cloneFolderDragCover\(node: HTMLSpanElement \| null\)/);
@@ -77,8 +77,8 @@ test('runtime only changes drag rendering, not server mutation or offline policy
 test('MOVE07 terminal cleanup is local and idempotent',()=>{
   const app=readAppImplementation();
   const guard=readFileSync('src/features/gallery/useDragTouchGuard.ts','utf8');
-  const reset=app.slice(app.indexOf('function resetFolderDrag()'),app.indexOf('function openFolderAction('));
-  assert.ok(reset.indexOf('folderDragRef.current = null') < reset.indexOf('releaseDragPointer(drag)'));
+  const reset=app.slice(app.indexOf('function resetFolderDrag()'),app.indexOf('function cancelSelection('));
+  assert.ok(reset.indexOf('folderDragRef.current = null') < reset.indexOf('releaseDragPointer({ ...drag, element: drag.captureElement })'));
   for(const name of ['clearFolderLongPress','clearFolderGroupHover','cancelAnimationFrame','setFolderDragVisual(null)','setFolderDragOrder(null)', "classList.remove('hnFolderDragging')"])assert.ok(reset.includes(name),name);
   assert.doesNotMatch(reset+guard,/postCloudMutation\(|\bfetch\(|loadPrivateData\(|setFolders\(|indexedDB|localStorage/);
   for(const event of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','touchend','touchcancel','click','blur','visibilitychange']){

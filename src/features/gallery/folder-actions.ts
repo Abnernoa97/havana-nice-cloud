@@ -3,6 +3,7 @@ import type { FolderRecord } from '../../services/folder-types';
 import type { MediaRecord } from '../../services/media-types';
 import { postCloudMutation } from '../../services/mutation-client';
 import { replaceFolderByKey, buildOptimisticFolderMove, getFolderDescendantKeys } from './catalog';
+import { canMoveSelectedFolder } from './folder-selection';
 
 type FolderActionOptions = {
   denyOfflineWrite: () => boolean;
@@ -66,18 +67,17 @@ export function createFolderActions({ denyOfflineWrite, folderAction, folderRena
     }
   }
 
-  async function moveFolderAction(parentKey: string | null) {
+  async function moveFolderByKey(sourceKey: string, parentKey: string | null, afterOptimistic: () => void) {
     if (denyOfflineWrite()) return;
-    if (!folderAction) return;
-
-    const original = folderAction;
+    const original = folders.find(folder => folder.key === sourceKey);
+    if (!original || !canMoveSelectedFolder(folders, sourceKey, parentKey)) return;
     const optimistic = buildOptimisticFolderMove(original, parentKey, folders);
 
     // Reject catalog reads started before this optimistic folder move.
     privateDataReadVersionRef.current += 1;
     // Navigation must never wait for the network mutation.
     setFolders((current) => replaceFolderByKey(current, optimistic.key, optimistic));
-    closeFolderActionAfterSuccess();
+    afterOptimistic();
     flashGalleryMessage('Moviendo álbum…');
 
     try {
@@ -107,6 +107,10 @@ export function createFolderActions({ denyOfflineWrite, folderAction, folderRena
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo mover el álbum.');
       void loadPrivateData();
     }
+  }
+
+  async function moveFolderAction(parentKey: string | null) {
+    if (folderAction) await moveFolderByKey(folderAction.key, parentKey, closeFolderActionAfterSuccess);
   }
 
   async function deleteFolderAction() {
@@ -220,5 +224,5 @@ export function createFolderActions({ denyOfflineWrite, folderAction, folderRena
     }
   }
 
-  return { renameFolderAction, moveFolderAction, deleteFolderAction };
+  return { renameFolderAction, moveFolderAction, moveFolderByKey, deleteFolderAction };
 }

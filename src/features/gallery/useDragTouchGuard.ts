@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 
-type FolderPointer = { pointerId: number; element: HTMLButtonElement };
+type FolderPointer = { pointerId: number; element: HTMLButtonElement; captureElement?: HTMLElement };
 type FolderLifecycle = {
   finish: (event: PointerEvent) => void;
   move: (event: PointerEvent) => void;
@@ -48,7 +48,12 @@ export default function useDragTouchGuard(
       latest.current.finish(event);
     };
     const interrupted = (event: PointerEvent) => {
-      if (active()?.pointerId === event.pointerId) cancel();
+      const gesture = active();
+      if (gesture?.pointerId !== event.pointerId) return;
+      // Implicit touch capture may leave the source when the stable grid takes it.
+      if (event.type === 'lostpointercapture' && gesture.captureElement &&
+          event.target !== gesture.captureElement && gesture.captureElement.hasPointerCapture?.(event.pointerId)) return;
+      cancel();
     };
     const touchEnd = (event: TouchEvent) => {
       const gesture = active();

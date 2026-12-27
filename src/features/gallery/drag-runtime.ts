@@ -87,7 +87,7 @@ export function renderFolderDragFrame({
 }
 
 type CapturableDragPointer = {
-  element: HTMLButtonElement;
+  element: HTMLElement;
   pointerId: number;
 };
 

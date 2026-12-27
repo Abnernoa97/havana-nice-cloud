@@ -26,6 +26,7 @@ import '../styles/gallery/folder-actions.css';
 import '../styles/gallery/drag-drop.css';
 import '../styles/gallery/list.css';
 import '../styles/gallery/album-separators.css';
+import '../styles/gallery/folder-selection.css';
 import '../styles/trash/storage-clarity.css';
 import '../styles/duplicates/core.css';
 import '../styles/duplicates/mobile-layout.css';
