@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -101,7 +102,7 @@ assert.equal(r.status,'miss');
 
 // Static architecture checks: local first preview, no automatic original and
 // no next-photo prefetch, original only after explicit zoom or failed active Drime preview.
-const main=readFileSync('src/app/App.tsx','utf8');
+const main=readAppImplementation();
 const viewer=readFileSync('src/features/viewer/ViewerPhotoSurface.tsx','utf8');
 const gestures=readFileSync('src/features/viewer/usePhotoGestures.ts','utf8');
 const thumbnail=readFileSync('src/features/gallery/GalleryThumbnail.tsx','utf8');

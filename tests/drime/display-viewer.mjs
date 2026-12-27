@@ -1,3 +1,4 @@
+import { readAppImplementation } from '../helpers/app-source.mjs';
 import { readWorkerImplementation } from '../helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -32,7 +33,7 @@ test('historical HD bridge is lazy and only reuses decoded active Drime original
  assert.match(viewer,/localMode==='online'/);
  assert.match(viewer,/decodedOriginal===originalSrc/);
  assert.match(viewer,/historicalAttempt.current===attempt/);
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  const carousel=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
  assert.doesNotMatch(viewer,/import\([^\n]*drime\/historical-display/);
  assert.match(app,/import\('\.\.\/features\/drime\/historical-display'\)/);

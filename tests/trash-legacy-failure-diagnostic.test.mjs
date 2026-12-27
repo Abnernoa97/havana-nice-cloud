@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -5,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
 const read = p => readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const source=read('src/features/trash/describeTrashFailure.ts');
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 const screen=read('src/features/trash/TrashGalleryScreen.tsx');
 const state=read('src/features/trash/useTrashState.ts');
 const worker=readWorkerImplementation();

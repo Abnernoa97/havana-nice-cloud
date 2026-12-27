@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -50,7 +51,7 @@ test('invalid or future server times never suppress a reconciliation', () => {
 });
 
 test('manual synchronization, mutation reconciliation and storage implementation are untouched', () => {
-  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const main = readAppImplementation();
   const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
   const syncRow = readFileSync(new URL('../src/features/drive/DriveSyncRow.tsx', import.meta.url), 'utf8');
   const overview = readFileSync(new URL('../src/app/ProfileOverview.tsx', import.meta.url), 'utf8');
@@ -129,7 +130,7 @@ test('SQL07E1 failed or superseded baseline cannot authorize another scope; logo
 });
 
 test('SQL07E1 automatic baseline waits for confirmed online catalog; scope reset preserves original sync checks',()=>{
- const main=readFileSync('src/app/App.tsx','utf8');
+ const main=readAppImplementation();
  const start=main.indexOf('  const baselineScope=driveBaselineScope(googleAccounts);');
  const end=main.indexOf('    oauthAutoSyncStartedRef.current',start);
  const block=main.slice(start,end);
@@ -142,7 +143,7 @@ test('SQL07E1 automatic baseline waits for confirmed online catalog; scope reset
 
 
 test('SQL07E2 quota refresh waits for confirmed online view but preserves initial, visibility and forced refreshes',()=>{
- const main=readFileSync('src/app/App.tsx','utf8');
+ const main=readAppImplementation();
  const start=main.lastIndexOf('  useEffect(() => {',main.indexOf('    const handleQuotaVisibility ='));
  const end=main.indexOf('  useNativeUploadStatus(',start);
  const effect=main.slice(start,end);

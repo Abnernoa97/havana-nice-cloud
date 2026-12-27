@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
   assert.match(screen,/onBack: \(\) => void/);
   assert.match(screen,/aria-label="Biblioteca de audio"/);
   assert.match(screen,/Volver a la carpeta anterior/);
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const dock=read('src/components/navigation/CloudBottomDock.tsx');
   // Nav loads only dock CSS; the lazy AUDIO screen owns the full AUDIO stylesheet.
   assert.ok(!dock.includes("styles/audio/library.css"));
@@ -43,7 +44,7 @@ test('AUDIO screen keeps isolated presentation and delegates uploads to its own 
 
 test('one dock button enters AUDIO without a new popstate listener', () => {
   const dock=read('src/components/navigation/CloudBottomDock.tsx');
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   assert.match(dock,/onAudio: \(\) => void/);
   assert.equal((dock.match(/onClick=\{onAudio\}/g)||[]).length,1);
   assert.match(dock,/aria-label="Biblioteca de audio"/);
@@ -63,7 +64,7 @@ test('one dock button enters AUDIO without a new popstate listener', () => {
 });
 
 test('Android/PWA Back preserves AUDIO history and folders clear it', () => {
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   assert.match(app,/if \(!showAudioLibrary \|\| window\.history\.state\?\.hnAudio === true\) return/);
   assert.match(app,/hnAudio: true/);
   assert.equal(projectCloudHistoryLayers({hnAudio:true},0).audioOpen,true);
@@ -90,7 +91,7 @@ test('AUDIO layout leaves original photo/video gallery code and CSS bootstrap in
   assert.doesNotMatch(newCss,/\.bottomDock\.hnAudioDock/);
   assert.match(dockCss,/\.bottomDock\.hnAudioDock \{\n  grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 84px minmax\(0, 1fr\)/);
   assert.match(dockCss,/\.bottomDock\.hnAudioDock \{\n    grid-template-columns: minmax\(0, 1fr\) minmax\(0, 1fr\) 78px minmax\(0, 1fr\)/);
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   assert.match(app,/import\('\.\.\/features\/audio\/AudioLibraryScreen'\)/);
   assert.match(app,/showAudioLibrary && \(/);
   assert.match(app,/showAudioLibrary \|\|/);
@@ -150,7 +151,7 @@ test('final AUDIO CSS ownership audit rejects orphaned selectors or duplicated n
 
 test('three-dot AUDIO folder actions share the App history and existing gallery catalog, not a new photo copy', () => {
   const screen=read('src/features/audio/AudioLibraryScreen.tsx');
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const tile=read('src/features/audio/AudioFoldersSection.tsx');
   const actions=read('src/features/audio/AudioFolderActions.tsx');
   const picker=read('src/features/audio/AudioCoverPicker.tsx');
@@ -202,19 +203,19 @@ test('three dots appear only inside the opened AUDIO folder in a discreet upper-
 
 test('deleting an opened AUDIO folder returns to its actual parent and repairs stale Back entries', () => {
   const screen=read('src/features/audio/AudioLibraryScreen.tsx');
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   assert.match(screen,/onFolderDeleted\(\[\.\.\.descendants\], parentKey\)/);
   assert.match(app,/deletedAudioFolderFallbacksRef = useRef<Map<string, string \| null>>/);
   assert.match(app,/deletedKeys\.forEach\(key => deletedAudioFolderFallbacksRef\.current\.set\(key, parentKey\)\)/);
   assert.match(app,/state\.hnAudio === true && typeof state\.hnAudioFolderKey === 'string'/);
-  assert.match(app,/window\.history\.replaceState\(state, '', window\.location\.href\)/);
+  assert.match(app,/replaceHistoryEntry\(state\)/);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g) || []).length,1);
 });
 
 
 test('APK 1.1.25 enables the React AUDIO MP3/M4A input only after native capability handshake', () => {
   const ui=read('src/features/audio/AudioLibraryScreen.tsx');
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const activity=read('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt');
   const bridge=read('android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt');
   assert.match(app,/supportsAudioPicker\?\(\): boolean/);

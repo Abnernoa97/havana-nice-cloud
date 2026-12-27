@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const main=readFileSync('src/app/App.tsx','utf8');
+const main=readAppImplementation();
 const screen=readFileSync('src/features/trash/TrashGalleryScreen.tsx','utf8');
 test('Trash screen owns the full view while App keeps all destructive actions',()=>{
  assert.equal((main.match(/<TrashGalleryScreen\b/g)||[]).length,1);

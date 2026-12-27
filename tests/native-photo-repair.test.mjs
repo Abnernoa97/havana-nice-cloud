@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -56,7 +57,7 @@ test('web calls repair only for opted-in authenticated missing existing body; ol
  assert.match(messages,/op == "repair" && repairsPaused/);
  assert.match(messages,/NativePhotoRepairScheduler\.cancel\(activity\)/);
  assert.match(activity,/photoMessages\?\.ensureRepairs\(\)/);
- assert.match(read('src/app/App.tsx'),/autoWifi \? Promise\.resolve\(\) : setPhotoRepairWifi\(false\)/);
+ assert.match(readAppImplementation(),/autoWifi \? Promise\.resolve\(\) : setPhotoRepairWifi\(false\)/);
 });
 
 test('storage pressure reclaims only aged temporary writes and preserves finalized photos without receipts',()=>{
@@ -442,7 +443,7 @@ test('single primary receipt reserves and verifies actual compressed body bytes'
 });
 
 test('gallery opens exact native offline receipt before legacy OPFS fallback, never a second player after uncertain launch',()=>{
- const app=read('src/app/App.tsx'),port=read('src/features/offline/native-photo-port.ts'),
+ const app=readAppImplementation(),port=read('src/features/offline/native-photo-port.ts'),
  messages=read(root+'photos/NativePhotoMessages.kt'),bridge=read(root+'bridges/NativeUploadBridge.kt');
  assert.match(bridge,/supportsNativeCompressedOffline\(\): Boolean = activity.isTrustedNativePage\(\)/);
  const gallery=app.slice(app.indexOf('async function openGalleryMedia'),app.indexOf('if (publicPage)'));
@@ -458,7 +459,7 @@ test('gallery opens exact native offline receipt before legacy OPFS fallback, ne
 test('Smart Offline Sync uses existing serial native transfer owner, even if photos were already prepared',()=>{
  const worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),auth=read(root+'offline/NativeOriginalAuthorization.kt'),
  resolver=read(root+'offline/NativeCompressedVideo.kt'),flow=read('src/features/offline/runPhotoSync.ts'),
- app=read('src/app/App.tsx'),messages=read(root+'photos/NativePhotoMessages.kt');
+ app=readAppImplementation(),messages=read(root+'photos/NativePhotoMessages.kt');
  assert.match(auth,/catalogMedia\(kind,binding\).mapValues \{ it.value\?\.storageId\(\) \}/);
  assert.match(worker,/inputData.getBoolean\("videoSync",false\)/);
  assert.match(worker,/resolver.candidates\(binding\)/);
@@ -478,7 +479,7 @@ test('Smart Offline Sync uses existing serial native transfer owner, even if pho
 
 test('video batch resumes from verified receipts and pause targets only the exact existing native job',()=>{
  const worker=read(root+'offline/NativeOriginalDownloadWorker.kt'),messages=read(root+'photos/NativePhotoMessages.kt'),
- port=read('src/features/offline/native-photo-port.ts'),app=read('src/app/App.tsx');
+ port=read('src/features/offline/native-photo-port.ts'),app=readAppImplementation();
  assert.match(worker,/if\(active!=null\) return if\(selection==null && VIDEO_SYNC_TAG in active.tags\)/);
  assert.match(worker,/if\(selection==null\) builder.addTag\(VIDEO_SYNC_TAG\)/);
  const pause=worker.slice(worker.indexOf('fun pauseSync'),worker.indexOf('fun cancel(context:'));
@@ -509,7 +510,7 @@ test('compressed library retains valid copies and only expires the exact failed 
 
 test('video sync recovers after confirmed clear with fresh native authorization, without reopening the photo barrier',()=>{
  const messages=read(root+'photos/NativePhotoMessages.kt'),port=read('src/features/offline/native-photo-port.ts'),
- flow=read('src/features/offline/runPhotoSync.ts'),app=read('src/app/App.tsx'),bridge=read(root+'bridges/NativeUploadBridge.kt');
+ flow=read('src/features/offline/runPhotoSync.ts'),app=readAppImplementation(),bridge=read(root+'bridges/NativeUploadBridge.kt');
  assert.match(messages,/val recover=blocked && clearSucceeded && !clearing && op=="original-sync"/);
  assert.match(messages,/NativeOriginalAuthorization\(network,true\)[\s\S]*?\.catalog\(NativeOfflineFiles.Kind.VIDEO,binding\)/);
  assert.match(messages,/if\(recover && result.optBoolean\("ok"\)\) videoRecovered=true/);

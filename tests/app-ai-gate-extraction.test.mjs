@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -62,7 +63,7 @@ test('duplicate-key catalog ordering remains stable and review selector does not
 });
 
 test('App delegates gate presentation and AI projection, preserving authenticated ownership', () => {
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   const gate=read('src/features/profile/PrivateAccessGate.tsx');
   const projection=read('src/features/ai/review-projection.ts');
   assert.match(app,/useAiState<AiReviewDetailState>\(\)/);

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -7,7 +8,7 @@ const ui=read('src/features/offline/OfflineProfileSection.tsx');
 const styles=read('src/styles/offline/profile.css');
 const engine=read('src/features/offline/engine.ts');
 const coordinator=read('src/features/offline/runPhotoSync.ts');
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 
 test('Smart Offline Sync no longer renders the long instructional footer',()=>{
   assert.doesNotMatch(ui,/hnOfflineDisclaimer|Solo se guardan copias optimizadas|El acceso offline en este dispositivo debe protegerse/);

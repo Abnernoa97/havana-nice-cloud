@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+const main = readAppImplementation();
 const folderActions = readFileSync(new URL('../src/features/gallery/folder-actions.ts', import.meta.url), 'utf8');
 const drive = readFileSync(new URL('../src/features/drive/runDriveSync.ts', import.meta.url), 'utf8');
 const photoSync = readFileSync(new URL('../src/features/offline/runPhotoSync.ts', import.meta.url), 'utf8');

@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const app=readFileSync('src/app/App.tsx','utf8');
+const app=readAppImplementation();
 const view=readFileSync('src/features/ai/AiReviewScreen.tsx','utf8');
 const projection=readFileSync('src/features/ai/review-projection.ts','utf8');
 test('AI review view is separated while App keeps all destructive protections',()=>{

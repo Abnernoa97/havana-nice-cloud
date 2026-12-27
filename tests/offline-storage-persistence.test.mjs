@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -9,7 +10,7 @@ const js=stripTypeScriptTypes(raw,{mode:'strip'});
 const {requestPersistentOfflineStorage}=await import(
   'data:text/javascript;base64,'+Buffer.from(js).toString('base64')
 );
-const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+const app=readAppImplementation();
 const hook=readFileSync(new URL('../src/features/offline/useOfflineStoragePersistence.ts',import.meta.url),'utf8');
 const runtime=readFileSync(new URL('../src/features/offline/useOfflineRuntimeState.ts',import.meta.url),'utf8');
 

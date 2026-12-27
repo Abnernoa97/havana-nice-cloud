@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const app=readFileSync('src/app/App.tsx','utf8');
+const app=readAppImplementation();
 const screen=readFileSync('src/features/gallery/GalleryCollection.tsx','utf8');
 test('one gallery collection owns the same grid/album/media DOM with no new engine',()=>{
  assert.equal((app.match(/<GalleryCollection\b/g)||[]).length,1);

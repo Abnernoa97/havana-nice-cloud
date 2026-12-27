@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -41,7 +42,7 @@ test('AUDIO owns one player, uses direct user gesture, pause, and native seeking
   assert.match(ui, /audioRef\.current\?\.pause\(\); onBack\(\)/);
   assert.match(ui, /onEnded=\{\(\) => setPlaying\(false\)\}/);
   assert.doesNotMatch(ui, /setInterval|requestAnimationFrame|\.download\b|localStorage|indexedDB|caches\./);
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   assert.match(app, /lazy\(\(\) => import\('\.\.\/features\/audio\/AudioLibraryScreen'\)\)/);
 });
 

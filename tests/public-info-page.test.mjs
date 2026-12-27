@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ import { readFileSync } from 'node:fs';
 const read = (name) => readFileSync(new URL('../' + name, import.meta.url), 'utf8');
 
 test('public routes preserve their independent info component', () => {
-  const app = read('src/app/App.tsx');
+  const app = readAppImplementation();
   const pages = read('src/features/public/PublicInfoPage.tsx');
   assert.match(app, /import type \{ PublicPage \} from '\.\.\/features\/public\/PublicInfoPage';/);
   assert.match(app, /const PublicInfoPage = lazy\(\(\) => import\('\.\.\/features\/public\/PublicInfoPage'\)\);/);

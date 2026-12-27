@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -5,7 +6,7 @@ import test from 'node:test';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const source=read('src/features/gallery/catalog.ts');
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 const actions=read('src/features/gallery/folder-actions.ts');
 const {replaceFolderByKey}=await import('data:text/javascript;base64,'+
   Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));

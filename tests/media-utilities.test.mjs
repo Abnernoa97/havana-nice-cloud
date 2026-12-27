@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -73,7 +74,7 @@ test('missing, malformed, duplicate and foreign server keys never count as succe
 
 test('extracted media utilities remain synchronous and have no private side effects', () => {
   const src = readFileSync(new URL('../src/services/media-utilities.ts', import.meta.url), 'utf8');
-  const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const app = readAppImplementation();
   assert.match(app, /from '\.\.\/services\/media-utilities';/);
   assert.doesNotMatch(src, /fetch\(|localStorage|sessionStorage|setInterval|HavanaNative|\/api\//);
   for (const fn of ['formatStorage', 'formatFileSize', 'formatReclaimableSpace', 'formatDuration', 'validateMediaMutationBatch']) {
@@ -94,7 +95,7 @@ test('gallery, trash and AI review use the same immutable selection toggle', () 
   assert.deepEqual(current,['first','second','third']);
   // The original filter operation removes every matching duplicate key.
   assert.deepEqual(toggleSelectedKey(['x','x','y'],'x'),['y']);
-  const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const app=readAppImplementation();
   assert.equal((app.match(/toggleSelectedKey\(current, key\)/g)||[]).length,3);
   assert.match(app,/if \(protectedAiDuplicateKey\(\) === key\)/);
   assert.match(app,/setActionMedia\(null\)/);

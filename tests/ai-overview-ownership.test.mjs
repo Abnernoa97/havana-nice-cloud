@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const main=readFileSync('src/app/App.tsx','utf8');
+const main=readAppImplementation();
 const c=readFileSync('src/features/ai/AiOverviewCard.tsx','utf8');
 test('AI overview renders calculated progress without new analysis workers or autoplay',()=>{
   assert.equal((main.match(/<AiOverviewCard\b/g)||[]).length,1);

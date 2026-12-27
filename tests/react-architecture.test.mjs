@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
@@ -6,7 +7,7 @@ import { resolve, dirname } from 'node:path';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const read = path => readFileSync(resolve(root, path), 'utf8');
-const main = read('src/app/App.tsx');
+const main = readAppImplementation();
 const bootstrap = read('src/app/main.tsx');
 const index = read('index.html');
 
@@ -125,7 +126,11 @@ test('one real AI feature owns semantic search, inference workers and pure revie
     assert.doesNotMatch(read(newPath), /^export \* from /m, 'No wrapper allowed');
   }
   const semantic = read('src/features/ai/SemanticSearch.tsx');
-  assert.ok(main.includes("from '../features/ai/SemanticSearch'"));
+  assert.match(main, /lazy\(\(\)=>import\('\.\.\/features\/ai\/AiFeatureEntry'\)\)/);
+  assert.ok(main.includes("from '../features/ai/semantic-search-session'"));
+  assert.ok(read('src/features/ai/AiFeatureEntry.tsx').includes("from './SemanticSearch'"));
+  assert.ok(semantic.includes("from './semantic-search-session'"));
+  assert.doesNotMatch(main, /from ['"]\.\.\/features\/ai\/SemanticSearch['"]/);
   assert.ok(semantic.includes("new URL('./semantic-search.worker.ts', import.meta.url)"));
   assert.doesNotMatch(semantic,/from '\.\.\/offline\/engine'/);
   assert.match(semantic,/canAutoSyncOnWifi: \(\) => boolean/);

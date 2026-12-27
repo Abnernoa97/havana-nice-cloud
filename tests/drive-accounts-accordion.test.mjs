@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 const component=read('src/features/drive/DriveAccountsSection.tsx');
 const css=read('src/styles/profile/account-access.css');
 const setup=read('src/features/drive/useDriveSetupState.ts');
-const main=read('src/app/App.tsx');
+const main=readAppImplementation();
 
 test('Profile has one closed-by-default, accessible native accordion for every Drive account',()=>{
   assert.equal((component.match(/<details\b/g)||[]).length,1);

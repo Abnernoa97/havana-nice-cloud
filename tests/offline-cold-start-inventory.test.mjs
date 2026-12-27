@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -5,7 +6,7 @@ const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8'
 const engine = read('src/features/offline/engine.ts');
 const receiptPolicy = read('src/features/offline/receipt-policy.ts');
 const owner = read('src/features/offline/useOfflineRuntimeState.ts');
-const app = read('src/app/App.tsx');
+const app = readAppImplementation();
 
 test('cold-start Cache Storage key scan runs once for multiple catalog hydrations', () => {
   assert.match(owner, /const prewarmOfflineCopyInventory = useCallback/);

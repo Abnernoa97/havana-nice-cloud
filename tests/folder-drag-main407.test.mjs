@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
@@ -49,7 +50,7 @@ test('immediate first preview; later throttled; release never throttled', () => 
   assert.equal(shouldPreviewFolderDrag(100, 101, true), true);
 });
 test('runtime only changes drag rendering, not server mutation or offline policy', () => {
-  const s = readFileSync('src/app/App.tsx', 'utf8');
+  const s = readAppImplementation();
   const style = readFileSync('src/styles/gallery/drag-drop.css', 'utf8');
   assert.match(s, /nextFolderDragOrder\(order, drag\.key, targetKey, clientX, clientY, rect\)/);
   assert.match(s, /shouldPreviewFolderDrag\(folderDragLastReorderPreviewAtRef\.current, now, finalize\)/);
@@ -74,7 +75,7 @@ test('runtime only changes drag rendering, not server mutation or offline policy
 });
 
 test('MOVE07 terminal cleanup is local and idempotent',()=>{
-  const app=readFileSync('src/app/App.tsx','utf8');
+  const app=readAppImplementation();
   const guard=readFileSync('src/features/gallery/useDragTouchGuard.ts','utf8');
   const reset=app.slice(app.indexOf('function resetFolderDrag()'),app.indexOf('function openFolderAction('));
   assert.ok(reset.indexOf('folderDragRef.current = null') < reset.indexOf('releaseDragPointer(drag)'));

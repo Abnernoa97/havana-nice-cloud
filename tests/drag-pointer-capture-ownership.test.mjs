@@ -1,10 +1,11 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url),'utf8');
-const app = read('src/app/App.tsx');
+const app = readAppImplementation();
 const runtime = read('src/features/gallery/drag-runtime.ts');
 const js = stripTypeScriptTypes(runtime,{mode:'strip'});
 const { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, pointerMovedBeyond } = await import(

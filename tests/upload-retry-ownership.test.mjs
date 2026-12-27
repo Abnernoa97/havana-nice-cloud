@@ -1,10 +1,11 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../src/features/media/uploadRetryDelay.ts', import.meta.url), 'utf8');
-const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+const app = readAppImplementation();
 const batch = readFileSync(new URL('../src/features/media/runWebUploadBatch.ts', import.meta.url), 'utf8');
 const { uploadRetryDelayMs } = await import(
   'data:text/javascript;base64,' +

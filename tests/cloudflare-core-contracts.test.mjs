@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -101,7 +102,7 @@ test('private Cloudflare usage panel stays authenticated and keeps secrets serve
 });
 
 
-const main = readFileSync('src/app/App.tsx', 'utf8');
+const main = readAppImplementation();
 const driveSync = readFileSync('src/features/drive/runDriveSync.ts', 'utf8');
 const photoSync = readFileSync('src/features/offline/runPhotoSync.ts', 'utf8');
 const semantic = readFileSync('src/features/ai/SemanticSearch.tsx', 'utf8');

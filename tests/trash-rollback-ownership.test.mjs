@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
@@ -34,7 +35,7 @@ test('repeated rollback does not duplicate existing keys and handles empty sets'
 });
 
 test('single pure Trash owner is used by BOTH restore and permanent-delete rollback paths', () => {
-  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const main = readAppImplementation();
   assert.match(main, /from '\.\.\/features\/trash\/prependMissingTrashItems'/);
   assert.equal((main.match(/setTrashItems\(\(current\) => prependMissingTrashItems\(current, failedOriginals\)\)/g) || []).length, 2);
   assert.equal((main.match(/const failedOriginals = originals\.filter\(\(item\) => failedKeys\.has\(item\.key\)\)/g) || []).length, 2);

@@ -1,9 +1,10 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 const read = path => readFileSync(path, 'utf8');
-const app = read('src/app/App.tsx');
+const app = readAppImplementation();
 const offlineCoordinator = read('src/features/offline/runPhotoSync.ts');
 const offlineEngine = read('src/features/offline/engine.ts');
 const drive = read('src/features/drive/runDriveSync.ts');

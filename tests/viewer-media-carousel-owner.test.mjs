@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const app=readFileSync('src/app/App.tsx','utf8');
+const app=readAppImplementation();
 const screen=readFileSync('src/features/viewer/ViewerMediaCarousel.tsx','utf8');
 test('viewer is one carousel with existing neighboring photo and streaming video behavior',()=>{
  assert.equal((app.match(/<ViewerMediaCarousel\b/g)||[]).length,1);

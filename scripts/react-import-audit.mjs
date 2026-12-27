@@ -1,3 +1,4 @@
+import { readAppImplementation } from '../tests/helpers/app-source.mjs';
 // Read-only dependency audit for the actual HAVANA CLOUD React source tree.
 // No browser, Cloudflare credentials, private media or network calls.
 import assert from 'node:assert/strict';
@@ -188,7 +189,7 @@ export function auditReactGraph() {
   };
 
   const bootstrap = readFileSync(join(src, 'app/main.tsx'), 'utf8');
-  const app = readFileSync(join(src, 'app/App.tsx'), 'utf8');
+  const app = readAppImplementation();
   const visualAnalysis = readFileSync(join(src, 'features/ai/visual-analysis.ts'), 'utf8');
   const visualFingerprint = readFileSync(join(src, 'features/ai/visual-fingerprint.ts'), 'utf8');
   const driveHook = readFileSync(join(src, 'features/drive/useDriveInteractionActivity.ts'), 'utf8');

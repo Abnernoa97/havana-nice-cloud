@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
@@ -42,7 +43,7 @@ const prior=baseline.lastAttemptAt;
 assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:true}),false);
 assert.equal(canStartAutomaticOfflineSync({...baseline,driveSyncBusy:false,lastAttemptAt:prior}),true);
 
-const source=readFileSync('src/app/App.tsx','utf8');
+const source=readAppImplementation();
 const drive=readFileSync('src/features/drive/runDriveSync.ts','utf8');
 assert(source.includes('runDriveSync(accountIds, automatic, {'), 'App retains one Drive coordinator call');
 assert(drive.includes('export async function runDriveSync('), 'one Drive feature owns the full sync loop');

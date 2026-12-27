@@ -1,10 +1,11 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 const read=(p)=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const pure=async(p)=>import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read(p),{mode:'strip'})).toString('base64'));
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 const dl=read('src/features/media/runMediaDownloads.ts');
 const {runMediaDownloads}=await pure('src/features/media/runMediaDownloads.ts');
 const {previewMediaMove,reconcileMediaRecords}=await pure('src/features/media/media-move.ts');

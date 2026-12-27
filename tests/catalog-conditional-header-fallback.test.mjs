@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import { readWorkerImplementation } from './helpers/worker-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ test('version mismatch does not skip reloading the authoritative full catalog', 
 
 test('fallback changes neither authentication nor user content nor local photo cache', () => {
   const worker = readWorkerImplementation();
-  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const main = readAppImplementation();
   // The same canonical module now also validates certified snapshot shape.
   assert.ok(readFileSync(new URL('../worker/catalog/read-routes.ts', import.meta.url), 'utf8').includes("import { clientHasCurrentCatalogVersion, validSnapshotCertificate } from '../../src/services/catalog-conditional-version';"));
   assert.ok(readFileSync(new URL('../worker/catalog/read-store.ts', import.meta.url), 'utf8').includes("import { hasReadableCatalogShape } from '../../src/services/catalog-conditional-version';"));
@@ -125,7 +126,7 @@ test('duplicate keys and missing account identity reject response', () => {
 });
 
 test('frontend verifies 200 before replacing UI, saved catalog or synced contents', () => {
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const bootstrap=main.slice(main.indexOf('if (bootstrapResponse?.ok) {'),
     main.indexOf('// The only failure path is read-only recovery from the existing opted-in'));
   const proof=bootstrap.indexOf('if (!hasVerifiedBootstrapCatalog(payload, responseEtag))');
@@ -153,7 +154,7 @@ test('backend verifies revision twice and attests completed list reads', () => {
 });
 
 test('catalog refresh has one online source and no stitched legacy snapshots', () => {
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const begin=main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {');
   const end=main.indexOf('}, []);',begin);
   const flow=main.slice(begin,end);
@@ -167,7 +168,7 @@ test('catalog refresh has one online source and no stitched legacy snapshots', (
 });
 
 test('read-only offline recovery never saves an unverified response as catalog', () => {
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const start=main.indexOf('const restoreOfflineView = async (): Promise<void> => {');
   const end=main.indexOf('if (Date.now() < cloudQuotaUntilRef.current) {',start);
   const helper=main.slice(start,end);
@@ -179,7 +180,7 @@ test('read-only offline recovery never saves an unverified response as catalog',
 });
 
 test('401 or 403 is fail-closed before any cached recovery',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {'),
     main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {')));
   const auth=flow.indexOf('if (bootstrapResponse?.status === 401 || bootstrapResponse?.status === 403) {');
@@ -196,7 +197,7 @@ test('401 or 403 is fail-closed before any cached recovery',()=>{
 });
 
 test('304 without a verified local snapshot never becomes an online success',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const flow=main.slice(main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {'),
     main.indexOf('}, []);',main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {')));
   assert.match(flow,/if \(bootstrapResponse\?\.status === 304 && verifiedLocalCatalog\)/);
@@ -206,7 +207,7 @@ test('304 without a verified local snapshot never becomes an online success',()=
 });
 
 test('superseded 304 and 200 responses cannot supply stale media to offline sync',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const begin=main.indexOf('const loadPrivateData = useCallback(async (recoverNativeView = false) => {');
   const end=main.indexOf('}, []);',begin);
   const read=main.slice(begin,end);
@@ -260,7 +261,7 @@ test('corrupted snapshot, duplicate folder or missing account fails admission wi
 });
 
 test('startup and offline failure recovery use the same structural validation',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*liveCatalogRef\.current = previous;/);
   assert.match(main,/if \(!cached \|\| !hasReadableCatalogShape\(cached\) \|\| !isLatestRead\(\) \|\| \(navigator.onLine && confirmedOnlineCatalogRef.current\)\) return;/);
   assert.match(main,/if \(cached && hasReadableCatalogShape\(cached\)\) \{\s*setAuth\(\{configured: true, authenticated: true\}\);/);
@@ -271,7 +272,7 @@ test('startup and offline failure recovery use the same structural validation',(
 });
 
 test('confirmed session denial and logout drop volatile catalog ETag',()=>{
-  const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+  const main=readAppImplementation();
   const logout=main.slice(main.indexOf('async function logout()'),
     main.indexOf('if (publicPage) return',main.indexOf('async function logout()')));
   assert.match(logout,/liveCatalogRef\.current = null;/);
@@ -288,7 +289,7 @@ test('confirmed session denial and logout drop volatile catalog ETag',()=>{
 });
 
 test('Android offline reconnection has bounded retry even without another online event', () => {
-  const main = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+  const main = readAppImplementation();
   const start = main.indexOf("  useEffect(() => {\n    if (!auth?.authenticated || awaitingOnlineSession || !catalogReadOnly) return;");
   const end = main.indexOf('  }, [auth?.authenticated, awaitingOnlineSession, catalogReadOnly, loadPrivateData]);', start);
   assert.ok(start >= 0 && end > start, 'single offline recovery effect must exist');
@@ -310,7 +311,7 @@ test('Android offline reconnection has bounded retry even without another online
 
 
 test('native recovery reconciles nonempty stale gallery on verified 304 and keeps normal optimistic path', () => {
-  const app=readFileSync(new URL('../src/app/App.tsx', import.meta.url),'utf8');
+  const app=readAppImplementation();
   const start=app.indexOf('if (bootstrapResponse?.status === 304 && verifiedLocalCatalog) {');
   const end=app.indexOf('if (bootstrapResponse?.status === 401',start);
   const branch=app.slice(start,end);
@@ -323,7 +324,7 @@ test('native recovery reconciles nonempty stale gallery on verified 304 and keep
 });
 
 test('native activity resume wakes both catalog lifecycles without reloading WebView', () => {
-  const app=readFileSync(new URL('../src/app/App.tsx', import.meta.url),'utf8');
+  const app=readAppImplementation();
   const native=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt',import.meta.url),'utf8');
   const resume=native.slice(native.indexOf('override fun onResume()'),native.indexOf('override fun onDestroy()'));
   assert.ok(resume.includes("if (trustedPage) webView.evaluateJavascript("));
@@ -452,7 +453,7 @@ test('a full certified response keeps its proof separate from persisted data',as
  assert.ok(!JSON.stringify(r.payload).includes(certificateA));
 });
 test('App uses only the exact live base proof, clears it on denial and commits once after validation',()=>{
- const main=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+ const main=readAppImplementation();
  assert.match(main,/savedProof\.data === verifiedLocalCatalog\.data && savedProof\.etag === verifiedLocalCatalog\.etag/);
  assert.match(main,/liveCatalogRef\.current = null; catalogProofRef\.current = null;/);
  assert.match(main,/negotiateCatalogBootstrap\(\s*verifiedLocalCatalog, baseProof, requestBootstrap, isLatestRead,/);
@@ -472,7 +473,7 @@ test('quota recovery never persists a full new day after the UTC reset',async()=
  ['2026-12-07T02:41:00Z','2026-12-07T02:56:00Z']]){
   assert.equal(nextCloudQuotaProbeUtc(new Date(now)),Date.parse(expected));
  }
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  assert.match(app,/stored > Date.now\(\) && stored <= nextCloudQuotaProbeUtc\(new Date\(\)\)/);
  assert.match(app,/const reset = nextCloudQuotaProbeUtc\(new Date\(\)\)/);
  assert.match(app,/if\(Date.now\(\)<cloudQuotaUntilRef.current\)\{[\s\S]*?resolved=true;\s*return;/);
@@ -480,7 +481,7 @@ test('quota recovery never persists a full new day after the UTC reset',async()=
 
 
 test('catalog headers remain bounded at 9s, successful body gets at most 30s total without extra reads',async()=>{
- const app=readFileSync(new URL('../src/app/App.tsx',import.meta.url),'utf8');
+ const app=readAppImplementation();
  const start=app.indexOf('    const controller = new AbortController();\n    const deadline = Date.now() + 30_000;');
  const end=app.indexOf('    const { negotiateCatalogBootstrap } = await import(',start);
  assert.ok(start>=0&&end>start);
@@ -510,7 +511,7 @@ test('catalog headers remain bounded at 9s, successful body gets at most 30s tot
 
 
 test('D2 superseded disk waits and late quota bodies cannot restart or pause the current catalog',async()=>{
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  const start=app.indexOf('    const localCatalog = liveCatalogRef.current'),end=app.indexOf('    const controller = new AbortController();',start);
  const block=app.slice(start,end);
  assert.ok(block.indexOf('if (!isLatestRead()) return null;')>block.indexOf('loadOfflineCatalogVersion<'));
@@ -527,7 +528,7 @@ test('D2 superseded disk waits and late quota bodies cannot restart or pause the
 
 
 test('E5 failed remote invalidation retains fresh intent for the next existing trigger without a retry loop',async()=>{
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  const a=app.indexOf('      const fresh=owner.pendingFresh;'),b=app.indexOf('    const queueRefresh=',a);
  const block=app.slice(a,b);
  assert.match(block,/owner.pending=false;owner.pendingFresh=false;owner.busy=true/);
@@ -578,7 +579,7 @@ test('SQL06B restart-safe proof stays in the exact online startup metadata recor
  }
  await saveOnlineStartupCatalog(data,null,proof);assert.equal((await loadOnlineStartupCatalog()).snapshotProof,undefined);
  await clearOnlineStartupCatalog();assert.equal(await loadOnlineStartupCatalog(),null);
- const app=readFileSync('src/app/App.tsx','utf8');
+ const app=readAppImplementation();
  assert.match(app,/catalogProofRef\.current=verifiedSaved===index&&verifiedSaved\.etag&&verifiedSaved\.snapshotProof/);
  assert.match(app,/if \(status.authenticated\) \{\s*await restoreOnlineStartupIndex\(\)/);
  assert.match(app,/persistStartupIndex\(data,responseEtag,negotiated.snapshotProof\?\?undefined\)/);
@@ -610,7 +611,7 @@ test('SQL06B2 simultaneous uploads merge in exact SQLite key order without full 
 
 
 test('SQL06B2A delta merger is loaded on demand, keeping the initial entry budget intact',()=>{
- const main=readFileSync('src/app/App.tsx','utf8');
+ const main=readAppImplementation();
  assert.match(main,/await import\('\.\.\/services\/catalog-delta-merge'\)/);
  assert.doesNotMatch(helperSource,/function applyCertifiedCatalogDelta|function negotiateCatalogBootstrap/);
  assert.doesNotMatch(main,/^import[^\n]*negotiateCatalogBootstrap/m);

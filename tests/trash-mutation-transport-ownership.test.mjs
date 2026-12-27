@@ -1,10 +1,11 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import test from 'node:test';
 
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
-const app=read('src/app/App.tsx');
+const app=readAppImplementation();
 const source=read('src/services/mutation-client.ts');
 const {postCloudMutation}=await import('data:text/javascript;base64,'+
   Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64'));

@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const app=readFileSync('src/app/App.tsx','utf8');
+const app=readAppImplementation();
 const overview=readFileSync('src/app/ProfileOverview.tsx','utf8');
 test('one profile screen renders Offline, Drive, Admin and logout from named props',()=>{
   assert.equal((app.match(/<ProfileOverview\b/g)||[]).length,1);

@@ -1,3 +1,4 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -81,7 +82,7 @@ test('cleanup 10: downloads preserve original source order and references',()=>{
   assert.deepEqual(mediaSelectedForDownload(items,[]),[]);
 });
 test('all derived App projections remain pure, keeping existing hooks and IO owners',()=>{
-  const app=read('src/app/App.tsx');
+  const app=readAppImplementation();
   assert.match(app,/const path = normalizeAppRoutePath\(window\.location\.pathname\)/);
   assert.match(app,/const publicPage: PublicPage \| null = resolveAppPublicPage\(path\)/);
   assert.match(app,/\(\) => connectedStorageBytes\(googleAccounts\)/);

@@ -1,7 +1,8 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-const app=readFileSync('src/app/App.tsx','utf8');
+const app=readAppImplementation();
 const c=readFileSync('src/features/viewer/ViewerPlaybackActions.tsx','utf8');
 test('Viewer playback controls stay presentational with one real DOM owner',()=>{
   assert.match(app,/<ViewerPlaybackActions/);

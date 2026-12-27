@@ -1,8 +1,9 @@
+import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-const app = readFileSync(new URL('../src/app/App.tsx', import.meta.url), 'utf8');
+const app = readAppImplementation();
 
 test('switching gallery folders reuses the two existing timer-cleanup owners', () => {
   const start = app.indexOf('useEffect(() => {\n    setSelectedMediaKeys([]);\n    setShowMoveMedia(false);\n    setActionMedia(null);');
