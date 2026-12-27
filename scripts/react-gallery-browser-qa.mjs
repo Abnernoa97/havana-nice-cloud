@@ -154,6 +154,41 @@ const harness=String.raw`(function(){
      check('Clear search restores album',Boolean(document.querySelector('[data-folder-key="qa-folder"]')));
      document.querySelector('button[aria-label="Buscar"]').click();
      await waitUntil(()=>!document.querySelector('.gallerySearchBar input'),'search closes');
+     // The separator is a real grid child, never a folder or a remote mutation.
+     const albumBeforeSeparator=await waitFor('[data-folder-key="qa-folder"]');
+     const addSeparator=async()=>{
+       document.querySelector('button[aria-label="Opciones de vista"]').click();
+       const menu=await waitFor('[role="menu"][aria-label="Vista"]');
+       const choice=[...menu.querySelectorAll('button')].find(button=>button.textContent.includes('Separar'));
+       check('Separar is available in the gallery menu',Boolean(choice));
+       choice.click();
+       await waitUntil(()=>!document.querySelector('[role="menu"][aria-label="Vista"]'),'separator menu closes');
+     };
+     await addSeparator();
+     await waitFor('.albumSeparator');
+     await addSeparator();
+     await waitUntil(()=>document.querySelectorAll('.albumSeparator').length===2,'two independent separators');
+     const separator=document.querySelector('.albumSeparator');
+     const handle=separator.querySelector('.albumSeparatorHandle');
+     const rect=handle.getBoundingClientRect();
+     const firstFolder=document.querySelector('.contentCollection [data-folder-key]').getBoundingClientRect();
+     // The fixture dispatches synthetic pointer events (no real OS pointer ID).
+     handle.setPointerCapture=()=>{};
+     const separatorPointer=(type,x,y)=>new PointerEvent(type,{bubbles:true,cancelable:true,pointerType:'touch',isPrimary:true,pointerId:84,button:0,buttons:type==='pointerup'?0:1,clientX:x,clientY:y});
+     handle.dispatchEvent(separatorPointer('pointerdown',rect.left+rect.width/2,rect.top+rect.height/2));
+     handle.dispatchEvent(separatorPointer('pointermove',firstFolder.left+10,firstFolder.top-5));
+     handle.dispatchEvent(separatorPointer('pointerup',firstFolder.left+10,firstFolder.top-5));
+     await waitUntil(()=>document.querySelector('.contentCollection').firstElementChild===separator,'separator moves before the first album');
+     check('Existing album DOM is preserved while moving separators',document.querySelector('[data-folder-key="qa-folder"]')===albumBeforeSeparator);
+     await waitUntil(()=>JSON.parse(localStorage.getItem('hn.gallery.album-separators.v1')||'{}').root?.some(line=>line.slot===0),'separator position persisted locally');
+     for(let i=0;i<2;i++){
+       const line=await waitFor('.albumSeparator');
+       line.querySelector('.albumSeparatorHandle').click();
+       const remove=await waitFor('.albumSeparator button[aria-label="Eliminar separador"]');
+       remove.click();
+       await waitUntil(()=>document.querySelectorAll('.albumSeparator').length===1-i,'separator removed');
+     }
+     check('Removing separators preserves existing gallery tiles',document.querySelector('[data-folder-key="qa-folder"]')===albumBeforeSeparator);
      const album=await waitFor('[data-folder-key="qa-folder"]');
      const albumOpenStarted=performance.now();
      album.click();

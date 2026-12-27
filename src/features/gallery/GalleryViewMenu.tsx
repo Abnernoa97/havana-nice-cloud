@@ -10,10 +10,12 @@ export default function GalleryViewMenu({
   density,
   onChange,
   onClose,
+  onAddSeparator,
 }: {
   density: number;
   onChange: (nextDensity: (typeof VIEW_OPTIONS)[number]['density']) => void;
   onClose: () => void;
+  onAddSeparator?: () => void;
 }) {
   return (
     <>
@@ -34,6 +36,7 @@ export default function GalleryViewMenu({
             <i aria-hidden="true">{density === option.density ? '✓' : ''}</i>
           </button>
         ))}
+        {onAddSeparator && <button type="button" onClick={onAddSeparator}><span>Separar</span><i aria-hidden="true">—</i></button>}
       </div>
     </>
   );

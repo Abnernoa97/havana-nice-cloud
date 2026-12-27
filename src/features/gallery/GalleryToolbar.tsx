@@ -22,6 +22,7 @@ interface GalleryToolbarProps {
   onChangeDensity: (density: 0 | 1 | 2 | 3) => void;
   onCloseMenu: () => void;
   onBooks: () => void;
+  onAddSeparator?: () => void;
 }
 
 /** One owner for Gallery title/selection/search/view controls.
@@ -31,7 +32,7 @@ export default function GalleryToolbar({
   selectedCount, currentFolder, searchOpen, menuOpen, search, density,
   onCancelSelection, onDownload, onMove, onDelete, onBackFolder,
   onToggleSearch, onToggleMenu, onSearchChange, onSearchClear,
-  onChangeDensity, onCloseMenu, onBooks,
+  onChangeDensity, onCloseMenu, onBooks, onAddSeparator,
 }: GalleryToolbarProps) {
   return (
     <header className="galleryHeader">
@@ -66,7 +67,7 @@ export default function GalleryToolbar({
         <GallerySearchBar value={search} placeholder={currentFolder ? 'Buscar en ' + currentFolder.name : 'Buscar álbum o archivo'} onChange={onSearchChange} onClear={onSearchClear} />
       )}
       {selectedCount === 0 && menuOpen && (
-        <GalleryViewMenu density={density} onChange={onChangeDensity} onClose={onCloseMenu} />
+        <GalleryViewMenu density={density} onChange={onChangeDensity} onClose={onCloseMenu} onAddSeparator={onAddSeparator} />
       )}
     </header>
   );
