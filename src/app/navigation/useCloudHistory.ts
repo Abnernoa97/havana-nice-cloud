@@ -1,7 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, type DependencyList } from 'react';
+import { pushHistoryEntry, replaceHistoryEntry } from './historyWrites';
 import type useAiState from '../../features/ai/useAiState';
 import type useDriveSetupState from '../../features/drive/useDriveSetupState';
-import { shouldCloseViewerOnHistoryChange, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, projectCloudHistoryLayers } from '../../components/navigation/history';
+import { shouldCloseViewerOnHistoryChange, buildFolderNavigationChain, buildInitialCloudHistoryState, shouldSkipStaleHistoryEntry, projectCloudHistoryLayers, buildLayerHistoryEntry } from '../../components/navigation/history';
 import type useViewerState from '../../features/viewer/useViewerState';
 import type useTrashState from '../../features/trash/useTrashState';
 import type useInstallHelp from '../../features/profile/useInstallHelp';
@@ -15,6 +16,20 @@ import type { UseGallerySearchStateValues } from './useNavigationState';
 import type { UseLibraryNavigationStateValues } from './useNavigationState';
 import type { UseMediaSelectionStateValues } from './useNavigationState';
 import type { UseNavigationHistoryStateValues } from './useNavigationState';
+
+function useHistoryLayer(
+  active: unknown,
+  marker: string,
+  value: string | true | undefined,
+  dependencies: DependencyList,
+  parent?: string,
+) {
+  useEffect(() => {
+    if (!active) return;
+    const entry = buildLayerHistoryEntry(window.history.state, marker, value, parent);
+    if (entry) pushHistoryEntry(entry);
+  }, dependencies);
+}
 
 type UseCloudHistoryContext =
   Pick<UseMediaSelectionStateValues, 'actionMedia' | 'selectedMediaKeys' | 'setActionMedia' | 'setSelectedMediaKeys' | 'setShowMoveMedia' | 'showMoveMedia'> &
@@ -141,21 +156,13 @@ export function useCloudHistory([
 
     const chain = buildFolderNavigationChain(initialFolderKey, folders);
 
-    window.history.replaceState(
-      buildInitialCloudHistoryState(window.history.state),
-      '',
-      window.location.href,
-    );
+    replaceHistoryEntry(buildInitialCloudHistoryState(window.history.state));
 
     chain.forEach((folderKey) => {
-      window.history.pushState(
-        {
+      pushHistoryEntry({
           ...(window.history.state ?? {}),
           hnFolder: folderKey,
-        },
-        '',
-        window.location.href,
-      );
+        });
     });
 
     navigationHistoryReadyRef.current = true;
@@ -175,7 +182,7 @@ export function useCloudHistory([
           hnAudioPlus: false,
           hnAudioCreate: false,
         };
-        window.history.replaceState(state, '', window.location.href);
+        replaceHistoryEntry(state);
       }
       const targetFolderKey = typeof state.hnFolder === 'string' ? state.hnFolder : null;
 
@@ -246,14 +253,10 @@ export function useCloudHistory([
       setShowPlusMenu(layers.plusMenuOpen);
 
       if (layers.clearPlusOnSelectionExit) {
-        window.history.replaceState(
-          {
+        replaceHistoryEntry({
             ...state,
             hnPlus: false,
-          },
-          '',
-          window.location.href,
-        );
+          });
       }
 
       setShowStorageInfo(layers.profileOpen);
@@ -344,65 +347,28 @@ export function usePrimaryPanelHistory([
     showTrash,
   ]: UsePrimaryPanelHistoryContextArgs) {
 // region usePrimaryPanelHistory
-  useEffect(() => {
-    if (!showStorageInfo || window.history.state?.hnProfile === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnProfile: true },
-      '',
-      window.location.href,
-    );
-  }, [showStorageInfo]);
+  useHistoryLayer(showStorageInfo, 'hnProfile', true, [showStorageInfo]);
 
   // Reuse the sole App history owner for Android and PWA Back.
   useEffect(() => {
     if (!showAudioLibrary || window.history.state?.hnAudio === true) return;
-    window.history.pushState(
-      {
+    pushHistoryEntry({
         ...(window.history.state ?? {}),
         hnAudio: true,
         hnAudioFolderKey: null,
         hnAudioPlus: false,
         hnAudioCreate: false,
-      },
-      '',
-      window.location.href,
-    );
+      });
   }, [showAudioLibrary]);
 
   // Nested AUDIO layers use the same sole App popstate owner as Álbumes.
-  useEffect(() => {
-    if (!showAudioLibrary || !audioMenuOpen || window.history.state?.hnAudioPlus === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAudio: true, hnAudioPlus: true },
-      '', window.location.href,
-    );
-  }, [showAudioLibrary, audioMenuOpen]);
+  useHistoryLayer(showAudioLibrary && audioMenuOpen, 'hnAudioPlus', true, [showAudioLibrary, audioMenuOpen], 'hnAudio');
 
-  useEffect(() => {
-    if (!showAudioLibrary || !audioCreateOpen || window.history.state?.hnAudioCreate === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAudio: true, hnAudioCreate: true },
-      '', window.location.href,
-    );
-  }, [showAudioLibrary, audioCreateOpen]);
+  useHistoryLayer(showAudioLibrary && audioCreateOpen, 'hnAudioCreate', true, [showAudioLibrary, audioCreateOpen], 'hnAudio');
 
-  useEffect(() => {
-    if (!showTrash || window.history.state?.hnTrash === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrash: true },
-      '',
-      window.location.href,
-    );
-  }, [showTrash]);
+  useHistoryLayer(showTrash, 'hnTrash', true, [showTrash]);
 
-  useEffect(() => {
-    if (!showDuplicates || window.history.state?.hnDuplicates === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnDuplicates: true },
-      '',
-      window.location.href,
-    );
-  }, [showDuplicates]);
+  useHistoryLayer(showDuplicates, 'hnDuplicates', true, [showDuplicates]);
 // endregion usePrimaryPanelHistory
 }
 
@@ -426,79 +392,23 @@ export function useReviewHistory([
     trashDeleteKeys, trashSelectedKeys, trashViewerKey,
   ]: UseReviewHistoryContextArgs) {
 // region useReviewHistory
-  useEffect(() => {
-    if (!trashViewerKey || window.history.state?.hnTrashViewerKey === trashViewerKey) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashViewerKey: trashViewerKey },
-      '',
-      window.location.href,
-    );
-  }, [trashViewerKey]);
+  useHistoryLayer(trashViewerKey, 'hnTrashViewerKey', trashViewerKey ?? undefined, [trashViewerKey]);
 
-  useEffect(() => {
-    if (!trashSelectedKeys.length || window.history.state?.hnTrashSelection === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashSelection: true },
-      '',
-      window.location.href,
-    );
-  }, [trashSelectedKeys.length]);
+  useHistoryLayer(trashSelectedKeys.length, 'hnTrashSelection', true, [trashSelectedKeys.length]);
 
-  useEffect(() => {
-    if (!showTrashViewMenu || window.history.state?.hnTrashViewMenu === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashViewMenu: true },
-      '',
-      window.location.href,
-    );
-  }, [showTrashViewMenu]);
+  useHistoryLayer(showTrashViewMenu, 'hnTrashViewMenu', true, [showTrashViewMenu]);
 
-  useEffect(() => {
-    if (!trashDeleteKeys?.length || window.history.state?.hnTrashDelete === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnTrashDelete: true },
-      '',
-      window.location.href,
-    );
-  }, [trashDeleteKeys?.length]);
+  useHistoryLayer(trashDeleteKeys?.length, 'hnTrashDelete', true, [trashDeleteKeys?.length]);
 
-  useEffect(() => {
-    if (!showAiPanel || window.history.state?.hnAi === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAi: true },
-      '',
-      window.location.href,
-    );
-  }, [showAiPanel]);
+  useHistoryLayer(showAiPanel, 'hnAi', true, [showAiPanel]);
 
   // Android's native Back gesture returns from semantic search to the AI hub.
   // The semantic layer must have its own history entry, just like other panels.
-  useEffect(() => {
-    if (!showAiPanel || !showSemanticSearch || window.history.state?.hnSemantic === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAi: true, hnSemantic: true },
-      '',
-      window.location.href,
-    );
-  }, [showAiPanel, showSemanticSearch]);
+  useHistoryLayer(showAiPanel && showSemanticSearch, 'hnSemantic', true, [showAiPanel, showSemanticSearch], 'hnAi');
 
-  useEffect(() => {
-    if (!showAiPanel || !aiExpandedModule || window.history.state?.hnAiModule === aiExpandedModule) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAi: true, hnAiModule: aiExpandedModule },
-      '',
-      window.location.href,
-    );
-  }, [showAiPanel, aiExpandedModule]);
+  useHistoryLayer(showAiPanel && aiExpandedModule, 'hnAiModule', aiExpandedModule ?? undefined, [showAiPanel, aiExpandedModule], 'hnAi');
 
-  useEffect(() => {
-    if (!aiReviewDetail || window.history.state?.hnAiReview === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnAiReview: true },
-      '',
-      window.location.href,
-    );
-  }, [aiReviewDetail?.id, aiReviewDetail?.kind]);
+  useHistoryLayer(aiReviewDetail, 'hnAiReview', true, [aiReviewDetail?.id, aiReviewDetail?.kind]);
 // endregion useReviewHistory
 }
 
@@ -528,112 +438,41 @@ export function useGalleryLayerHistory([
     showGalleryMenu, showGallerySearch, showInstallHelp, showMoveMedia, showPlusMenu,
   ]: UseGalleryLayerHistoryContextArgs) {
 // region useGalleryLayerHistory
-  useEffect(() => {
-    if (!showCreateFolder || window.history.state?.hnCreateFolder === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnCreateFolder: true },
-      '',
-      window.location.href,
-    );
-  }, [showCreateFolder]);
+  useHistoryLayer(showCreateFolder, 'hnCreateFolder', true, [showCreateFolder]);
 
-  useEffect(() => {
-    if (!showInstallHelp || window.history.state?.hnInstallHelp === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnInstallHelp: true },
-      '',
-      window.location.href,
-    );
-  }, [showInstallHelp]);
+  useHistoryLayer(showInstallHelp, 'hnInstallHelp', true, [showInstallHelp]);
 
-  useEffect(() => {
-    if (!selectedMedia || window.history.state?.hnMediaDetailsKey === selectedMedia.key) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnMediaDetailsKey: selectedMedia.key },
-      '',
-      window.location.href,
-    );
-  }, [selectedMedia?.key]);
+  useHistoryLayer(selectedMedia, 'hnMediaDetailsKey', selectedMedia?.key, [selectedMedia?.key]);
 
-  useEffect(() => {
-    if (!folderAction || window.history.state?.hnFolderActionKey === folderAction.key) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnFolderActionKey: folderAction.key },
-      '',
-      window.location.href,
-    );
-  }, [folderAction?.key]);
+  useHistoryLayer(folderAction, 'hnFolderActionKey', folderAction?.key, [folderAction?.key]);
 
-  useEffect(() => {
-    if (!showMoveMedia || window.history.state?.hnMoveMedia === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnMoveMedia: true },
-      '',
-      window.location.href,
-    );
-  }, [showMoveMedia]);
+  useHistoryLayer(showMoveMedia, 'hnMoveMedia', true, [showMoveMedia]);
 
-  useEffect(() => {
-    if (!deleteMediaKeys?.length || window.history.state?.hnDeleteConfirm === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnDeleteConfirm: true },
-      '',
-      window.location.href,
-    );
-  }, [deleteMediaKeys?.length]);
+  useHistoryLayer(deleteMediaKeys?.length, 'hnDeleteConfirm', true, [deleteMediaKeys?.length]);
 
   useEffect(() => {
     if (!selectedMediaKeys.length || window.history.state?.hnSelection === true) return;
 
     const currentState = (window.history.state ?? {}) as Record<string, unknown>;
     if (currentState.hnPlus === true && !showPlusMenu) {
-      window.history.replaceState(
-        {
+      replaceHistoryEntry({
           ...currentState,
           hnPlus: false,
-        },
-        '',
-        window.location.href,
-      );
+        });
     }
 
-    window.history.pushState(
-      {
+    pushHistoryEntry({
         ...(window.history.state ?? {}),
         hnSelection: true,
         hnPlus: false,
-      },
-      '',
-      window.location.href,
-    );
+      });
   }, [selectedMediaKeys.length, showPlusMenu]);
 
-  useEffect(() => {
-    if (!showPlusMenu || window.history.state?.hnPlus === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnPlus: true },
-      '',
-      window.location.href,
-    );
-  }, [showPlusMenu]);
+  useHistoryLayer(showPlusMenu, 'hnPlus', true, [showPlusMenu]);
 
-  useEffect(() => {
-    if (!showGallerySearch || window.history.state?.hnSearch === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnSearch: true },
-      '',
-      window.location.href,
-    );
-  }, [showGallerySearch]);
+  useHistoryLayer(showGallerySearch, 'hnSearch', true, [showGallerySearch]);
 
-  useEffect(() => {
-    if (!showGalleryMenu || window.history.state?.hnGalleryMenu === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnGalleryMenu: true },
-      '',
-      window.location.href,
-    );
-  }, [showGalleryMenu]);
+  useHistoryLayer(showGalleryMenu, 'hnGalleryMenu', true, [showGalleryMenu]);
 // endregion useGalleryLayerHistory
 }
 
@@ -648,13 +487,6 @@ export function useViewerHistory([
     viewerMedia,
   ]: UseViewerHistoryContextArgs) {
 // region useViewerHistory
-  useEffect(() => {
-    if (!viewerMedia || window.history.state?.hnViewer === true) return;
-    window.history.pushState(
-      { ...(window.history.state ?? {}), hnViewer: true },
-      '',
-      window.location.href,
-    );
-  }, [viewerMedia?.key]);
+  useHistoryLayer(viewerMedia, 'hnViewer', true, [viewerMedia?.key]);
 // endregion useViewerHistory
 }

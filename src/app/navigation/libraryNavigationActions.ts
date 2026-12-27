@@ -1,3 +1,4 @@
+import { pushHistoryEntry, replaceHistoryEntry } from './historyWrites';
 import type useViewerState from '../../features/viewer/useViewerState';
 import type { UseGallerySearchStateValues } from './useNavigationState';
 import type { UseLibraryNavigationStateValues } from './useNavigationState';
@@ -45,10 +46,10 @@ export function createLibraryNavigationActions([
           setBookRoute('library');
           setBookId(null);
           setShowBooks(true);
-          window.history.pushState({
+          pushHistoryEntry({
             ...(window.history.state ?? {}),
             hnBooks: true, hnBooksMode: 'library', hnBooksId: null, hnBooksDepth: 1,
-          }, '', window.location.href);
+          });
         }
 // endregion openBooks
   ;
@@ -69,7 +70,7 @@ export function createLibraryNavigationActions([
                 window.history.go(-depth);
               } else {
                 setShowBooks(false);
-                window.history.replaceState({ ...(window.history.state ?? {}), hnBooks: false }, '', window.location.href);
+                replaceHistoryEntry({ ...(window.history.state ?? {}), hnBooks: false });
               }
             }
 // endregion closeBooksToAlbums
@@ -84,8 +85,8 @@ export function createLibraryNavigationActions([
                 hnBooks: true, hnBooksMode: mode, hnBooksId: id,
                 hnBooksDepth: Number(window.history.state?.hnBooksDepth || 1) + (replace ? 0 : 1),
               };
-              if (replace) window.history.replaceState(state, '', window.location.href);
-              else window.history.pushState(state, '', window.location.href);
+              if (replace) replaceHistoryEntry(state);
+              else pushHistoryEntry(state);
             }
 // endregion navigateBooks
   ;
@@ -93,13 +94,13 @@ export function createLibraryNavigationActions([
 // region openAudioFolderActions
 (key) => {
               setAudioFolderActionKey(key);
-              window.history.pushState({
+              pushHistoryEntry({
                 ...(window.history.state ?? {}),
                 hnAudio: true,
                 hnAudioFolderActionKey: key,
                 hnAudioPlus: false,
                 hnAudioCreate: false,
-              }, '', window.location.href);
+              });
             }
 // endregion openAudioFolderActions
   ;
@@ -109,14 +110,14 @@ export function createLibraryNavigationActions([
               deletedKeys.forEach(key => deletedAudioFolderFallbacksRef.current.set(key, parentKey));
               setAudioFolderActionKey(null);
               setAudioFolderKey(parentKey);
-              window.history.replaceState({
+              replaceHistoryEntry({
                 ...(window.history.state ?? {}),
                 hnAudio: true,
                 hnAudioFolderKey: parentKey,
                 hnAudioFolderActionKey: null,
                 hnAudioPlus: false,
                 hnAudioCreate: false,
-              }, '', window.location.href);
+              });
             }
 // endregion audioFolderDeleted
   ;
@@ -124,14 +125,14 @@ export function createLibraryNavigationActions([
 // region openAudioFolder
 (key) => {
               setAudioFolderKey(key);
-              window.history.pushState({
+              pushHistoryEntry({
                 ...(window.history.state ?? {}),
                 hnAudio: true,
                 hnAudioFolderKey: key,
                 hnAudioPlus: false,
                 hnAudioCreate: false,
                 hnAudioFolderActionKey: null,
-              }, '', window.location.href);
+              });
             }
 // endregion openAudioFolder
   ;
@@ -162,10 +163,7 @@ export function createLibraryNavigationActions([
 () => {
               setAudioMenuOpen(false);
               if (window.history.state?.hnAudioPlus === true) {
-                window.history.replaceState(
-                  { ...window.history.state, hnAudioPlus: false },
-                  '', window.location.href,
-                );
+                replaceHistoryEntry({ ...window.history.state, hnAudioPlus: false });
               }
               setAudioCreateOpen(true);
             }

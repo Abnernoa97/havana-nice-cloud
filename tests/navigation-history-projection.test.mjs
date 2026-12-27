@@ -88,6 +88,6 @@ test('App still owns the only popstate listener and delegates pure decision only
   assert.match(app,/setShowSemanticSearch\(layers\.semanticOpen\)/);
   assert.match(app,/setAiExpandedModule\(layers\.aiModule\)/);
   assert.match(app,/if \(layers\.clearMediaSelection\) \{/);
-  assert.match(app,/window\.history\.replaceState\(/);
+  assert.match(app,/replaceHistoryEntry\(/);
   assert.doesNotMatch(history,/\bwindow\.history\.(?:go|back|pushState|replaceState)\(|\bwindow\.addEventListener\(|indexedDB\.open\(|caches\.open\(|\bfetch\(/);
 });

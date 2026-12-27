@@ -160,3 +160,15 @@ export function resetHistoryLayersState(state: Record<string, unknown>, markers:
   });
   return next;
 }
+
+
+/** Build a new layer entry without overwriting unrelated history state. */
+export function buildLayerHistoryEntry(
+  previous: Record<string, unknown> | null | undefined,
+  marker: string,
+  value: string | true | undefined,
+  parent?: string,
+): Record<string, unknown> | null {
+  if (previous?.[marker] === value) return null;
+  return { ...(previous ?? {}), ...(parent ? { [parent]: true } : {}), [marker]: value };
+}

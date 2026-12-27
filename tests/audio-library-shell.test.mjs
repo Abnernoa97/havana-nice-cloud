@@ -208,7 +208,7 @@ test('deleting an opened AUDIO folder returns to its actual parent and repairs s
   assert.match(app,/deletedAudioFolderFallbacksRef = useRef<Map<string, string \| null>>/);
   assert.match(app,/deletedKeys\.forEach\(key => deletedAudioFolderFallbacksRef\.current\.set\(key, parentKey\)\)/);
   assert.match(app,/state\.hnAudio === true && typeof state\.hnAudioFolderKey === 'string'/);
-  assert.match(app,/window\.history\.replaceState\(state, '', window\.location\.href\)/);
+  assert.match(app,/replaceHistoryEntry\(state\)/);
   assert.equal((app.match(/addEventListener\(['"]popstate['"]/g) || []).length,1);
 });
 

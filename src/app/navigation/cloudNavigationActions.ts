@@ -1,3 +1,4 @@
+import { pushHistoryEntry, replaceHistoryEntry } from './historyWrites';
 import type useAiState from '../../features/ai/useAiState';
 import { buildFolderNavigationState, shouldNavigateBackForLayer, clearHistoryFlagState, activeHistoryLayerCount, resetHistoryLayersState } from '../../components/navigation/history';
 import { type AiReviewDetailState } from '../../features/ai/review-projection';
@@ -39,11 +40,7 @@ export function createCloudNavigationActions([
     setShowGalleryMenu(false);
 
     if (navigationHistoryReadyRef.current) {
-      window.history.pushState(
-        buildFolderNavigationState(window.history.state, folderKey),
-        '',
-        window.location.href,
-      );
+      pushHistoryEntry(buildFolderNavigationState(window.history.state, folderKey));
     }
 
     setCurrentFolderKey(folderKey);
@@ -83,14 +80,10 @@ export function createCloudNavigationActions([
 
     const state = (window.history.state ?? {}) as Record<string, unknown>;
     if (state.hnPlus === true) {
-      window.history.replaceState(
-        {
+      replaceHistoryEntry({
           ...state,
           hnPlus: false,
-        },
-        '',
-        window.location.href,
-      );
+        });
     }
   }
 
@@ -98,7 +91,7 @@ export function createCloudNavigationActions([
     const state = (window.history.state ?? {}) as Record<string, unknown>;
     const next = clearHistoryFlagState(state, marker);
     if (!next) return;
-    window.history.replaceState(next, '', window.location.href);
+    replaceHistoryEntry(next);
   }
 
   function leaveHistoryLayersImmediately(markers: string[]) {
@@ -108,7 +101,7 @@ export function createCloudNavigationActions([
       window.history.go(-backDepth);
       return;
     }
-    window.history.replaceState(resetHistoryLayersState(state, markers), '', window.location.href);
+    replaceHistoryEntry(resetHistoryLayersState(state, markers));
   }
 
   function closeFolderActionAfterSuccess() {
