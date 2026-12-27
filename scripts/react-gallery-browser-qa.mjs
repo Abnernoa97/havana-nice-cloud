@@ -20,6 +20,7 @@ const dragSource={key:'qa-drag-source',name:'AA Move source',parentKey:null,crea
 const dragTarget={key:'qa-drag-target',name:'AB Move target',parentKey:null,createdAt:timestamp};
 const dragChild={key:'qa-drag-child',name:'Move child',parentKey:dragSource.key,createdAt:timestamp};
 let syntheticDragParent=null;
+let syntheticFolderOrder=[];
 const syntheticLargeCount=640;
 const largeItems=Array.from({length:syntheticLargeCount},(_,index)=>({
  key:'qa-bulk-'+String(index).padStart(4,'0'),
@@ -313,7 +314,7 @@ const harness=String.raw`(function(){
      };
      const cleanDrag=()=>!document.querySelector('.folderDragGhost')&&!document.body.classList.contains('hnFolderDragging');
      const folderWrites=()=>performance.getEntriesByType('resource').filter(x=>/\/api\/folders\/(update|reorder|group)$/.test(x.name)).length;
-     const beforeDragWrites=folderWrites();
+     let beforeDragWrites=folderWrites();
      let dragOrigin=await startDrag();
      document.body.dispatchEvent(dragPoint('pointerup',...dragOrigin));
      await waitFor('.folderSelectionDock');
@@ -339,6 +340,26 @@ const harness=String.raw`(function(){
      window.dispatchEvent(new Event('blur'));
      await waitUntil(cleanDrag,'window blur cleans folder gesture');
      check('Window blur removes active folder ghost',cleanDrag());
+     // The insertion indicator must never reorder the DOM under the pointer.
+     dragOrigin=await startDrag();
+     const orderKeys=()=>[...document.querySelectorAll('[data-folder-key]')].map(t=>t.dataset.folderKey);
+     const beforeOrder=orderKeys().join('|');
+     const r=targetTile().querySelector('.albumCover').getBoundingClientRect();
+     const edge=[r.right-5,r.top+r.height/2];
+     document.body.dispatchEvent(dragPoint('pointermove',...edge));
+     await waitUntil(()=>targetTile()?.dataset.folderInsertion==='after','fixed insertion marker');
+     await new Promise(resolve=>setTimeout(resolve,550));
+     check('Insertion preview keeps album positions stable',orderKeys().join('|')===beforeOrder && targetTile()?.dataset.folderInsertion==='after');
+     document.body.dispatchEvent(dragPoint('pointerup',...edge));
+     await waitUntil(()=>cleanDrag()&&orderKeys().indexOf('qa-drag-source')===orderKeys().indexOf('qa-drag-target')+1,'confirmed insertion persists');
+     await waitUntil(()=>folderWrites()===beforeDragWrites+1,'exactly one reorder request');
+     beforeDragWrites=folderWrites();
+     dragOrigin=await startDrag();
+     const passCenter=middle(targetTile());
+     document.body.dispatchEvent(dragPoint('pointermove',...passCenter));
+     document.body.dispatchEvent(dragPoint('pointerup',...passCenter));
+     await waitUntil(cleanDrag,'unconfirmed center release cancels');
+     check('Passing through center does not nest an album',folderWrites()===beforeDragWrites&&Boolean(sourceTile()));
      dragOrigin=await startDrag();
      const dragDestination=middle(targetTile());
      document.body.dispatchEvent(dragPoint('pointermove',...dragDestination));
@@ -679,6 +700,22 @@ const server=createServer((req,res)=>{
   const path=new URL(req.url||'/', 'http://127.0.0.1').pathname;
   if(req.method!=='GET' && req.method!=='HEAD'){
     mutationAttempts.push({method:req.method,path});
+    if(req.method==='POST' && path==='/api/folders/reorder'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk.toString();});
+      req.on('end',()=>{
+        try{
+          const data=JSON.parse(body),keys=data.orderedKeys;
+          const rootKeys=catalog.folders.filter(f=>f.parentKey===null).map(f=>f.key);
+          if(data.parentKey!==null || keys.length!==rootKeys.length || new Set(keys).size!==keys.length ||
+             !rootKeys.every(k=>keys.includes(k)) || keys.indexOf(dragSource.key)!==keys.indexOf(dragTarget.key)+1) throw Error('wrong insertion');
+          syntheticFolderOrder=keys;
+          res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});
+          res.end(JSON.stringify({folders:keys.map((key,sortOrder)=>({...catalog.folders.find(f=>f.key===key),sortOrder}))}));
+        }catch{res.writeHead(400);res.end('invalid synthetic reorder');}
+      });
+      return;
+    }
     if(req.method==='POST' && path==='/api/folders/update'){
       let body='';
       req.on('data',chunk=>{body+=chunk.toString();});
@@ -772,7 +809,7 @@ const server=createServer((req,res)=>{
   }
   if(path==='/api/bootstrap'){
     res.writeHead(200,{'content-type':'application/json','cache-control':'no-store','etag':'"hn-catalog-synthetic-browser-2026"'});
-    res.end(JSON.stringify({...catalog,folders:catalog.folders.map(f=>f.key===dragSource.key?{...f,parentKey:syntheticDragParent}:f)}));return;
+    res.end(JSON.stringify({...catalog,folders:catalog.folders.map(f=>({...f,...(syntheticFolderOrder.includes(f.key)?{sortOrder:syntheticFolderOrder.indexOf(f.key)}:{}),...(f.key===dragSource.key?{parentKey:syntheticDragParent}:{})}))}));return;
   }
   const grid=path.match(/^\/api\/media\/drime%3Aqa-grid-([01])\/(thumbnail|preview|content)$/);
   if(grid){
@@ -838,6 +875,7 @@ try{
  const port=server.address().port;
  for(const [name,width,height] of [['mobile-sized Chrome',390,844],['desktop-sized Chrome',1280,900]]){
    syntheticDragParent=null;
+   syntheticFolderOrder=[];
    syntheticAudioFolderKey=null;
    syntheticAudioFolderParent=null;
    syntheticAudioFolderName=audioFolder.name;
@@ -879,8 +917,9 @@ try{
  // refuses *all* writes, so no real account or file can be mutated.
  assert.deepEqual(failures,[],'All compiled JS/CSS assets must resolve');
  assert.ok(mutationAttempts.every(x=>x.path==='/api/google/accounts/refresh'||
-   ['/api/folders/update','/api/audio/move','/api/audio/folders/update','/api/audio/folders/delete'].includes(x.path)),
+   ['/api/folders/update','/api/folders/reorder','/api/audio/move','/api/audio/folders/update','/api/audio/folders/delete'].includes(x.path)),
    'Synthetic QA must never mutate real data: '+JSON.stringify(mutationAttempts));
+ assert.equal(mutationAttempts.filter(x=>x.path==='/api/folders/reorder').length,2,'One reorder per viewport');
  assert.equal(mutationAttempts.filter(x=>x.path==='/api/folders/update').length,2,
    'Each viewport commits exactly one folder move, with no mutation on cancellation');
  assert.equal(mutationAttempts.filter(x=>x.path==='/api/audio/move').length,2,

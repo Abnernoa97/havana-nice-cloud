@@ -2,7 +2,7 @@ import { readAppImplementation } from './helpers/app-source.mjs';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
-import { nextFolderDragOrder, shouldPreviewFolderDrag } from '../src/folder-drag-order-test-build.mjs';
+import { nextFolderDragOrder, folderInsertionSide } from '../src/folder-drag-order-test-build.mjs';
 
 const base = ['A', 'B', 'C', 'D'];
 const rect = { left: 100, top: 100, width: 100, height: 100 };
@@ -42,23 +42,23 @@ test('no reorder for invalid, same or already-correct target', () => {
   assert.equal(nextFolderDragOrder(base, 'A', 'B', 120, 150, rect), null);
   assert.equal(nextFolderDragOrder(base, 'A', 'C', 180, 150, {...rect, width: 0}), null);
 });
-test('immediate first preview; later throttled; release never throttled', () => {
-  assert.equal(shouldPreviewFolderDrag(null, 0, false), true);
-  assert.equal(shouldPreviewFolderDrag(100, 110, false), false);
-  assert.equal(shouldPreviewFolderDrag(100, 219, false), false);
-  assert.equal(shouldPreviewFolderDrag(100, 220, false), true);
-  assert.equal(shouldPreviewFolderDrag(100, 101, true), true);
+test('fixed marker and final order share the same before/after decision', () => {
+  for (const [x,y] of [[120,150],[180,150],[180,110],[120,190]]) {
+    const side=folderInsertionSide(rect,x,y);
+    const order=nextFolderDragOrder(base,'A','C',x,y,rect);
+    assert.equal(order.indexOf('A')-order.indexOf('C'), side==='before'?-1:1);
+  }
 });
 test('runtime only changes drag rendering, not server mutation or offline policy', () => {
   const s = readAppImplementation();
   const style = readFileSync('src/styles/gallery/drag-drop.css', 'utf8');
-  assert.match(s, /nextFolderDragOrder\(order, drag\.key, targetKey, clientX, clientY, rect\)/);
-  assert.match(s, /shouldPreviewFolderDrag\(folderDragLastReorderPreviewAtRef\.current, now, finalize\)/);
-  assert.match(s, /reorderFolderDragAround\(targetKey, event\.clientX, event\.clientY, true\)/);
+  assert.match(s, /nextFolderDragOrder\(order, drag\.key, targetKey, point\.x, point\.y, rect\)/);
+  assert.doesNotMatch(s, /setFolderDragOrder\(next\)/);
+  assert.match(s, /insertion\.order : null/);
   const client = readFileSync('src/services/mutation-client.ts', 'utf8');
   assert.match(readFileSync(new URL('../src/features/gallery/folder-actions.ts',import.meta.url),'utf8'), /postCloudMutation\('\/api\/folders\/update'/);
   assert.doesNotMatch(s, /postCloudMutation\('\/api\/folders\/group'/);
-  assert.match(s,/const groupTargetKey = centerDrop && targetKey && canMoveSelectedFolder/);
+  assert.match(s,/const groupTargetKey = centerDrop && targetKey === drag\.groupTargetKey/);
   assert.match(client, /credentials: 'same-origin'/);
   assert.match(client, /method: 'POST'/);
   assert.match(s, /function cloneFolderDragCover\(node: HTMLSpanElement \| null\)/);
@@ -85,9 +85,9 @@ test('MOVE07 terminal cleanup is local and idempotent',()=>{
     assert.ok(guard.includes("addEventListener('"+event+"'"));
     assert.ok(guard.includes("removeEventListener('"+event+"'"));
   }
-  assert.match(guard,/active\(\)\?\.pointerId !== event\.pointerId/);
+  assert.match(guard,/gesture\?\.pointerId !== event\.pointerId/);
   assert.match(guard,/latest\.current\.finish\(event\)/);
   assert.match(guard,/if \(active\(\) === gesture\) cancel\(\)/);
-  assert.match(app,/const orderedKeys = edgeDrop \? folderDragOrderRef\.current : null/);
+  assert.match(app,/const orderedKeys = moved && !centerDrop && insertion/);
   assert.match(readFileSync('src/features/gallery/GalleryDragGhosts.tsx','utf8'),/String\(mediaCount \+ nestedCount\)/);
 });

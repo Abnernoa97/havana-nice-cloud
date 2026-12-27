@@ -11,8 +11,9 @@ const offline = readFileSync(new URL('../src/features/offline/engine.ts', import
 test('partial sync is never marked completed', () => assert.match(offline, /const completed = !outOfSpace && !signal\.aborted && errors === 0;/));
 test('catalog read guards remain present', () => {
  assert.match(main, /readVersion === privateDataReadVersionRef\.current/);
- assert.equal(((main + drive + folderActions).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 9, 'one shared revision guard now protects both gesture and explicit album moves');
+ assert.equal(((main + drive + folderActions).match(/privateDataReadVersionRef\.current \+= 1/g) ?? []).length, 10, 'shared move guard and optimistic order guard protect catalog revisions');
  const drop = folderActions.slice(folderActions.indexOf('async function moveFolderByKey('),folderActions.indexOf('async function moveFolderAction('));
+ assert.match(main, /privateDataReadVersionRef\.current \+= 1;\s*setFolders\(\(current\) => updateFolderSortOrder/);
  assert.match(main, /void moveFolderByKey\(sourceKey, targetKey,/);
  assert.match(folderActions, /await moveFolderByKey\(folderAction\.key, parentKey,/);
  assert.match(drop, /privateDataReadVersionRef\.current \+= 1;[\s\S]*?setFolders\(/, 'folder drop invalidates earlier catalog reads before optimistic move');

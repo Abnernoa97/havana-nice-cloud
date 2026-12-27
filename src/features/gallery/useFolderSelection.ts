@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { FolderRecord } from '../../services/folder-types';
 import { selectChildFolders } from './catalog';
-import { nextFolderDragOrder, shouldPreviewFolderDrag } from './drag-order';
+import { nextFolderDragOrder, folderInsertionSide } from './drag-order';
 import { captureDragPointer, releaseDragPointer, dragPointerStart, dragStartFields, dragVisualOrigin, renderFolderDragFrame, pointerMovedBeyond, copyFolderCoverToGhost } from './drag-runtime';
 import { canMoveSelectedFolder, parentFolderScope, isFolderCenter } from './folder-selection';
 
 type Point = { x: number; y: number };
-type DragVisual = ReturnType<typeof dragVisualOrigin> & { key: string; groupTargetKey: string | null };
+type Insertion = { key: string; side: 'before' | 'after'; order: string[] };
+type DragVisual = ReturnType<typeof dragVisualOrigin> & { key: string; groupTargetKey: string | null; insertion: Insertion | null };
 type FolderPointer = ReturnType<typeof dragPointerStart> & { key: string };
 type ActiveFolderDrag = ReturnType<typeof dragStartFields> & {
-  key: string; folder: FolderRecord; groupTargetKey: string | null; captureElement: HTMLElement;
+  key: string; folder: FolderRecord; groupTargetKey: string | null; captureElement: HTMLElement; insertion: Insertion | null; groupCandidate: { key: string; since: number } | null;
 };
 type Selection = { key: string; scope: string | null; grouping: boolean };
 type FolderPointerEvent = Pick<PointerEvent, 'pointerId' | 'clientX' | 'clientY' | 'preventDefault'>;
@@ -37,7 +38,6 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
   const folderLongPressStartRef = useRef<FolderPointer | null>(null);
   const folderDragRef = useRef<ActiveFolderDrag | null>(null);
   const folderDragOrderRef = useRef<string[] | null>(null);
-  const folderDragLastReorderPreviewAtRef = useRef<number | null>(null);
   const folderDragGhostRef = useRef<HTMLDivElement | null>(null);
   const folderDragFrameRef = useRef<number | null>(null);
   const folderDragPendingPointRef = useRef<Point | null>(null);
@@ -64,9 +64,13 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
   }
 
   function clearFolderGroupHover() {
-    if (folderDragRef.current?.groupTargetKey) {
-      folderDragRef.current.groupTargetKey = null;
-      setFolderDragVisual(current => current ? { ...current, groupTargetKey: null } : current);
+    const drag = folderDragRef.current;
+    if (!drag) return;
+    drag.groupCandidate = null;
+    if (drag.groupTargetKey || drag.insertion) {
+      drag.groupTargetKey = null;
+      drag.insertion = null;
+      setFolderDragVisual(current => current ? { ...current, groupTargetKey: null, insertion: null } : current);
     }
   }
 
@@ -86,7 +90,6 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
     }
     folderDragPendingPointRef.current = null;
     folderDragOrderRef.current = null;
-    folderDragLastReorderPreviewAtRef.current = null;
     backHoverRef.current = null;
     setFolderDragVisual(null);
     setFolderDragOrder(null);
@@ -133,11 +136,10 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
       const sameScope = selectionRef.current?.scope === folder.parentKey;
       const order = sameScope && !latest.current.gallerySearch.trim()
         ? selectChildFolders(latest.current.folders, folder.parentKey).map(entry => entry.key) : null;
-      folderDragRef.current = { key: folder.key, folder, ...dragStartFields(start), captureElement, groupTargetKey: null };
+      folderDragRef.current = { key: folder.key, folder, ...dragStartFields(start), captureElement, groupTargetKey: null, insertion: null, groupCandidate: null };
       folderDragOrderRef.current = order;
-      folderDragLastReorderPreviewAtRef.current = null;
       setFolderDragOrder(order);
-      setFolderDragVisual({ key: folder.key, ...dragVisualOrigin(start, rect), groupTargetKey: null });
+      setFolderDragVisual({ key: folder.key, ...dragVisualOrigin(start, rect), groupTargetKey: null, insertion: null });
       document.body.classList.add('hnFolderDragging');
       captureDragPointer({ ...start, element: captureElement });
       if ('vibrate' in navigator) navigator.vibrate?.(18);
@@ -146,31 +148,49 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
     else folderLongPressTimerRef.current = window.setTimeout(arm, 340);
   }
 
-  function scheduleFolderGroupTarget(targetKey: string) {
-    const drag = folderDragRef.current;
-    if (!drag || !canMoveSelectedFolder(latest.current.folders, drag.key, targetKey)) {
-      clearFolderGroupHover();
-      return;
-    }
-    if (drag.groupTargetKey === targetKey) return;
-    drag.groupTargetKey = targetKey;
-    setFolderDragVisual(current => current ? { ...current, groupTargetKey: targetKey } : current);
+  function matchesInsertion(insertion: Insertion, targetKey: string | undefined, point: Point) {
+    if (targetKey && targetKey !== insertion.key) return false;
+    const tile = document.querySelector<HTMLElement>(`[data-folder-key="${CSS.escape(insertion.key)}"]`);
+    if (!tile) return false;
+    const rect = tile.getBoundingClientRect();
+    return point.x >= rect.left - 8 && point.x <= rect.right + 8 &&
+      point.y >= rect.top - 8 && point.y <= rect.bottom + 8 &&
+      folderInsertionSide(rect, point.x, point.y) === insertion.side;
   }
 
-  function reorderFolderDragAround(targetKey: string, clientX: number, clientY: number, finalize = false) {
+  function updateFolderDrop(point: Point) {
     const drag = folderDragRef.current;
+    if (!drag) return;
+    const hit = document.elementFromPoint(point.x, point.y);
+    const tile = hit?.closest<HTMLElement>('[data-folder-key]');
+    const targetKey = tile?.dataset.folderKey;
+    if (!tile || !targetKey || targetKey === drag.key) {
+      if (!tile && drag.insertion && matchesInsertion(drag.insertion, undefined, point)) return;
+      clearFolderGroupHover(); return;
+    }
+    const cover = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
+    if (isFolderCenter(cover, point.x, point.y)) {
+      if (!canMoveSelectedFolder(latest.current.folders, drag.key, targetKey)) { clearFolderGroupHover(); return; }
+      if (drag.groupCandidate?.key !== targetKey) {
+        clearFolderGroupHover();
+        drag.groupCandidate = { key: targetKey, since: performance.now() };
+      } else if (!drag.groupTargetKey && performance.now() - drag.groupCandidate.since >= 450) {
+        drag.groupTargetKey = targetKey;
+        setFolderDragVisual(current => current ? { ...current, groupTargetKey: targetKey, insertion: null } : current);
+      }
+      return;
+    }
     const order = folderDragOrderRef.current;
-    if (!drag || !order || targetKey === drag.key) return;
-    const targetElement = document.querySelector<HTMLElement>(`[data-folder-key="${CSS.escape(targetKey)}"]`);
-    if (!targetElement) return;
-    const rect = targetElement.getBoundingClientRect();
-    const next = nextFolderDragOrder(order, drag.key, targetKey, clientX, clientY, rect);
+    if (!order) { clearFolderGroupHover(); return; }
+    const rect = tile.getBoundingClientRect();
+    const side = folderInsertionSide(rect, point.x, point.y);
+    if (drag.insertion?.key === targetKey && drag.insertion.side === side) return;
+    clearFolderGroupHover();
+    const next = nextFolderDragOrder(order, drag.key, targetKey, point.x, point.y, rect);
     if (!next) return;
-    const now = performance.now();
-    if (!shouldPreviewFolderDrag(folderDragLastReorderPreviewAtRef.current, now, finalize)) return;
-    folderDragLastReorderPreviewAtRef.current = now;
-    folderDragOrderRef.current = next;
-    if (!finalize) setFolderDragOrder(next);
+    const insertion = { key: targetKey, side, order: next };
+    drag.insertion = insertion;
+    setFolderDragVisual(current => current ? { ...current, insertion, groupTargetKey: null } : current);
   }
 
   function processFolderDragFrame() {
@@ -189,10 +209,8 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
     } else backHoverRef.current = null;
     renderFolderDragFrame({
       drag, point, ghost: folderDragGhostRef.current,
-      onClearGroup: clearFolderGroupHover,
-      onScheduleGroup: scheduleFolderGroupTarget,
-      onReorder: reorderFolderDragAround,
     });
+    updateFolderDrop(point);
     folderDragFrameRef.current = window.requestAnimationFrame(processFolderDragFrame);
   }
 
@@ -229,15 +247,16 @@ export default function useFolderSelection({ folders, currentFolderKey, galleryS
     event.preventDefault();
     const moved = drag.moved || pointerMovedBeyond({ x: drag.startX, y: drag.startY }, event, 6);
     const hit = moved ? document.elementFromPoint(event.clientX, event.clientY) : null;
-    const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
+    const tile = hit?.closest<HTMLElement>('[data-folder-key]');
     const targetKey = tile?.dataset.folderKey;
     const cover = tile?.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
     const centerDrop = isFolderCenter(cover, event.clientX, event.clientY);
-    const groupTargetKey = centerDrop && targetKey && canMoveSelectedFolder(latest.current.folders, drag.key, targetKey) ? targetKey : null;
-    const edgeDrop = moved && !groupTargetKey && !centerDrop && targetKey &&
-      targetKey !== drag.key && folderDragOrderRef.current?.includes(targetKey);
-    if (edgeDrop) reorderFolderDragAround(targetKey, event.clientX, event.clientY, true);
-    const orderedKeys = edgeDrop ? folderDragOrderRef.current : null;
+    // Commit only the exact visible, confirmed target; never re-evaluate
+    // a new target from a rearranged tile or a transient center crossing.
+    const groupTargetKey = centerDrop && targetKey === drag.groupTargetKey ? drag.groupTargetKey : null;
+    const insertion = drag.insertion;
+    const orderedKeys = moved && !centerDrop && insertion && matchesInsertion(insertion, targetKey, { x: event.clientX, y: event.clientY })
+      ? insertion.order : null;
     const scope = selectionRef.current?.scope;
     const back = Boolean(hit?.closest('[data-folder-parent-drop]'));
     const here = Boolean(hit?.closest('[data-folder-current-drop]'));
