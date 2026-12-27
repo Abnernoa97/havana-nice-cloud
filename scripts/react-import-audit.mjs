@@ -202,8 +202,9 @@ export function auditReactGraph() {
       count(bootstrap, /navigator\.serviceWorker\.register\(/g) === 1,
     entry: entry.includes('src="/src/app/main.tsx"') &&
       !entry.includes('src="/src/main.tsx"'),
-    cssOrder: count(bootstrap, /^import '\.\.\/styles\/[^']+\.css';$/gm) === 40 &&
-      bootstrap.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';"),
+    cssOrder: count(bootstrap, /^import '\.\.\/styles\/[^']+\.css';$/gm) === 41 &&
+      bootstrap.includes("import '../styles/profile/galaxy-profile.css';\nimport '../styles/profile/provider-breakdown.css';") &&
+      bootstrap.includes("import '../styles/gallery/list.css';\nimport '../styles/gallery/album-separators.css';"),
     historyCleanup: count(app, /addEventListener\(['"]popstate['"]/g) === 1 &&
       count(app, /removeEventListener\(['"]popstate['"]/g) === 1,
     aiWorkers: count(visualAnalysis, /new URL\('\.\/ai-similarity\.worker\.ts', import\.meta\.url\)/g) === 1 &&
