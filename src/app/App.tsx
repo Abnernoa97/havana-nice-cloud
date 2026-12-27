@@ -39,6 +39,7 @@ import useGalleryVirtualWindow from '../features/gallery/useGalleryVirtualWindow
 import useGalleryPinchDensity from '../features/gallery/useGalleryPinchDensity';
 import useGalleryViewPreferences from '../features/gallery/useGalleryViewPreferences';
 import useGalleryCatalogView from '../features/gallery/useGalleryCatalogView';
+import useAlbumSeparators from '../features/gallery/useAlbumSeparators';
 import usePauseHiddenViewerVideo from '../features/viewer/usePauseHiddenViewerVideo';
 import TrashGalleryScreen from '../features/trash/TrashGalleryScreen';
 import TrashViewer from '../features/trash/TrashViewer';
@@ -1041,6 +1042,7 @@ export default function App() {
   } = useGalleryCatalogView({
     folders, mediaItems, currentFolderKey, gallerySearch, folderDragOrder,
   });
+  const albumSeparators = useAlbumSeparators(currentFolderKey, childFolders.length);
 
   const {
     galleryGridRef, virtualizeGalleryGrid, galleryRenderMedia,
@@ -2438,6 +2440,10 @@ export default function App() {
           closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
         }}
         onCloseMenu={() => closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false))}
+        onAddSeparator={!normalizedSearch && albumSeparators.canAdd ? () => {
+          albumSeparators.add();
+          closeHistoryLayer('hnGalleryMenu', () => setShowGalleryMenu(false));
+        } : undefined}
         onBooks={openBooks}
       />
 
@@ -2468,6 +2474,8 @@ export default function App() {
         }}
         albums={{
           folders: shownFolders, covers: albumCoverIndex,
+          separators: normalizedSearch || !shownFolders.length ? [] : albumSeparators.separators,
+          onMoveSeparator: albumSeparators.move, onRemoveSeparator: albumSeparators.remove,
           draggingFolderKey: folderDragVisual?.key ?? null,
           groupingFolderKey: folderDragVisual?.groupTargetKey ?? null,
           mediaDropFolderKey: mediaDragVisual?.targetFolderKey ?? null,
