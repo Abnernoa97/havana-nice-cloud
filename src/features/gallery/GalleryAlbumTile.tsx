@@ -10,7 +10,7 @@ export default function GalleryAlbumTile({
   firstCoverPriority,
   albumMediaCount,
   nestedFolders,
-  isSelected, selectionActive,
+  isSelected, selectionActive, insertionSide,
   isDraggingSource,
   isGroupTarget,
   isMediaDropTarget,
@@ -30,6 +30,7 @@ export default function GalleryAlbumTile({
   albumMediaCount: number;
   nestedFolders: number;
   isSelected: boolean;
+  insertionSide: 'before' | 'after' | null;
   selectionActive: boolean;
   isDraggingSource: boolean;
   isGroupTarget: boolean;
@@ -47,6 +48,7 @@ export default function GalleryAlbumTile({
   return (
     <button
       data-folder-key={folder.key}
+      data-folder-insertion={insertionSide ?? undefined}
       className={`contentTile folderTile samsungAlbumTile ${isSelected ? 'folderSelected' : ''} ${isDraggingSource ? 'folderDraggingSource' : ''} ${isGroupTarget ? 'folderGroupTarget' : ''} ${isMediaDropTarget ? 'mediaDropFolderTarget' : ''}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}

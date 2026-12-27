@@ -1423,6 +1423,7 @@ export default function App() {
     const originalOrder = selectChildFolders(folders, parentKey).map((folder) => folder.key);
     if (orderedKeys.join('|') === originalOrder.join('|')) return;
 
+    privateDataReadVersionRef.current += 1;
     setFolders((current) => updateFolderSortOrder(current, parentKey, orderedKeys));
 
     try {
@@ -2191,6 +2192,7 @@ export default function App() {
           separators: normalizedSearch || !shownFolders.length ? [] : albumSeparators.separators,
           onMoveSeparator: albumSeparators.move, onRemoveSeparator: albumSeparators.remove,
           selectedFolderKey: folderSelection.selection?.key ?? null,
+          insertion: folderDragVisual?.insertion ?? null,
           draggingFolderKey: folderDragVisual?.key ?? null,
           groupingFolderKey: folderDragVisual?.groupTargetKey ?? null,
           mediaDropFolderKey: mediaDragVisual?.targetFolderKey ?? null,

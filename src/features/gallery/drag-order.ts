@@ -9,6 +9,12 @@ export interface FolderDragTargetRect {
   height: number;
 }
 
+/** Shared marker geometry for preview and release. */
+export function folderInsertionSide(rect: FolderDragTargetRect, x: number, y: number): 'before' | 'after' {
+  const dy = y - (rect.top + rect.height / 2);
+  return (Math.abs(dy) > rect.height * .22 ? dy > 0 : x > rect.left + rect.width / 2) ? 'after' : 'before';
+}
+
 export function nextFolderDragOrder(
   order: readonly string[],
   sourceKey: string,
@@ -24,23 +30,11 @@ export function nextFolderDragOrder(
   const targetIndex = withoutSource.indexOf(targetKey);
   if (targetIndex < 0) return null;
 
-  const verticalDistance = clientY - (rect.top + rect.height / 2);
-  const placeAfter = Math.abs(verticalDistance) > rect.height * 0.22
-    ? verticalDistance > 0
-    : clientX > rect.left + rect.width / 2;
+  const placeAfter = folderInsertionSide(rect, clientX, clientY) === 'after';
   const insertIndex = Math.max(0, Math.min(
     withoutSource.length,
     targetIndex + (placeAfter ? 1 : 0),
   ));
   withoutSource.splice(insertIndex, 0, sourceKey);
   return withoutSource.every((key, i) => key === order[i]) ? null : withoutSource;
-}
-
-/** First visual preview must NEVER wait 120ms; drop is always final. */
-export function shouldPreviewFolderDrag(
-  lastPreviewAt: number | null,
-  now: number,
-  finalize: boolean,
-): boolean {
-  return finalize || lastPreviewAt === null || now - lastPreviewAt >= 120;
 }

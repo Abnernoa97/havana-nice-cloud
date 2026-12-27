@@ -89,3 +89,21 @@
   font-size: 16px;
 }
 .folderSelectionMode .folderGroupTarget { opacity: 1; }
+
+/* Do not move the tile beneath the finger while choosing its insertion slot. */
+.folderSelectionMode .samsungAlbumTile[data-folder-insertion] {
+  position: relative;
+  opacity: 1;
+}
+.samsungAlbumTile[data-folder-insertion]::after {
+  content: "";
+  position: absolute;
+  inset-block: 4px;
+  width: 4px;
+  border-radius: 4px;
+  background: #1769a2;
+  pointer-events: none;
+  z-index: 5;
+}
+.samsungAlbumTile[data-folder-insertion="before"]::after { left: -3px; }
+.samsungAlbumTile[data-folder-insertion="after"]::after { right: -3px; }

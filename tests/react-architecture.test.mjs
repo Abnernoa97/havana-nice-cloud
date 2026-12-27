@@ -397,11 +397,11 @@ test('both drag RAF paths and visual ghosts have one owner in features/gallery',
     assert.match(main,new RegExp(name+'\\(\\{'));
   }
   assert.match(runtime,/document\.elementFromPoint\(point\.x, point\.y\)/);
-  assert.match(runtime,/point\.x > coverRect\.left \+ coverRect\.width \* 0\.22/);
-  assert.match(runtime,/point\.y > coverRect\.top \+ coverRect\.height \* 0\.18/);
+  assert.match(main,/isFolderCenter\(cover, point\.x, point\.y\)/);
+  assert.match(main,/performance\.now\(\) - drag\.groupCandidate\.since >= 450/);
   assert.match(runtime,/ghost\.style\.transform/);
   assert.match(runtime,/ghost\.style\.setProperty\('--hn-media-drag-x'/);
-  assert.match(main,/nextFolderDragOrder\(order, drag\.key, targetKey, clientX, clientY, rect\)/);
+  assert.match(main,/nextFolderDragOrder\(order, drag\.key, targetKey, point\.x, point\.y, rect\)/);
   assert.match(ghosts,/ref=\{cloneCover\}/);
   assert.equal((main.match(/<GalleryDragOverlays\b/g)||[]).length,1);
   assert.equal((overlays.match(/<FolderDragGhost\b/g)||[]).length,1);

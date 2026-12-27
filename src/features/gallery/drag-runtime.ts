@@ -46,37 +46,12 @@ export function renderMediaDragFrame({
   }
 }
 
-/** Same exact grouping thresholds, hit-testing order and GPU transform as original runtime. */
+/** Folder ghost movement and auto-scroll only; drop intent has one owner. */
 export function renderFolderDragFrame({
-  drag, point, ghost, onClearGroup, onScheduleGroup, onReorder,
+  drag, point, ghost,
 }: {
-  drag: FolderDrag;
-  point: DragPoint;
-  ghost: HTMLDivElement | null;
-  onClearGroup: () => void;
-  onScheduleGroup: (targetKey: string) => void;
-  onReorder: (targetKey: string, x: number, y: number) => void;
+  drag: FolderDrag; point: DragPoint; ghost: HTMLDivElement | null;
 }) {
-  const hit = document.elementFromPoint(point.x, point.y);
-  const tile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
-  const targetKey = tile?.dataset.folderKey ?? null;
-  if (!tile || !targetKey || targetKey === drag.key) {
-    onClearGroup();
-  } else {
-    const coverRect = tile.querySelector<HTMLElement>('.albumCover')?.getBoundingClientRect();
-    const inGroupZone = Boolean(
-      coverRect &&
-      point.x > coverRect.left + coverRect.width * 0.22 &&
-      point.x < coverRect.right - coverRect.width * 0.22 &&
-      point.y > coverRect.top + coverRect.height * 0.18 &&
-      point.y < coverRect.bottom - coverRect.height * 0.18
-    );
-    if (inGroupZone) onScheduleGroup(targetKey);
-    else {
-      onClearGroup();
-      onReorder(targetKey, point.x, point.y);
-    }
-  }
   if (ghost) {
     const dx = point.x - drag.startX;
     const dy = point.y - drag.startY;
