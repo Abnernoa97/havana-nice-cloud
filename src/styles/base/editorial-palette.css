@@ -50,7 +50,6 @@ body,
 .gate small,
 .publicHero > small,
 .dockItem small,
-.publicFooter a,
 .privateLink {
   color: var(--hn-muted) !important;
 }
@@ -89,8 +88,7 @@ article,
   box-shadow: 0 -8px 24px rgb(74 59 45 / 8%);
 }
 
-.dockItem,
-.dockAdd {
+.dockItem {
   color: var(--hn-text) !important;
 }
 

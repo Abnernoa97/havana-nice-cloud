@@ -55,10 +55,13 @@ button.contentTile {
 .contentTile .mediaPreview,
 .folderPreview {
   position: relative;
-  display: block;
   width: 100%;
   aspect-ratio: 1 / 1;
   overflow: hidden;
+}
+
+.contentTile .mediaPreview {
+  display: block;
   border: 0;
   background: #0e0e0e;
 }
@@ -274,11 +277,14 @@ button.contentTile {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px minmax(0, 1fr);
 }
 
-.dockItem,
-.dockAdd {
+.dockItem {
   border: 0;
   background: transparent;
   color: #d7d4ce;
+  cursor: pointer;
+}
+
+.dockAdd {
   cursor: pointer;
 }
 

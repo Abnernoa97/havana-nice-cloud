@@ -172,6 +172,6 @@ test('P1-C removes superseded same-scope declarations, not the live owners',()=>
   const row=a.withinFileSelectorRepetitions.find(r=>r.file==='src/styles/'+file&&r.selector===selector&&!r.scope);
   for(const p of properties)assert.ok(!row?.repeatedProperties.includes(p),file+' '+selector+' '+p);
  }
- assert.equal(a.withinFileSelectorRepetitions.filter(r=>r.repeatedProperties.length>0).length,8);
+ assert.equal(a.withinFileSelectorRepetitions.filter(r=>r.repeatedProperties.length>0).length,0);
  assert.ok(a.exactRuleRepetitions.some(r=>r.selector==='*'&&r.files.includes('public/cloud-info.css')));
 });

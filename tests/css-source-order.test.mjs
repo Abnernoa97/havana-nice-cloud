@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { auditCssSources } from '../scripts/css-audit.mjs';
+import { restoreM05Baseline } from './fixtures/m05-css-history.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 // Frozen source history only: restore exact P1 declarations for historical digests.
@@ -40,7 +41,7 @@ const p1HistoricalCssEdits = [
   ]
 ];
 function readHistoricalP1(path) {
-  let body=read(path);
+  let body=restoreM05Baseline(path,read(path));
   // Historical digest predates MOVE01–06; only strip the appended owner rules.
   if(path==='src/styles/gallery/multi-select.css'){
     const marker="\n/* MOVE01–06 · local hierarchical destination navigator */\n";
@@ -1103,7 +1104,7 @@ test('Gallery preview overflow has one canonical owner, without losing tile-spec
   const gallery = read('src/styles/gallery/core.css');
   assert.ok(unified.includes('.contentTile .mediaPreview,\n.folderPreview {'),
     'Unified library retains the shared preview and folder geometry');
-  assert.ok(unified.includes('  aspect-ratio: 1 / 1;\n  overflow: hidden;\n  border: 0;'),
+  assert.ok(unified.includes('  aspect-ratio: 1 / 1;\n  overflow: hidden;\n}'),
     'Unified library remains the actual overflow owner');
   assert.ok(gallery.includes('.contentTile .mediaPreview {\n  border-radius: 12px;\n  background: #e7ebf0 !important;'),
     'Gallery still owns the approved radius and visual fallback');

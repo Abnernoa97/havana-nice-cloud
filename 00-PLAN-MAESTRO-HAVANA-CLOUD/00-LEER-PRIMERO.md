@@ -1,8 +1,14 @@
 # HAVANA CLOUD — PLAN MAESTRO ÚNICO
 
-**Corte verificado: 14 diciembre 2026, México (15:11).** Proyecto `Abnernoa97/havana-nice-cloud`, rama `main`. No HAVANA NICE V2.
+**Corte operativo verificado: 28 diciembre 2026, México.** Proyecto `Abnernoa97/havana-nice-cloud`, rama `main`. No HAVANA NICE V2.
 
 ## 00 · Estado operativo y autoridad
+
+**Producción vigente al inicio de M05:** Worker/PWA **1610** al 100%, versión `602ca91f-f577-4ca6-88fb-651f3865abe3`, deployment `d9597384-672d-4971-a82e-d6e6200c231a`, fuente `3e00c7be9f192ba7592188626b2cae4b52183047`; rollback 1609 `f1c3e6c4-dc22-46b1-b407-d6a3bb07b19e`. [CI de main 52268861335](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/52268861335), ambos trabajos success. M04 publicado tras autorización. Sin cambios en APK, proveedores, SQL, motores de subida, Smart Offline ni rutas de miniaturas. No inferir la versión instalada de Android; consultar el manifiesto de APK y el dispositivo.
+
+**Punto de reanudación de mantenimiento:** M05 · limpieza exclusivamente demostrada de CSS, dependencias y referencias documentales. M06 no iniciado. SO-A02 y pruebas físicas siguen como frentes independientes, no se declaran cerrados por M04/M05.
+
+Los cortes datados siguientes son evidencia histórica; no sustituyen este estado operativo.
 
 ### SO-A03 · PWA1600 publicada — recuperación de catálogo desde Perfil (25 dic 2026, 14:18 México)
 
@@ -109,7 +115,7 @@ S23 Ultra, PWA1599: inventario no confirmado; 27.2 MB ocupados según cuota nati
 
 **Incidencia SO-A02-ZERO (24 dic 2026):** propietario reporta captura con datos móviles después de reapertura; Smart Offline activo, 0/18,302 miniaturas, 0 fotografías, 0 B, pese a 432 miniaturas reconocidas antes de pausa, 18.5 MB físicos nativos posteriormente y muestra visible sin Internet. No demuestra eliminación ni permite afirmar que las 432 sigan físicamente disponibles; datos de WebView no son inventario nativo. Auditoría: `loadNativePhotoInventory()` devuelve null si `catalog-info` no confirma catálogo; `offlineProgressFromInventory()` puede convertirlo en cero y el runtime guardar checkpoint falso. Además el flujo HTTP304 no asegura el catálogo nativo y el coordinador anterior iniciaba preparación sin esperar su commit. No está comprobado cuál condición exacta ocurrió en este teléfono (faltan trazas del puente), pero son defectos reproducibles de contrato. Candidato local: impedir contar inventario no confirmado, informar pendiente en vez de 0, confirmar catálogo nativo exacto antes de sincronizar con snapshot ya autenticado; 37 pruebas locales aprobadas, incluida recuperación simulada de 432 entradas sin solicitudes de red; no alterar GAL-BASE-1598, Android, Worker ni SQL. No publicado.
 
-**PUNTO DE REANUDACIÓN:** SO-A02-ZERO abierto. Validar candidato completo y publicación autorizada; comprobar recuento real después de reconfirmar catálogo local con Wi-Fi. No solicitar sincronización masiva móvil, borrar copias o reinstalar. No nueva publicación ni cambio de código realizado en esta auditoría. Guardar exactamente la configuración y los resultados de pruebas; no modificar las miniaturas online aprobadas.
+**PUNTO DE REANUDACIÓN DEL FRENTE SMART OFFLINE (histórico):** SO-A02-ZERO abierto. Validar candidato completo y publicación autorizada; comprobar recuento real después de reconfirmar catálogo local con Wi-Fi. No solicitar sincronización masiva móvil, borrar copias o reinstalar. No nueva publicación ni cambio de código realizado en esta auditoría. Guardar exactamente la configuración y los resultados de pruebas; no modificar las miniaturas online aprobadas.
 
 ## 01 · Arquitectura y mantenimiento
 
@@ -119,8 +125,8 @@ S23 Ultra, PWA1599: inventario no confirmado; 27.2 MB ocupados según cuota nati
 - [ ] M01: inventario de responsabilidades, dependencias, tests y límites; baseline exacta.
 - [ ] M02: modularizar Worker sin alterar API, autorización, transacciones, proveedor o SQL.
 - [ ] M03: modularizar App.tsx sin modificar navegación, estado, gestos o motores.
-- [ ] M04: consolidar funciones redundantes con equivalencia demostrada; no borrar contratos de tipos o casos negativos por intuición.
-- [ ] M05: revisar CSS, dependencias y código muerto; conservar diferencias de cascada no certificadas.
+- [x] M04: consolidación de redundancias validada, Worker 1610 publicado. [Evidencia M04](../docs/M04-REDUNDANCY-AUDIT.md).
+- [ ] M05: revisar CSS, dependencias, referencias y código muerto; conservar diferencias de cascada no certificadas. Cierre sujeto a CI y publicación autorizada.
 - [ ] M06: auditoría integral, comparación de tamaño y comportamiento, pruebas y publicación autorizada.
 
 Base 14 dic: 621 archivos antes de DEP06; src/ 240, worker/ 24, android/ 96, tests/ 155. Worker/index.ts 256556 bytes (límite interno 256643), App.tsx 193974 (límite 198342). No son límites de Cloudflare. Último JS inicial comprimido 140271 bytes, límite 141435. No aumentar presupuestos para aprobar pruebas. P1–P7 y App.tsx 80/80 son cierres anteriores, no nuevas tareas.
