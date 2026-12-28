@@ -93,10 +93,10 @@ console.log('PASS Local First 05.2: 17 synthetic conditions, drive/offline mutua
  assert.match(finish,/try \{\s*await refreshOfflineOverview\(catalogForSync, true\);\s*\} finally \{\s*offlineAbortRef.current = null;\s*offlineSyncActiveRef.current = false;\s*setOfflineSyncDetail\(null\);/);
  // Execute the real finalization fragment with a deferred and failing inventory.
  const block=finish.slice(finish.indexOf('try {'),finish.lastIndexOf('    }'));
- const execute=new Function('refreshOfflineOverview','catalogForSync','offlineAbortRef','offlineSyncActiveRef','setOfflineSyncDetail','return (async()=>{'+block+'})();');
+ const execute=new Function('refreshOfflineOverview','catalogForSync','offlineAbortRef','offlineSyncActiveRef','setOfflineSyncDetail','controller','failureNote','setOfflineNote','return (async()=>{'+block+'})();');
  for(const fail of [false,true]){
    const active={current:true},abort={current:{}},events=[];let release;
-   const promise=execute(()=>new Promise((ok,bad)=>{release=()=>fail?bad(Error('inventory')):ok();}),[],abort,active,value=>events.push(value));
+   const promise=execute(()=>new Promise((ok,bad)=>{release=()=>fail?bad(Error('inventory')):ok();}),[],abort,active,value=>events.push(value),new AbortController(),null,()=>assert.fail('No terminal note without a sync failure or pause'));
    const result=promise.then(()=>false,()=>true);
    assert.equal(active.current,true);assert.notEqual(abort.current,null);assert.deepEqual(events,[]);
    release();assert.equal(await result,fail);
