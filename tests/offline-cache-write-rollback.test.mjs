@@ -442,3 +442,41 @@ test('new Drime photo copy verifies exact JPEG digest before durable commit',asy
  assert.match(source,/source.preferDisplay\?null:await reuseSmall\(\)/);
  assert.match(source,/response.status===404&&source.preferDisplay&&source.fallback/);
 });
+
+test('manual sync exposes upload admission and keeps the exact local failure after overview refresh',async()=>{
+  const file=readFileSync(new URL('../src/features/offline/runPhotoSync.ts',import.meta.url),'utf8');
+  const body=file.replace(/^import[\s\S]*?;\n/gm,'');
+  const shim=`
+    const recordDiagnosticAction=()=>{};
+    const canAutoSyncOnWifi=()=>true;
+    const runOfflinePhotoSync=async()=>{throw Error('native_inventory_unconfirmed');};
+  `;
+  const {runPhotoSync}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(shim+body)).toString('base64'));
+  let note='', detail=null, refreshes=0;
+  const ref=current=>({current});
+  const context={
+    authenticated:true, uploading:true, offlineMode:false, mediaItems:[],
+    offlineSyncActiveRef:ref(false), offlineAbortRef:ref(null),
+    privateDataReadVersionRef:ref(1), offlineStats:null,
+    setOfflineNote:value=>{note=value;},
+    setOfflineSyncDetail:value=>{detail=value;},
+    loadPrivateData:async()=>[],
+    refreshOfflineOverview:async()=>{refreshes++;note='Inventario offline no confirmado.';},
+  };
+  await runPhotoSync(false,context);
+  assert.match(note,/subida o recuperación activa/);
+  assert.equal(refreshes,0);
+  context.uploading=false;
+  const previousWindow=globalThis.window;
+  globalThis.window={};
+  try {
+    await runPhotoSync(false,context);
+    assert.match(note,/inventario y preparación local: native_inventory_unconfirmed/);
+    assert.equal(refreshes,1);
+    assert.equal(detail,null);
+    assert.equal(context.offlineSyncActiveRef.current,false);
+    assert.equal(context.offlineAbortRef.current,null);
+  } finally {
+    if(previousWindow===undefined)delete globalThis.window;else globalThis.window=previousWindow;
+  }
+});
