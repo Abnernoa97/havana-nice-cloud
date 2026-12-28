@@ -16,9 +16,10 @@ test('catalog read guards remain present', () => {
  assert.match(main, /privateDataReadVersionRef\.current \+= 1;\s*setFolders\(\(current\) => updateFolderSortOrder/);
  assert.match(main, /void moveFolderByKey\(sourceKey, targetKey,/);
  assert.match(folderActions, /await moveFolderByKey\(folderAction\.key, parentKey,/);
- assert.match(drop, /privateDataReadVersionRef\.current \+= 1;[\s\S]*?setFolders\(/, 'folder drop invalidates earlier catalog reads before optimistic move');
- assert.match(drop, /postCloudMutation\('\/api\/folders\/update'/, 'folder drop retains the existing authenticated move endpoint');
- assert.match(folderActions, /privateDataReadVersionRef\.current \+= 1;[\s\S]*?setFolders\(/, 'album move invalidates earlier catalog reads before optimistic write');
+ assert.match(drop, /privateDataReadVersionRef\.current \+= 1;[\s\S]*?await updateFolderRecord\(/, 'folder drop invalidates earlier catalog reads before optimistic move');
+ assert.match(drop, /await updateFolderRecord\(original, optimistic, \{ parentKey \}/);
+ assert.match(folderActions, /postCloudMutation\('\/api\/folders\/update'/, 'shared update retains authenticated move endpoint');
+ assert.match(folderActions, /async function updateFolderRecord\([\s\S]*?setFolders\(\(current\) => replaceFolderByKey\(current, optimistic\.key, optimistic\)\)/, 'shared transaction begins with optimistic write');
  const denial = main.slice(main.indexOf('useOnlineSessionVerification(auth?.authenticated'),main.indexOf('const {',main.indexOf('useOnlineSessionVerification(auth?.authenticated')));
  assert.match(denial,/privateDataReadVersionRef\.current \+= 1;\s*liveCatalogRef\.current = null; catalogProofRef\.current = null;/, 'session denial invalidates pending reads and volatile certificate before clearing catalog');
 });

@@ -9,6 +9,7 @@ import useNativeUploadStatus, { type NativeUploadStatus } from '../features/medi
 import NativeUploadBanner from '../features/media/NativeUploadBanner';
 import OfflineConnectionBanner from '../features/offline/OfflineConnectionBanner';
 import { previewMediaMove, reconcileMediaRecords } from '../features/media/media-move';
+import { requestMediaMove } from '../features/media/requestMediaMove';
 import { toggleSelectedKey } from '../services/media-utilities';
 import { normalizeAppRoutePath, resolveAppPublicPage, connectedStorageBytes, usedStorageBytes, freeStorageBytes, trashStorageBytes, selectedTrashStorageBytes, findTrashViewerMedia, galleryViewDensityClass, mediaSelectedForDownload } from './view-projections';
 import type { PublicPage } from '../features/public/PublicInfoPage';
@@ -1257,26 +1258,15 @@ export default function App() {
     setMovingMedia(true);
 
     try {
-      const response = await postCloudMutation('/api/media/move', { keys, folderKey });
-
-      const data = await response.json().catch(() => ({})) as {
-        items?: MediaRecord[];
-        error?: string;
-      };
-
-      if (!response.ok || !data.items) {
-        throw new Error(data.error || 'No se pudieron mover los archivos.');
-      }
-
-      const movedByKey = new Map(data.items.map((item) => [item.key, item]));
-      setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
+      const items = await requestMediaMove(keys, folderKey);
+      setMediaItems((current) => reconcileMediaRecords(current, items));
       setSelectedMediaKeys([]);
       setShowMoveMedia(false);
 
       flashGalleryMessage(
-        data.items.length === 1
+        items.length === 1
           ? 'Archivo movido.'
-          : `${data.items.length} archivos movidos.`,
+          : `${items.length} archivos movidos.`,
       );
     } catch (error) {
       flashGalleryMessage(error instanceof Error ? error.message : 'No se pudieron mover los archivos.');
@@ -1318,8 +1308,7 @@ export default function App() {
         throw new Error(data.error || 'No se pudo crear la carpeta.');
       }
 
-      const movedByKey = new Map(data.items.map((item) => [item.key, item]));
-      setMediaItems((current) => current.map((item) => movedByKey.get(item.key) ?? item));
+      setMediaItems((current) => reconcileMediaRecords(current, data.items as MediaRecord[]));
       setFolders((current) => [...current, data.folder as FolderRecord]);
       setSelectedMediaKeys([]);
       setShowMoveMedia(false);
@@ -1803,23 +1792,10 @@ export default function App() {
     );
 
     try {
-      const response = await postCloudMutation('/api/media/move', {
-          keys,
-          folderKey,
-        });
-
-      const data = await response.json().catch(() => ({})) as {
-        items?: MediaRecord[];
-        error?: string;
-      };
-
-      if (!response.ok || !data.items) {
-        throw new Error(data.error || 'No se pudieron mover los archivos.');
-      }
-
-      setMediaItems((current) => reconcileMediaRecords(current, data.items as MediaRecord[]));
+      const items = await requestMediaMove(keys, folderKey);
+      setMediaItems((current) => reconcileMediaRecords(current, items));
       flashGalleryMessage(
-        `${data.items.length} archivo${data.items.length === 1 ? '' : 's'} movido${data.items.length === 1 ? '' : 's'}.`,
+        `${items.length} archivo${items.length === 1 ? '' : 's'} movido${items.length === 1 ? '' : 's'}.`,
       );
     } catch (error) {
       setMediaItems((current) => reconcileMediaRecords(current, originals));

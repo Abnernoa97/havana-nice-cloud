@@ -34,7 +34,7 @@ test('distinct backend routes, record updates and error handling remain untouche
   assert.match(drop,/postCloudMutation\('\/api\/folders\/update'/);
   assert.match(drop,/canMoveSelectedFolder\(folders, sourceKey, parentKey\)/);
   assert.doesNotMatch(drop,/targetAlreadyContainsSomething|presentNewGroupedFolder/);
-  assert.match(app, /setMediaItems\(\(current\) => current\.map\(\(item\) => movedByKey/);
+  assert.match(app, /setMediaItems\(\(current\) => reconcileMediaRecords\(current, data\.items as MediaRecord\[\]\)\)/);
   assert.match(app, /void loadPrivateData\(\)/);
   assert.equal((app.match(/flashGalleryMessage\('Carpeta creada · ponle un nombre\.'\)/g) || []).length, 1);
 });
