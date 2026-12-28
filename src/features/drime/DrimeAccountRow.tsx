@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import DrimePendingDiagnostics from './DrimePendingDiagnostics';
 import { formatStorage } from '../../services/media-utilities';
 
-import type { DrimeQuota } from '../../services/drime-types';
+import { hasValidDrimeQuotaBytes, type DrimeQuota } from '../../services/drime-types';
 
 /** Independent account status, refreshed on Profile mount and foreground; no polling. */
 export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;onQuota:(quota:DrimeQuota|null)=>void}) {
@@ -31,9 +31,7 @@ export default function DrimeAccountRow({quota,onQuota}:{quota:DrimeQuota|null;o
           credentials: 'same-origin', cache: 'no-store', signal: request.signal,
         });
         const result = response.ok ? await response.json() as DrimeQuota : { connected: false } as const;
-        const valid=result.connected===true&&Number.isSafeInteger(result.totalBytes)&&Number.isSafeInteger(result.usedBytes)&&
-          Number.isSafeInteger(result.availableBytes)&&result.totalBytes>=0&&result.usedBytes>=0&&
-          result.availableBytes===Math.max(0,result.totalBytes-result.usedBytes);
+        const valid=result.connected===true&&hasValidDrimeQuotaBytes(result);
         if (!request.signal.aborted) onQuota(valid?result:{connected:false});
       } catch {
         if (!request.signal.aborted) onQuota({ connected: false });

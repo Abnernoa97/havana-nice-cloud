@@ -2,7 +2,7 @@ import { FormEvent, PointerEvent as ReactPointerEvent, lazy, Suspense, useCallba
 import { clearSemanticSearchIndex } from '../features/ai/semantic-search-session';
 import useAiState from '../features/ai/useAiState';
 import AiOverviewCard from '../features/ai/AiOverviewCard';
-import type { DrimeQuota } from '../services/drime-types';
+import { hasValidDrimeQuotaBytes, type DrimeQuota } from '../services/drime-types';
 import { createFolderActions } from '../features/gallery/folder-actions';
 import { runMediaDownloads } from '../features/media/runMediaDownloads';
 import useNativeUploadStatus, { type NativeUploadStatus } from '../features/media/useNativeUploadStatus';
@@ -1704,9 +1704,7 @@ export default function App() {
         void fetch('/api/storage/drime',{credentials:'same-origin',cache:'no-store'}).then(async response=>{
           if(!response.ok)return;
           const quota=await response.json() as DrimeQuota;
-          if(quota.connected&&Number.isSafeInteger(quota.totalBytes)&&Number.isSafeInteger(quota.usedBytes)&&
-             Number.isSafeInteger(quota.availableBytes)&&quota.totalBytes>=0&&quota.usedBytes>=0&&
-             quota.availableBytes===Math.max(0,quota.totalBytes-quota.usedBytes))setDrimeQuota(quota);
+          if(quota.connected&&hasValidDrimeQuotaBytes(quota))setDrimeQuota(quota);
         }).catch(()=>undefined);
       }
       if(confirmedProviders.some(item=>!isDrimeDeleted(item))){

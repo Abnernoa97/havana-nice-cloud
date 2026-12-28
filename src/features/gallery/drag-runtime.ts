@@ -7,6 +7,12 @@ type MediaDrag = DragBase & {
 };
 type FolderDrag = DragBase & { key: string };
 
+/** Identical edge scrolling for both gestures; hit tests and drop intent stay separate. */
+function scrollDragViewport(y: number) {
+  if (y < 115) window.scrollBy({ top: -10, behavior: 'auto' });
+  else if (y > window.innerHeight - 145) window.scrollBy({ top: 10, behavior: 'auto' });
+}
+
 /** The original requestAnimationFrame-driven media preview/hit test without network waits. */
 export function renderMediaDragFrame({
   drag, point, ghost, onTargetsChanged,
@@ -20,11 +26,7 @@ export function renderMediaDragFrame({
     ghost.style.setProperty('--hn-media-drag-x', `${point.x - drag.startX}px`);
     ghost.style.setProperty('--hn-media-drag-y', `${point.y - drag.startY}px`);
   }
-  if (point.y < 115) {
-    window.scrollBy({ top: -10, behavior: 'auto' });
-  } else if (point.y > window.innerHeight - 145) {
-    window.scrollBy({ top: 10, behavior: 'auto' });
-  }
+  scrollDragViewport(point.y);
   const hit = document.elementFromPoint(point.x, point.y);
   const folderTile = hit?.closest?.('[data-folder-key]') as HTMLElement | null;
   const folderKey = folderTile?.dataset.folderKey ?? null;
@@ -57,8 +59,7 @@ export function renderFolderDragFrame({
     const dy = point.y - drag.startY;
     ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(1.03)`;
   }
-  if (point.y < 115) window.scrollBy({ top: -10, behavior: 'auto' });
-  else if (point.y > window.innerHeight - 145) window.scrollBy({ top: 10, behavior: 'auto' });
+  scrollDragViewport(point.y);
 }
 
 type CapturableDragPointer = {

@@ -418,7 +418,9 @@ test('profile exposes confirmed independent quota totals without counting used b
 
 test('unified total includes every confirmed connected quota regardless of write authorization',async()=>{
  const {stripTypeScriptTypes}=await import('node:module');
- const {unifiedStorage}=await import('data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(read('src/features/profile/unifiedStorage.ts'),{mode:'strip'})).toString('base64'));
+ const sourceUrl=source=>'data:text/javascript;base64,'+Buffer.from(stripTypeScriptTypes(source,{mode:'strip'})).toString('base64');
+ const quotaUrl=sourceUrl(read('src/services/drime-types.ts'));
+ const {unifiedStorage}=await import(sourceUrl(read('src/features/profile/unifiedStorage.ts').replace('../../services/drime-types',quotaUrl)));
  const GiB=1024**3;
  const google={connectedBytes:260*GiB,usedBytes:130*GiB,availableBytes:130*GiB};
  for(const writeReady of [true,false,undefined]){
