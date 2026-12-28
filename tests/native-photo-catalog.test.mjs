@@ -316,3 +316,35 @@ test('SO-A03 profile metadata repair recognizes existing native copies without d
  await assert.rejects(recover(ctx,current,read,failure),/native_inventory_unconfirmed/);
  assert.equal(saves,1);assert.equal(reads,2);
 });
+
+test('explicit native sync waits for a transient local reader without bypassing cancellation or clear', async()=>{
+  const start=source.indexOf('export async function saveNewNativePhoto(');
+  const end=source.indexOf('/** Copy a verified web receipt',start);
+  const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'}).replace('export async function','async function');
+  function lab(){
+    let writes=0;
+    const port=new Function('importPhotoChunks',
+      'let active=true,blocked=false,epoch=0;const maxImage=15*1024*1024,limit=1024*1024;'+
+      'const bridge=()=>true,streamingSupported=()=>true;'+code+
+      ';return {saveNewNativePhoto,release:()=>{active=false},clear:()=>{blocked=true;epoch++;active=false}};')(
+        async()=>{writes++;return true;});
+    return {...port,writes:()=>writes};
+  }
+  const item={key:'fixture',accountId:'account',uploadedAt:'v1'};
+  const photo=new Blob([new Uint8Array([1])],{type:'image/jpeg'});
+  const first=lab(), controller=new AbortController();
+  const pending=first.saveNewNativePhoto(item,'thumbnail',photo,controller.signal);
+  first.release();
+  assert.equal(await pending,true);
+  assert.equal(first.writes(),1);
+  const second=lab(),cancel=new AbortController();
+  const canceled=second.saveNewNativePhoto(item,'thumbnail',photo,cancel.signal);
+  cancel.abort();second.release();
+  assert.equal(await canceled,false);
+  assert.equal(second.writes(),0);
+  const third=lab();
+  const cleared=third.saveNewNativePhoto(item,'thumbnail',photo,new AbortController().signal);
+  third.clear();
+  assert.equal(await cleared,false);
+  assert.equal(third.writes(),0);
+});

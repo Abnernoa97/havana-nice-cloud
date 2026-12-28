@@ -216,12 +216,19 @@ export function readNativePhotoBlob(item:LocalPhotoRecord,kind:LocalPhotoKind,ac
 }
 
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
-  if (!item.accountId || !bridge() || blocked || active || signal.aborted || blob.size < 1 || blob.size > (streamingSupported()?maxImage:limit)) return false;
+  if (!item.accountId || !bridge() || blocked || signal.aborted || blob.size < 1 || blob.size > (streamingSupported()?maxImage:limit)) return false;
+  const version = epoch;
+  // An explicit sync must not fail merely because a gallery read or optional
+  // migration currently owns the native bridge. Wait only for local activity;
+  // keep the existing single owner, cancellation and clear barriers.
+  for (let wait = 0; active && !blocked && !signal.aborted && version === epoch && wait < 50; wait++)
+    await new Promise<void>(resolve => setTimeout(resolve, 100));
+  if (active || blocked || signal.aborted || version !== epoch || !bridge()) return false;
   active = true;
   try {
     const bound={...item,accountId:item.accountId};
-    return streamingSupported()?await importPhotoChunks(bound,kind,blob,epoch,signal):
-      await importPhotoBlob(bound, kind, blob, epoch, signal);
+    return streamingSupported()?await importPhotoChunks(bound,kind,blob,version,signal):
+      await importPhotoBlob(bound, kind, blob, version, signal);
   } catch (error) {
     if (error instanceof DOMException && error.name === 'QuotaExceededError') throw error;
     return false;
