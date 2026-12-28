@@ -54,55 +54,67 @@ export async function runQueuedMediaTrashWrites(uniqueKeys: string[], success: s
   }
 }
 
+/** Shared, sequential transport for the two confirmed Trash operations.
+ * A failed request accounts for its whole batch; each operation owns its
+ * acknowledgement rules and all destructive decisions remain in App.
+ */
+async function runTrashBatches(
+  uniqueKeys: string[],
+  endpoint: '/api/trash/restore' | '/api/trash/delete',
+  requestError: 'restore_failed' | 'delete_failed',
+  failures: TrashFailure[],
+  accept: (payload: unknown, chunk: string[]) => void,
+): Promise<void> {
+  for (let index = 0; index < uniqueKeys.length; index += 25) {
+    const chunk = uniqueKeys.slice(index, index + 25);
+    const response = await postCloudMutation(endpoint, { keys: chunk }).catch(() => null);
+    if (!response?.ok) {
+      chunk.forEach((key) => failures.push({ key, error: requestError }));
+      continue;
+    }
+    accept(await response.json().catch(() => null), chunk);
+  }
+}
+
 /** Restoration never frees local files. A malformed server acknowledgement
  * is always unconfirmed and restored via the existing App rollback.
  */
 export async function runTrashRestoreWrites(uniqueKeys: string[], restoredItems: MediaRecord[], failures: TrashFailure[]): Promise<void> {
-      for (let index = 0; index < uniqueKeys.length; index += 25) {
-        const chunk = uniqueKeys.slice(index, index + 25);
-        const response = await postCloudMutation('/api/trash/restore', { keys: chunk }).catch(() => null);
+  await runTrashBatches(uniqueKeys, '/api/trash/restore', 'restore_failed', failures, (payload, chunk) => {
+    const data = payload as {
+      restored?: MediaRecord[];
+      failed?: Array<{ key: string; error: string }>;
+    } | null;
+    if (
+      !data ||
+      !Array.isArray(data.restored) ||
+      !Array.isArray(data.failed) ||
+      data.restored.some((item) => !item || !chunk.includes(item.key)) ||
+      data.failed.some((item) => !item || !chunk.includes(item.key)) ||
+      data.restored.some(item=>Boolean(item.trashedAt||item.driveTrashed)) ||
+      new Set([...data.restored,...data.failed].map(item=>item.key)).size!==data.restored.length+data.failed.length
+    ) {
+      chunk.forEach((key) => failures.push({ key, error: 'unconfirmed_restore' }));
+      return;
+    }
 
-        if (!response?.ok) {
-          chunk.forEach((key) => failures.push({ key, error: 'restore_failed' }));
-          continue;
-        }
-
-        const data = await response.json().catch(() => null) as {
-          restored?: MediaRecord[];
-          failed?: Array<{ key: string; error: string }>;
-        } | null;
-
-        if (
-          !data ||
-          !Array.isArray(data.restored) ||
-          !Array.isArray(data.failed) ||
-          data.restored.some((item) => !item || !chunk.includes(item.key)) ||
-          data.failed.some((item) => !item || !chunk.includes(item.key)) ||
-          data.restored.some(item=>Boolean(item.trashedAt||item.driveTrashed)) ||
-          new Set([...data.restored,...data.failed].map(item=>item.key)).size!==data.restored.length+data.failed.length
-        ) {
-          chunk.forEach((key) => failures.push({ key, error: 'unconfirmed_restore' }));
-          continue;
-        }
-
-        const confirmed = new Set<string>();
-        data.restored.forEach((item) => {
-          if (!confirmed.has(item.key)) {
-            restoredItems.push(item);
-            confirmed.add(item.key);
-          }
-        });
-        data.failed.forEach((item) => {
-          if (!confirmed.has(item.key)) {
-            failures.push({key:item.key,error:typeof item.error==='string'?item.error:'restore_failed'});
-            confirmed.add(item.key);
-          }
-        });
-        chunk.filter((key) => !confirmed.has(key)).forEach((key) => {
-          failures.push({ key, error: 'unconfirmed_restore' });
-        });
+    const confirmed = new Set<string>();
+    data.restored.forEach((item) => {
+      if (!confirmed.has(item.key)) {
+        restoredItems.push(item);
+        confirmed.add(item.key);
       }
-
+    });
+    data.failed.forEach((item) => {
+      if (!confirmed.has(item.key)) {
+        failures.push({key:item.key,error:typeof item.error==='string'?item.error:'restore_failed'});
+        confirmed.add(item.key);
+      }
+    });
+    chunk.filter((key) => !confirmed.has(key)).forEach((key) => {
+      failures.push({ key, error: 'unconfirmed_restore' });
+    });
+  });
 }
 
 /** Permanent deletion transport ONLY. It does not erase device copies, choose
@@ -110,18 +122,9 @@ export async function runTrashRestoreWrites(uniqueKeys: string[], restoredItems:
  * App alone gates all these decisions and checks confirmed results.
  */
 export async function runConfirmedTrashDeleteWrites(uniqueKeys: string[], deletedKeys: string[], failures: TrashFailure[]): Promise<void> {
-      for (let index = 0; index < uniqueKeys.length; index += 25) {
-        const chunk = uniqueKeys.slice(index, index + 25);
-        const response = await postCloudMutation('/api/trash/delete', { keys: chunk }).catch(() => null);
-
-        if (!response?.ok) {
-          chunk.forEach((key) => failures.push({ key, error: 'delete_failed' }));
-          continue;
-        }
-
-        const result = validateMediaMutationBatch(await response.json().catch(() => null), chunk, 'deletedKeys');
-        deletedKeys.push(...result.succeeded);
-        failures.push(...result.failed);
-      }
-
+  await runTrashBatches(uniqueKeys, '/api/trash/delete', 'delete_failed', failures, (payload, chunk) => {
+    const result = validateMediaMutationBatch(payload, chunk, 'deletedKeys');
+    deletedKeys.push(...result.succeeded);
+    failures.push(...result.failed);
+  });
 }

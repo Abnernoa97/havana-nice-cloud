@@ -19,3 +19,9 @@ Se eliminan dos puntos de POST duplicados, sin disminuir la cantidad de solicitu
 ## Límites
 
 No se modifica Worker, lógica SQL, Drime/Drive, cargas, Smart Offline, miniaturas, Android ni reglas visuales. Los envoltorios de offline que delegan en receipt-policy no son una segunda implementación: no se retiran indiscriminadamente. Recuperación/borrado/restauración y proveedores conservan políticas diferentes cuando la equivalencia no está demostrada. Este lote no certifica toda la aplicación ni sustituye la prueba física.
+
+## M04.04 — Transporte de papelera (base 1608)
+
+Restauración y borrado definitivo duplicaban el bucle de 25 claves y tratamiento HTTP/JSON. Ahora `runTrashBatches` es el único dueño de ese recorrido. Las confirmaciones semánticas y los mensajes específicos conservan sus políticas distintas. El envío no destructivo a papelera permanece separado (timeout, cola, conciliación y clave protegida). App conserva la autorización y el borrado local exclusivamente tras confirmación.
+
+`tests/m04-trash-batch-equivalence.test.mjs` prueba solicitudes exactas, secuencia, 26 claves, fallo HTTP/red, JSON inválido, resultados ajenos/duplicados, restauración todavía en papelera, respuestas parciales y entrada vacía. Sin cambios en rutas, SQL, proveedor, código de miniaturas, subida, Android o Smart Offline; no hay migración ni recursos nuevos.
