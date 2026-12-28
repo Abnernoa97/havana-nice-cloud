@@ -39,8 +39,8 @@ test('missing key and duplicated input keys preserve original Array.map semantic
   assert.equal(twice[2],update);
 });
 
-test('App uses one pure folder catalog helper for six optimistic/rollback paths',()=>{
-  assert.equal(((app+actions).match(/replaceFolderByKey\(current, /g)||[]).length,4);
+test('App uses one pure folder catalog helper for one optimistic, confirmation and rollback path',()=>{
+  assert.equal(((app+actions).match(/replaceFolderByKey\(current, /g)||[]).length,3);
   assert.equal((app.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '..\/features\/gallery\/catalog'/g)||[]).length,0);
   assert.equal((actions.match(/import \{[^}]*replaceFolderByKey[^}]*\} from '\.\/catalog'/g)||[]).length,1);
   assert.equal((app.match(/createFolderActions\(\{/g)||[]).length,1);

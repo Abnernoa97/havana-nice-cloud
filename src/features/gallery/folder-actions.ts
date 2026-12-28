@@ -24,6 +24,33 @@ type FolderActionOptions = {
 
 // One per-render action owner. No effects, new storage, or background requests.
 export function createFolderActions({ denyOfflineWrite, folderAction, folderRename, folders, mediaItems, currentFolderKey, privateDataReadVersionRef, setFolders, setMediaItems, setCurrentFolderKey, closeFolderActionAfterSuccess, flashGalleryMessage, loadPrivateData, loadTrashItems }: FolderActionOptions) {
+  // One optimistic transaction for both update variants. The callers retain
+  // their own validation, catalog revision guard and navigation semantics.
+  async function updateFolderRecord(
+    original: FolderRecord, optimistic: FolderRecord,
+    changes: { name: string } | { parentKey: string | null },
+    afterOptimistic: () => void, pending: string, success: string, fallback: string,
+    refreshOnSuccess: boolean,
+  ) {
+    setFolders((current) => replaceFolderByKey(current, optimistic.key, optimistic));
+    afterOptimistic();
+    flashGalleryMessage(pending);
+
+    try {
+      const response = await postCloudMutation('/api/folders/update', { key: original.key, ...changes });
+      const data = await response.json().catch(() => ({})) as { folder?: FolderRecord; error?: string };
+      if (!response.ok || !data.folder) throw new Error(data.error || fallback);
+      const confirmed = data.folder;
+      setFolders((current) => replaceFolderByKey(current, confirmed.key, confirmed));
+      flashGalleryMessage(success);
+      if (refreshOnSuccess) void loadPrivateData();
+    } catch (error) {
+      setFolders((current) => replaceFolderByKey(current, original.key, original));
+      flashGalleryMessage(error instanceof Error ? error.message : fallback);
+      void loadPrivateData();
+    }
+  }
+
   async function renameFolderAction() {
     if (denyOfflineWrite()) return;
     if (!folderAction) return;
@@ -33,38 +60,9 @@ export function createFolderActions({ denyOfflineWrite, folderAction, folderRena
       flashGalleryMessage('Escribe un nombre para el álbum.');
       return;
     }
-
     const original = folderAction;
-    const optimistic: FolderRecord = { ...original, name };
-
-    setFolders((current) => replaceFolderByKey(current, optimistic.key, optimistic));
-    closeFolderActionAfterSuccess();
-    flashGalleryMessage('Guardando nombre…');
-
-    try {
-      const response = await postCloudMutation('/api/folders/update', {
-          key: original.key,
-          name,
-        });
-
-      const data = await response.json().catch(() => ({})) as {
-        folder?: FolderRecord;
-        error?: string;
-      };
-
-      if (!response.ok || !data.folder) {
-        throw new Error(data.error || 'No se pudo actualizar el álbum.');
-      }
-
-      setFolders((current) => current.map((entry) => (
-        entry.key === data.folder?.key ? data.folder : entry
-      )));
-      flashGalleryMessage('Nombre actualizado.');
-    } catch (error) {
-      setFolders((current) => replaceFolderByKey(current, original.key, original));
-      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo actualizar el álbum.');
-      void loadPrivateData();
-    }
+    await updateFolderRecord(original, { ...original, name }, { name }, closeFolderActionAfterSuccess,
+      'Guardando nombre…', 'Nombre actualizado.', 'No se pudo actualizar el álbum.', false);
   }
 
   async function moveFolderByKey(sourceKey: string, parentKey: string | null, afterOptimistic: () => void) {
@@ -76,37 +74,8 @@ export function createFolderActions({ denyOfflineWrite, folderAction, folderRena
     // Reject catalog reads started before this optimistic folder move.
     privateDataReadVersionRef.current += 1;
     // Navigation must never wait for the network mutation.
-    setFolders((current) => replaceFolderByKey(current, optimistic.key, optimistic));
-    afterOptimistic();
-    flashGalleryMessage('Moviendo álbum…');
-
-    try {
-      const response = await postCloudMutation('/api/folders/update', {
-          key: original.key,
-          parentKey,
-        });
-
-      const data = await response.json().catch(() => ({})) as {
-        folder?: FolderRecord;
-        error?: string;
-      };
-
-      if (!response.ok || !data.folder) {
-        throw new Error(data.error || 'No se pudo mover el álbum.');
-      }
-
-      setFolders((current) => current.map((entry) => (
-        entry.key === data.folder?.key ? data.folder : entry
-      )));
-      flashGalleryMessage('Álbum movido.');
-
-      // Reconcile sibling sort order later; never block Back or the next gesture.
-      void loadPrivateData();
-    } catch (error) {
-      setFolders((current) => replaceFolderByKey(current, original.key, original));
-      flashGalleryMessage(error instanceof Error ? error.message : 'No se pudo mover el álbum.');
-      void loadPrivateData();
-    }
+    await updateFolderRecord(original, optimistic, { parentKey }, afterOptimistic,
+      'Moviendo álbum…', 'Álbum movido.', 'No se pudo mover el álbum.', true);
   }
 
   async function moveFolderAction(parentKey: string | null) {

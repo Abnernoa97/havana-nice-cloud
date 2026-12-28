@@ -43,7 +43,9 @@ test('move success and rollback preserve original item references and last respo
 test('one owner for downloads, existing guarded move and no private cache side effect',()=>{
  assert.match(app,/runMediaDownloads\(items, flashGalleryMessage/);
  assert.match(app,/previewMediaMove\(current, keySet, folderKey\)/);
- assert.match(app,/postCloudMutation\('\/api\/media\/move'/);
+ assert.equal((app.match(/await requestMediaMove\(keys, folderKey\)/g)||[]).length,2);
+ assert.doesNotMatch(app,/postCloudMutation\('\/api\/media\/move'/);
+ assert.equal((read('src/features/media/requestMediaMove.ts').match(/postCloudMutation\('\/api\/media\/move'/g)||[]).length,1);
  assert.match(app,/if \(denyOfflineWrite\(\)\) return/);
  assert.doesNotMatch(dl,/\bfetch\(|\bindexedDB\b|\blocalStorage\b/);
  assert.match(dl,/index \* 180/);
