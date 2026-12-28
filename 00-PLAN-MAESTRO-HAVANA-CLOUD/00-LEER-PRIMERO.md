@@ -4,9 +4,9 @@
 
 ## 00 · Estado operativo y autoridad
 
-**Producción vigente al inicio de M05:** Worker/PWA **1610** al 100%, versión `602ca91f-f577-4ca6-88fb-651f3865abe3`, deployment `d9597384-672d-4971-a82e-d6e6200c231a`, fuente `3e00c7be9f192ba7592188626b2cae4b52183047`; rollback 1609 `f1c3e6c4-dc22-46b1-b407-d6a3bb07b19e`. [CI de main 52268861335](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/52268861335), ambos trabajos success. M04 publicado tras autorización. Sin cambios en APK, proveedores, SQL, motores de subida, Smart Offline ni rutas de miniaturas. No inferir la versión instalada de Android; consultar el manifiesto de APK y el dispositivo.
+**Producción vigente verificada:** Worker/PWA **1611** al 100%, versión `a7dad3d7-57c7-4fcc-9908-952420b87ffa`, deployment `16d2111b-9c21-4564-9ad0-99c6db930352`, fuente `4e0827cdc966e66aff5f2650ec75523228755d4d`; rollback 1610 `602ca91f-f577-4ca6-88fb-651f3865abe3`. [CI de main 52272218235](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/52272218235), ambos trabajos success. M05 publicado tras autorización. 8→0 solapamientos CSS internos, 253 comparaciones computadas idénticas en 11 configuraciones de pantalla. 66 diferencias entre hojas conservadas por falta de equivalencia demostrada. Sin cambios en APK, proveedores, SQL, motores de subida, Smart Offline ni rutas de miniaturas. No inferir la versión instalada de Android; consultar el manifiesto de APK y el dispositivo.
 
-**Punto de reanudación de mantenimiento:** M05 · limpieza exclusivamente demostrada de CSS, dependencias y referencias documentales. M06 no iniciado. SO-A02 y pruebas físicas siguen como frentes independientes, no se declaran cerrados por M04/M05.
+**Punto de reanudación de mantenimiento:** M06 · auditoría integral, comparación de tamaño y comportamiento, pruebas y publicación autorizada. M05 cerrado y publicado. SO-A02 y pruebas físicas siguen como frentes independientes, no se declaran cerrados por M04/M05.
 
 Los cortes datados siguientes son evidencia histórica; no sustituyen este estado operativo.
 
@@ -126,7 +126,7 @@ S23 Ultra, PWA1599: inventario no confirmado; 27.2 MB ocupados según cuota nati
 - [ ] M02: modularizar Worker sin alterar API, autorización, transacciones, proveedor o SQL.
 - [ ] M03: modularizar App.tsx sin modificar navegación, estado, gestos o motores.
 - [x] M04: consolidación de redundancias validada, Worker 1610 publicado. [Evidencia M04](../docs/M04-REDUNDANCY-AUDIT.md).
-- [ ] M05: revisar CSS, dependencias, referencias y código muerto; conservar diferencias de cascada no certificadas. Cierre sujeto a CI y publicación autorizada.
+- [x] M05: CSS, dependencias y referencias revisadas, Worker 1611 publicado con pruebas de equivalencia. [Evidencia M05](../docs/M05-CSS-DEPENDENCIES-AUDIT.md). Se conservan diferencias de cascada no certificadas.
 - [ ] M06: auditoría integral, comparación de tamaño y comportamiento, pruebas y publicación autorizada.
 
 Base 14 dic: 621 archivos antes de DEP06; src/ 240, worker/ 24, android/ 96, tests/ 155. Worker/index.ts 256556 bytes (límite interno 256643), App.tsx 193974 (límite 198342). No son límites de Cloudflare. Último JS inicial comprimido 140271 bytes, límite 141435. No aumentar presupuestos para aprobar pruebas. P1–P7 y App.tsx 80/80 son cierres anteriores, no nuevas tareas.
