@@ -230,7 +230,9 @@ test('permanent-delete integration requires server-confirmed deletedKeys and set
   const flow=main.slice(start,end);
   const transport=readFileSync(new URL('../src/features/trash/runTrashMutations.ts',import.meta.url),'utf8');
   assert.match(flow,/await runConfirmedTrashDeleteWrites\(uniqueKeys, deletedKeys, failures\)/);
-  assert.match(transport,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
+  assert.match(transport,/accept\(await response\.json\(\)\.catch\(\(\) => null\), chunk\)/);
+  assert.match(transport,/runTrashBatches\(uniqueKeys, '\/api\/trash\/delete', 'delete_failed', failures,/);
+  assert.match(transport,/validateMediaMutationBatch\(payload, chunk, 'deletedKeys'\)/);
   assert.doesNotMatch(transport,/removeConfirmedDeletedOfflineCopies\(|clearAllOfflineData\(/);
   assert.match(flow,/if \(deletedKeys\.length\) \{/);
   assert.match(flow,/offlineAbortRef\.current\?\.abort\(\)/);
