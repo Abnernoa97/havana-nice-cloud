@@ -528,8 +528,8 @@ test('canonical HTTP mutation transport owns each distinct album, media and tras
   assert.equal((main.match(/\bpostCloudMutation\(/g) || []).length,2);
   assert.equal((folderActions.match(/\bpostCloudMutation\(/g) || []).length,1);
   assert.equal((albumAndMedia.match(/\bpostCloudMutation\(/g) || []).length,4);
-  assert.equal((trashTransport.match(/\bpostCloudMutation\(/g) || []).length,2);
-  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,6);
+  assert.equal((trashTransport.match(/\bpostCloudMutation\(/g) || []).length,1);
+  assert.equal(((albumAndMedia+trashTransport).match(/\bpostCloudMutation\(/g) || []).length,5);
   for(const [route,count] of Object.entries({
     '/api/media/move':1,
     '/api/media/group':1,
@@ -539,7 +539,8 @@ test('canonical HTTP mutation transport owns each distinct album, media and tras
     '/api/trash/restore':1,
     '/api/trash/delete':1,
   })) {
-    assert.equal(((albumAndMedia+trashTransport).split("postCloudMutation('"+route+"'").length-1),count,route);
+    const callSite = route.startsWith('/api/trash/') ? "runTrashBatches(uniqueKeys, '"+route+"'" : "postCloudMutation('"+route+"'";
+    assert.equal(((albumAndMedia+trashTransport).split(callSite).length-1),count,route);
     assert.ok(service.includes("'"+route+"'"),route);
     assert.equal(((albumAndMedia+trashTransport).split("fetch('"+route+"'").length-1),0,route+' has no old parallel transport');
   }

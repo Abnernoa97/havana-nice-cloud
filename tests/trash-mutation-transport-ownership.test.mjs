@@ -29,12 +29,12 @@ test('restoration and permanent delete share transport but keep destructive barr
   const feature=read('src/features/trash/runTrashMutations.ts');
   assert.match(app,/await runTrashRestoreWrites\(uniqueKeys, restoredItems, failures\)/);
   assert.match(app,/await runConfirmedTrashDeleteWrites\(uniqueKeys, deletedKeys, failures\)/);
-  assert.equal((feature.match(/postCloudMutation\('\/api\/trash\/restore', \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
-  assert.equal((feature.match(/postCloudMutation\('\/api\/trash\/delete', \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
+  assert.equal((feature.match(/postCloudMutation\(endpoint, \{ keys: chunk \}\)\.catch\(\(\) => null\)/g)||[]).length,1);
+  assert.match(feature,/runTrashBatches\(uniqueKeys, '\/api\/trash\/restore', 'restore_failed', failures,/);
+  assert.match(feature,/runTrashBatches\(uniqueKeys, '\/api\/trash\/delete', 'delete_failed', failures,/);
   assert.doesNotMatch(app,/fetch\('\/api\/trash\/(?:restore|delete)'/);
-  assert.match(feature,/error: 'restore_failed'/);
-  assert.match(feature,/error: 'delete_failed'/);
-  assert.match(feature,/validateMediaMutationBatch\(await response\.json\(\)\.catch\(\(\) => null\), chunk, 'deletedKeys'\)/);
+  assert.match(feature,/error: requestError/);
+  assert.match(feature,/validateMediaMutationBatch\(payload, chunk, 'deletedKeys'\)/);
   assert.match(app,/removeConfirmedDeletedOfflineCopies\(confirmedPhotos\)/);
   assert.match(feature,/data\.restored\.some\(\(item\) => !item \|\| !chunk\.includes\(item\.key\)\)/);
   assert.match(feature,/data\.failed\.some\(\(item\) => !item \|\| !chunk\.includes\(item\.key\)\)/);
