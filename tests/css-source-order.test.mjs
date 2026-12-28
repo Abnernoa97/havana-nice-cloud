@@ -4,6 +4,7 @@ import * as fs from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { auditCssSources } from '../scripts/css-audit.mjs';
+import { restoreM05Baseline } from './fixtures/m05-css-history.mjs';
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 // Frozen source history only: restore exact P1 declarations for historical digests.
@@ -40,7 +41,7 @@ const p1HistoricalCssEdits = [
   ]
 ];
 function readHistoricalP1(path) {
-  let body=read(path);
+  let body=restoreM05Baseline(path,read(path));
   // Historical digest predates MOVE01–06; only strip the appended owner rules.
   if(path==='src/styles/gallery/multi-select.css'){
     const marker="\n/* MOVE01–06 · local hierarchical destination navigator */\n";
@@ -305,7 +306,7 @@ function restoreCombinedAiReviewFallback(css) {
 // Audit-only historical source, not bundled into application CSS.
 // The old <=520px overrides were fully superseded by the later <=600px rules.
 function reconstructApprovedGalaxyProportions() {
-  const current = restoreResponsiveCopies(read('src/styles/gallery/proportions.css'));
+  const current = restoreResponsiveCopies(restoreM05Baseline('src/styles/gallery/proportions.css',read('src/styles/gallery/proportions.css')));
   const boundary = "/* =========================================================\n   HAVANA NICE CLOUD — GALAXY GALLERY POLISH 03";
   const supersededMobile = "@media (max-width: 520px) {\n  .galleryAlbumsRoot {\n    padding-left: 18px;\n    padding-right: 18px;\n  }\n\n  .galleryAlbumsRoot .galleryHeader {\n    padding-top: max(14px, env(safe-area-inset-top));\n    padding-bottom: 13px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow {\n    min-height: 58px;\n  }\n\n  .galleryAlbumsRoot .galleryTitleRow h1 {\n    font-size: 33px;\n  }\n\n  .galleryAlbumsRoot .contentCollection.view-medium {\n    column-gap: 11px;\n    row-gap: 23px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumCover {\n    border-radius: 20px;\n  }\n\n  .galleryAlbumsRoot .samsungAlbumTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-medium .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-small .folderTile .albumMeta b,\n  .galleryAlbumsRoot .contentCollection.view-large .folderTile .albumMeta b {\n    font-size: 14px !important;\n  }\n\n  .galleryInsideAlbum {\n    padding-left: 5px;\n    padding-right: 5px;\n  }\n\n  .galleryInsideAlbum .galleryHeader {\n    padding-left: 13px;\n    padding-right: 13px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-medium {\n    gap: 2px;\n  }\n\n  .galleryInsideAlbum .contentCollection.mediaOnly.view-small {\n    gap: 1px;\n  }\n}\n\n\n";
   assert.equal(current.includes('GALAXY GALLERY PROPORTIONS — RESPONSIVE'), true, 'Canonical responsive section must be present');
@@ -1103,7 +1104,7 @@ test('Gallery preview overflow has one canonical owner, without losing tile-spec
   const gallery = read('src/styles/gallery/core.css');
   assert.ok(unified.includes('.contentTile .mediaPreview,\n.folderPreview {'),
     'Unified library retains the shared preview and folder geometry');
-  assert.ok(unified.includes('  aspect-ratio: 1 / 1;\n  overflow: hidden;\n  border: 0;'),
+  assert.ok(unified.includes('  aspect-ratio: 1 / 1;\n  overflow: hidden;\n}'),
     'Unified library remains the actual overflow owner');
   assert.ok(gallery.includes('.contentTile .mediaPreview {\n  border-radius: 12px;\n  background: #e7ebf0 !important;'),
     'Gallery still owns the approved radius and visual fallback');

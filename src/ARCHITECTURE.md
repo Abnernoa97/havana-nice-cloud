@@ -1,20 +1,14 @@
 # HAVANA CLOUD — CONTRATO CANÓNICO DE ARQUITECTURA REACT
 
-La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-PLAN-MAESTRO-HAVANA-CLOUD/27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Esta carpeta `src/` se modulariza **in situ** sobre la aplicación real, sin recrearla, duplicarla o cambiar su apariencia.
+El único estado operativo, versiones publicadas, prioridades y reversión se consultan en el [Plan Maestro único](../00-PLAN-MAESTRO-HAVANA-CLOUD/00-LEER-PRIMERO.md). Esta carpeta se modulariza sobre la aplicación existente, sin recrearla ni cambiar su apariencia. Los cortes React 50/60 y APP 80/80 de noviembre son históricos, no describen producción actual.
 
-**Estado vigente (05-Nov-2026): React 50/60 histórico, Plan APP **80/80 PUBLICADO**, Cloudflare Worker **638 PUBLICADO (100 %)**, rollback inmediato Worker **623**. QA física general aún abierta.** El punto único de seguimiento es el [Tablero de auditoría general (30 acciones)](../00-PLAN-MAESTRO-HAVANA-CLOUD/40-TABLERO-AUDITORIA-GENERAL.md); no utilizar como actual ninguno de los cortes históricos inferiores. `src/app/main.tsx → src/app/App.tsx` mantiene una raíz React y un Service Worker; los 38 CSS originales conservan su orden. La lectura autorizada de caché privada sigue centralizada en `hooks/useLocalPhotoReadAccess.ts`. Inventario histórico de CI 41981408004 confirmado: **143 archivos en `src/` (101 TS/TSX, incluidos tipos ambientales, 40 CSS y 2 documentos), 100 módulos ejecutables alcanzables, cero huérfanos, cero archivos fuente idénticos, cero imports cruzados y cero ciclos**. [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795): 2/2 SUCCESS; 139 pruebas de aplicación y 131 extendidas, incluida instalación fallida del SW sin reemplazar la versión anterior. **QA física 24/48/72 h en Samsung/iPhone permanece pendiente**. Android 1.1.13 continúa como referencia protegida; HAVANA NICE V2 es independiente.
+## Estado arquitectónico · referencia verificada M04 (28 diciembre 2026)
 
-## Estado del corte 20–30 (publicado anticipadamente como Worker 607; QA física pendiente)
-
-- Galería: `features/gallery/useGalleryVirtualWindow.ts` es dueño de medida, ventana y listeners. Visor: `features/viewer/useViewerAutoHideControls.ts` conserva el timeout anterior.
-- Papelera, Duplicados, IA y configuración Drive tienen hooks de estado únicos; `app/App.tsx` coordina la interfaz sin otro estado paralelo.
-- Drive: `features/drive/runDriveSync.ts` es el único recorrido de sincronización manual/automática, que usa `features/drive/fetchSyncPage.ts` para conservar el mismo HTTP, sesión, timeout y un reintento.
-- Offline: `features/offline/runPhotoSync.ts` coordina el catálogo verificado, cancelaciones, recibos y limpieza solo tras completar; `features/offline/engine.ts` continúa como **único motor de escritura/borrado de copias**. No hay segundo caché ni cambios de esquema.
-- CSS: 40 hojas internas, 38 imports en arranque y 2 importadas desde componentes; no se han modificado reglas visuales en esta ronda. QA física y medidas de memoria pendientes. **Tras el séptimo corte APP, producción Worker 623 al 100 % y rollback 619 desde 05-Nov-2026 06:57:48 UTC.**
-
-## Etapa específica activa: App.tsx (posterior a Worker 607)
-
-[Plan Maestro App.tsx de 80 pasos, 8 publicaciones](../00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md). Base al arrancar: 6,098 líneas; tras A: 6,014; B: 5,907; C: 5,880; D: 5,753; E: 5,446; F: 5,289; G: **5,155 líneas y 70/80 pasos**, CI 41983409167, Worker **623** desplegado al 100 %, rollback **619**. Se trabaja sobre los propietarios ya creados en `features/`, `components/`, `hooks/` y `services/`; no hacer un segundo App. El contador es independiente del plan React 50/60 y del tablero 24/30.
+- `src/app/main.tsx` es el único arranque React; `src/app/App.tsx` compone las pantallas. Navegación y coordinación viven en `src/app/navigation/` y `src/app/coordination/`.
+- [M03 — responsabilidades App](../docs/M03-APP-RESPONSIBILITIES.md) y [M04 — equivalencias](../docs/M04-REDUNDANCY-AUDIT.md) documentan los módulos y límites; los números de cada candidato son históricos.
+- Inventario CI [52268861335](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/52268861335): 437 fuentes de producción, cero vacías o idénticas; 230 archivos del grafo React, 653 imports, 40/40 módulos Drime alcanzables sin ciclos ni huérfanos. Son resultados del corte M04, no contadores dinámicos.
+- Las 42 importaciones CSS del arranque conservan su orden. Las hojas diferidas y la página pública tienen propietarios propios. M05 exige equivalencia computada para retirar declaraciones; no unifica hojas por compartir un selector.
+- La prueba física del S23 Ultra, persistencia bajo presión de espacio y comparativa de proveedores permanecen independientes. El APK y HAVANA NICE V2 no se modifican por limpieza React/CSS.
 
 ## Únicos propietarios permitidos
 
@@ -43,6 +37,26 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 **Localización de fallos:** la pantalla o función determina el propietario; después se revisa el componente, su hook/servicio, su prueba y finalmente el CSS, en vez de buscar indiscriminadamente por todo `main.tsx`.
 
 ## Registros históricos — avances anteriores (no describen el árbol vigente)
+
+### Contrato anterior, noviembre 2026 (archivo de referencia)
+
+La estructura de destino está fijada en [Plan Maestro React (60 pasos)](https://github.com/Abnernoa97/havana-nice-cloud/blob/7f93d123d1597cd827a8b79370308323b4ecbc9d/00-PLAN-MAESTRO-HAVANA-CLOUD/27-PLAN-MAESTRO-REACT-ARQUITECTURA-60.md). Esta carpeta `src/` se modulariza **in situ** sobre la aplicación real, sin recrearla, duplicarla o cambiar su apariencia.
+
+**Estado histórico (05-Nov-2026): React 50/60 histórico, Plan APP **80/80 PUBLICADO**, Cloudflare Worker **638 PUBLICADO (100 %)**, rollback inmediato Worker **623**. QA física general aún abierta.** El punto único de seguimiento es el [Tablero de auditoría general (30 acciones)](https://github.com/Abnernoa97/havana-nice-cloud/blob/bf3078d2a52df79c07e81dcca12f8c45a7a56d79/00-PLAN-MAESTRO-HAVANA-CLOUD/40-TABLERO-AUDITORIA-GENERAL.md); no utilizar como actual ninguno de los cortes históricos inferiores. `src/app/main.tsx → src/app/App.tsx` mantiene una raíz React y un Service Worker; los 38 CSS originales conservan su orden. En ese corte la lectura autorizada de caché privada seguía centralizada en `hooks/useLocalPhotoReadAccess.ts`. Inventario histórico de CI 41981408004 confirmado: **143 archivos en `src/` (101 TS/TSX, incluidos tipos ambientales, 40 CSS y 2 documentos), 100 módulos ejecutables alcanzables, cero huérfanos, cero archivos fuente idénticos, cero imports cruzados y cero ciclos**. [CI 41964110795](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41964110795): 2/2 SUCCESS; 139 pruebas de aplicación y 131 extendidas, incluida instalación fallida del SW sin reemplazar la versión anterior. **QA física 24/48/72 h en Samsung/iPhone permanece pendiente**. Android 1.1.13 continúa como referencia protegida; HAVANA NICE V2 es independiente.
+
+## Estado del corte 20–30 (publicado anticipadamente como Worker 607; QA física pendiente)
+
+- Galería: `features/gallery/useGalleryVirtualWindow.ts` es dueño de medida, ventana y listeners. Visor: `features/viewer/useViewerAutoHideControls.ts` conserva el timeout anterior.
+- Papelera, Duplicados, IA y configuración Drive tienen hooks de estado únicos; `app/App.tsx` coordina la interfaz sin otro estado paralelo.
+- Drive: `features/drive/runDriveSync.ts` es el único recorrido de sincronización manual/automática, que usa `features/drive/fetchSyncPage.ts` para conservar el mismo HTTP, sesión, timeout y un reintento.
+- Offline: `features/offline/runPhotoSync.ts` coordina el catálogo verificado, cancelaciones, recibos y limpieza solo tras completar; `features/offline/engine.ts` continúa como **único motor de escritura/borrado de copias**. No hay segundo caché ni cambios de esquema.
+- CSS: 40 hojas internas, 38 imports en arranque y 2 importadas desde componentes; no se han modificado reglas visuales en esta ronda. QA física y medidas de memoria pendientes. **Tras el séptimo corte APP, producción Worker 623 al 100 % y rollback 619 desde 05-Nov-2026 06:57:48 UTC.**
+
+### Etapa específica histórica: App.tsx (posterior a Worker 607)
+
+[Plan Maestro App.tsx de 80 pasos, 8 publicaciones](https://github.com/Abnernoa97/havana-nice-cloud/blob/eed07e7a7183b82b60477aa4bffcabe29095e543/00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md). Base al arrancar: 6,098 líneas; tras A: 6,014; B: 5,907; C: 5,880; D: 5,753; E: 5,446; F: 5,289; G: **5,155 líneas y 70/80 pasos**, CI 41983409167, Worker **623** desplegado al 100 %, rollback **619**. Se trabaja sobre los propietarios ya creados en `features/`, `components/`, `hooks/` y `services/`; no hacer un segundo App. El contador es independiente del plan React 50/60 y del tablero 24/30.
+
+
 
 ## Primer traslado físico registrado
 
@@ -116,16 +130,16 @@ La estructura de destino está fijada en [Plan Maestro React (60 pasos)](../00-P
 - Antes: **Worker 497** versión `26cf7042-41b7-4455-bcd8-58a25e8bc852`; disponible para reversión sin nueva compilación. No se creó una modificación del Worker backend ni del Durable Object.
 - Cloudflare confirmó el despliegue 523 como último, 100 % del tráfico; comprobación de estado del proveedor, **no prueba de ejecución en Samsung/iPhone**. Se debe probar PWA y conectividad real; si falla, desplegar de nuevo la versión 497.
 
-## Referencia actual — corte React 50/60
+## Referencia histórica — corte React 50/60
 
-- [Informe técnico React 50](../00-PLAN-MAESTRO-HAVANA-CLOUD/37-REACT-CORTE-50-CANDIDATO-VALIDADO-SIN-DEPLOY.md).
+- [Informe técnico React 50](https://github.com/Abnernoa97/havana-nice-cloud/blob/7f93d123d1597cd827a8b79370308323b4ecbc9d/00-PLAN-MAESTRO-HAVANA-CLOUD/37-REACT-CORTE-50-CANDIDATO-VALIDADO-SIN-DEPLOY.md).
 - Auditorías obligatorias: `node scripts/react-import-audit.mjs`, `node scripts/src-layout-audit.mjs`, `node scripts/production-separation-audit.mjs` y, **después de build**, `node scripts/react-performance-budget.mjs`.
 - La frontera `hooks/useLocalPhotoReadAccess.ts` es compartida por `GalleryThumbnail` y `ViewerPhotoSurface`. El motor escritor y los mismos datos siguen en `features/offline/`.
 - Cualquier instrucción histórica que diga que `src/main.tsx` todavía existe o que hay cuatro importaciones cruzadas ya no describe el estado actual.
 
 ### Publicación posterior: Worker 557 (04-Nov-2026)
 
-Se publicaron las dos correcciones Offline del [informe 39](../00-PLAN-MAESTRO-HAVANA-CLOUD/39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md) sobre el **Worker 557** a las **20:45:07 UTC**, con rollback **543** disponible. El nombre del informe 39 corresponde a su fase histórica previa a la publicación; su sección final registra la situación actual. Cambios solo en `src/features/offline/engine.ts`, `src/features/offline/storage-persistence.ts`, `src/features/offline/useOfflineStoragePersistence.ts` y su único punto de integración en `src/app/App.tsx`; las demás incorporaciones son QA y documentación. No equivale a aprobación de retención física durante 72 h.
+Se publicaron las dos correcciones Offline del [informe 39](https://github.com/Abnernoa97/havana-nice-cloud/blob/bf3078d2a52df79c07e81dcca12f8c45a7a56d79/00-PLAN-MAESTRO-HAVANA-CLOUD/39-OFFLINE-RETENCION-72H-CANDIDATO-VALIDADO-SIN-DEPLOY.md) sobre el **Worker 557** a las **20:45:07 UTC**, con rollback **543** disponible. El nombre del informe 39 corresponde a su fase histórica previa a la publicación; su sección final registra la situación actual. Cambios solo en `src/features/offline/engine.ts`, `src/features/offline/storage-persistence.ts`, `src/features/offline/useOfflineStoragePersistence.ts` y su único punto de integración en `src/app/App.tsx`; las demás incorporaciones son QA y documentación. No equivale a aprobación de retención física durante 72 h.
 
 ## Limpieza del enlace externo abandonado (04-Nov-2026)
 
@@ -134,12 +148,12 @@ El panel reservado, la ruta de estado y el lector correspondiente del Durable Ob
 
 ## Tanda APP B publicada · 20/80
 
-`App.tsx` 6,014 → **5,907 líneas**. Propietarios nuevos y únicos: `services/auth-types.ts` (contratos+guard de miniaturas), `features/profile/useOnlineSessionVerification.ts` (revisión periódica de sesión), `features/profile/runLogin.ts` (login), `features/drive/refreshStorageQuotas.ts` (cuotas); mensajes puros y fecha de cuota en el servicio existente `catalog-conditional-version.ts`. `loadPrivateData` y `logout` siguen deliberadamente intactos en su único propietario de App para proteger el orden y los datos; no se creó nueva caché. [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS; Worker 611 al 100 %, respaldo Worker 609. Ver [evidencia detallada, pasos 11–20](../00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md).
+`App.tsx` 6,014 → **5,907 líneas**. Propietarios nuevos y únicos: `services/auth-types.ts` (contratos+guard de miniaturas), `features/profile/useOnlineSessionVerification.ts` (revisión periódica de sesión), `features/profile/runLogin.ts` (login), `features/drive/refreshStorageQuotas.ts` (cuotas); mensajes puros y fecha de cuota en el servicio existente `catalog-conditional-version.ts`. `loadPrivateData` y `logout` siguen deliberadamente intactos en su único propietario de App para proteger el orden y los datos; no se creó nueva caché. [CI 41974640341](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41974640341) 2/2 SUCCESS; Worker 611 al 100 %, respaldo Worker 609. Ver [evidencia detallada, pasos 11–20](https://github.com/Abnernoa97/havana-nice-cloud/blob/eed07e7a7183b82b60477aa4bffcabe29095e543/00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md).
 
 
 ## Tanda APP C publicada · 30/80
 
-`App.tsx` 5,907 → **5,880 líneas**, desde el inicio 6,098 → 5,880. Los selectores puros de carpeta, medios visibles, búsqueda y drag reordenado viven en `features/gallery/catalog.ts`, con un único hook memoizado `features/gallery/useGalleryCatalogView.ts`; el hook preexistente `useGalleryVirtualWindow.ts` sigue siendo dueño de ventanas/scroll, sin listeners duplicados. Optimización O(F) de descendientes y O(F+orden) de drag frente a escaneos repetidos. [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628) 2/2 SUCCESS (152/152 frontend, 131/131 extendidas); Worker **612** 100 %, rollback **611**. Ver [evidencia 21–30](../00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md).
+`App.tsx` 5,907 → **5,880 líneas**, desde el inicio 6,098 → 5,880. Los selectores puros de carpeta, medios visibles, búsqueda y drag reordenado viven en `features/gallery/catalog.ts`, con un único hook memoizado `features/gallery/useGalleryCatalogView.ts`; el hook preexistente `useGalleryVirtualWindow.ts` sigue siendo dueño de ventanas/scroll, sin listeners duplicados. Optimización O(F) de descendientes y O(F+orden) de drag frente a escaneos repetidos. [CI 41975922628](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41975922628) 2/2 SUCCESS (152/152 frontend, 131/131 extendidas); Worker **612** 100 %, rollback **611**. Ver [evidencia 21–30](https://github.com/Abnernoa97/havana-nice-cloud/blob/eed07e7a7183b82b60477aa4bffcabe29095e543/00-PLAN-MAESTRO-HAVANA-CLOUD/42-PLAN-MAESTRO-APP-TSX-80.md).
 
 
 ## Tanda APP D publicada · 40/80
@@ -171,12 +185,12 @@ Fuente `7c18849116c2829e00f47dd140cf80b68806a1c7`; [CI 41987220864](https://gith
 
 Fuente `e51d06bfd0f3591d4c31f70011aa46ff46c75256`, [CI 41990696292](https://github.com/Abnernoa97/havana-nice-cloud/actions/runs/41990696292) **2/2 SUCCESS: 197/197 PWA + 131/131 extendidas**, cero candidatos sin uso o alcanzabilidad, auditoría de imports y ciclos superada. Worker **638** 100 % desde 2026-11-05 07:58:24 UTC; versión `a18c2e16-eb4f-4137-91ed-0ef3cddab32c`, deployment `4209c31d-d13f-405a-9d9a-e6e2411a8a2d`, rollback inmediato **623**. `App.tsx` **6,098 → 4,299 líneas**. Propietarios nuevos: `features/gallery/GalleryCollection.tsx`, `features/viewer/ViewerMediaCarousel.tsx`, `app/ProfileOverview.tsx`, `features/trash/TrashGalleryScreen.tsx`, `features/ai/AiModulesPanel.tsx` y `AiReviewScreen.tsx`, más sus cabeceras previas. Interacciones conservadas en coordinadores existentes y sin importar módulos internos de otras features. Android 1.1.13, SW, Google Drive y datos Offline privados intocados. **Pruebas en Samsung/iPhone y retención real 24/48/72 h NO realizadas**, tablero general sigue 24/30, React histórico 50/60 separado.
 
-## AUDIO · estado vigente y auditoría de cierre (2026-11-10 UTC)
+## AUDIO · estado histórico y auditoría de cierre (2026-11-10 UTC)
 
 La funcionalidad actual incluye carpetas y subcarpetas virtuales, subida MP3
 desde Chrome/PWA, reproducción privada con un único HTML5 `<audio>`,
 arrastre a carpetas visibles y confirmación transaccional del movimiento.
-Esta sección es el estado vigente; las fases inferiores conservan su
+Esta sección describe el corte de noviembre; las fases inferiores conservan su
 cronología, no indican limitaciones actuales.
 
 **Responsabilidades verificadas:**
