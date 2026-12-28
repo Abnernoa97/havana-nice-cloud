@@ -201,13 +201,13 @@ export async function runPhotoSync(
       try {
         await refreshOfflineOverview(catalogForSync, true);
       } finally {
+        offlineAbortRef.current = null;
+        offlineSyncActiveRef.current = false;
+        setOfflineSyncDetail(null);
         // The overview has its own inventory status. It must not replace the
         // actual sync failure or make a deliberately paused run look lost.
         if (controller.signal.aborted) setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
         else if (failureNote) setOfflineNote(failureNote);
-        offlineAbortRef.current = null;
-        offlineSyncActiveRef.current = false;
-        setOfflineSyncDetail(null);
       }
     }
   }
