@@ -1,3 +1,4 @@
+import "./native-photo-transfer.test.mjs";
 import './native-photo-planning.test.mjs';
 import './native-offline-access.test.mjs';
 import './native-photo-sync-journal.test.mjs';

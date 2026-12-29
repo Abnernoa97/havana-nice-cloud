@@ -6,9 +6,10 @@ package com.havananice.cloud
 internal object NativePhotoPendingPlan {
     const val MAX_CATALOG_ITEMS = 200_000
     data class Row(val accountId:String?, val key:String, val revision:String,
-        val mime:String, val trashed:Boolean)
+        val mime:String, val trashed:Boolean, val source:NativePhotoSourcePolicy.Metadata=NativePhotoSourcePolicy.Metadata())
     data class Plan(val photos:Int, val thumbnailsReady:Int, val previewsReady:Int,
-        val storedBytes:Long, val pending:List<NativePhotoIdentity>)
+        val storedBytes:Long, val pending:List<NativePhotoIdentity>, val rows:Map<String,Row>,
+        val catalogSha:String?=null)
 
     fun select(rows:List<Row>, verified:Map<NativePhotoIdentity,Long>):Plan {
         require(rows.size <= MAX_CATALOG_ITEMS)
@@ -35,6 +36,6 @@ internal object NativePhotoPendingPlan {
                 }
             }
         }
-        return Plan(photos.size,thumbs,previews,bytes,pending)
+        return Plan(photos.size,thumbs,previews,bytes,pending,photos.associateBy { it.key })
     }
 }

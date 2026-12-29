@@ -206,7 +206,9 @@ internal class NativePhotoStore private constructor(context: Context) :
      */
     @Synchronized
     fun importVerified(identity: NativePhotoIdentity, mime: String, bytes: Long, sha: String,
-                       source: InputStream, repair: Repair? = null, onCapacityDenied: () -> Unit = {}): Boolean {
+                       source: InputStream, repair: Repair? = null, stillAuthorized: (() -> Boolean)? = null,
+                       onCapacityDenied: () -> Unit = {}): Boolean {
+        if (stillAuthorized?.invoke() == false) return false
         if (!identity.valid() || !NativePhotoFiles.validMetadata(mime, bytes, sha)) return false
         val prior = runCatching { receipt(identity) }.getOrElse { return false }
         if (repair != null) {
@@ -230,6 +232,11 @@ internal class NativePhotoStore private constructor(context: Context) :
             return false
         }
         val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
+        if (stillAuthorized?.invoke() == false) {
+            // Only this newly created uncommitted body, never the prior copy.
+            file.delete()
+            return false
+        }
         val values = NativePhotoRecordValues.receipt(identity, mime, bytes, sha, file)
         try {
             val db = writableDatabase
@@ -241,6 +248,7 @@ internal class NativePhotoStore private constructor(context: Context) :
                     check(db.delete("photo_repairs", "id=? AND ticket=?",
                         arrayOf(identity.storageId(), reservation.ticket)) == 1)
                 }
+                check(stillAuthorized?.invoke() != false)
                 db.setTransactionSuccessful()
             } finally {
                 db.endTransaction()

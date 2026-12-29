@@ -1,0 +1,138 @@
+package com.havananice.cloud
+
+import android.content.Context
+import java.io.File
+import java.io.FileOutputStream
+import java.io.InputStream
+import java.security.MessageDigest
+import java.util.UUID
+
+/** Candidate only: one bounded native transfer, no worker/bridge activation.
+ * The future coordinator must serialize tasks and own cancellation/generation. */
+internal class NativePhotoTransfer(context:Context) {
+    private val app=context.applicationContext
+    private val store=NativePhotoStore.get(app)
+    private val network=NativeOfflineNetwork(app)
+    private val root=File(app.filesDir,"hn_native_photo_stage_v1")
+    enum class Outcome { READY, STORED, PAUSED, UNAUTHORIZED, LIMITED, MISSING, CAPACITY, UNVERIFIED_SOURCE, FAILED }
+    private class Paused:IllegalStateException()
+    private class Capacity:IllegalStateException()
+
+    fun copy(plan:NativePhotoPendingPlan.Plan,catalog:NativePhotoStore.PhotoCatalog,
+             identity:NativePhotoIdentity,wifiOnly:Boolean,current:()->Boolean):Outcome {
+        if(plan.catalogSha!=catalog.sha)return Outcome.PAUSED
+        val row=plan.rows[identity.mediaKey]?:return Outcome.MISSING
+        val session=network.sessionCookie()?:return Outcome.UNAUTHORIZED
+        val connection=network.connectionIdentity()?:return Outcome.PAUSED
+        val binding=NativeOriginalSelection.fingerprint(session)
+        fun authorized():Boolean = runCatching {
+            val prefs=NativeOfflinePreferences.read(app)
+            current() && prefs?.enabled==true && (!wifiOnly||prefs?.autoWifi==true) &&
+                network.sessionCookie()==session && network.connectionIdentity()==connection &&
+                (!wifiOnly||network.onWifi()) && store.photoCatalog()==catalog &&
+                NativeOfflineAccess.read(app)?.allows(catalog,binding)==true
+        }.getOrDefault(false)
+        if(!authorized())return Outcome.PAUSED
+        return try {
+            val source=NativePhotoSourcePolicy.resolve(row,identity)
+            if(store.openVerified(identity)?.use { true }==true) return Outcome.READY
+            if(identity !in plan.pending)return Outcome.MISSING
+            if(source.expected==null)return Outcome.UNVERIFIED_SOURCE
+            val client=network.client(40,wifiOnly)
+            fun fetch(candidate:NativePhotoSourcePolicy.Source):Outcome {
+                if(!authorized())return Outcome.PAUSED
+                // A locally computed hash alone cannot prove the remote revision.
+                // Google/legacy routes need an exact source attestation before activation.
+                if(candidate.expected==null)return Outcome.UNVERIFIED_SOURCE
+                val request=network.request(candidate.url,session).header("x-hn-offline-sync","1")
+                candidate.hint?.let { request.header("x-hn-drime-snapshot",it) }
+                client.newCall(request.build()).execute().use { response ->
+                    if(!authorized())return Outcome.PAUSED
+                    when(response.code){
+                        401,403->return Outcome.UNAUTHORIZED
+                        429,503->return Outcome.LIMITED
+                        404->{
+                            response.close()
+                            return if(candidate.fallback!=null)fetch(candidate.fallback) else Outcome.MISSING
+                        }
+                        410,415->return Outcome.MISSING
+                        200->Unit
+                        else->return Outcome.FAILED
+                    }
+                    if(response.header("x-hn-thumbnail-cache")=="LEGACY-ORIGINAL")return Outcome.MISSING
+                    if(response.header("Content-Encoding")?.lowercase()?.let{it!="identity"}==true)return Outcome.FAILED
+                    val mime=response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
+                        ?:return Outcome.FAILED
+                    val body=response.body?:return Outcome.FAILED
+                    val declared=body.contentLength()
+                    val budget=candidate.expected?.bytes ?: if(declared>=0)declared else NativePhotoFiles.MAX_IMAGE_BYTES
+                    if(!NativePhotoFiles.validMetadata(mime,budget,"0".repeat(64))||
+                        (declared>=0&&declared!=budget))return Outcome.FAILED
+                    if(!store.canFit(budget,stagingBytes=budget))return Outcome.CAPACITY
+                    check(root.isDirectory||root.mkdirs())
+                    val temp=File(root,UUID.randomUUID().toString()+".tmp")
+                    check(temp.createNewFile())
+                    try {
+                        val receipt=stage(temp,body.byteStream(),budget,declared,mime,candidate.expected,
+                            { current() && network.connectionIdentity()==connection && (!wifiOnly||network.onWifi()) },
+                            {received->root.usableSpace>=NativePhotoFiles.FREE_RESERVE_BYTES+2*budget-received})
+                        if(!authorized())return Outcome.PAUSED
+                        var capacityDenied=false
+                        val saved=temp.inputStream().use { input->
+                            store.importVerified(identity,mime,receipt.bytes,receipt.sha,input,
+                                stillAuthorized=::authorized,onCapacityDenied={capacityDenied=true})
+                        }
+                        return when {
+                            saved->Outcome.STORED
+                            !authorized()->Outcome.PAUSED
+                            capacityDenied->Outcome.CAPACITY
+                            else->Outcome.FAILED
+                        }
+                    } finally { temp.delete() }
+                }
+            }
+            fetch(source)
+        } catch(_:Paused){Outcome.PAUSED}
+        catch(_:Capacity){Outcome.CAPACITY}
+        catch(_:Exception){if(authorized())Outcome.FAILED else Outcome.PAUSED}
+    }
+
+    internal data class Receipt(val bytes:Long,val sha:String)
+    companion object {
+        /** Caller owns the temporary body. Never buffer the entire response. */
+        internal fun stage(temp:File,input:InputStream,budget:Long,declared:Long,mime:String,
+                           expected:NativePhotoSourcePolicy.Expected?,current:()->Boolean,
+                           hasSpace:(Long)->Boolean):Receipt {
+            require(NativePhotoFiles.validMetadata(mime,budget,"0".repeat(64)))
+            require(declared<0||declared==budget)
+            if(expected!=null)require(expected.bytes==budget&&mime=="image/jpeg"&&NativeOfflineFiles.validDigest(expected.sha))
+            val digest=MessageDigest.getInstance("SHA-256")
+            val buffer=ByteArray(32*1024)
+            var received=0L
+            var first=-1; var second=-1; var previous=-1; var last=-1
+            FileOutputStream(temp).use { output ->
+                while(true){
+                    if(!current())throw Paused()
+                    if(!hasSpace(received))throw Capacity()
+                    val read=input.read(buffer)
+                    if(read<0)break
+                    check(read>0 && received+read<=budget)
+                    for(i in 0 until read){
+                        val b=buffer[i].toInt() and 255
+                        if(received+i==0L)first=b
+                        if(received+i==1L)second=b
+                        previous=last;last=b
+                    }
+                    output.write(buffer,0,read);digest.update(buffer,0,read);received+=read
+                }
+                check(received>0 && (declared<0||received==declared))
+                if(expected!=null)check(received==expected.bytes&&first==255&&second==216&&previous==255&&last==217)
+                if(!current())throw Paused()
+                output.fd.sync()
+            }
+            val sha=digest.digest().joinToString(""){"%02x".format(it.toInt() and 255)}
+            check(expected==null||sha==expected.sha)
+            return Receipt(received,sha)
+        }
+    }
+}

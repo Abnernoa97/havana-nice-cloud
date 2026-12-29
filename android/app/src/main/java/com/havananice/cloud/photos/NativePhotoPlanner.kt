@@ -20,6 +20,37 @@ internal object NativePhotoPlanner {
         JsonToken.STRING -> reader.nextString()
         else -> error("catalog_field_type")
     }
+    private fun number(reader:JsonReader):Long? = when(reader.peek()){
+        JsonToken.NULL->{reader.nextNull();null}
+        JsonToken.NUMBER->reader.nextString().toLongOrNull()
+        else->{reader.skipValue();null}
+    }
+    private fun derivative(reader:JsonReader):NativePhotoSourcePolicy.Derivative?{
+        if(reader.peek()!=JsonToken.BEGIN_OBJECT){reader.skipValue();return null}
+        var id:String?=null
+        var hash:String?=null
+        var sha:String?=null
+        var size:Long?=null
+        var width:Int?=null
+        var height:Int?=null
+        val seen=HashSet<String>()
+        reader.beginObject()
+        while(reader.hasNext()){
+            val name=reader.nextName()
+            require(seen.add(name))
+            when(name){
+                "remoteId"->id=text(reader)
+                "remoteHash"->hash=text(reader)
+                "sha256"->sha=text(reader)
+                "size"->size=number(reader)
+                "width"->width=number(reader)?.takeIf{it in 1..1600}?.toInt()
+                "height"->height=number(reader)?.takeIf{it in 1..1600}?.toInt()
+                else->reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return NativePhotoSourcePolicy.Derivative(id,hash,size,sha,width,height)
+    }
     private fun row(reader:JsonReader):NativePhotoPendingPlan.Row {
         var account:String?=null
         var key:String?=null
@@ -28,6 +59,7 @@ internal object NativePhotoPlanner {
         var modified:String?=null
         var trashed=false
         var driveTrashed=false
+        var source=NativePhotoSourcePolicy.Metadata()
         val seen=HashSet<String>()
         reader.beginObject()
         while(reader.hasNext()) {
@@ -41,12 +73,19 @@ internal object NativePhotoPlanner {
                 "driveModifiedAt" -> modified=text(reader)
                 "trashedAt" -> trashed=!text(reader).isNullOrEmpty()
                 "driveTrashed" -> driveTrashed=if(reader.peek()==JsonToken.NULL){reader.nextNull();false}else reader.nextBoolean()
+                "storageProvider" -> source=source.copy(provider=text(reader))
+                "remoteId" -> source=source.copy(remoteId=text(reader))
+                "remoteHash" -> source=source.copy(remoteHash=text(reader))
+                "size" -> source=source.copy(size=number(reader))
+                "sha256Checksum" -> source=source.copy(originalSha=text(reader))
+                "drimeThumbnail" -> source=source.copy(thumbnail=derivative(reader))
+                "drimeDisplayPreview" -> source=source.copy(display=derivative(reader))
                 else -> reader.skipValue()
             }
         }
         reader.endObject()
         return NativePhotoPendingPlan.Row(account,checkNotNull(key),modified?.takeIf{it.isNotEmpty()}
-            ?:uploaded?.takeIf{it.isNotEmpty()}?:"1",checkNotNull(mime),trashed||driveTrashed)
+            ?:uploaded?.takeIf{it.isNotEmpty()}?:"1",checkNotNull(mime),trashed||driveTrashed,source)
     }
     private fun count(reader:JsonReader):Int {
         var count=0
@@ -153,6 +192,6 @@ internal object NativePhotoPlanner {
             after=page.after
         }while(true)
         check(current() && store.photoCatalog()==catalog)
-        return NativePhotoPendingPlan.select(rows,verified)
+        return NativePhotoPendingPlan.select(rows,verified).copy(catalogSha=catalog.sha)
     }
 }
