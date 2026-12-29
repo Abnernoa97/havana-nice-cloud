@@ -111,3 +111,33 @@ internal object NativePhotoFiles {
         NativeOfflineFiles.writeVerified(root, source, bytes, sha, MAX_IMAGE_BYTES,
             NativeOfflineFiles.Kind.PHOTO)?.file
 }
+
+/** Run-scoped physical accounting; caller holds the one NativePhotoStore
+ * monitor across scan, admission and mutation. Never persist or infer bytes
+ * from receipts. Reconcile periodically and after any uncertain mutation.
+ * Outside a native queue run, retain the original full physical scan. */
+internal class NativePhotoPhysicalBudget(private val scan:()->Long?) {
+    private var active=false
+    private var known:Long?=null
+    private var checks=0
+    fun begin(){check(!active);active=true;invalidate()}
+    fun end(){active=false;invalidate()}
+    fun invalidate(){known=null;checks=0}
+    fun used():Long? {
+        if(!active || known==null || checks>=128){
+            val bytes=scan()?.takeIf{it>=0}
+            known=if(active)bytes else null
+            checks=0
+            return bytes
+        }
+        checks++
+        return known
+    }
+    /** Only after an exact newly-created, verified body is published. An
+     * uncertain write/deletion must invalidate instead of assuming zero. */
+    fun added(bytes:Long) {
+        val previous=known?:return
+        if(bytes<=0||previous>Long.MAX_VALUE-bytes){invalidate();return}
+        known=previous+bytes
+    }
+}

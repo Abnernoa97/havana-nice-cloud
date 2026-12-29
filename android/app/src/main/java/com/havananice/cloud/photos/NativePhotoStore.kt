@@ -111,7 +111,10 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long, val available: Long?)
 
-    private fun physicalBytes(): Long? = NativePhotoFiles.physicalBytes(root)
+    private val physicalBudget=NativePhotoPhysicalBudget { NativePhotoFiles.physicalBytes(root) }
+    private fun physicalBytes(): Long? = physicalBudget.used()
+    @Synchronized fun beginPhotoAdmissionBatch(){physicalBudget.begin()}
+    @Synchronized fun endPhotoAdmissionBatch(){physicalBudget.end()}
 
     private fun reservedBytes(): Long = queries.reservedBytes(readableDatabase)
 
@@ -125,6 +128,8 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun photoUsage(): PhotoUsage {
         val db = writableDatabase
         pruneExpiredRepairs(db)
+        // Diagnostics always reconcile actual physical files, not the batched estimate.
+        physicalBudget.invalidate()
         return PhotoUsage(photoQuota(db), checkNotNull(physicalBytes()), reservedBytes(), runCatching { android.os.StatFs(appContext.filesDir.absolutePath).availableBytes }.getOrNull())
     }
 
@@ -232,9 +237,18 @@ internal class NativePhotoStore private constructor(context: Context) :
             onCapacityDenied()
             return false
         }
-        val file = NativePhotoFiles.writeVerified(root, source, bytes, sha) ?: return false
+        val file = NativePhotoFiles.writeVerified(root, source, bytes, sha)
+        if (file == null) {
+            // A failed write may leave an unremovable temporary body.
+            physicalBudget.invalidate()
+            return false
+        }
+        // The physical body exists before the SQLite receipt. Count it even
+        // if the later transaction is uncertain, preserving the quota.
+        if(file.length()==bytes)physicalBudget.added(bytes) else physicalBudget.invalidate()
         if (stillAuthorized?.invoke() == false) {
             // Only this newly created uncommitted body, never the prior copy.
+            physicalBudget.invalidate()
             file.delete()
             return false
         }
@@ -263,7 +277,13 @@ internal class NativePhotoStore private constructor(context: Context) :
         val committed = receipt(identity) ?: return false
         if (committed.fileName != file.name || committed.bytes != bytes ||
             committed.sha != sha || committed.mime != mime || verifiedFile(committed) == null) return false
-        prior?.let { if (it.fileName != file.name) NativePhotoFiles.resolve(root, it.fileName)?.delete() }
+        prior?.let {
+            if (it.fileName != file.name) {
+                // Replacing a corrupt receipt may remove an unknown length.
+                physicalBudget.invalidate()
+                NativePhotoFiles.resolve(root, it.fileName)?.delete()
+            }
+        }
         return true
     }
 
@@ -294,6 +314,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
         if (fits()) return true
         // Only under storage pressure. A failed inventory read authorizes no deletion.
+        physicalBudget.invalidate()
         runCatching {
             val referenced = queries.referencedFiles(readableDatabase)
             NativePhotoFiles.reclaimOrphans(root, referenced, System.currentTimeMillis())
@@ -386,6 +407,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         writableDatabase.delete("photo_copies", null, null)
         writableDatabase.delete("photo_catalog", null, null)
         writableDatabase.delete("photo_catalog_parts", null, null)
+        physicalBudget.invalidate()
         val bodiesCleared = NativePhotoFiles.clearPrivateBodies(root)
         return NativePhotoChunkTransfer.clearStaging(appContext) && bodiesCleared
     }

@@ -48,6 +48,9 @@ jobs:
           suite = ET.parse(result).getroot()
           assert suite.attrib["tests"] == "3" and suite.attrib["failures"] == "0" and suite.attrib["errors"] == "0" and suite.attrib["skipped"] == "0", suite.attrib
           print("SN04E4D_LOOPBACK_OK: 3 real socket tests, no skipped tests")
+          pressure = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoPressureTest.xml").getroot()
+          assert pressure.attrib["tests"] == "4" and pressure.attrib["failures"] == "0" and pressure.attrib["errors"] == "0" and pressure.attrib["skipped"] == "0", pressure.attrib
+          print("SN04E4K_PHYSICAL_BUDGET_OK: 4 pressure/accounting tests, no skipped tests")
           PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"

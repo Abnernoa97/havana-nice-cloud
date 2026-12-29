@@ -22,6 +22,7 @@ internal object NativePhotoQueue {
         val app=context.applicationContext
         var progress=empty
         var run:NativePhotoSyncJournal.Run?=null
+        var budgetOwner:NativePhotoStore?=null
         var reason:String?=null
         var state="partial"
         val owner="native-photo-queue:"+UUID.randomUUID().toString()
@@ -51,6 +52,8 @@ internal object NativePhotoQueue {
             val plan=NativePhotoPlanner.plan(store,catalog,::scanning)
             if(!authorized())return Result("paused",empty,"authorization")
             val settings=checkNotNull(NativeOfflinePreferences.read(app))
+            store.beginPhotoAdmissionBatch()
+            budgetOwner=store
             if(store.photoUsage().quota!=settings.maxBytes)return Result("paused",empty,"quota_unconfirmed")
             if(!authorized())return Result("paused",empty,"authorization")
             run=NativePhotoSyncJournal.start(app,catalog,owner).first
@@ -113,6 +116,7 @@ internal object NativePhotoQueue {
                 if(finished==null){state="partial";reason="journal_unconfirmed"}
                 else state=finished.state
             }
+            budgetOwner?.endPhotoAdmissionBatch()
             runCatching{emit(progress)}
             active.compareAndSet(cancellation,null)
         }
