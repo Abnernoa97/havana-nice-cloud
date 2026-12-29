@@ -155,8 +155,20 @@ export async function runPhotoSync(
         if(!settings.enabled)throw Error('Activa primero la biblioteca sin conexión');
         await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
         if(!isCurrentSyncCatalog())return;
+        // An HTTP 304 can publish its native grant asynchronously; releasing
+        // copies explicitly revoked that grant. Require a fresh local ACK
+        // before handing ownership to Android, even after a catalog hit.
+        const revision=snapshot.catalogIntegrity?.revision??'';
+        phase='autorización local Android';
+        if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()!==true||
+          !await (await import('./native-offline-access')).authorizeNativeOfflineAccess(revision,isCurrentSyncCatalog)) {
+          if(!isCurrentSyncCatalog())return;
+          throw Error('No se confirmó el acceso local Android. Las copias se conservan.');
+        }
+        if(!isCurrentSyncCatalog())return;
+        phase='cola Android';
         const result=await (await import('./native-photo-queue-port')).runNativePhotoQueue(
-          snapshot.catalogIntegrity?.revision??'',automatic,controller.signal,isCurrentSyncCatalog,p=>{
+          revision,automatic,controller.signal,isCurrentSyncCatalog,p=>{
             setOfflineSyncDetail(previous=>previous?{...previous,kind:'Preparando copias Android',done:p.confirmed,total:p.total,
               errorCount:p.missing+p.unverified}:previous);
           });

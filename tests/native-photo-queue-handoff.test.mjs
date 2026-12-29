@@ -60,3 +60,44 @@ test('feature interlock and destructive barrier protect old APK and active queue
  assert.match(branch,/return; \/\/ No fallback/);
  assert.doesNotMatch(branch,/await runOfflinePhotoSync|await pruneOfflineFiles/);
 });
+
+// Exercise the actual coordinator with dependency boundaries substituted. A
+// catalog hit after release does not stand in for an Android access grant.
+const flowSource=read('src/features/offline/runPhotoSync.ts')
+ .replace(/^import[\s\S]*?;\n/gm,'').replaceAll('export ','')
+ .replace(/import\('(\.\/[^']+)'\)/g,(_,path)=>`loadModule('${path}')`);
+const flowJs=stripTypeScriptTypes(flowSource,{mode:'strip'});
+for(const scenario of ['grant-ok','grant-denied','catalog-changed','bridge-old']){
+ test(`native queue after release: ${scenario}`,async()=>{
+  const ref=current=>({current}),calls=[];
+  const items=[{key:'p',mimeType:'image/jpeg'}];
+  const version=ref(1);let note='';
+  const context={authenticated:true,uploading:false,offlineMode:false,mediaItems:items,
+   offlineSyncActiveRef:ref(false),offlineAbortRef:ref(null),privateDataReadVersionRef:version,
+   offlineStats:null,liveCatalogRef:ref({data:{items,catalogIntegrity:{revision:'rev'}}}),
+   setOfflineNote:value=>{note=value},setOfflineSyncDetail:()=>{},loadPrivateData:async()=>items,
+   refreshOfflineOverview:async()=>calls.push('inventory')};
+  const modules={
+   './native-catalog-admission':{confirmNativeCatalog:async()=>{calls.push('catalog');return true}},
+   './native-photo-port':{alignNativePhotoQuota:async bytes=>{assert.equal(bytes,2048*1024*1024);calls.push('quota')}},
+   './native-offline-access':{authorizeNativeOfflineAccess:async(revision,current)=>{
+    assert.equal(revision,'rev');assert.equal(current(),true);calls.push('grant');
+    if(scenario==='catalog-changed')version.current++;
+    return scenario!=='grant-denied';}},
+   './native-photo-queue-port':{runNativePhotoQueue:async(revision,automatic,signal,current)=>{
+    assert.equal(revision,'rev');assert.equal(current(),true);calls.push('queue');return {state:'complete'};}}
+  };
+  const host={HavanaNativePhotos:{},HavanaNativeUploads:{supportsNativePhotoQueue:()=>true,
+   supportsNativeOfflineAccess:()=>scenario!=='bridge-old'}};
+  const flow=new Function('window','loadModule','recordDiagnosticAction','offlineSettings','runOfflinePhotoSync',
+   flowJs+';return runPhotoSync')(host,async key=>{assert.ok(modules[key],key);return modules[key]},()=>{},
+    async()=>({enabled:true,maxBytes:2048*1024*1024}),()=>assert.fail('legacy writer called'));
+  await flow(false,context);
+  const expected=['catalog','quota'];if(scenario!=='bridge-old')expected.push('grant');
+  if(scenario==='grant-ok')expected.push('queue');expected.push('inventory');
+  assert.deepEqual(calls,expected);
+  if(scenario==='grant-ok')assert.match(note,/Biblioteca local verificada/);
+  if(['grant-denied','bridge-old'].includes(scenario))assert.match(note,/autorización local Android/);
+  assert.equal(context.offlineSyncActiveRef.current,false);
+ });
+}
