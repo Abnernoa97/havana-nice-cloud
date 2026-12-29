@@ -1,6 +1,6 @@
 import type { RefObject } from 'react';
 import type { MediaRecord } from '../../services/media-types';
-import { saveOfflineCatalog, type OfflineSnapshot } from './engine';
+import { offlineSettings, saveOfflineCatalog, type OfflineSnapshot } from './engine';
 import { hasVerifiedBootstrapCatalog } from '../../services/catalog-conditional-version';
 
 type NativeCatalogAdmission = {
@@ -47,4 +47,11 @@ export async function recoverProfileInventory<T>(context:NativeCatalogAdmission,
   const catalog=context.liveCatalogRef.current;
   if(!current()||!catalog||!await confirmNativeCatalog(context,catalog.data.items,current)||!current())throw error;
   return read();
+}
+
+/** A live, accepted 304 can migrate a verified online startup index without
+ * a new network request. Do not enable Offline or revive a superseded catalog. */
+export async function admitNativeCatalogAfterOnlineStartup(context:NativeCatalogAdmission,items:MediaRecord[],current:()=>boolean):Promise<boolean>{
+  if(!current()||!(await offlineSettings()).enabled||!current())return false;
+  return confirmNativeCatalog(context,items,current);
 }

@@ -22,6 +22,8 @@ class NativeUploadBridge(
     fun supportsConfirmedPhotoWrites(): Boolean = true
     @JavascriptInterface
     fun supportsNativePhotoStreaming(): Boolean = true
+    @JavascriptInterface
+    fun supportsNativeCatalogAuthority(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()
