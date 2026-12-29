@@ -135,13 +135,13 @@ export function useInitialCatalogSession([
         const status = sessionCheck.status;
 
         if (status.authenticated) {
-          void credentialScope.then(scope=>scope?.port.migrateDeviceCredential(scope.ticket)).catch(()=>undefined);
           await restoreOnlineStartupIndex();
           setOfflineMode(!navigator.onLine);
           setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
           finally { setAwaitingOnlineSession(false); }
+          void credentialScope.then(scope=>scope?.port.migrateDeviceCredential(scope.ticket)).catch(()=>undefined);
           return;
         }
 

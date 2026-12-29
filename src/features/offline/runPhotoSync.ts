@@ -101,6 +101,8 @@ export async function runPhotoSync(
     let catalogForSync = mediaItems;
     let failureNote: string | null = null;
     let phase = 'acceso a HAVANA CLOUD';
+    let nativeRun:{id:string;resumed:boolean}|null=null;
+    let nativeRunResult:'paused'|'partial'|'complete'|'superseded'='partial';
     setOfflineNote('');
     setOfflineSyncDetail({done:0,total:0,kind:'Verificando acceso a HAVANA CLOUD',errorCount:0,
       photoCount:offlineStats?.photoCount ?? mediaItems.filter(x=>x.mimeType.startsWith('image/')).length,
@@ -173,6 +175,16 @@ export async function runPhotoSync(
         setOfflineNote('El catálogo cambió antes de sincronizar. Tus fotos preparadas se conservan.');
         return;
       }
+      if(window.HavanaNativeUploads?.supportsNativePhotoSyncJournal?.()===true){
+        phase='registro de sincronización Android';
+        if(!(verifiedPreflight?.settings??await offlineSettings()).enabled)throw Error('Activa primero la biblioteca sin conexión');
+        const snapshot=context.liveCatalogRef.current?.data as (OfflineSnapshot & {catalogIntegrity?:{revision?:string}})|undefined;
+        if(!snapshot||snapshot.items!==liveItems||!isCurrentSyncCatalog())throw Error('native_sync_revision_unconfirmed');
+        nativeRun=await (await import('./native-photo-sync-journal')).startNativePhotoSyncRun(snapshot.catalogIntegrity?.revision??'');
+        if(!isCurrentSyncCatalog()){nativeRunResult=controller.signal.aborted?'paused':'superseded';return;}
+        if(nativeRun.resumed)setOfflineNote('Reanudando con las copias Android verificadas.');
+        phase='inventario y preparación local';
+      }
       const result = await runOfflinePhotoSync(liveItems, setOfflineSyncDetail, controller.signal, verifiedPreflight,
         (item,kind,canonical) => resolveOfflinePhotoSource(item as MediaRecord,kind,canonical));
       // Only a fully downloaded and still-current catalog may complete the
@@ -180,6 +192,11 @@ export async function runPhotoSync(
       const finalized = result.completed && result.errors === 0 && isCurrentSyncCatalog()
         ? await pruneOfflineFiles(liveItems, isCurrentSyncCatalog)
         : false;
+      nativeRunResult=controller.signal.aborted?'paused':!isCurrentSyncCatalog()?'superseded':finalized?'complete':'partial';
+      if(nativeRun){
+        await (await import('./native-photo-sync-journal')).finishNativePhotoSyncRun(nativeRun.id,nativeRunResult);
+        nativeRun=null;
+      }
       if (controller.signal.aborted) {
         setOfflineNote('Sincronización pausada. Se conservan las fotos preparadas.');
       } else if (result.completed && result.errors === 0 && !finalized) {
@@ -196,6 +213,10 @@ export async function runPhotoSync(
       failureNote = `No se pudo sincronizar · ${phase}: ${error instanceof Error ? error.message : 'error no confirmado'}`;
       setOfflineNote(failureNote);
     } finally {
+      if(nativeRun){
+        const state=controller.signal.aborted?'paused':nativeRunResult;
+        await (await import('./native-photo-sync-journal')).finishNativePhotoSyncRun(nativeRun.id,state).catch(()=>undefined);
+      }
       // Retain ownership until the final physical inventory is published.
       // A second sync must not start and have its progress cleared by this one.
       try {

@@ -1,3 +1,4 @@
+import './native-photo-sync-journal.test.mjs';
 import './native-device-credential.test.mjs';
 import './native-offline-preferences.test.mjs';
 import './native-catalog-authority.test.mjs';

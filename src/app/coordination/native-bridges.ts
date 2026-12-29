@@ -13,6 +13,7 @@ declare global {
       supportsNativeCatalogAuthority?(): boolean;
       supportsNativeOfflinePreferences?(): boolean;
       supportsNativeDeviceCredential?(): boolean;
+      supportsNativePhotoSyncJournal?(): boolean;
       retryPending?(): void;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;

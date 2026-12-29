@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 /** Origin- and main-frame-scoped, asynchronous pilot. No arbitrary file or URL access. */
 internal class NativePhotoMessages(private val activity: MainActivity) {
     private var busy = false
+    private val journalOwner = java.util.UUID.randomUUID().toString()
     private var credentialBusy = false
     @Volatile private var generation = 0L
     @Volatile private var closed = false
@@ -196,6 +197,45 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     activity.runOnUiThread {
                         credentialBusy = false
                         if (epoch == generation && !closed) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
+            if (op in setOf("sync-run-read", "sync-run-start", "sync-run-finish")) {
+                if (blocked || clearing || busy) {
+                    respond(JSONObject().put("ok", false).put("busy", busy && !blocked && !clearing))
+                    return@addWebMessageListener
+                }
+                busy = true
+                val epoch = generation
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && !blocked && generation == epoch)
+                        val catalog = NativePhotoStore.get(activity).photoCatalog()
+                        val owner = "$journalOwner:$epoch"
+                        when (op) {
+                            "sync-run-start" -> {
+                                check(NativeOfflinePreferences.read(activity)?.enabled == true)
+                                check(catalog != null && catalog.etag == request.getString("etag"))
+                                val (run, resumed) = NativePhotoSyncJournal.start(activity, catalog, owner)
+                                JSONObject().put("ok", true).put("runId", run.id).put("etag", run.etag)
+                                    .put("sha", run.sha).put("state", run.state).put("resumed", resumed)
+                            }
+                            "sync-run-finish" -> {
+                                val run = NativePhotoSyncJournal.finish(activity, request.getString("runId"),
+                                    owner, request.getString("state"), catalog)
+                                JSONObject().put("ok", true).put("runId", run.id).put("state", run.state)
+                            }
+                            else -> {
+                                val run = NativePhotoSyncJournal.read(activity)
+                                JSONObject().put("ok", true).put("state", run?.status(catalog, owner) ?: "idle")
+                                    .put("etag", run?.etag ?: JSONObject.NULL)
+                            }
+                        }
+                    }.getOrElse { JSONObject().put("ok", false) }
+                    activity.runOnUiThread {
+                        busy = false
+                        if (epoch == generation && !blocked) respond(result)
                     }
                 }
                 return@addWebMessageListener
@@ -443,12 +483,13 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     val ok = runCatching {
                         closePhotoSessions()
                         val preferencesCleared = runCatching { NativeOfflinePreferences.onClear(activity, release) }.isSuccess
+                        val journalCleared = runCatching { NativePhotoSyncJournal.clear(activity) }.isSuccess
                         val store = NativePhotoStore.get(activity)
                         NativeOriginalScheduler.cancel(activity)
                         val originalsCleared = store.originals.revokeAll()
                         val cleared = store.clearPilot()
                         NativePhotoRepairScheduler.cancel(activity)
-                        cleared && originalsCleared && preferencesCleared
+                        cleared && originalsCleared && preferencesCleared && journalCleared
                     }.getOrDefault(false)
                     activity.runOnUiThread {
                         clearing = false
