@@ -53,7 +53,8 @@ internal object NativePhotoSourcePolicy {
         return if(hint.length<=8192)hint to Expected(size,sha) else null
     }
     fun resolve(row:NativePhotoPendingPlan.Row,identity:NativePhotoIdentity):Source{
-        require(!row.trashed&&row.mime.startsWith("image/")&&identity.valid()&&
+        require(!row.trashed&&(row.mime.startsWith("image/")||
+            identity.kind=="thumbnail"&&row.mime.startsWith("video/"))&&identity.valid()&&
             row.accountId==identity.accountId&&row.key==identity.mediaKey&&row.revision==identity.revision)
         val metadata=row.source
         fun canonical(kind:String,versioned:Boolean=false)=AppConfig.BASE_URL.toHttpUrl().newBuilder().addPathSegments("api/media")

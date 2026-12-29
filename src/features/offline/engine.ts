@@ -1,5 +1,5 @@
 import { subscribeRetentionHandoff, type RetentionMemory, type RetentionMemoryProof } from './thumbnail-retention-handoff';
-import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
+import { createThumbnailRetentionQueue, createRetainedNativeInventory, retainNativeBatch, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
 import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, nativeGridThumbnailRecord, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
 import { verifyPhotoSource, readBoundedImageBlob, verifiedPreparedPhotoResponse } from './photo-source-validation';
@@ -778,19 +778,17 @@ export function offerGeneratedDrimePreview(item:RetainedDrimePhoto,blob:Blob,cur
 function offerBoundedPreview(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean,identity:string|null,proof?:Pick<RetentionCandidate,'googleProof'|'gridProof'>):void {
   retentionQueue.offer(identity,{item,blob,current,epoch:copyEpoch,...proof});
 }
-let retainedInventory:{until:number;epoch:number;quota:number;copies:Map<string,number>}|undefined;
-async function retainedNativeInventory(quota:number){
-  if(retainedInventory&&retainedInventory.epoch===copyEpoch&&retainedInventory.quota===quota&&retainedInventory.until>Date.now())return retainedInventory.copies;
-  const epoch=copyEpoch,port=await import('./native-photo-port');
+const retainedNativeInventory=createRetainedNativeInventory(()=>copyEpoch,async quota=>{
+  const port=await import('./native-photo-port');
   await port.alignNativePhotoQuota(quota);
-  const copies=new Map(await port.loadNativePhotoInventory()??[]);
-  retainedInventory={until:Date.now()+60000,epoch,quota,copies};
-  return copies;
-}
+  return new Map(await port.loadNativePhotoInventory()??[]);
+});
 export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void, onRetry?:(candidate:RetentionCandidate)=>void): Promise<number> {
   if (!batch.length) return 0;
   if (writes && !onRetry) { onBusy?.(); return 0; }
   const retain = async () => {
+    if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true)
+      return retainNativeBatch<RetainedDrimePhoto>(batch,()=>copyEpoch,(await import('./native-photo-port')).retainNativeThumbnail,()=>inventoryGeneration++,onRetry);
     const settings = await offlineSettings();
     if (!settings.enabled) return 0;
     const snapshot = await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();

@@ -312,6 +312,23 @@ export function readNativePhotoBlob(item:LocalPhotoRecord,kind:LocalPhotoKind,ac
   return verifiedNativePhotoBlob(item,kind,access,{loadNativePhotoCatalog:loadAuthorizedNativePhotoCatalog,readConfirmedNativePhoto});
 }
 
+export async function retainNativeThumbnail(item: LocalPhotoRecord, blob: Blob,
+  mode:'grid'|'google'|'drime', proof:string|undefined, current:()=>boolean):
+  Promise<'stored'|'present'|'retry'|'denied'|'capacity'> {
+  if (!bridge() || blocked || !current() || blob.type!=='image/jpeg' || blob.size<4 || blob.size>131072)
+    return 'denied';
+  const version=epoch;
+  const bytes=new Uint8Array(await blob.arrayBuffer());
+  if (blocked || version!==epoch || !current()) return 'denied';
+  let raw='';
+  for (const byte of bytes) raw+=String.fromCharCode(byte);
+  const reply=await send({op:'photo-retain-thumbnail',...identity(item,'thumbnail',blob.size),
+    mime:blob.type,mode,proof,data:btoa(raw)},15000);
+  if (blocked || version!==epoch || !current()) return 'denied';
+  if (reply?.ok && (reply.state==='stored'||reply.state==='present')) return reply.state;
+  if (reply?.state==='denied'||reply?.state==='capacity') return reply.state;
+  return 'retry';
+}
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
   if (!item.accountId || !bridge() || blocked || signal.aborted || blob.size < 1 || blob.size > (streamingSupported()?maxImage:limit)) return false;
   const version = epoch;

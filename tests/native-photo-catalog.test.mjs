@@ -462,6 +462,7 @@ function clearLifecycleLab(activated = false) {
         ack({ok});return;
       }
       if(nativeBlocked){ack({ok:false});return;}
+      if(req.op==='photo-retain-thumbnail'){ack({ok:true,state:'stored'});return;}
       if(req.op==='quota-read'){ack({ok:true,quota:32*1024*1024,used:saved?3:0,reserved:0});return;}
       if(req.op==='catalog-info'){ack({ok:saved,etag:'"hn-catalog-test"'});return;}
       if(req.op==='photo-commit')saved=true;
@@ -470,7 +471,7 @@ function clearLifecycleLab(activated = false) {
   };
   const old=globalThis.HavanaNativeUploads;
   globalThis.HavanaNativeUploads={supportsNativePhotoStreaming:()=>true};
-  const port=new Function('window',js+';return {clearNativePhotoCopies,readNativePhotoQuota,hasNativePhotoCatalog,saveNewNativePhoto};')(
+  const port=new Function('window',js+';return {clearNativePhotoCopies,readNativePhotoQuota,hasNativePhotoCatalog,saveNewNativePhoto,retainNativeThumbnail};')(
     {HavanaNativePhotos:bridge,HavanaNativeUploads:{supportsNativePhotoRepair:()=>!activated,supportsNativePhotoQueue:()=>activated}});
   const save=()=>port.saveNewNativePhoto({accountId:'acct',key:'photo',uploadedAt:'1'},'thumbnail',
     new Blob(['abc'],{type:'image/jpeg'}),new AbortController().signal);
@@ -565,4 +566,56 @@ test('native queue builds can read authoritative quota even with the legacy repa
     assert.equal((await l.port.readNativePhotoQuota()).used,0);
     assert.deepEqual(l.calls,['quota-read']);
   }finally{l.dispose();}
+});
+
+test('activated retention uses one bounded thumbnail-only message, never the legacy importer',async()=>{
+  const l=clearLifecycleLab(true);
+  const item={accountId:'acct',key:'photo',uploadedAt:'1',mimeType:'image/jpeg'};
+  const jpeg=new Blob([Uint8Array.of(255,216,255,217)],{type:'image/jpeg'});
+  try{
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'grid','proof',()=>true),'stored');
+    assert.deepEqual(l.calls,['photo-retain-thumbnail']);
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'drime',undefined,()=>false),'denied');
+    assert.equal(await l.port.retainNativeThumbnail(item,new Blob([new Uint8Array(131073)],{type:'image/jpeg'}),'drime',undefined,()=>true),'denied');
+    l.deferred.set('photo-retain-thumbnail',ack=>ack({ok:false,state:'retry'}));
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'google','proof',()=>true),'retry');
+    l.deferred.set('photo-retain-thumbnail',ack=>ack({ok:false,state:'capacity'}));
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'google','proof',()=>true),'capacity');
+    assert.equal(l.calls.every(c=>c==='photo-retain-thumbnail'),true);
+  }finally{l.dispose();}
+});
+test('candidate retention has exclusive local writer admission and never falls back to browser persistence',()=>{
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt',import.meta.url),'utf8');
+ const controller=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt',import.meta.url),'utf8');
+ const native=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativeThumbnailRetention.kt',import.meta.url),'utf8');
+ const engine=readFileSync(new URL('../src/features/offline/engine.ts',import.meta.url),'utf8');
+ const start=engine.indexOf('supportsNativePhotoQueue?.()===true',engine.indexOf('export async function retainVerifiedDrimeThumbnails'));
+ const branch=engine.slice(start,engine.indexOf('const settings = await offlineSettings();',start));
+ assert.match(branch,/return retainNativeBatch/);
+ assert.match(branch,/retainNativeThumbnail/);
+ assert.doesNotMatch(branch,/saveNewNativePhoto|caches\.|loadOfflineCatalogVersion|loadNativePhotoInventory|fetch\(/);
+ assert.match(controller,/retentionActive \|\| old!=null/);
+ assert.match(controller,/beginRetention\(\)[\s\S]*?active\?\.done/);
+ assert.match(bridge,/NativePhotoQueueController.beginRetention\(\)/);
+ assert.match(bridge,/finally \{ NativePhotoQueueController.endRetention\(\) \}/);
+ assert.match(native,/cachedCatalog!=catalog/);
+ assert.match(native,/catalogRows\(store,catalog,scanning\)/);
+ assert.match(native,/stillAuthorized=current/);
+ assert.match(native,/BitmapFactory.Options\(\).apply\{inJustDecodeBounds=true\}/);
+ assert.doesNotMatch(native,/newCall\(|fetch\(|CookieManager|clearPilot/);
+});
+
+test('native batch retries only transient failures, never writes after generation changes or counts an existing receipt',async()=>{
+ const code=readFileSync(new URL('../src/features/offline/thumbnail-retention-queue.ts',import.meta.url),'utf8');
+ const stripped=stripTypeScriptTypes(code,{mode:'strip'}).replaceAll('export ','');
+ const run=new Function(stripped+';return retainNativeBatch;')();
+ const blob=new Blob([Uint8Array.of(255,216,255,217)],{type:'image/jpeg'});
+ let epoch=1,saved=0;const retry=[],calls=[];
+ const batch=['stored','present','retry','capacity','denied','revoked','late'].map(item=>({item,blob,epoch:1,current:()=>true}));
+ const count=await run(batch,()=>epoch,async item=>{
+   calls.push(item);if(item==='revoked'){epoch++;return 'retry';}return item;
+ },()=>saved++,candidate=>retry.push(candidate.item));
+ assert.equal(count,1);assert.equal(saved,1);
+ assert.deepEqual(retry,['retry']);
+ assert.deepEqual(calls,['stored','present','retry','capacity','denied','revoked']);
 });

@@ -56,3 +56,32 @@ export function createThumbnailRetentionQueue<T>(epoch:()=>number,write:(batch:r
     },
   };
 }
+
+/** Legacy native receipt lookup cache. New native intake does not use it. */
+export function createRetainedNativeInventory(epoch:()=>number,load:(quota:number)=>Promise<Map<string,number>>){
+  let cached:{until:number;epoch:number;quota:number;copies:Map<string,number>}|undefined;
+  return async (quota:number)=>{
+    if(cached&&cached.epoch===epoch()&&cached.quota===quota&&cached.until>Date.now())return cached.copies;
+    const version=epoch(),copies=await load(quota);
+    cached={until:Date.now()+60000,epoch:version,quota,copies};
+    return copies;
+  };
+}
+type NativeRetentionResult='stored'|'present'|'retry'|'denied'|'capacity';
+/** Android owns validation, receipts and quota. Reuse only already displayed
+ * JPEGs; do not mirror into WebView caches or request a new network body. */
+export async function retainNativeBatch<T>(batch:readonly QueuedRetentionCandidate<T>[],epoch:()=>number,
+  write:(item:T,blob:Blob,mode:'grid'|'google'|'drime',proof:string|undefined,current:()=>boolean)=>Promise<NativeRetentionResult>,
+  committed:()=>void,retry?:(candidate:QueuedRetentionCandidate<T>)=>void):Promise<number>{
+  let saved=0;
+  for(const candidate of batch.slice(0,RETENTION_BATCH)){
+    const {item,blob,current,epoch:version,googleProof,gridProof}=candidate;
+    const stillCurrent=()=>version===epoch()&&current();
+    if(!stillCurrent())continue;
+    const result=await write(item,blob,gridProof?'grid':googleProof?'google':'drime',gridProof??googleProof,stillCurrent)
+      .catch(()=> 'retry' as const);
+    if(result==='stored'){saved++;committed();}
+    else if(result==='retry'&&stillCurrent())retry?.(candidate);
+  }
+  return saved;
+}

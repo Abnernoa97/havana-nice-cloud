@@ -121,7 +121,7 @@ internal object NativePhotoPlanner {
         reader.endObject()
         return Integrity(revision,consistent,accounts,folders,items)
     }
-    private fun catalogRows(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):List<NativePhotoPendingPlan.Row>{
+    internal fun catalogRows(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):List<NativePhotoPendingPlan.Row>{
         require(catalog.parts in 1..512)
         val digest=MessageDigest.getInstance("SHA-256")
         val source=SequenceInputStream(object:Enumeration<InputStream>{

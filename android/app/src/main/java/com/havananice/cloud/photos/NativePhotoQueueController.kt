@@ -23,12 +23,21 @@ internal object NativePhotoQueueController {
         @Volatile var result:NativePhotoQueue.Result?=null
     }
     private var active:Session?=null
+    private var retentionActive=false
+
+    // No monitor is held during disk IO; pause/status remain responsive.
+    @Synchronized fun beginRetention():Boolean {
+        if(!NativePhotoQueueFeature.ENABLED || retentionActive || active?.done?.count?.let{it!=0L}==true)return false
+        retentionActive=true
+        return true
+    }
+    @Synchronized fun endRetention() { retentionActive=false }
 
     @Synchronized fun start(context:Context,owner:String,ticket:String,
                            expected:NativePhotoStore.PhotoCatalog,wifiOnly:Boolean,current:()->Boolean):Boolean {
         if(!NativePhotoQueueFeature.ENABLED || !current() || !ticket.matches(Regex("[a-f0-9-]{36}")))return false
         val old=active
-        if(old!=null&&old.done.count!=0L)return false
+        if(retentionActive || old!=null&&old.done.count!=0L)return false
         val app=context.applicationContext
         val session=Session(owner,ticket)
         active=session

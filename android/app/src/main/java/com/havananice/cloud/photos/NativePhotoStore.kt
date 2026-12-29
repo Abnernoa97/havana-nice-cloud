@@ -107,6 +107,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         NativePhotoSchema.onUpgrade(db, oldVersion, newVersion)
 
     private fun photoQuota(db: SQLiteDatabase): Long = queries.photoQuota(db)
+    @Synchronized fun configuredPhotoQuota():Long = photoQuota(readableDatabase)
 
     data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long, val available: Long?)
 

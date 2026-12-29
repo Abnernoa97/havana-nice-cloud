@@ -31,6 +31,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         val expected: Int, val parts: MutableList<ByteArray> = mutableListOf())
     @Volatile private var catalogTransfer: CatalogTransfer? = null
     private var photoTransfer: NativePhotoChunkTransfer? = null
+    private val thumbnailRetention=NativeThumbnailRetention()
     private data class PhotoRead(val token: String, val mime: String, val bytes: Long,
         val stream: java.io.InputStream, var offset: Long = 0)
     private var photoRead: PhotoRead? = null
@@ -248,6 +249,46 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
+            if(op=="photo-retain-thumbnail") {
+                if(!NativePhotoQueueFeature.ENABLED) {
+                    respond(JSONObject().put("ok",false).put("state","denied"));return@addWebMessageListener
+                }
+                if(busy||blocked||clearing||accessDenied||accessBusy||credentialBusy) {
+                    respond(JSONObject().put("ok",false).put("state",if(blocked||accessDenied)"denied" else "retry"))
+                    return@addWebMessageListener
+                }
+                busy=true
+                val epoch=generation
+                val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
+                executor.execute {
+                    val result=runCatching {
+                        if(!NativePhotoQueueController.beginRetention())JSONObject().put("ok",false).put("state","retry")
+                        else try {
+                            val store=NativePhotoStore.get(activity)
+                            val catalog=checkNotNull(store.photoCatalog())
+                            val binding=checkNotNull(NativeOfflineAccess.currentBinding(activity))
+                            val grant=checkNotNull(NativeOfflineAccess.read(activity))
+                            val scanning={ !closed&&!blocked&&!accessDenied&&generation==epoch&&
+                                accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch }
+                            val current={
+                                val prefs=NativeOfflinePreferences.read(activity)
+                                scanning()&&prefs?.enabled==true&&
+                                    prefs.maxBytes==store.configuredPhotoQuota()&&store.photoCatalog()==catalog&&
+                                    NativeOfflineAccess.read(activity)==grant&&grant.allows(catalog,binding)
+                            }
+                            if(!current())JSONObject().put("ok",false).put("state","denied")
+                            else thumbnailRetention.accept(store,catalog,request,current,scanning)
+                        } finally { NativePhotoQueueController.endRetention() }
+                    }.getOrElse{JSONObject().put("ok",false).put("state","retry")}
+                    activity.runOnUiThread {
+                        busy=false
+                        if(epoch==generation&&grantEpoch==accessGeneration&&credentialEpoch==credentialGeneration&&!blocked&&!accessDenied)
+                            respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
             // When candidate activation is approved, stale WebViews may read
             // but cannot import, schedule repairs or create a competing ledger.
             if (NativePhotoQueueFeature.ENABLED && op in setOf("photo-start","photo-append","photo-commit",
@@ -270,6 +311,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         if (revoke) {
                             accessDenied = true
                             NativeOfflineAccess.revoke(activity)
+                            thumbnailRetention.reset()
                             JSONObject().put("ok", true)
                         } else {
                             val catalog = NativePhotoStore.get(activity).photoCatalog()
@@ -619,7 +661,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         val preferencesCleared = runCatching { NativeOfflinePreferences.onClear(activity, release) }.isSuccess
                         val journalCleared = runCatching { NativePhotoSyncJournal.clear(activity) }.isSuccess
                         accessDenied = true
-                        val accessCleared = runCatching { NativeOfflineAccess.revoke(activity) }.isSuccess
+                        val accessCleared = runCatching { NativeOfflineAccess.revoke(activity); thumbnailRetention.reset() }.isSuccess
                         val store = NativePhotoStore.get(activity)
                         NativeOriginalScheduler.cancel(activity)
                         val originalsCleared = store.originals.revokeAll()
@@ -699,13 +741,14 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         }
     }
 
-    fun invalidatePage() { NativePhotoQueueController.cancelOwner(journalOwner); generation++; releaseToken = null; catalogTransfer = null; executor.execute { closePhotoSessions() } }
+    fun invalidatePage() { NativePhotoQueueController.cancelOwner(journalOwner); generation++; releaseToken = null; catalogTransfer = null; executor.execute { closePhotoSessions(); thumbnailRetention.reset() } }
     fun close() {
         NativePhotoQueueController.cancelOwner(journalOwner)
         closed = true
         releaseToken = null
         generation++
         catalogTransfer = null
+        executor.execute { thumbnailRetention.reset() }
     }
 
     companion object {
