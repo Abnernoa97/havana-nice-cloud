@@ -1,6 +1,6 @@
 {
-  "version": "1.1.53",
-  "versionCode": 55,
+  "version": "1.1.54",
+  "versionCode": 56,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
