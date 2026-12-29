@@ -1,3 +1,4 @@
+import './native-offline-access.test.mjs';
 import './native-photo-sync-journal.test.mjs';
 import './native-device-credential.test.mjs';
 import './native-offline-preferences.test.mjs';

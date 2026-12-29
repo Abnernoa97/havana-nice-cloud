@@ -21,7 +21,6 @@ import { runDriveSync } from '../features/drive/runDriveSync';
 import { runRefreshStorageQuotas } from '../features/drive/refreshStorageQuotas';
 import { clearThumbnailManifest, clearPhotoCopiesIncludingNative, setPhotoRepairWifi } from '../features/offline/thumbnails';
 import useOfflineRuntimeState from '../features/offline/useOfflineRuntimeState';
-import { runPhotoSync } from '../features/offline/runPhotoSync';
 import GalleryThumbnail, { GalleryFileSession } from '../features/gallery/GalleryThumbnail';
 import GalleryCollection from '../features/gallery/GalleryCollection';
 import CloudBottomDock from '../components/navigation/CloudBottomDock';
@@ -53,7 +52,6 @@ import ProfileScreenFrame from '../features/profile/ProfileScreenFrame';
 import useInstallHelp from '../features/profile/useInstallHelp';
 import useOnlineSessionVerification from '../features/profile/useOnlineSessionVerification';
 import { clearDrimeSessionThumbnails } from '../services/drime-thumbnail-memory';
-import { runLogin } from '../features/profile/runLogin';
 import PrivateAccessGate from '../features/profile/PrivateAccessGate';
 import { thumbnailReadPermission, type GoogleStatus } from '../services/auth-types';
 import type { GoogleAccount } from '../services/drive-types';
@@ -138,6 +136,8 @@ export default function App() {
   // Authentication revalidation retains the original effect position/order.
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
     privateDataReadVersionRef.current += 1;
+    if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+      void import('../features/offline/native-offline-access').then(port=>port.revokeNativeOfflineAccess()).catch(()=>undefined);
     liveCatalogRef.current = null; catalogProofRef.current = null;
     confirmedOnlineCatalogRef.current=false;
     setOnlineCatalogVerified(null);
@@ -1060,6 +1060,7 @@ export default function App() {
     event.preventDefault();
     const credential=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true?await import('../features/offline/native-device-credential'):null;
     const ticket=credential?.credentialGeneration();
+    const {runLogin}=await import('../features/profile/runLogin');
     return runLogin(password, { setLoginError, setPassword, setAuth, saveNativeCredential:credential?token=>credential.saveDeviceCredential(token,ticket):undefined, loadPrivateData:async()=>{setOfflineMode(false);setFileSessionConfirmed(true);return loadPrivateData();} });
   }
 
@@ -1827,13 +1828,17 @@ export default function App() {
     syncGoogleDrives, uploading,
   ]);
 
+  const syncAdmissionRef=useRef({authenticated:auth?.authenticated===true,uploading,nativeUploadActive:nativeUploadStatus?.active});
+  syncAdmissionRef.current={authenticated:auth?.authenticated===true,uploading,nativeUploadActive:nativeUploadStatus?.active};
   async function synchronizeOfflinePhotos(automatic = false, nativeVideoOnly = false) {
+    const version=privateDataReadVersionRef.current;
+    const {runPhotoSync}=await import('../features/offline/runPhotoSync');
+    if(version!==privateDataReadVersionRef.current||offlineClearTaskRef.current)return;
     return runPhotoSync(automatic, {
       semanticIndexingRef, aiPanelOpenRef, driveSyncInFlightRef,
       offlineSyncActiveRef, offlineAbortRef, privateDataReadVersionRef,
       driveSyncing, aiScanning, duplicateBusy,
-      authenticated: auth?.authenticated === true,
-      uploading, nativeUploadActive: nativeUploadStatus?.active,
+      ...syncAdmissionRef.current,
       offlineMode: catalogReadOnly, mediaItems, offlineStats,
       setOfflineNote, setOfflineSyncDetail,
       loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData,
@@ -1848,8 +1853,11 @@ export default function App() {
   const offlineClearTaskRef = useRef<Promise<void> | null>(null);
 
   function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false) {
+    if (offlineSyncTaskRef.current) return;
     if (offlineSyncActiveRef.current || offlineClearTaskRef.current) return;
-    const work = synchronizeOfflinePhotos(automatic,nativeVideoOnly);
+    const work = synchronizeOfflinePhotos(automatic,nativeVideoOnly).catch(()=>{
+      setOfflineNote('No se pudo iniciar la sincronización. Las copias se conservan.');
+    });
     offlineSyncTaskRef.current = work;
     void work.finally(() => {
       if (offlineSyncTaskRef.current === work) offlineSyncTaskRef.current = null;
@@ -1918,6 +1926,8 @@ export default function App() {
     try {
       if(window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true)
         await (await import('../features/offline/native-device-credential')).revokeDeviceCredential();
+      if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+        await (await import('../features/offline/native-offline-access')).revokeNativeOfflineAccess();
       const response = await fetch('/api/auth/logout', {
         method: 'POST', credentials: 'same-origin',
       });

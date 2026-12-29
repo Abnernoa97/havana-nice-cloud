@@ -71,6 +71,10 @@ export function useOfflineReconnect([
         }
         const status:AuthStatus = response.ok ? await response.json() as AuthStatus : {configured:true,authenticated:false};
         if (!status.authenticated) {
+          confirmedOnlineCatalogRef.current=false;
+          if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+            await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
+          if(disposed)return;
           setFileSessionConfirmed(false);
           setCatalogRecovery(false);
           clearStartupIndex();

@@ -1,10 +1,10 @@
 import { hasVerifiedBootstrapCatalog } from '../../services/catalog-conditional-version';
-import { loadNativePhotoCatalog, saveNativePhotoCatalog } from './native-photo-port';
+import { loadAuthorizedNativePhotoCatalog, saveNativePhotoCatalog } from './native-photo-port';
 
 /** The private Android catalog, not the compatibility WebView index, is
  * authoritative on a host that explicitly supports this contract. */
 export async function readAuthoritativeNativeCatalog<T extends object>(): Promise<{data:T;etag:string|null}|null> {
-  const saved = await loadNativePhotoCatalog<T & {nativeCatalogHttpEtag?:string|null}>();
+  const saved = await loadAuthorizedNativePhotoCatalog<T & {nativeCatalogHttpEtag?:string|null}>();
   if (!saved || !hasVerifiedBootstrapCatalog(saved.data, saved.etag)) return null;
   const data = {...saved.data};
   const hasHttp = Object.hasOwn(data, 'nativeCatalogHttpEtag');

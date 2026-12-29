@@ -11,6 +11,9 @@ import java.util.concurrent.Executors
 /** Origin- and main-frame-scoped, asynchronous pilot. No arbitrary file or URL access. */
 internal class NativePhotoMessages(private val activity: MainActivity) {
     private var busy = false
+    @Volatile private var accessGeneration = 0L
+    private var accessBusy = false
+    @Volatile private var accessDenied = false
     private val journalOwner = java.util.UUID.randomUUID().toString()
     private var credentialBusy = false
     @Volatile private var generation = 0L
@@ -197,6 +200,46 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     activity.runOnUiThread {
                         credentialBusy = false
                         if (epoch == generation && !closed) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
+            if (op in setOf("access-read", "access-authorize", "access-revoke")) {
+                val revoke = op == "access-revoke"
+                if (!revoke && (blocked || clearing || accessBusy)) {
+                    respond(JSONObject().put("ok", false).put("busy", accessBusy && !blocked && !clearing))
+                    return@addWebMessageListener
+                }
+                if (revoke) { accessDenied = true; accessGeneration++ }
+                accessBusy = true
+                val epoch = generation
+                val accessEpoch = accessGeneration
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && generation == epoch && accessGeneration == accessEpoch && (revoke || !blocked))
+                        if (revoke) {
+                            accessDenied = true
+                            NativeOfflineAccess.revoke(activity)
+                            JSONObject().put("ok", true)
+                        } else {
+                            val catalog = NativePhotoStore.get(activity).photoCatalog()
+                            val enabled = NativeOfflinePreferences.read(activity)?.enabled == true
+                            val grant = if (op == "access-authorize") {
+                                check(enabled && catalog != null && catalog.etag == request.getString("etag"))
+                                NativeOfflineAccess.authorize(activity, catalog).also {
+                                    check(accessEpoch == accessGeneration && generation == epoch)
+                                    accessDenied = false
+                                }
+                            } else if (accessDenied) null else NativeOfflineAccess.read(activity)
+                            val allowed = enabled && grant?.allows(catalog, NativeOfflineAccess.currentBinding(activity)) == true
+                            JSONObject().put("ok", true).put("allowed", allowed)
+                                .put("etag", if (allowed) grant?.etag else JSONObject.NULL)
+                                .put("sha", if (allowed) grant?.sha else JSONObject.NULL)
+                        }
+                    }.getOrElse { JSONObject().put("ok", false) }
+                    activity.runOnUiThread {
+                        if (accessEpoch == accessGeneration) accessBusy = false
+                        if (epoch == generation && accessEpoch == accessGeneration) respond(result)
                     }
                 }
                 return@addWebMessageListener
@@ -484,12 +527,14 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         closePhotoSessions()
                         val preferencesCleared = runCatching { NativeOfflinePreferences.onClear(activity, release) }.isSuccess
                         val journalCleared = runCatching { NativePhotoSyncJournal.clear(activity) }.isSuccess
+                        accessDenied = true
+                        val accessCleared = runCatching { NativeOfflineAccess.revoke(activity) }.isSuccess
                         val store = NativePhotoStore.get(activity)
                         NativeOriginalScheduler.cancel(activity)
                         val originalsCleared = store.originals.revokeAll()
                         val cleared = store.clearPilot()
                         NativePhotoRepairScheduler.cancel(activity)
-                        cleared && originalsCleared && preferencesCleared && journalCleared
+                        cleared && originalsCleared && preferencesCleared && journalCleared && accessCleared
                     }.getOrDefault(false)
                     activity.runOnUiThread {
                         clearing = false

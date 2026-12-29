@@ -10,7 +10,7 @@ const catalog={accounts:[{id:'a'}],folders:[{key:'folder',name:'Folder'}],items:
 const tag='"hn-catalog-r1"';
 function lab(saved,ack=true){
   const saves=[];
-  const f=new Function('loadNativePhotoCatalog','saveNativePhotoCatalog',policy+helper+';return {readAuthoritativeNativeCatalog,commitAuthoritativeNativeCatalog};')(
+  const f=new Function('loadAuthorizedNativePhotoCatalog','saveNativePhotoCatalog',policy+helper+';return {readAuthoritativeNativeCatalog,commitAuthoritativeNativeCatalog};')(
     async()=>saved,async(...args)=>{saves.push(args);return ack});
   return {...f,saves};
 }

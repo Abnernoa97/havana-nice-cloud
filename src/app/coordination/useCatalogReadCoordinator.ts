@@ -189,7 +189,7 @@ export function useCatalogReadCoordinator([
       // snapshot, including an empty folder list, is authoritative on recovery.
       // Normal online 304s retain optimistic UI while mutations are in flight.
       liveCatalogRef.current = verifiedLocalCatalog;
-      if (admitNativeStartup) void import('../../features/offline/native-catalog-admission').then(owner =>
+      if (admitNativeStartup || window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true) void import('../../features/offline/native-catalog-admission').then(owner =>
         owner.admitNativeCatalogAfterOnlineStartup({liveCatalogRef,offlineCatalogSaveRef},verifiedLocalCatalog.data.items,
           ()=>isLatestRead()&&liveCatalogRef.current===verifiedLocalCatalog)).catch(()=>{});
       if (recoverNativeView) {
@@ -206,6 +206,9 @@ export function useCatalogReadCoordinator([
       // consent. Keep private bytes untouched, but revoke their display gate.
       if (isLatestRead()) {
         confirmedOnlineCatalogRef.current=false;
+        if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+          await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
+        if(!isLatestRead())return null;
         setOnlineCatalogVerified(null);
         clearStartupIndex();
         setFileSessionConfirmed(false);
@@ -285,6 +288,13 @@ export function useCatalogReadCoordinator([
           data, bootstrapResponse.headers.get('etag') ?? undefined,
           () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
         ))
+        .then(async()=>{
+          if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()!==true)return;
+          const current=()=>isLatestRead()&&confirmedOnlineCatalogRef.current&&liveCatalogRef.current?.data===data;
+          if(!current())return;
+          const revision=(data as typeof data & {catalogIntegrity?:{revision?:string}}).catalogIntegrity?.revision??'';
+          await (await import('../../features/offline/native-offline-access')).authorizeNativeOfflineAccess(revision,current);
+        })
         .catch(error => {
           if (error instanceof Error && error.message === 'native_catalog_unconfirmed')
             setOfflineConnectionInfo('El catálogo sin conexión de Android quedó pendiente. Reintenta Sincronizar.');

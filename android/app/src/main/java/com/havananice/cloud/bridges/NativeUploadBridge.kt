@@ -35,6 +35,9 @@ class NativeUploadBridge(
     fun supportsNativePhotoSyncJournal(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
+    fun supportsNativeOfflineAccess(): Boolean = activity.isTrustedNativePage()
+
+    @JavascriptInterface
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface

@@ -53,5 +53,10 @@ export async function recoverProfileInventory<T>(context:NativeCatalogAdmission,
  * a new network request. Do not enable Offline or revive a superseded catalog. */
 export async function admitNativeCatalogAfterOnlineStartup(context:NativeCatalogAdmission,items:MediaRecord[],current:()=>boolean):Promise<boolean>{
   if(!current()||!(await offlineSettings()).enabled||!current())return false;
-  return confirmNativeCatalog(context,items,current);
+  const confirmed=await confirmNativeCatalog(context,items,current);
+  if(!confirmed||!current())return false;
+  if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()!==true)return true;
+  const catalog=context.liveCatalogRef.current;
+  const revision=(catalog?.data as (OfflineSnapshot & {catalogIntegrity?:{revision?:string}})|undefined)?.catalogIntegrity?.revision??'';
+  return (await import('./native-offline-access')).authorizeNativeOfflineAccess(revision,()=>current()&&context.liveCatalogRef.current===catalog);
 }

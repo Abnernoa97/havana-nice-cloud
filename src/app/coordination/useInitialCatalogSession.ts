@@ -59,6 +59,8 @@ export function useInitialCatalogSession([
           const response = await fetch('/api/auth/status', {
             credentials: 'same-origin', signal: controller.signal,
           });
+          if((response.status===401||response.status===403)&&window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+            return {configured:true,authenticated:false};
           if (!response.ok) throw Error('session_check_failed');
           return await response.json() as AuthStatus;
         } finally { window.clearTimeout(timeout); }
@@ -189,6 +191,8 @@ export function useInitialCatalogSession([
           }
         }
 
+        if(sessionRefused&&window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+          await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
         liveCatalogRef.current = null; catalogProofRef.current = null;
         confirmedOnlineCatalogRef.current=false;
         setOnlineCatalogVerified(null);
@@ -217,6 +221,8 @@ export function useInitialCatalogSession([
           }
         } catch { /* Offline storage may not be available. */ }
         if(sessionRefused){
+          if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+            await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
           liveCatalogRef.current=null;catalogProofRef.current=null;confirmedOnlineCatalogRef.current=false;
           setOnlineCatalogVerified(null);clearDrimeSessionThumbnails();clearThumbnailManifest();clearStartupIndex();
           setFileSessionConfirmed(false);setMediaItems([]);setFolders([]);setGoogleAccounts([]);

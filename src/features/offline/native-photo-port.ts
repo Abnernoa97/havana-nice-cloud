@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
-type Reply = { runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -47,6 +47,18 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
 }
 function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
+}
+
+export async function nativeOfflineAccessMessage(request:Record<string,unknown>):Promise<Reply>{
+  const version=epoch,revoke=request.op==='access-revoke';
+  for(let attempt=0;attempt<12&&version===epoch&&(revoke||!blocked);attempt++){
+    const reply=await send(request,5000);
+    if(version!==epoch||(!revoke&&blocked))break;
+    if(reply?.ok)return reply;
+    if(!reply?.busy)break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw Error('native_offline_access_unconfirmed');
 }
 
 export async function nativeSyncRunMessage(request:Record<string,unknown>):Promise<Reply>{
@@ -119,13 +131,14 @@ export async function saveNativePhotoCatalog(snapshot: unknown, etag: string, ht
   return (await catalogMessage({op:'catalog-commit'},5000,version))?.ok === true;
 }
 
-export async function loadNativePhotoCatalog<T>(): Promise<{data:T;etag:string}|null> {
+export async function loadNativePhotoCatalog<T>(expected?:{etag:string;sha:string}): Promise<{data:T;etag:string}|null> {
   if (!bridge() || blocked) return null;
   const version = epoch;
   const info = await catalogMessage({op:'catalog-info'},5000,version);
   if (!info?.ok || !info.etag?.startsWith('"hn-catalog-') ||
       !/^[a-f0-9]{64}$/.test(info.sha ?? '') ||
       !Number.isSafeInteger(info.parts) || info.parts! < 1 || info.parts! > 512) return null;
+  if(expected&&(info.etag!==expected.etag||info.sha!==expected.sha))return null;
   const chunks: Uint8Array[] = [];
   for (let part = 0; part < info.parts!; part++) {
     const reply = await catalogMessage({op:'catalog-part', part},5000,version);
@@ -146,6 +159,16 @@ export async function loadNativePhotoCatalog<T>(): Promise<{data:T;etag:string}|
 
 /** Only a real received HTTP validator may authorize conditional reads.
  * The native reader retains its own strong local revision independently. */
+export async function loadAuthorizedNativePhotoCatalog<T>():Promise<{data:T;etag:string}|null>{
+  if(typeof window==='undefined'||window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()!==true)return loadNativePhotoCatalog<T>();
+  const prior=await nativeOfflineAccessMessage({op:'access-read'});
+  if(prior.allowed!==true||!prior.etag||!prior.sha)return null;
+  const saved=await loadNativePhotoCatalog<T>({etag:prior.etag,sha:prior.sha});
+  if(!saved||saved.etag!==prior.etag)return null;
+  const current=await nativeOfflineAccessMessage({op:'access-read'});
+  return current.allowed===true&&current.etag===prior.etag&&current.sha===prior.sha?saved:null;
+}
+
 export async function loadNativeOfflineCatalogVersion<T extends object>(): Promise<{data:T;etag:string|null}|null> {
   const native=await loadNativePhotoCatalog<T & {nativeCatalogHttpEtag?:string|null}>();
   if(!native||!('nativeCatalogHttpEtag' in native.data))return native;
@@ -271,7 +294,7 @@ export async function readConfirmedNativePhoto(item: Omit<LocalPhotoRecord,'acco
 }
 
 export function readNativePhotoBlob(item:LocalPhotoRecord,kind:LocalPhotoKind,access:LocalPhotoAccess) {
-  return verifiedNativePhotoBlob(item,kind,access,{loadNativePhotoCatalog,readConfirmedNativePhoto});
+  return verifiedNativePhotoBlob(item,kind,access,{loadNativePhotoCatalog:loadAuthorizedNativePhotoCatalog,readConfirmedNativePhoto});
 }
 
 export async function saveNewNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, blob: Blob, signal: AbortSignal): Promise<boolean> {
