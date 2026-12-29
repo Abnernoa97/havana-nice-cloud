@@ -173,10 +173,10 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "b1944fb17f0a41386ec0f4d5d3c49112b291d6ca",
-  // SN-01: reviewed release receipt and generation gate only.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "b178fce6227153db55b256c2b4a6881975a826ee",
+  // SN-01 release receipt/generation gate; SN-02 candidate adds read-only free-space field only.
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "7479782428987b4b1d8f88b7b4b013f201f7cf10",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "73cf4e6385193f09a97dedbffd450f7ce5adca64",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "568c1469cd9764e2ed0aa62229cb62e3e2675d45",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "e057562ee90091cb064e187fba7f4ff934a38c8d",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "6dead0d2ebe75a896b6ff4cd5ea478903cade488",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "eb9cbcacb21c6a40ad4626e9441a6dde8bed167a",

@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
-type Reply = { releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -334,11 +334,11 @@ export async function alignNativePhotoQuota(bytes:number):Promise<void>{
   if (!usage) throw Error('native_photo_quota_unconfirmed');
   if (usage.quota !== bytes) await setNativePhotoQuota(bytes);
 }
-export type NativePhotoUsage = { quota: number; used: number | null; reserved: number | null };
+export type NativePhotoUsage = { quota: number; used: number | null; reserved: number | null; available: number | null };
 function parseQuota(reply: Reply | null): NativePhotoUsage | null {
   if (!reply?.ok || !NATIVE_PHOTO_QUOTAS.includes(reply.quota ?? 0)) return null;
   const nonnegative = (n?: number) => typeof n === 'number' && Number.isSafeInteger(n) && n >= 0 ? n : null;
-  return {quota: reply.quota!, used: nonnegative(reply.used), reserved: nonnegative(reply.reserved)};
+  return {quota: reply.quota!, used: nonnegative(reply.used), reserved: nonnegative(reply.reserved), available: nonnegative(reply.available)};
 }
 export async function readNativePhotoQuota(): Promise<NativePhotoUsage | null> {
   if (!bridge() || !supportsRepair() || blocked) return null;

@@ -108,7 +108,7 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     private fun photoQuota(db: SQLiteDatabase): Long = queries.photoQuota(db)
 
-    data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long)
+    data class PhotoUsage(val quota: Long, val used: Long, val reserved: Long, val available: Long?)
 
     private fun physicalBytes(): Long? = NativePhotoFiles.physicalBytes(root)
 
@@ -124,7 +124,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun photoUsage(): PhotoUsage {
         val db = writableDatabase
         pruneExpiredRepairs(db)
-        return PhotoUsage(photoQuota(db), checkNotNull(physicalBytes()), reservedBytes())
+        return PhotoUsage(photoQuota(db), checkNotNull(physicalBytes()), reservedBytes(), runCatching { android.os.StatFs(appContext.filesDir.absolutePath).availableBytes }.getOrNull())
     }
 
     /** Shrinking the budget revokes pending reservations, not stored photos.

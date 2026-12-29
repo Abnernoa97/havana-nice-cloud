@@ -185,7 +185,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         if (op == "quota-set") store.setPhotoQuota(request.optLong("quota", -1))
                         val usage = store.photoUsage()
                         JSONObject().put("ok", true).put("quota", usage.quota)
-                            .put("used", usage.used).put("reserved", usage.reserved)
+                            .put("used", usage.used).put("reserved", usage.reserved).put("available", usage.available)
                     }.getOrElse { JSONObject().put("ok", false) }
                     activity.runOnUiThread {
                         busy = false

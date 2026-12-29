@@ -4,6 +4,8 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
 const OfflineRetentionAuditPanel = lazy(() => import('./OfflineRetentionAuditPanel'));
 const NativeOriginalPanel = lazy(() => import('./NativeOriginalPanel'));
+import { hasConfirmedPhotoWriter } from '../../services/offline-origin-capacity';
+const NativeRetentionAuditPanel = lazy(() => import('./NativeRetentionAuditPanel'));
 import type { NativePhotoUsage } from './native-photo-port';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSettings, OfflineSyncProgress } from './engine';
@@ -33,6 +35,8 @@ export default function OfflineProfileSection({
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaNote, setQuotaNote] = useState('');
   const enabled = offlinePrefs?.enabled === true;
+  const nativeWriter = hasConfirmedPhotoWriter();
+  const syncing = Boolean(offlineSyncDetail);
   const nativeStreaming = (() => { try { return (window as Window & {HavanaNativeUploads?:{
     supportsNativePhotoStreaming?:()=>boolean}}).HavanaNativeUploads?.supportsNativePhotoStreaming?.()===true;
   } catch { return false; } })();
@@ -50,12 +54,12 @@ export default function OfflineProfileSection({
     let current = true;
     setNativeUsage(null);
     setQuotaNote('');
-    if (enabled && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    if (enabled && (!nativeWriter || !syncing) && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
       void import('./native-photo-port').then(port => port.readNativePhotoQuota())
         .then(usage => { if (current) setNativeUsage(usage); }).catch(() => {});
     }
     return () => { current = false; };
-  }, [enabled]);
+  }, [enabled, nativeWriter, syncing, offlineStats, offlinePrefs?.maxBytes]);
   async function changeNativeQuota(bytes: number) {
     if (quotaBusy) return;
     setQuotaBusy(true);
@@ -165,22 +169,22 @@ export default function OfflineProfileSection({
                     {enabled && <details className="hnOfflineTools">
                       <summary>Más opciones</summary>
                       <div className="hnOfflineToolBody">
-                        {nativeQuota !== null && (
+                        {(nativeQuota !== null || nativeWriter) && (
                           <>
-                            {nativeStreaming ? <p className="hnOfflineNote">Android usa el límite de copias offline seleccionado arriba.</p> :
+                            {nativeStreaming || nativeWriter ? <p className="hnOfflineNote">Android usa el límite de copias offline seleccionado arriba.</p> :
                             <label className="hnOfflineField">
                               <span>Límite adicional de fotos nativas (Android)</span>
-                              <select value={nativeQuota} disabled={quotaBusy || Boolean(offlineSyncDetail)}
+                              <select value={nativeQuota ?? undefined} disabled={quotaBusy || Boolean(offlineSyncDetail)}
                                 onChange={event => void changeNativeQuota(Number(event.currentTarget.value))}>
                                 {[32, 64, 128].map(mib => <option key={mib} value={mib * 1024 ** 2}>{mib} MiB</option>)}
                               </select>
                             </label>}
-                            {nativeUsage?.used != null && nativeUsage.reserved != null && (
+                            {nativeUsage?.used != null && nativeUsage.reserved != null ? (
                               <div className="hnOfflineMeta">
                                 <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados</span>
                                 {nativeUsage.used > nativeUsage.quota && <span>Límite alcanzado · se conservan las copias existentes</span>}
                               </div>
-                            )}
+                            ) : nativeWriter && <p className="hnOfflineNote">{syncing ? 'Ocupación física pendiente de confirmación al terminar o pausar.' : 'Ocupación física Android no confirmada.'}</p>}
                             {quotaNote && <p className="hnOfflineNote" role="status">{quotaNote}</p>}
                           </>
                         )}
@@ -189,7 +193,8 @@ export default function OfflineProfileSection({
                           <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={() => onToggleEnabled(false)}>DESACTIVAR Y BORRAR COPIAS</button>
                         </div>
                         <Suspense fallback={null}>
-                          <OfflineRetentionAuditPanel mediaItems={mediaItems} />
+                          {nativeWriter ? <NativeRetentionAuditPanel mediaItems={mediaItems} overview={offlineStats} busy={syncing} /> :
+                            <OfflineRetentionAuditPanel mediaItems={mediaItems} />}
                         </Suspense>
                       </div>
                     </details>}
