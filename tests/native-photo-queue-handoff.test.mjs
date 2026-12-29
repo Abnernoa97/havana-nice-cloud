@@ -101,3 +101,43 @@ for(const scenario of ['grant-ok','grant-denied','catalog-changed','bridge-old']
   assert.equal(context.offlineSyncActiveRef.current,false);
  });
 }
+
+for(const [name,result,expectedVideo] of [
+ ['complete',{state:'complete',total:2,attempted:2},true],
+ ['legacy derivatives pending',{state:'partial',reason:'pending',total:2,attempted:2},true],
+ ['video-only catalog',{state:'partial',reason:'empty_catalog',total:0,attempted:0},true],
+ ['not exhausted',{state:'partial',reason:'pending',total:2,attempted:1},false],
+ ['source hold',{state:'partial',reason:'source_hold',total:2,attempted:2},false],
+ ['capacity',{state:'paused',reason:'capacity',total:2,attempted:2},false],
+ ['authorization',{state:'paused',reason:'authorization',total:2,attempted:2},false],
+ ['journal uncertain',{state:'partial',reason:'journal_unconfirmed',total:2,attempted:2},false],
+ ['catalog changed',{state:'complete',total:2,attempted:2},false],
+ ['paused by owner',{state:'paused',reason:'paused',total:2,attempted:2},false],
+]){
+ test('native photo/video independent verified handoff: '+name,async()=>{
+  const ref=current=>({current});const calls=[];let note='';
+  const items=[{key:'v',mimeType:'video/mp4'}];
+  if(name!=='video-only catalog')items.push({key:'p',mimeType:'image/jpeg'});
+  const version=ref(1);
+  const context={authenticated:true,uploading:false,offlineMode:false,mediaItems:items,
+   offlineSyncActiveRef:ref(false),offlineAbortRef:ref(null),privateDataReadVersionRef:version,
+   offlineStats:null,liveCatalogRef:ref({data:{items,catalogIntegrity:{revision:'rev'}}}),
+   setOfflineNote:value=>{note=value},setOfflineSyncDetail:()=>{},loadPrivateData:async()=>items,
+   refreshOfflineOverview:async()=>calls.push('inventory'),
+   syncVideoCopies:async(signal,prefix)=>{assert.equal(signal.aborted,false);assert.equal(prefix,note);calls.push('video');}};
+  const modules={
+   './native-catalog-admission':{confirmNativeCatalog:async()=>true},
+   './native-photo-port':{alignNativePhotoQuota:async()=>{}},
+   './native-offline-access':{authorizeNativeOfflineAccess:async()=>true},
+   './native-photo-queue-port':{runNativePhotoQueue:async()=>{
+    calls.push('photo');if(name==='catalog changed')version.current++;return result;}}
+  };
+  const host={HavanaNativePhotos:{},HavanaNativeUploads:{supportsNativePhotoQueue:()=>true,supportsNativeOfflineAccess:()=>true}};
+  const flow=new Function('window','loadModule','recordDiagnosticAction','offlineSettings','runOfflinePhotoSync',
+   flowJs+';return runPhotoSync')(host,async key=>modules[key],()=>{},async()=>({enabled:true,maxBytes:2*1024**3}),()=>assert.fail('legacy writer called'));
+  await flow(false,context);
+  assert.deepEqual(calls,expectedVideo?['photo','video','inventory']:['photo','inventory']);
+  if(name==='legacy derivatives pending')assert.match(note,/pendientes de verificación/);
+  if(name==='video-only catalog')assert.match(note,/No hay fotografías/);
+ });
+}

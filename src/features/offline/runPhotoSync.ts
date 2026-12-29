@@ -34,7 +34,7 @@ export interface OfflinePhotoSyncContext {
   refreshOfflineOverview: (items: MediaRecord[], forcePhysicalRead?: boolean) => Promise<void>;
   liveCatalogRef: RefObject<{data:OfflineSnapshot<unknown,MediaRecord>;etag:string|null}|null>;
   offlineCatalogSaveRef: RefObject<Promise<void>>;
-  syncVideoCopies?: (signal:AbortSignal) => Promise<void>;
+  syncVideoCopies?: (signal:AbortSignal, photoNote?:string) => Promise<void>;
   nativeVideoOnly?: boolean;
 }
 
@@ -172,10 +172,21 @@ export async function runPhotoSync(
             setOfflineSyncDetail(previous=>previous?{...previous,kind:'Preparando copias Android',done:p.confirmed,total:p.total,
               errorCount:p.missing+p.unverified}:previous);
           });
-        setOfflineNote(result.state==='complete'?'Biblioteca local verificada.':
+        // An exhausted photo plan may have legacy derivatives without proof.
+        // Its independent video queue must not be starved by those photos.
+        // Never proceed after cancellation, capacity, authorization or source hold.
+        const exhausted=result.state==='partial'&&result.attempted===result.total&&
+          (result.reason==='pending'||result.reason==='empty_catalog'&&result.total===0);
+        const photoNote=result.state==='complete'?'Biblioteca local verificada.':
+          exhausted&&result.reason==='empty_catalog'?'No hay fotografías en el catálogo.':
+          exhausted?'Fotos: quedan copias pendientes de verificación. Las preparadas se conservan.':
           result.reason==='capacity'?'Se alcanzó el límite offline configurado.':
-          'Sincronización Android parcial o pausada. Las copias preparadas se conservan.');
-        if(isCurrentSyncCatalog()&&result.state==='complete')await syncVideoCopies?.(controller.signal);
+          'Sincronización Android parcial o pausada. Las copias preparadas se conservan.';
+        setOfflineNote(photoNote);
+        if(isCurrentSyncCatalog()&&syncVideoCopies&&(result.state==='complete'||exhausted)){
+          phase='videos Android';
+          await syncVideoCopies(controller.signal,photoNote);
+        }
         return; // No fallback to the legacy writer or WebView pruning.
       }
       phase = 'inventario y preparación local';

@@ -1843,9 +1843,10 @@ export default function App() {
       setOfflineNote, setOfflineSyncDetail,
       loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData,
       liveCatalogRef, offlineCatalogSaveRef, refreshOfflineOverview, nativeVideoOnly,
-      syncVideoCopies: async signal => {
+      syncVideoCopies: async (signal,photoNote) => {
         if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.() || signal.aborted) return;
-        await (await import('../features/offline/native-video-sync-progress')).syncNativeVideoProgress(signal,setOfflineSyncDetail,setOfflineNote);
+        await (await import('../features/offline/native-video-sync-progress')).syncNativeVideoProgress(signal,setOfflineSyncDetail,
+          message=>setOfflineNote(photoNote?photoNote+' '+message:message));
       },
     });
   }
