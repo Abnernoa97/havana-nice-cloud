@@ -26,6 +26,9 @@ class NativeUploadBridge(
     fun supportsNativeCatalogAuthority(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
+    fun supportsNativeOfflinePreferences(): Boolean = activity.isTrustedNativePage()
+
+    @JavascriptInterface
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface

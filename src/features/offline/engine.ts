@@ -121,6 +121,8 @@ async function allEntries(): Promise<StoredEntry[]> {
   finally { db.close(); }
 }
 export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedAt: string | null }> {
+  if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeOfflinePreferences?.()===true)
+    return (await import('./native-offline-preferences')).readOrMigrateNativePreferences(()=>getRecord<StoredSettings>('meta','settings'));
   const stored = await getRecord<StoredSettings>('meta', 'settings').catch(error => {
     if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
     return undefined;
@@ -138,11 +140,16 @@ export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedA
     lastSyncedAt: stored?.lastSyncedAt ?? null,
   };
 }
+async function persistSettings(settings:OfflineSettings & {lastSyncedAt:string|null}):Promise<void>{
+  const native=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeOfflinePreferences?.()===true;
+  if(native)await (await import('./native-offline-preferences')).writeNativePreferences(settings);
+  await setRecord('meta',{id:'settings',...settings}).catch(error=>{if(!native)throw error;});
+}
 export async function changeOfflineSettings(partial: Partial<OfflineSettings>): Promise<void> {
   if (partial.enabled === false) copyEpoch++;
   return serializeOfflineWrite(async () => {
   const current = await offlineSettings();
-  await setRecord('meta', { id: 'settings', ...current, ...partial });
+  await persistSettings({...current,...partial});
   });
 }
 export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void, nativeRevision?: string): Promise<void> {
@@ -377,14 +384,7 @@ export async function offlineProgress(
   return offlineProgressFromInventory(items, settings, inventory);
 }
 
-/**
- * One reconciliation policy for Smart Offline Sync and cleanup.
- * - A missing catalog key never proves that an offline copy was deleted.
- * - A newer version positively present in the catalog may supersede a receipt
- *   only after the new library pass succeeds.
- * - An empty catalog with existing receipts cannot authorize reconciliation.
- * Explicit sign-out/opt-out/clear-copies remain separate user actions.
- */
+/** Only positive revision/deletion evidence permits reconciliation; empty/missing keys do not. */
 export function planOfflineReconciliation(
   items: readonly OfflineMedia[],
   receipts: readonly StoredEntry[],
@@ -419,11 +419,7 @@ async function removePlannedOfflineReceipts(
   return removed;
 }
 
-/**
- * The one completion gate. Only a fully downloaded, still-authoritative
- * catalog can reconcile obsolete versions and record successful sync.
- * A cancellation/fresher catalog leaves the old completion timestamp alone.
- */
+/** Completion requires a fully downloaded, still-current catalog. */
 export async function pruneOfflineFiles(
   items: OfflineMedia[],
   isCurrent: () => boolean,
@@ -436,7 +432,7 @@ export async function pruneOfflineFiles(
   if (!isCurrent()) return false;
   const settings = await offlineSettings();
   if (!settings.enabled || !isCurrent()) return false;
-  await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: new Date().toISOString() });
+  await persistSettings({...settings,lastSyncedAt: new Date().toISOString()});
   return true;
   });
 }
@@ -551,14 +547,13 @@ export async function runOfflinePhotoSync(
   // Never reconcile an unexpectedly empty catalog.
   if (planOfflineReconciliation(photos, [...entries.values()]).hold) {
     emitProgress('Catálogo vacío: se conservan fotos offline', true);
-    // This attempt never began: keep the last genuine completion timestamp
-    // instead of making prepared photos appear "reset to zero".
+    // The attempt never began; retain the completion timestamp.
     return { completed: false, errors: 0 };
   }
   if (signal.aborted) return { completed: false, errors: 0 };
   // Only finalization writes a successful completion.
   if (settings.lastSyncedAt !== null) {
-    await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: null });
+    await persistSettings({...settings,lastSyncedAt: null});
   }
   for (const task of tasks) {
     // No retry loop while a device moves out of cell coverage.
@@ -694,8 +689,7 @@ export async function runOfflinePhotoSync(
     }
     if (outOfSpace) break;
   }
-  // This reports only successful downloads. Final reconciliation and the
-  // "lastSyncedAt" receipt belong to pruneOfflineFiles, never this pass.
+  // Only pruneOfflineFiles records a successful completion.
   const completed = !outOfSpace && !signal.aborted && errors === 0;
   return { completed, errors, outOfSpace };
   });
@@ -712,8 +706,9 @@ async function clearOfflinePhotoCopiesUnlocked(): Promise<void> {
     tx.objectStore('files').clear();
     await done;
   } finally {db.close();}
-  const current = await offlineSettings();
-  await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
+  const current=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeOfflinePreferences?.()===true
+    ? await getRecord<StoredSettings>('meta','settings') : await offlineSettings();
+  if(current)await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
 }
 export async function clearOfflinePhotoCopies(): Promise<void> {
   copyEpoch++; inventoryGeneration++;

@@ -1,3 +1,4 @@
+import './native-offline-preferences.test.mjs';
 import './native-catalog-authority.test.mjs';
 import './native-retention-report.test.mjs';
 import test from 'node:test';

@@ -383,8 +383,8 @@ test('the download loop revokes old completion but never writes success before c
   const sync=source.slice(source.indexOf('export async function runOfflinePhotoSync('),
     source.indexOf('async function clearOfflinePhotoCopiesUnlocked('));
   assert.match(sync,/const completed = !outOfSpace && !signal\.aborted && errors === 0;/);
-  assert.match(sync,/await setRecord\('meta', \{ id: 'settings', \.\.\.settings, lastSyncedAt: null \}\);/);
-  assert.equal((sync.match(/setRecord\('meta'/g)||[]).length,1,'only invalidation, no success stamp');
+  assert.match(sync,/await persistSettings\(\{\.\.\.settings,lastSyncedAt: null\}\);/);
+  assert.equal((sync.match(/persistSettings\(/g)||[]).length,1,'only invalidation, no success stamp');
   assert.doesNotMatch(sync,/lastSyncedAt: new Date\(\)/);
 });
 
@@ -392,7 +392,7 @@ test('single cleanup completion gate checks catalog freshness before delete and 
   const prune=source.slice(source.indexOf('export async function pruneOfflineFiles('),
     source.indexOf('export async function removeConfirmedDeletedOfflineCopies('));
   const deletion=prune.indexOf('await removePlannedOfflineReceipts(plan.superseded, isCurrent);');
-  const stamp=prune.indexOf("await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: new Date().toISOString() });");
+  const stamp=prune.indexOf("await persistSettings({...settings,lastSyncedAt: new Date().toISOString()});");
   assert.ok(deletion>=0 && stamp>deletion,'no timestamp before reconciled receipts');
   assert.match(prune,/if \(!isCurrent\(\)\) return false;/);
   assert.match(prune,/if \(plan\.hold \|\| !isCurrent\(\)\) return false;/);

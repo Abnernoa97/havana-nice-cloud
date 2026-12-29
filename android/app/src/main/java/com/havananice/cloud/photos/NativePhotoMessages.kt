@@ -171,6 +171,38 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
+            if (op in setOf("preferences-read", "preferences-init", "preferences-write")) {
+                val readOnly = op == "preferences-read"
+                if (clearing || (blocked && !readOnly) || busy) {
+                    respond(JSONObject().put("ok", false).put("busy", busy && !clearing && (!blocked || readOnly)))
+                    return@addWebMessageListener
+                }
+                busy = true
+                val epoch = generation
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && generation == epoch && (!blocked || readOnly))
+                        val state = when (op) {
+                            "preferences-read" -> NativeOfflinePreferences.read(activity)
+                            "preferences-init" -> NativeOfflinePreferences.initialize(activity,
+                                if (request.isNull("settings") && request.has("settings")) null else NativeOfflinePreferences.decode(request.getJSONObject("settings"))) {
+                                val store = NativePhotoStore.get(activity)
+                                NativeOfflinePreferences.State(store.photoCatalog() != null, false,
+                                    store.photoUsage().quota, null)
+                            }
+                            else -> NativeOfflinePreferences.write(activity,
+                                NativeOfflinePreferences.decode(request.getJSONObject("settings")))
+                        }
+                        JSONObject().put("ok", true).put("initialized", state != null)
+                            .put("settings", state?.json() ?: JSONObject.NULL)
+                    }.getOrElse { JSONObject().put("ok", false) }
+                    activity.runOnUiThread {
+                        busy = false
+                        if (epoch == generation && !clearing && (!blocked || readOnly)) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
             if (op == "quota-read" || op == "quota-set") {
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
@@ -381,12 +413,13 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 executor.execute {
                     val ok = runCatching {
                         closePhotoSessions()
+                        val preferencesCleared = runCatching { NativeOfflinePreferences.onClear(activity, release) }.isSuccess
                         val store = NativePhotoStore.get(activity)
                         NativeOriginalScheduler.cancel(activity)
                         val originalsCleared = store.originals.revokeAll()
                         val cleared = store.clearPilot()
                         NativePhotoRepairScheduler.cancel(activity)
-                        cleared && originalsCleared
+                        cleared && originalsCleared && preferencesCleared
                     }.getOrDefault(false)
                     activity.runOnUiThread {
                         clearing = false

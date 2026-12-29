@@ -11,6 +11,7 @@ declare global {
       cancelAudioPending?(): void;
       supportsQueueRecovery?(): boolean;
       supportsNativeCatalogAuthority?(): boolean;
+      supportsNativeOfflinePreferences?(): boolean;
       retryPending?(): void;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;
