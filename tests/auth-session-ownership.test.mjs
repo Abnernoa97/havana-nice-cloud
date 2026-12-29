@@ -208,3 +208,26 @@ test('native device exchange gets a real signed media session with no SQL access
   assert.match(cookie,/^hn_cloud_session=v1\.[0-9]+\.[A-Za-z0-9_-]{43}$/);
   assert.equal(await session.isAuthenticated(new Request('https://example.test/api/media',{headers:{cookie}}),env),true);
 });
+
+test('native photo protocol is acknowledged only on exact authenticated opt-in, no additional SQL',async()=>{
+  const secret='native-candidate-test-only';
+  const token=await session.createDeviceToken(secret);
+  const url=new URL('https://example.test/api/auth/device');
+  const header='x-hn-native-photo-queue';
+  const invoke=(value,credential=token)=>handleAuthRequest(
+    new Request(url,{method:'POST',headers:value===null?{}:{[header]:value},body:JSON.stringify({token:credential})}),
+    url,secret,false,()=>assert.fail('no SQL for native protocol'));
+  for(const value of [null,'v2','v1, v1']){
+    const legacy=await invoke(value);
+    assert.equal(legacy.status,200);
+    assert.equal(legacy.headers.get(header),null);
+    assert.deepEqual(Object.keys(await legacy.json()).sort(),['deviceToken','ok']);
+  }
+  const admitted=await invoke('v1');
+  assert.equal(admitted.status,200);
+  assert.equal(admitted.headers.get(header),'v1');
+  assert.match(admitted.headers.get('set-cookie'),/^hn_cloud_session=/);
+  const denied=await invoke('v1','invalid');
+  assert.equal(denied.status,401);
+  assert.equal(denied.headers.get(header),null);
+});

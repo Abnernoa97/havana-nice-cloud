@@ -55,6 +55,12 @@ export async function handleAuthRequest(
 
       const headers = new Headers();
       headers.append('set-cookie', await createSessionCookie(accessPassword));
+      // Native photo queue must not use a pre-protocol Worker. This opt-in
+      // acknowledgement is issued only after the existing device proof;
+      // legacy device login, cookies, JSON and storage remain unchanged.
+      if (request.headers.get('x-hn-native-photo-queue') === 'v1') {
+        headers.set('x-hn-native-photo-queue', 'v1');
+      }
 
       return json(
         {

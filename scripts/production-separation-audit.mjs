@@ -98,7 +98,7 @@ const expected={
   'worker/storage/rpc.ts':'4735ca840d318b14568b5197aafdc09d1c54c370',
   'worker/audio/routes.ts':'1dd2d56903059304253ddc85d37110e89c7a616a',
   // M02: server-only owner extraction; no API, persistence or policy change.
-  'worker/auth/routes.ts':'4d1a832725d192433581c4d08507cf90390e76e6',
+  'worker/auth/routes.ts':'9a7875c99e38fe90b69fb4d64ea6f7a0eed4f8ab',
   'worker/auth/session.ts':'4b677aaa8fe0cc95934352c09f17be5b732ca762',
   'worker/google/transport.ts':'a77cc1a18a69935b79c00b42e4175818551c1eb1',
   'worker/contracts/records.ts':'6f3717a89925377e797f2de470fdebc0baef33e7',
@@ -193,8 +193,8 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativePhotoLoopbackTransferTest.kt": "a64fe5213c77c769137c4fbfe10daffebc3025f6",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueue.kt": "192bc9a0de8ce6a14cbcbc5b24637b6346c6333b",
   // SN-04E2: run-scoped native credential exchange; no production activation.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt": "ab704adef6b53aab19159c10b51eb9c6ccd17193",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoRunSessionTest.kt": "19c58d23a22e9c8dd3fb50e0d86fe68577b3a9f7",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt": "37bf830be164936c166fa48dc0a7407a46b48547",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoRunSessionTest.kt": "fb62d7a8caa239c89375f44ab9b25b113471ea21",
   // SN-04E3: bounded native thumbnail intake; queue still disabled.
   "android/app/src/main/java/com/havananice/cloud/photos/NativeThumbnailRetention.kt": "c8aa0e65d67d36d68f5a056f9e578a955c8dba0b",
   "android/app/src/test/java/com/havananice/cloud/NativeThumbnailRetentionTest.kt": "c131f9793141dd7a26d19aa9468e7248d28a0ca4",

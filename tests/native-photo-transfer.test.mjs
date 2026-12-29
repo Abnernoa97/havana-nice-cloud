@@ -75,6 +75,9 @@ test('native photo run uses an independent, cancellable device exchange without 
  assert.match(src,/finally \{ cancellation.detach\(call\) \}/);
  assert.match(src,/NativeOfflineAccess.read\(app\)==grant/);
  assert.match(src,/response.code!=200\|\|!admitted\(\)/);
+ assert.match(src,/header\(PROTOCOL_HEADER,PROTOCOL\)/);
+ assert.ok(src.indexOf('if(!acceptsProtocol(response.headers(PROTOCOL_HEADER)))')<src.indexOf('val parsed=parseCookie'));
+
  assert.match(controller,/NativeOfflineAccess.currentBinding\(app\)/);
  assert.equal((controller.match(/NativePhotoRunSession.open\(/g)||[]).length,1);
  assert.match(transfer,/network.request\(candidate.url,auth.cookie\)/);

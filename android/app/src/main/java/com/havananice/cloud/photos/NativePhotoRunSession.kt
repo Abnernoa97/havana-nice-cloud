@@ -20,6 +20,9 @@ internal class NativePhotoRunSession private constructor(
 
     companion object {
         private const val COOKIE="hn_cloud_session"
+        private const val PROTOCOL_HEADER="x-hn-native-photo-queue"
+        private const val PROTOCOL="v1"
+        internal fun acceptsProtocol(headers:List<String>):Boolean=headers.singleOrNull()==PROTOCOL
         private val tokenPattern=Regex("v1\\.([0-9]{1,12})\\.[A-Za-z0-9_-]{43}")
         /** Only the known server-issued session header; no ambiguous cookies,
          * malformed values, injection, or expiry. No client-side signature
@@ -46,12 +49,15 @@ internal class NativePhotoRunSession private constructor(
             check(NativeUrlPolicy.isCloudOrigin(url))
             val body=JSONObject().put("token",token).toString().toRequestBody("application/json".toMediaType())
             val request=Request.Builder().url(url).header("Cache-Control","no-store")
-                .header("Accept-Encoding","identity").post(body).build()
+                .header("Accept-Encoding","identity").header(PROTOCOL_HEADER,PROTOCOL).post(body).build()
             val call=network.client(25,wifiOnly).newCall(request)
             if(!cancellation.attach(call))return null
             try {
                 return call.execute().use { response ->
                     if(response.code!=200||!admitted())return@use null
+                    // An old Worker will return a valid session but cannot
+                    // attest the native media protocol. Never start its queue.
+                    if(!acceptsProtocol(response.headers(PROTOCOL_HEADER)))return@use null
                     val parsed=parseCookie(response.headers("Set-Cookie"),System.currentTimeMillis()/1000)
                         ?:return@use null
                     NativePhotoRunSession(parsed.first,grant,connection,parsed.second)
