@@ -620,3 +620,63 @@ test('native batch retries only transient failures, never writes after generatio
  assert.deepEqual(retry,['retry']);
  assert.deepEqual(calls,['stored','present','retry','capacity','denied','revoked']);
 });
+
+test('activated Android photo reader never substitutes WebView receipts for missing native copies',async()=>{
+ const source=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+ const js=stripTypeScriptTypes(source.slice(source.indexOf('export async function readLocalPhotoObjectUrl('),
+   source.indexOf('/** Backwards-compatible thumbnail entry point.')),{mode:'strip'})
+   .replace('export async function','async function').replaceAll("import('./native-photo-port')",'loadPort()');
+ const item={key:'drime:1',accountId:'drime:primary',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const access={mode:'offline',offlineOptIn:true};
+ const blob=new Blob(['native-body'],{type:'image/jpeg'});
+ for(const scenario of ['native-hit','native-miss','native-denied','bridge-missing','port-error','legacy','pwa']){
+  let browserReads=0,gridReads=0,nativeReads=0;
+  const activated=!['legacy','pwa'].includes(scenario);
+  const host=scenario==='pwa'?{}:{HavanaNativeUploads:{supportsNativePhotoQueue:()=>activated}};
+  if(!['bridge-missing','pwa'].includes(scenario))host.HavanaNativePhotos={};
+  const load=async()=>{
+   if(scenario==='port-error')throw Error('module unavailable');
+   return {readNativePhotoBlob:async()=>{nativeReads++;return scenario==='native-hit'?{status:'hit',blob}:
+     scenario==='native-denied'?{status:'invalidated'}:{status:'miss'}}};
+  };
+  const fn=new Function('window','nativePhotoReadEpoch','loadPort','readVerifiedLocalPhoto','normalPorts','readGeneratedDrimePreview','browserLocalCachePorts',
+   js+';return readLocalPhotoObjectUrl;')(host,()=>0,load,async()=>{browserReads++;return {status:'missing'};},{},
+     async()=>{gridReads++;return blob;},{});
+  const result=await fn(item,'thumbnail',access,{createObjectUrl:body=>{assert.equal(body,blob);return 'blob:verified'}});
+  if(activated){
+   assert.equal(browserReads,0,scenario);assert.equal(gridReads,0,scenario);
+   assert.equal(result.status,scenario==='native-hit'?'hit':'miss',scenario);
+  }else{
+   assert.equal(browserReads,1);assert.equal(gridReads,1);assert.equal(result.status,'hit');
+  }
+  assert.equal(nativeReads,['native-hit','native-miss','native-denied','legacy'].includes(scenario)?1:0);
+ }
+});
+
+test('online grid recovery uses authorized native reader only and discards stale responses',async()=>{
+ const source=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+ const js=stripTypeScriptTypes(source.slice(source.indexOf('export async function readLocalGeneratedDrimePreview(')),{mode:'strip'})
+   .replace('export async function','async function').replaceAll("import('./native-photo-port')",'loadPort()');
+ const item={key:'drime:1',accountId:'drime:primary',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const blob=new Blob(['native-grid'],{type:'image/jpeg'});
+ for(const scenario of ['hit','miss','invalidated','cancelled','superseded','port-error','bridge-missing','legacy']){
+  let reads=0,browser=0,epoch=0,valid=true;
+  const host={HavanaNativeUploads:{supportsNativePhotoQueue:()=>scenario!=='legacy'}};
+  if(scenario!=='bridge-missing')host.HavanaNativePhotos={};
+  const load=async()=>{
+   if(scenario==='port-error')throw Error('module unavailable');
+   return {readNativePhotoBlob:async(record,kind,access)=>{
+    reads++;assert.equal(record,item);assert.equal(kind,'thumbnail');
+    assert.deepEqual(access,{mode:'authenticated',sessionConfirmed:true,catalogItem:item});
+    if(scenario==='cancelled')valid=false;
+    if(scenario==='superseded')epoch++;
+    return scenario==='miss'?{status:'miss'}:scenario==='invalidated'?{status:'invalidated'}:{status:'hit',blob};
+   }};
+  };
+  const fn=new Function('window','nativePhotoReadEpoch','loadPort','readGeneratedDrimePreview','normalPorts','browserLocalCachePorts',
+    js+';return readLocalGeneratedDrimePreview;')(host,()=>epoch,load,async()=>{browser++;return blob},{},{});
+  assert.equal(await fn(item,()=>valid),['hit','legacy'].includes(scenario)?blob:null,scenario);
+  assert.equal(browser,scenario==='legacy'?1:0,scenario);
+  assert.equal(reads,['hit','miss','invalidated','cancelled','superseded'].includes(scenario)?1:0,scenario);
+ }
+});

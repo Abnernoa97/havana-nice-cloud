@@ -1,6 +1,7 @@
 package com.havananice.cloud
 
 import android.content.Context
+import okhttp3.Dns
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -10,6 +11,7 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.json.JSONObject
 import java.io.IOException
+import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 
 /** Only in the disconnected .snlab archive. An interceptor returns synthetic
@@ -79,8 +81,9 @@ internal class NativeOfflineNetwork(context:Context) {
     fun sessionCookie()=cookie()
     fun client(timeoutSeconds:Long,wifiOnly:Boolean=true):OkHttpClient {
         check(timeoutSeconds>0 && (!wifiOnly||onWifi()) && NativePhotoLabNetwork.enabled)
-        return OkHttpClient.Builder().dns { throw IOException("lab DNS forbidden") }
-            .addInterceptor { chain->NativePhotoLabNetwork.respond(chain.request()) }.build()
+        return OkHttpClient.Builder().dns(object : Dns {
+            override fun lookup(hostname:String):List<InetAddress> = throw IOException("lab DNS forbidden")
+        }).addInterceptor { chain->NativePhotoLabNetwork.respond(chain.request()) }.build()
     }
     fun request(url:String,cookie:String):Request.Builder {
         check(NativeUrlPolicy.isCloudOrigin(url))
