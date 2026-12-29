@@ -195,3 +195,16 @@ test('Google transport preserves token reuse and resumable request geometry with
     await assert.rejects(google.getDriveFileMetadata('test-access','remote-id'),/google_drive_file_metadata_failed_404/);
   }finally{globalThis.fetch=originalFetch;}
 });
+
+test('native device exchange gets a real signed media session with no SQL access',async()=>{
+  const secret='native-candidate-test-only';
+  const env={APP_ACCESS_PASSWORD:secret};
+  const token=await session.createDeviceToken(secret);
+  const url=new URL('https://example.test/api/auth/device');
+  const request=new Request(url,{method:'POST',body:JSON.stringify({token})});
+  const response=await handleAuthRequest(request,url,secret,false,()=>assert.fail('device exchange must not open SQL'));
+  assert.equal(response.status,200);
+  const cookie=response.headers.get('set-cookie').split(';')[0];
+  assert.match(cookie,/^hn_cloud_session=v1\.[0-9]+\.[A-Za-z0-9_-]{43}$/);
+  assert.equal(await session.isAuthenticated(new Request('https://example.test/api/media',{headers:{cookie}}),env),true);
+});

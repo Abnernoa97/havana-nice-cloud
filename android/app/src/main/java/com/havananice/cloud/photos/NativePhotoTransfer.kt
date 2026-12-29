@@ -35,18 +35,14 @@ internal class NativePhotoTransfer(context:Context) {
     private class Capacity:IllegalStateException()
 
     fun copy(plan:NativePhotoPendingPlan.Plan,catalog:NativePhotoStore.PhotoCatalog,
-             identity:NativePhotoIdentity,wifiOnly:Boolean,cancellation:NativePhotoCancellation,current:()->Boolean):Outcome {
+             identity:NativePhotoIdentity,wifiOnly:Boolean,cancellation:NativePhotoCancellation,auth:NativePhotoRunSession,current:()->Boolean):Outcome {
         if(plan.catalogSha!=catalog.sha)return Outcome.PAUSED
         val row=plan.rows[identity.mediaKey]?:return Outcome.MISSING
-        val session=network.sessionCookie()?:return Outcome.UNAUTHORIZED
-        val connection=network.connectionIdentity()?:return Outcome.PAUSED
-        val binding=NativeOriginalSelection.fingerprint(session)
         fun authorized():Boolean = runCatching {
             val prefs=NativeOfflinePreferences.read(app)
             cancellation.running() && current() && prefs?.enabled==true && (!wifiOnly||prefs?.autoWifi==true) &&
-                network.sessionCookie()==session && network.connectionIdentity()==connection &&
-                (!wifiOnly||network.onWifi()) && store.photoCatalog()==catalog &&
-                NativeOfflineAccess.read(app)?.allows(catalog,binding)==true
+                auth.isCurrent(app,catalog,network) &&
+                (!wifiOnly||network.onWifi()) && store.photoCatalog()==catalog
         }.getOrDefault(false)
         if(!authorized())return Outcome.PAUSED
         return try {
@@ -63,7 +59,7 @@ internal class NativePhotoTransfer(context:Context) {
                 check(temp.createNewFile())
                 try {
                     val receipt=stage(temp,input,budget,declared,mime,expected,
-                        { cancellation.running() && current() && network.connectionIdentity()==connection && (!wifiOnly||network.onWifi()) },
+                        { cancellation.running() && current() && auth.isCurrent(app,catalog,network) && (!wifiOnly||network.onWifi()) },
                         {received->root.usableSpace>=NativePhotoFiles.FREE_RESERVE_BYTES+2*budget-received})
                     if(!authorized())return Outcome.PAUSED
                     var capacityDenied=false
@@ -97,7 +93,7 @@ internal class NativePhotoTransfer(context:Context) {
                 if(!authorized())return Outcome.PAUSED
                 if(!candidate.hasProof())return Outcome.UNVERIFIED_SOURCE
                 reuse(candidate)?.let{if(it!=Outcome.FAILED)return it}
-                val request=network.request(candidate.url,session).header("x-hn-offline-sync","1")
+                val request=network.request(candidate.url,auth.cookie).header("x-hn-offline-sync","1")
                 candidate.hint?.let { request.header("x-hn-drime-snapshot",it) }
                 if(candidate.google!=null)request.header("x-hn-native-photo","1")
                 val call=client.newCall(request.build())

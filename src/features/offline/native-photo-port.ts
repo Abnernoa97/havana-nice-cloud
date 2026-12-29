@@ -31,6 +31,15 @@ function supportsRepair(): boolean {
       .HavanaNativeUploads?.supportsNativePhotoRepair?.() === true;
   } catch { return false; }
 }
+// Quota belongs to Android storage, not to the legacy repair scheduler.
+function supportsQuota(): boolean {
+  if (supportsRepair()) return true;
+  try {
+    return typeof window !== 'undefined' &&
+      (window as Window & {HavanaNativeUploads?: {supportsNativePhotoQueue?:()=>boolean}})
+        .HavanaNativeUploads?.supportsNativePhotoQueue?.() === true;
+  } catch { return false; }
+}
 function send(request: Record<string, unknown>, timeout: number): Promise<Reply | null> {
   const target = bridge();
   if (!target) return Promise.resolve(null);
@@ -406,7 +415,7 @@ function parseQuota(reply: Reply | null): NativePhotoUsage | null {
   return {quota: reply.quota!, used: nonnegative(reply.used), reserved: nonnegative(reply.reserved), available: nonnegative(reply.available)};
 }
 export async function readNativePhotoQuota(): Promise<NativePhotoUsage | null> {
-  if (!bridge() || !supportsRepair() || blocked) return null;
+  if (!bridge() || !supportsQuota() || blocked) return null;
   const version = epoch;
   // Retry only an explicit transient busy response, never an unknown old bridge.
   for (let attempt = 0; attempt < 3 && !blocked; attempt++) {

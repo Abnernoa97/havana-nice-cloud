@@ -437,7 +437,7 @@ test('physical capacity denial at start, append or commit is surfaced and never 
 
 // SN-01: run the entire actual TypeScript port with a simulated Android
 // dispatcher. These are ACK/lifecycle tests, not physical-device evidence.
-function clearLifecycleLab() {
+function clearLifecycleLab(activated = false) {
   const raw = source.replace(/^import .*;$/gm, '');
   const js = stripTypeScriptTypes(raw,{mode:'strip'})
     .replace(/export (async function|function|const)/g,'$1');
@@ -471,7 +471,7 @@ function clearLifecycleLab() {
   const old=globalThis.HavanaNativeUploads;
   globalThis.HavanaNativeUploads={supportsNativePhotoStreaming:()=>true};
   const port=new Function('window',js+';return {clearNativePhotoCopies,readNativePhotoQuota,hasNativePhotoCatalog,saveNewNativePhoto};')(
-    {HavanaNativePhotos:bridge,HavanaNativeUploads:{supportsNativePhotoRepair:()=>true}});
+    {HavanaNativePhotos:bridge,HavanaNativeUploads:{supportsNativePhotoRepair:()=>!activated,supportsNativePhotoQueue:()=>activated}});
   const save=()=>port.saveNewNativePhoto({accountId:'acct',key:'photo',uploadedAt:'1'},'thumbnail',
     new Blob(['abc'],{type:'image/jpeg'}),new AbortController().signal);
   return {port,save,calls,deferred,failClear(){rejectClear=true;},dispose(){globalThis.HavanaNativeUploads=old;}};
@@ -557,4 +557,12 @@ test('SN-01 native release receipt is never consumed when browser cleanup fails'
   await clear(async()=>{});
   assert.equal(clearMode,false);
   assert.equal(resumed,1);
+});
+
+test('native queue builds can read authoritative quota even with the legacy repair scheduler disabled',async()=>{
+  const l=clearLifecycleLab(true);
+  try{
+    assert.equal((await l.port.readNativePhotoQuota()).used,0);
+    assert.deepEqual(l.calls,['quota-read']);
+  }finally{l.dispose();}
 });

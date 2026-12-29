@@ -17,7 +17,7 @@ internal object NativePhotoQueue {
     /** Explicit caller runs on an IO thread and owns the same cancellation
      * handle for pause, logout, clear or generation change. */
     fun run(context:Context,expected:NativePhotoStore.PhotoCatalog,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
-            current:()->Boolean,emit:(Progress)->Unit):Result {
+            auth:NativePhotoRunSession,current:()->Boolean,emit:(Progress)->Unit):Result {
         if(!active.compareAndSet(null,cancellation))return Result("busy",empty,"active")
         val app=context.applicationContext
         var progress=empty
@@ -30,16 +30,12 @@ internal object NativePhotoQueue {
             val network=NativeOfflineNetwork(app)
             val catalog=store.photoCatalog()?:return Result("paused",empty,"catalog")
             if(catalog!=expected)return Result("paused",empty,"catalog")
-            val session=network.sessionCookie()?:return Result("paused",empty,"session")
-            val binding=NativeOriginalSelection.fingerprint(session)
-            val connection=network.connectionIdentity()?:return Result("paused",empty,"network")
             fun authorized():Boolean=runCatching {
                 val prefs=NativeOfflinePreferences.read(app)
                 val journal=run
                 cancellation.running() && current() && prefs?.enabled==true &&
                     (!wifiOnly||prefs?.autoWifi==true) && (!wifiOnly||network.onWifi()) &&
-                    network.sessionCookie()==session && network.connectionIdentity()==connection &&
-                    store.photoCatalog()==catalog && NativeOfflineAccess.read(app)?.allows(catalog,binding)==true &&
+                    auth.isCurrent(app,catalog,network) && store.photoCatalog()==catalog &&
                     (journal==null||NativePhotoSyncJournal.read(app)==journal)
             }.getOrDefault(false)
             if(!authorized())return Result("paused",empty,"authorization")
@@ -67,7 +63,7 @@ internal object NativePhotoQueue {
             if(plan.photos==0)reason="empty_catalog"
             else for(identity in plan.pending){
                 if(!authorized()){state="paused";reason="authorization";break}
-                val outcome=transfer.copy(plan,catalog,identity,wifiOnly,cancellation,::authorized)
+                val outcome=transfer.copy(plan,catalog,identity,wifiOnly,cancellation,auth,::authorized)
                 progress=progress.copy(attempted=progress.attempted+1)
                 when(outcome){
                     NativePhotoTransfer.Outcome.READY,NativePhotoTransfer.Outcome.STORED->{

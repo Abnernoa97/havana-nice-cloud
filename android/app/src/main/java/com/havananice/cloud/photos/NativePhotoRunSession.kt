@@ -1,0 +1,62 @@
+package com.havananice.cloud
+
+import android.content.Context
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONObject
+
+/** Native, run-scoped session. The device credential is exchanged on the
+ * existing Cloud auth route once, not passed to media routes. Do not persist
+ * the returned cookie, install it in WebView, or return it through the bridge. */
+internal class NativePhotoRunSession private constructor(
+    val cookie:String, private val grant:NativeOfflineAccess.Grant,
+    private val connection:String, private val expires:Long
+) {
+    fun isCurrent(app:Context, catalog:NativePhotoStore.PhotoCatalog, network:NativeOfflineNetwork):Boolean =
+        expires > System.currentTimeMillis()/1000 &&
+            network.connectionIdentity()==connection &&
+            NativeOfflineAccess.read(app)==grant && grant.allows(catalog,grant.binding)
+
+    companion object {
+        private const val COOKIE="hn_cloud_session"
+        private val tokenPattern=Regex("v1\\.([0-9]{1,12})\\.[A-Za-z0-9_-]{43}")
+        /** Only the known server-issued session header; no ambiguous cookies,
+         * malformed values, injection, or expiry. No client-side signature
+         * claim: the Cloud verifies the signature on subsequent requests. */
+        internal fun parseCookie(headers:List<String>,now:Long):Pair<String,Long>? {
+            val matching=headers.map{it.substringBefore(';').trim()}
+                .filter{it.substringBefore('=').trim()==COOKIE}
+            val value=matching.singleOrNull()?.substringAfter('=',"")?:return null
+            val expiry=tokenPattern.matchEntire(value)?.groupValues?.get(1)?.toLongOrNull()?:return null
+            if(expiry<=now)return null
+            return "$COOKIE=$value" to expiry
+        }
+
+        fun open(app:Context,catalog:NativePhotoStore.PhotoCatalog,grant:NativeOfflineAccess.Grant,
+                 network:NativeOfflineNetwork,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+                 current:()->Boolean):NativePhotoRunSession? {
+            val connection=network.connectionIdentity()?:return null
+            fun admitted()=cancellation.running()&&current()&&network.connectionIdentity()==connection&&
+                (!wifiOnly||network.onWifi())&&NativeOfflineAccess.read(app)==grant&&grant.allows(catalog,grant.binding)
+            if(!admitted())return null
+            val token=NativeDeviceCredential.read(app).token?:return null
+            if(!admitted())return null
+            val url=AppConfig.BASE_URL+"/api/auth/device"
+            check(NativeUrlPolicy.isCloudOrigin(url))
+            val body=JSONObject().put("token",token).toString().toRequestBody("application/json".toMediaType())
+            val request=Request.Builder().url(url).header("Cache-Control","no-store")
+                .header("Accept-Encoding","identity").post(body).build()
+            val call=network.client(25,wifiOnly).newCall(request)
+            if(!cancellation.attach(call))return null
+            try {
+                return call.execute().use { response ->
+                    if(response.code!=200||!admitted())return@use null
+                    val parsed=parseCookie(response.headers("Set-Cookie"),System.currentTimeMillis()/1000)
+                        ?:return@use null
+                    NativePhotoRunSession(parsed.first,grant,connection,parsed.second)
+                }
+            } finally { cancellation.detach(call) }
+        }
+    }
+}

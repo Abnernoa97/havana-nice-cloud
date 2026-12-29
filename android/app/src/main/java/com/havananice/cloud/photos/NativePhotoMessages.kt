@@ -16,6 +16,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var accessDenied = false
     private val journalOwner = java.util.UUID.randomUUID().toString()
     private var credentialBusy = false
+    @Volatile private var credentialGeneration = 0L
     @Volatile private var generation = 0L
     @Volatile private var closed = false
     @Volatile private var blocked = false
@@ -177,7 +178,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 return@addWebMessageListener
             }
             if (op in setOf("credential-read", "credential-write", "credential-revoke")) {
-                if(op=="credential-revoke")NativePhotoQueueController.cancelAll()
+                if(op!="credential-read") { credentialGeneration++; NativePhotoQueueController.cancelAll() }
                 // Independent of photo opt-in and clear barriers; never expose
                 // credential methods on the legacy all-frame JavascriptInterface.
                 if (credentialBusy) {
@@ -218,16 +219,18 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     respond(JSONObject().put("ok",NativePhotoQueueController.pause(journalOwner,ticket)))
                     return@addWebMessageListener
                 }
-                if (busy || blocked || clearing || accessDenied || accessBusy) {
-                    respond(JSONObject().put("ok",false).put("busy",busy || accessBusy))
+                if (busy || blocked || clearing || accessDenied || accessBusy || credentialBusy) {
+                    respond(JSONObject().put("ok",false).put("busy",busy || accessBusy || credentialBusy))
                     return@addWebMessageListener
                 }
                 busy=true
                 val epoch=generation
                 val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
                 executor.execute {
                     val result=runCatching {
-                        val current={ !closed && !blocked && !accessDenied && generation==epoch && accessGeneration==grantEpoch }
+                        val current={ !closed && !blocked && !accessDenied && generation==epoch &&
+                            accessGeneration==grantEpoch && credentialGeneration==credentialEpoch }
                         check(current())
                         val catalog=checkNotNull(NativePhotoStore.get(activity).photoCatalog())
                         check(catalog.etag==request.getString("etag"))

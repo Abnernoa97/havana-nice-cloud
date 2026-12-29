@@ -15,7 +15,7 @@ test('native photo source uses existing provider routes and exact derivative des
 test('candidate transfer stays private, bounded, revalidates access and uses no catalog item request',()=>{
  const src=read(root+'NativePhotoTransfer.kt');
  assert.match(src,/store.openVerified\(identity\)/);
- assert.match(src,/NativeOfflineAccess.read\(app\)\?\.allows\(catalog,binding\)/);
+ assert.match(src,/auth.isCurrent\(app,catalog,network\)/);
  assert.match(src,/store.canFit\(budget,stagingBytes=budget\)/);
  assert.match(src,/32\*1024/);
  assert.match(src,/output.fd.sync\(\)/);
@@ -63,4 +63,27 @@ test('candidate queue uses confirmed ledger and cancellation, cannot activate fr
  assert.match(read(root+'NativePhotoMessages.kt'),/if \(!NativePhotoQueueFeature.ENABLED\)/);
  assert.match(read(root+'NativePhotoRepairWorker.kt'),/if \(NativePhotoQueueFeature.ENABLED\) return@withContext Result.success/);
  assert.match(read('src/features/offline/runPhotoSync.ts'),/supportsNativePhotoQueue\?\.\(\)===true/);
+});
+
+test('native photo run uses an independent, cancellable device exchange without persistent or WebView cookie',()=>{
+ const src=read(root+'NativePhotoRunSession.kt'),queue=read(root+'NativePhotoQueue.kt'),transfer=read(root+'NativePhotoTransfer.kt');
+ const controller=read(root+'NativePhotoQueueController.kt'),bridge=read(root+'NativePhotoMessages.kt');
+ assert.match(src,/NativeDeviceCredential.read\(app\).token\?:return null/);
+ assert.match(src,/AppConfig.BASE_URL\+"\/api\/auth\/device"/);
+ assert.match(src,/network.client\(25,wifiOnly\).newCall/);
+ assert.match(src,/if\(!cancellation.attach\(call\)\)return null/);
+ assert.match(src,/finally \{ cancellation.detach\(call\) \}/);
+ assert.match(src,/NativeOfflineAccess.read\(app\)==grant/);
+ assert.match(src,/response.code!=200\|\|!admitted\(\)/);
+ assert.match(controller,/NativeOfflineAccess.currentBinding\(app\)/);
+ assert.equal((controller.match(/NativePhotoRunSession.open\(/g)||[]).length,1);
+ assert.match(transfer,/network.request\(candidate.url,auth.cookie\)/);
+ assert.doesNotMatch(queue+transfer,/sessionCookie\(|CookieManager|NativeDeviceCredential/);
+ assert.match(bridge,/credentialGeneration==credentialEpoch/);
+ assert.match(bridge,/credentialGeneration\+\+; NativePhotoQueueController.cancelAll\(\)/);
+ const auth=read('worker/auth/routes.ts');
+ const device=auth.slice(auth.indexOf("url.pathname === '/api/auth/device'"),auth.indexOf("url.pathname === '/api/auth/login'"));
+ assert.match(device,/deviceTokenMatches/);
+ assert.match(device,/createSessionCookie/);
+ assert.doesNotMatch(device,/getStore\(|recordLoginFailure|clearLoginFailures/);
 });

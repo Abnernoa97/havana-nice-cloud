@@ -37,18 +37,23 @@ internal object NativePhotoQueueController {
                 val store=NativePhotoStore.get(app)
                 val prefs=checkNotNull(NativeOfflinePreferences.read(app))
                 val network=NativeOfflineNetwork(app)
-                val cookie=checkNotNull(network.sessionCookie())
-                val binding=NativeOriginalSelection.fingerprint(cookie)
+                // Web session is checked once at trusted admission only. It is
+                // not the credential of the native download motor.
+                val binding=checkNotNull(NativeOfflineAccess.currentBinding(app))
+                val grant=checkNotNull(NativeOfflineAccess.read(app))
                 check(current() && session.stop.running() && store.photoCatalog()==expected &&
                     prefs.enabled && (!wifiOnly||prefs.autoWifi&&network.onWifi()) &&
-                    network.connectionIdentity()!=null && NativeOfflineAccess.read(app)?.allows(expected,binding)==true)
+                    network.connectionIdentity()!=null && grant.allows(expected,binding))
+                val auth=NativePhotoRunSession.open(app,expected,grant,network,wifiOnly,session.stop,current)
+                    ?:error("native_session_unconfirmed")
+                check(current() && session.stop.running() && auth.isCurrent(app,expected,network))
                 // In enabled builds all legacy bridge photo writers/repair
                 // workers are denied before this point. Clear only staging
                 // and old repair tickets, not a single committed photo.
                 NativePhotoRepairScheduler.cancel(app)
                 store.pauseRepairs()
                 check(NativePhotoChunkTransfer.clearStaging(app))
-                session.result=NativePhotoQueue.run(app,expected,wifiOnly,session.stop,current) { session.progress=it }
+                session.result=NativePhotoQueue.run(app,expected,wifiOnly,session.stop,auth,current) { session.progress=it }
             } catch(_:Exception) {
                 session.result=NativePhotoQueue.Result("paused",session.progress,"handoff_unconfirmed")
             } finally {
