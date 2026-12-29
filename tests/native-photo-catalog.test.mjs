@@ -45,7 +45,7 @@ function catalogLab() {
     }
   };
   const functions = new Function('bridge','send','crypto','TextEncoder','TextDecoder','btoa','atob',
-    'let blocked=false;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativePhotoInventory,hasNativePhotoCatalog};')(
+    'let blocked=false;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativeOfflineCatalogVersion,loadNativePhotoInventory,hasNativePhotoCatalog};')(
     () => true,send,webcrypto,TextEncoder,TextDecoder,btoa,atob);
   return {...functions, failAt(part){failPart=part}, corrupt(){saved.parts[0]=btoa('tampered')}, setRows(rows){inventoryRows=rows}};
 }
@@ -249,11 +249,11 @@ test('lost WebView settings and catalog restore from opted-in Android inventory'
     .replaceAll('export async function','async function')
     .replaceAll("import('./native-photo-port')",'Promise.resolve(nativePort)');
   const data = {folders:[],items:[{key:'saved'}],accounts:[]};
-  let nativeSnapshot={data,etag:'"hn-catalog-saved"'};
+  const lab=catalogLab();
+  await lab.saveNativePhotoCatalog(data,'"hn-catalog-saved"');
   const nativePort = {
-    hasNativePhotoCatalog:async()=>true,
+    ...lab,
     readNativePhotoQuota:async()=>({quota:5*1024**3}),
-    loadNativePhotoCatalog:async()=>nativeSnapshot,
   };
   const restore = new Function('nativePort','window','getRecord',
     'const DEFAULT_BYTES=512*1024*1024;'+code+';return {offlineSettings,loadOfflineCatalogVersion};')(
@@ -262,11 +262,11 @@ test('lost WebView settings and catalog restore from opted-in Android inventory'
   assert.equal((await restore.offlineSettings()).maxBytes,5*1024**3);
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),
     {data,etag:'"hn-catalog-saved"'});
-  nativeSnapshot={data:{...data,nativeCatalogHttpEtag:null},etag:'"hn-catalog-saved"'};
+  await lab.saveNativePhotoCatalog(data,'"hn-catalog-saved"',null);
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),{data,etag:null});
-  nativeSnapshot={data:{...data,nativeCatalogHttpEtag:'W/"hn-catalog-saved"'},etag:'"hn-catalog-saved"'};
+  await lab.saveNativePhotoCatalog(data,'"hn-catalog-saved"','W/"hn-catalog-saved"');
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),{data,etag:'W/"hn-catalog-saved"'});
-  nativeSnapshot={data:{...data,nativeCatalogHttpEtag:'"wrong"'},etag:'"hn-catalog-saved"'};
+  await lab.saveNativePhotoCatalog(data,'"hn-catalog-saved"','"wrong"');
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),{data,etag:null});
 });
 
@@ -308,7 +308,7 @@ function nativeAdmissionLab(lab) {
   .replaceAll("await import('./native-photo-port')",'nativePort');
  const port={...lab,streamingSupported:()=>true};
  let saves=0,record=null;
- const wrapped={...port,saveNativePhotoCatalog:async(data,etag)=>{saves++;return lab.saveNativePhotoCatalog(data,etag);}};
+ const wrapped={...port,saveNativePhotoCatalog:async(data,etag,httpEtag)=>{saves++;return lab.saveNativePhotoCatalog(data,etag,httpEtag);}};
  const funcs=new Function('window','nativePort','serializeOfflineWrite','offlineSettings','setRecord',body+';return {confirmNativeCatalog,recoverProfileInventory};')(
    {HavanaNativePhotos:{}},wrapped,async fn=>fn(),async()=>({enabled:true}),async(_store,value)=>{record=value;});
  return {...funcs,saves:()=>saves,record:()=>record};

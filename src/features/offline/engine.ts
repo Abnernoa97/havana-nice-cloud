@@ -153,12 +153,8 @@ export async function changeOfflineSettings(partial: Partial<OfflineSettings>): 
 export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void, nativeRevision?: string): Promise<void> {
   return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
-  const nativeEtag = nativeRevision ?? etag;
-  if (nativeEtag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
-    // A local revision derived from an authenticated attestation is not an
-    // HTTP ETag. Preserve provenance inside the atomic native snapshot.
-    const nativeSnapshot = nativeEtag === etag ? snapshot : {...snapshot, nativeCatalogHttpEtag:etag??null};
-    const saved = await (await import('./native-photo-port')).saveNativePhotoCatalog(nativeSnapshot, nativeEtag);
+  if ((nativeRevision??etag)?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    const saved = await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot, (nativeRevision??etag)!, nativeRevision ? etag??null : undefined);
     if (!saved) throw Error('native_catalog_unconfirmed');
   }
   // Store the catalog and its version atomically.
@@ -180,16 +176,7 @@ export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
   });
   if (snapshot && Array.isArray(snapshot.data?.items)) return { data: snapshot.data as T, etag: snapshot.etag ?? null };
   if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window)
-    return import('./native-photo-port').then(async port => {
-      const native = await port.loadNativePhotoCatalog<T & {nativeCatalogHttpEtag?:string|null}>();
-      if (!native || !('nativeCatalogHttpEtag' in native.data)) return native;
-      // Only a real received HTTP validator may authorize conditional reads.
-      // Old native snapshots containing a real strong ETag retain their path.
-      const data={...native.data};
-      const httpEtag=data.nativeCatalogHttpEtag===`W/${native.etag}`?data.nativeCatalogHttpEtag:null;
-      delete data.nativeCatalogHttpEtag;
-      return {data,etag:httpEtag};
-    }).catch(() => null);
+    return import('./native-photo-port').then(port => port.loadNativeOfflineCatalogVersion<T>()).catch(() => null);
   return null;
 }
 export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {

@@ -58,9 +58,13 @@ async function catalogMessage(request: Record<string, unknown>, timeout = 5000):
   return null;
 }
 
-export async function saveNativePhotoCatalog(snapshot: unknown, etag: string): Promise<boolean> {
+export async function saveNativePhotoCatalog(snapshot: unknown, etag: string, httpEtag?:string|null): Promise<boolean> {
   if (!bridge() || blocked || !etag.startsWith('"hn-catalog-')) return false;
-  const data = new TextEncoder().encode(JSON.stringify(snapshot));
+  // Preserve HTTP provenance within the same atomic catalog when Android
+  // needs a local revision derived from an authenticated attestation.
+  const nativeSnapshot = httpEtag === undefined || httpEtag === etag ? snapshot :
+    {...(snapshot as Record<string,unknown>),nativeCatalogHttpEtag:httpEtag};
+  const data = new TextEncoder().encode(JSON.stringify(nativeSnapshot));
   const parts = Math.ceil(data.length / 65536);
   if (parts < 1 || parts > 512) return false;
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
@@ -99,6 +103,17 @@ export async function loadNativePhotoCatalog<T>(): Promise<{data:T;etag:string}|
   if (sha !== info.sha) return null;
   try { return {data:JSON.parse(new TextDecoder().decode(bytes)) as T,etag:info.etag}; }
   catch { return null; }
+}
+
+/** Only a real received HTTP validator may authorize conditional reads.
+ * The native reader retains its own strong local revision independently. */
+export async function loadNativeOfflineCatalogVersion<T extends object>(): Promise<{data:T;etag:string|null}|null> {
+  const native=await loadNativePhotoCatalog<T & {nativeCatalogHttpEtag?:string|null}>();
+  if(!native||!('nativeCatalogHttpEtag' in native.data))return native;
+  const data={...native.data};
+  const etag=data.nativeCatalogHttpEtag===`W/${native.etag}`?data.nativeCatalogHttpEtag:null;
+  delete data.nativeCatalogHttpEtag;
+  return {data,etag};
 }
 
 export async function hasNativePhotoCatalog(etag?:string): Promise<boolean> {
