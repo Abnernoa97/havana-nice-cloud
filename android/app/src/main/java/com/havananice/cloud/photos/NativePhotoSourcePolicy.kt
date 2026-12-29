@@ -14,8 +14,9 @@ internal object NativePhotoSourcePolicy {
         val size:Long?=null,val originalSha:String?=null,val thumbnail:Derivative?=null,val display:Derivative?=null,val driveRevision:String?=null)
     data class Expected(val bytes:Long,val sha:String)
     data class GoogleProof(val header:String,val value:String,val limit:Long)
+    data class LegacyGrid(val target:NativePhotoIdentity,val witness:String)
     data class Source(val url:String,val hint:String?=null,val expected:Expected?=null,val fallback:Source?=null,
-        val google:GoogleProof?=null) {
+        val google:GoogleProof?=null,val legacyGrid:LegacyGrid?=null) {
         fun hasProof()=expected!=null||google!=null
         fun acceptsGoogle(actual:String?):Boolean=google?.let{actual==it.value}==true
     }
@@ -52,6 +53,9 @@ internal object NativePhotoSourcePolicy {
         val hint=encode(fields.joinToString(",",prefix="[",postfix="]"))
         return if(hint.length<=8192)hint to Expected(size,sha) else null
     }
+    private fun arrLocator(metadata:Metadata):String =
+        listOf(json(checkNotNull(metadata.remoteId)),json(checkNotNull(metadata.remoteHash)),checkNotNull(metadata.size).toString())
+            .joinToString(",",prefix="[",postfix="]")
     fun resolve(row:NativePhotoPendingPlan.Row,identity:NativePhotoIdentity):Source{
         require(!row.trashed&&(row.mime.startsWith("image/")||
             identity.kind=="thumbnail"&&row.mime.startsWith("video/"))&&identity.valid()&&
@@ -81,7 +85,13 @@ internal object NativePhotoSourcePolicy {
             .addPathSegment(row.key).addPathSegment(kind).addQueryParameter("drimeId",metadata.remoteId)
             .addQueryParameter("drimeHash",metadata.remoteHash).addQueryParameter("drimeSize",metadata.size.toString()).build().toString()
         val small=descriptor(row,metadata,false)
-        val fallback=Source(direct(identity.kind),small?.first,small?.second)
+        // A legacy private original locator can authorize only an independent
+        // grid view. Never turn that witness into an official photo receipt.
+        val grid=if(identity.kind=="thumbnail"&&metadata.thumbnail==null&&row.mime.startsWith("image/"))
+            NativeThumbnailRetentionPolicy.gridIdentity(row)?.let{
+                LegacyGrid(it,encode(arrLocator(metadata)))
+            } else null
+        val fallback=Source(direct(identity.kind),small?.first,small?.second,legacyGrid=grid)
         if(identity.kind=="preview"){
             val hd=descriptor(row,metadata,true)
             if(hd!=null)return Source(direct("display"),hd.first,hd.second,fallback)

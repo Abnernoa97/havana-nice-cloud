@@ -219,7 +219,7 @@ export async function deliverDrimeDirectOriginal(service:DrimeReadService|undefi
 
 /** A legacy item without a stored JPEG may ask the provider for its own thumbnail.
  * No original-size fallback, and provider metadata is checked independently. */
-export async function deliverDrimeDirectThumbnail(service:DrimeReadService|undefined,params:URLSearchParams):Promise<Response>{
+export async function deliverDrimeDirectThumbnail(service:DrimeReadService|undefined,params:URLSearchParams,nativeGrid=false):Promise<Response>{
  const identity=drimeDirectIdentity(params);
  if(!identity)return failure('invalid_drime_source',400);
  if(!service?.resolveOriginal)return failure('drime_source_unavailable',503);
@@ -228,11 +228,20 @@ export async function deliverDrimeDirectThumbnail(service:DrimeReadService|undef
   // Old bridge versions ignore the optional mode and return JSON metadata.
   // Only the combined bridge response has this internal marker. Never retry
   // an error through another route or bypass the exact original checks.
-  if(r.headers.get('x-hn-drime-direct-thumbnail')==='1')return await deliverThumbnailResponse(r);
+  if(r.headers.get('x-hn-drime-direct-thumbnail')==='1'){
+   const response=await deliverThumbnailResponse(r);
+   if(!nativeGrid||response.status!==200)return response;
+   const headers=new Headers(response.headers);
+   // The combined RPC checked the private original locator immediately
+   // before fetching the provider thumbnail. Not a content SHA or HD proof.
+   headers.set('x-hn-drime-native-grid',encodeURIComponent(JSON.stringify([identity.remoteId,identity.remoteHash,identity.size])));
+   return new Response(response.body,{status:response.status,headers});
+  }
   if(r.status===415){await r.body?.cancel().catch(()=>{});return failure('drime_source_type_unsupported',415);}
   if(r.status===429){await r.body?.cancel().catch(()=>{});return throttled(r);}
   const rejected=await upstreamFailure(r,'drime_source_provider_failed');if(rejected)return rejected;
   if(!r.ok){await r.body?.cancel().catch(()=>{});return failure('drime_source_unavailable',502);}
+  if(nativeGrid){await r.body?.cancel().catch(()=>{});return failure('drime_grid_witness_unavailable',412);}
   const m=await r.json() as {name?:unknown;mimeType?:unknown};
   const mimeType=canonicalInlineMime(m.mimeType);
   if(typeof m.name!=='string'||!m.name.length||m.name.length>255||/^HAVANA-DRIME-(?:THUMB|PREVIEW|TEST)-/i.test(m.name))return failure('drime_source_invalid',404);

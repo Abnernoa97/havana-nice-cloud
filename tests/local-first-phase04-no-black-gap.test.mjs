@@ -221,7 +221,7 @@ console.log('PASS local preview recovery and bounded authenticated Drime fallbac
 // controlled existing writer. No IndexedDB, provider, or real cache activity.
 {
  const source=readFileSync('src/features/offline/thumbnail-retention-queue.ts','utf8');
- const js=stripTypeScriptTypes(source.replace(/export (function|const|type) /g,'$1 '),{mode:'strip'});
+ const js=stripTypeScriptTypes(source.replace(/export (async function|function|const|type) /g,'$1 '),{mode:'strip'});
  const factory=new Function('setTimeout','clearTimeout','performance',js+';return createThumbnailRetentionQueue;');
  const settle=async()=>{for(let i=0;i<12;i++)await Promise.resolve();};
  function fixture(fails,gate=Promise.resolve()){

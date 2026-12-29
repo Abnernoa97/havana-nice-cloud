@@ -69,6 +69,11 @@ internal object NativePhotoQueue {
                     NativePhotoTransfer.Outcome.READY,NativePhotoTransfer.Outcome.STORED->{
                         progress=progress.copy(confirmed=progress.confirmed+1);failures=0
                     }
+                    NativePhotoTransfer.Outcome.GRID_READY,NativePhotoTransfer.Outcome.GRID_STORED,
+                    NativePhotoTransfer.Outcome.GRID_UNAVAILABLE->{
+                        // Useful display view only: the official photo remains pending.
+                        progress=progress.copy(unverified=progress.unverified+1);failures=0
+                    }
                     NativePhotoTransfer.Outcome.MISSING->{
                         progress=progress.copy(missing=progress.missing+1);failures++
                     }
@@ -77,7 +82,8 @@ internal object NativePhotoQueue {
                         // A missing local proof costs no remote request. A failed
                         // remote attestation, however, is a reason to throttle.
                         val row=checkNotNull(plan.rows[identity.mediaKey])
-                        if(NativePhotoSourcePolicy.resolve(row,identity).hasProof())failures++
+                        val source=NativePhotoSourcePolicy.resolve(row,identity)
+                        if(source.hasProof()||source.legacyGrid!=null)failures++
                     }
                     else->{state="paused";reason=outcome.name.lowercase();break}
                 }

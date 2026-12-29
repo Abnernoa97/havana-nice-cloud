@@ -4,6 +4,7 @@ import android.content.Context
 import java.io.File
 import java.io.FileOutputStream
 import java.io.InputStream
+import java.io.ByteArrayInputStream
 import java.security.MessageDigest
 import java.util.UUID
 import okhttp3.Call
@@ -30,7 +31,7 @@ internal class NativePhotoTransfer(context:Context) {
     private val store=NativePhotoStore.get(app)
     private val network=NativeOfflineNetwork(app)
     private val root=File(app.filesDir,"hn_native_photo_stage_v1")
-    enum class Outcome { READY, STORED, PAUSED, UNAUTHORIZED, LIMITED, MISSING, CAPACITY, UNVERIFIED_SOURCE, FAILED }
+    enum class Outcome { READY, STORED, GRID_READY, GRID_STORED, GRID_UNAVAILABLE, PAUSED, UNAUTHORIZED, LIMITED, MISSING, CAPACITY, UNVERIFIED_SOURCE, FAILED }
     private class Paused:IllegalStateException()
     private class Capacity:IllegalStateException()
 
@@ -49,6 +50,7 @@ internal class NativePhotoTransfer(context:Context) {
             val source=NativePhotoSourcePolicy.resolve(row,identity)
             if(store.openVerified(identity)?.use { true }==true) return Outcome.READY
             if(!plan.isPending(identity))return Outcome.MISSING
+            source.legacyGrid?.let { return copyLegacyGrid(source,row,identity,it,wifiOnly,cancellation,auth,::authorized) }
             if(!source.hasProof())return Outcome.UNVERIFIED_SOURCE
             fun persist(input:InputStream,mime:String,budget:Long,declared:Long,expected:NativePhotoSourcePolicy.Expected?):Outcome {
                 if(!NativePhotoFiles.validMetadata(mime,budget,"0".repeat(64))||
@@ -70,6 +72,9 @@ internal class NativePhotoTransfer(context:Context) {
                     return when {
                         saved->Outcome.STORED
                         !authorized()->Outcome.PAUSED
+                        // A thumbnail retained by the gallery while this call
+                        // was streaming is already a physically verified copy.
+                        store.openVerified(identity)?.use { true }==true->Outcome.READY
                         capacityDenied->Outcome.CAPACITY
                         else->Outcome.FAILED
                     }
@@ -118,6 +123,7 @@ internal class NativePhotoTransfer(context:Context) {
                         val mime=response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
                             ?:return Outcome.FAILED
                         val body=response.body?:return Outcome.FAILED
+                        if(store.openVerified(identity)?.use { true }==true)return Outcome.READY
                         val declared=body.contentLength()
                         val limit=candidate.google?.limit ?: NativePhotoFiles.MAX_IMAGE_BYTES
                         val budget=candidate.expected?.bytes ?: if(declared>=0)declared else limit
@@ -131,6 +137,66 @@ internal class NativePhotoTransfer(context:Context) {
         } catch(_:Paused){Outcome.PAUSED}
         catch(_:Capacity){Outcome.CAPACITY}
         catch(_:Exception){if(authorized())Outcome.FAILED else Outcome.PAUSED}
+    }
+
+    /** Provider legacy thumbnail is a display-only grid derivative. Strict
+     * bounded JPEG; no original/preview fallback, no unverified official row. */
+    private fun copyLegacyGrid(source:NativePhotoSourcePolicy.Source,row:NativePhotoPendingPlan.Row,
+                               original:NativePhotoIdentity,grid:NativePhotoSourcePolicy.LegacyGrid,
+                               wifiOnly:Boolean,cancellation:NativePhotoCancellation,auth:NativePhotoRunSession,
+                               authorized:()->Boolean):Outcome {
+        if(!authorized())return Outcome.PAUSED
+        if(store.openVerified(grid.target)?.use{true}==true)return Outcome.GRID_READY
+        val request=network.request(source.url,auth.cookie).header("x-hn-offline-sync","1")
+            .header("x-hn-drime-native-grid","1").build()
+        val call=network.client(40,wifiOnly).newCall(request)
+        if(!cancellation.attach(call))return Outcome.PAUSED
+        try {
+            return call.execute().use { response ->
+                if(!authorized())return Outcome.PAUSED
+                when(response.code){
+                    401,403->return Outcome.UNAUTHORIZED
+                    429,503->return Outcome.LIMITED
+                    404,410,415->return Outcome.GRID_UNAVAILABLE
+                    412->return Outcome.UNVERIFIED_SOURCE
+                    200->Unit
+                    else->return Outcome.FAILED
+                }
+                if(response.header("x-hn-drime-native-grid")!=grid.witness||
+                    response.header("x-hn-thumbnail-cache")!="DRIME")return Outcome.UNVERIFIED_SOURCE
+                if(store.openVerified(grid.target)?.use{true}==true)return Outcome.GRID_READY
+                if(response.header("Content-Encoding")?.lowercase()?.let{it!="identity"}==true)return Outcome.FAILED
+                val body=response.body?:return Outcome.FAILED
+                val length=body.contentLength()
+                // Other raster formats or larger provider images remain
+                // pending until a bounded native conversion is validated.
+                if(response.header("Content-Type")!="image/jpeg"||length !in 4L..NativeThumbnailRetentionPolicy.MAX.toLong())
+                    return Outcome.GRID_UNAVAILABLE
+                val jpeg=ByteArray(length.toInt())
+                val input=body.byteStream()
+                var offset=0
+                while(offset<jpeg.size){
+                    if(!authorized())return Outcome.PAUSED
+                    val read=input.read(jpeg,offset,minOf(32768,jpeg.size-offset))
+                    if(read<=0)return Outcome.FAILED
+                    offset+=read
+                }
+                if(input.read()!=-1||!authorized())return Outcome.PAUSED
+                val accepted=NativeThumbnailRetentionPolicy.admit(row,original,"grid",
+                    NativeThumbnailRetentionPolicy.gridProof(row),jpeg)?:return Outcome.GRID_UNAVAILABLE
+                if(accepted.identity!=grid.target||!NativeThumbnailRetentionPolicy.jpegBounds(jpeg))return Outcome.GRID_UNAVAILABLE
+                var capacity=false
+                val saved=ByteArrayInputStream(jpeg).use{store.importVerified(grid.target,"image/jpeg",length,
+                    accepted.sha,it,stillAuthorized=authorized,onCapacityDenied={capacity=true})}
+                when {
+                    saved->Outcome.GRID_STORED
+                    !authorized()->Outcome.PAUSED
+                    store.openVerified(grid.target)?.use{true}==true->Outcome.GRID_READY
+                    capacity->Outcome.CAPACITY
+                    else->Outcome.FAILED
+                }
+            }
+        } finally { cancellation.detach(call) }
     }
 
     internal data class Receipt(val bytes:Long,val sha:String)

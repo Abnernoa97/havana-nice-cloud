@@ -595,7 +595,8 @@ test('candidate retention has exclusive local writer admission and never falls b
  assert.match(branch,/retainNativeThumbnail/);
  assert.doesNotMatch(branch,/saveNewNativePhoto|caches\.|loadOfflineCatalogVersion|loadNativePhotoInventory|fetch\(/);
  assert.match(controller,/retentionActive \|\| old!=null/);
- assert.match(controller,/beginRetention\(\)[\s\S]*?active\?\.done/);
+ assert.match(controller,/beginRetention\(\)[\s\S]*?run.done.count!=0L&&!run.handoffComplete/);
+ assert.match(controller,/clearStaging\(app\)\)\s*session.handoffComplete=true/);
  assert.match(bridge,/NativePhotoQueueController.beginRetention\(\)/);
  assert.match(bridge,/finally \{ NativePhotoQueueController.endRetention\(\) \}/);
  assert.match(native,/cachedCatalog!=catalog/);

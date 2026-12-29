@@ -22,10 +22,15 @@ async function admitDrimeDelivery(env: Env, kind: 'thumbnail'|'media', read: () 
 
 /** Authenticated derivative: edge cache first; provider on miss, without SQL. */
 async function directDrimeDerivative(request:Request,url:URL,mediaKey:string,env:Env,ctx:ExecutionContext,display=false):Promise<Response|null>{
+ const nativeGrid=request.headers.get('x-hn-drime-native-grid')==='1';
  const identity=drimeDirectIdentity(url.searchParams);
- if(!identity)return ['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))?json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}}):null;
+ if(!identity)return nativeGrid||['drimeId','drimeHash','drimeSize'].some(k=>url.searchParams.has(k))?json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}}):null;
  const media=directDrimeDerivativeReceipt(request,url,mediaKey,identity,display);
  if(media===false)return json({error:'invalid_drime_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+ if(nativeGrid){
+  if(display||!url.pathname.endsWith('/thumbnail')||media)return json({error:'invalid_drime_grid_source'},{status:400,headers:{'cache-control':'private, no-store'}});
+  return admitDrimeDelivery(env,'thumbnail',()=>deliverDrimeDirectThumbnail(env.DRIME_STORAGE,url.searchParams,true));
+ }
  if(media){
   return deliverDrimeEdgeThumbnail(caches.default,url.origin,media,async()=>{
    const admission=env.GOOGLE_ACCOUNTS.getByName('drime-read-admission');

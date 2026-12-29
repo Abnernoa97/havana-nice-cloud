@@ -87,3 +87,20 @@ test('native photo run uses an independent, cancellable device exchange without 
  assert.match(device,/createSessionCookie/);
  assert.doesNotMatch(device,/getStore\(|recordLoginFailure|clearLoginFailures/);
 });
+
+test('legacy Drime grid is a distinct physical view and cannot complete the official photo plan',()=>{
+ const src=read(root+'NativePhotoSourcePolicy.kt'),transfer=read(root+'NativePhotoTransfer.kt');
+ const queue=read(root+'NativePhotoQueue.kt'),retention=read(root+'NativeThumbnailRetention.kt');
+ assert.match(src,/identity.kind=="thumbnail"&&metadata.thumbnail==null/);
+ assert.match(src,/NativeThumbnailRetentionPolicy.gridIdentity\(row\)/);
+ assert.match(src,/fun hasProof\(\)=expected!=null\|\|google!=null/);
+ const legacy=transfer.slice(transfer.indexOf('private fun copyLegacyGrid'),transfer.indexOf('internal data class Receipt'));
+ assert.match(legacy,/store.openVerified\(grid.target\)/);
+ assert.match(legacy,/response.header\("x-hn-drime-native-grid"\)!=grid.witness/);
+ assert.match(legacy,/length !in 4L..NativeThumbnailRetentionPolicy.MAX.toLong\(\)/);
+ assert.match(legacy,/store.importVerified\(grid.target/);
+ assert.doesNotMatch(legacy,/store.importVerified\(original|\/content|\/preview/);
+ assert.match(queue,/Outcome.GRID_UNAVAILABLE->\{[\s\S]*?unverified=progress.unverified\+1/);
+ assert.match(retention,/grid-v1","thumbnail"/);
+ assert.match(transfer,/store.openVerified\(identity\)\?\.use \{ true \}==true->Outcome.READY/);
+});

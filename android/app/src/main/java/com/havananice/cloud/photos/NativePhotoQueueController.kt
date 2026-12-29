@@ -21,13 +21,17 @@ internal object NativePhotoQueueController {
         val done=CountDownLatch(1)
         @Volatile var progress=NativePhotoQueue.Progress(0,0,0,0,0)
         @Volatile var result:NativePhotoQueue.Result?=null
+        @Volatile var handoffComplete=false
     }
     private var active:Session?=null
     private var retentionActive=false
 
-    // No monitor is held during disk IO; pause/status remain responsive.
+    // Handoff exclusively owns staging/repair cleanup. Afterwards both flows
+    // use the same synchronized NativePhotoStore commit; no competing writer.
     @Synchronized fun beginRetention():Boolean {
-        if(!NativePhotoQueueFeature.ENABLED || retentionActive || active?.done?.count?.let{it!=0L}==true)return false
+        val run=active
+        if(!NativePhotoQueueFeature.ENABLED || retentionActive ||
+            run!=null&&run.done.count!=0L&&!run.handoffComplete)return false
         retentionActive=true
         return true
     }
@@ -62,6 +66,7 @@ internal object NativePhotoQueueController {
                 NativePhotoRepairScheduler.cancel(app)
                 store.pauseRepairs()
                 check(NativePhotoChunkTransfer.clearStaging(app))
+                session.handoffComplete=true
                 session.result=NativePhotoQueue.run(app,expected,wifiOnly,session.stop,auth,current) { session.progress=it }
             } catch(_:Exception) {
                 session.result=NativePhotoQueue.Result("paused",session.progress,"handoff_unconfirmed")

@@ -41,4 +41,18 @@ class NativeThumbnailRetentionTest {
         assertNull(NativeThumbnailRetentionPolicy.admit(google,gid,"drime",null,jpeg))
         assertNull(NativeThumbnailRetentionPolicy.admit(google,gid,"google",proof,ByteArray(131073)))
     }
+    @Test fun legacyPrivateLocatorAllowsOnlySeparateGridNeverAnOfficialOrPreviewProof() {
+        val legacy=row.copy(mime="image/jpeg",source=row.source.copy(thumbnail=null))
+        val source=NativePhotoSourcePolicy.resolve(legacy,id)
+        assertFalse(source.hasProof())
+        val grid=source.legacyGrid!!
+        assertEquals(NativeThumbnailRetentionPolicy.gridIdentity(legacy),grid.target)
+        assertEquals("grid-v1",grid.target.revision)
+        assertNotEquals(id,grid.target)
+        assertEquals("%5B%2242%22%2C%22hash_42%22%2C1234%5D",grid.witness)
+        assertTrue(source.url.contains("/thumbnail"))
+        assertNull(NativePhotoSourcePolicy.resolve(legacy,id.copy(kind="preview")).legacyGrid)
+        assertNull(NativePhotoSourcePolicy.resolve(legacy.copy(source=legacy.source.copy(remoteHash=null)),id).legacyGrid)
+        assertNull(NativePhotoSourcePolicy.resolve(row.copy(mime="image/jpeg"),id).legacyGrid)
+    }
 }

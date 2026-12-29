@@ -88,7 +88,7 @@ const expected={
   'worker/google/sync-store.ts':'901074f0d149cb1bb3e35f6d3ff58805aa7aca3b',
   'worker/google/upload-routes.ts':'043aec2e43d3ac65098daddacb3b5039c3f96f7c',
   'worker/http/usage-routes.ts':'3305a307ce31358f6a64b1e0ea5c5d103c0cdd03',
-  'worker/media/delivery-routes.ts':'1814a2ed8a549c51dc18ee7514743faca666e6de',
+  'worker/media/delivery-routes.ts':'242dacb9a8c390964e4adfee55bff1c8ffe01b6c',
   'worker/opfs/routes.ts':'6ee98b85c7a9c8cbb13250917e9c08fb15e9d77e',
   'worker/opfs/store.ts':'aa1ace4b4866b4b3a5d44c03576f7e76001ae639',
   'worker/storage/gallery-core.ts':'6956d947af10181f8a0a131055c657404b03777c',
@@ -187,17 +187,17 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPendingPlanTest.kt": "552879bbaeff2c659d291185ab5e644dc6b1fdf6",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "4798a78a55a0c74d3d287ed39071cca68cd6144c",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSourcePolicy.kt": "db626d9ed9d163a52b791d3cd41ecb4d26b3d8b3",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoTransfer.kt": "e95f9d0a52942605b2cc604b78a4fcac7f8c2ba2",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSourcePolicy.kt": "f9c794778e78fdfc301d11bd3cd3f637d038b033",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoTransfer.kt": "f8f26481be27bf1fe7587db9f44d31d1faac83ad",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoTransferTest.kt": "878bb4d495ed594f69fc8ba894397c475f7a256c",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueue.kt": "885ef60907fa8ac1724914efb9e35f43cb87a644",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueue.kt": "192bc9a0de8ce6a14cbcbc5b24637b6346c6333b",
   // SN-04E2: run-scoped native credential exchange; no production activation.
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt": "ab704adef6b53aab19159c10b51eb9c6ccd17193",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoRunSessionTest.kt": "19c58d23a22e9c8dd3fb50e0d86fe68577b3a9f7",
   // SN-04E3: bounded native thumbnail intake; queue still disabled.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeThumbnailRetention.kt": "89b183735f4fccfccf0e1ba721ad376444ee8917",
-  "android/app/src/test/java/com/havananice/cloud/NativeThumbnailRetentionTest.kt": "154d56058dffd313c017ad34e81167c8b30b16a7",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt": "58fae64ed266e4171f6f67f4723d4d84879c55c7",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeThumbnailRetention.kt": "c8aa0e65d67d36d68f5a056f9e578a955c8dba0b",
+  "android/app/src/test/java/com/havananice/cloud/NativeThumbnailRetentionTest.kt": "c131f9793141dd7a26d19aa9468e7248d28a0ca4",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt": "408674ac3d78169695575d7d1370388eb5c73369",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "e057562ee90091cb064e187fba7f4ff934a38c8d",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "6dead0d2ebe75a896b6ff4cd5ea478903cade488",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "eb9cbcacb21c6a40ad4626e9441a6dde8bed167a",
@@ -294,6 +294,8 @@ const expected={
 // 2026-12-26 DR-R05: authenticated Drime originals/thumbnail receipt route only.
 // Exact Worker blob reviewed against the preceding protected release; all other pins remain unchanged.
 const approvedWorkerBlob='3a1a67b9060caa3a9b5827e39bb4a4791b2b8d6e';
+// SN-04E4: candidate-only legacy display witness, no change to default reads.
+assert.equal(execFileSync('git',['hash-object','--','integrations/drime/delivery.ts'],{cwd:root,encoding:'utf8'}).trim(),'5c102c85dac0c2c44f7b317ae439666c43c209ca');
 const paths=Object.keys(expected);
 const getTracked = () => execFileSync('git',
   ['ls-files','--','android','worker','public','wrangler.jsonc','package.json','vite.config.ts'],

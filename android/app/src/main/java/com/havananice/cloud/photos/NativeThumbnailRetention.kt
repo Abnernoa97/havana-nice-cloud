@@ -8,7 +8,7 @@ import java.io.ByteArrayInputStream
 /** A narrow intake of already displayed JPEGs. No URL, network request, full
  * image or general import admission. The Android catalog determines identity. */
 internal object NativeThumbnailRetentionPolicy {
-    private const val MAX=131072
+    const val MAX=131072
     private const val MAX_SAFE=9_007_199_254_740_991L
     data class Accepted(val identity:NativePhotoIdentity,val sha:String)
     private fun q(s:String):String {
@@ -30,6 +30,16 @@ internal object NativeThumbnailRetentionPolicy {
         val version=arr(q(checkNotNull(row.accountId)),q(remote),q(hash),bytes.toString(),q(row.mime),q(row.revision),q(original))
         return arr(q("grid-preview:"+row.key),q(version))
     }
+    fun gridIdentity(row:NativePhotoPendingPlan.Row):NativePhotoIdentity? {
+        val proof=gridProof(row)?:return null
+        return NativePhotoIdentity(checkNotNull(row.accountId),
+            "grid-preview:"+NativePhotoFiles.sha256(proof.toByteArray(Charsets.UTF_8)),"grid-v1","thumbnail")
+    }
+    fun jpegBounds(body:ByteArray):Boolean {
+        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
+        BitmapFactory.decodeByteArray(body,0,body.size,bounds)
+        return bounds.outMimeType=="image/jpeg"&&bounds.outWidth in 1..4096&&bounds.outHeight in 1..4096
+    }
     fun admit(row:NativePhotoPendingPlan.Row,sourceIdentity:NativePhotoIdentity,mode:String,proof:String?,
               body:ByteArray):Accepted? = runCatching {
         if(row.trashed||!sourceIdentity.valid()||sourceIdentity.kind!="thumbnail"||
@@ -42,8 +52,7 @@ internal object NativeThumbnailRetentionPolicy {
             "grid" -> {
                 val expected=gridProof(row)?:return null
                 if(proof!=expected)return null
-                val key="grid-preview:"+NativePhotoFiles.sha256(expected.toByteArray(Charsets.UTF_8))
-                Accepted(NativePhotoIdentity(sourceIdentity.accountId,key,"grid-v1","thumbnail"),sha)
+                Accepted(gridIdentity(row)?:return null,sha)
             }
             "drime" -> {
                 if(row.source.provider!="drime"||proof!=null)return null
@@ -93,10 +102,7 @@ internal class NativeThumbnailRetention {
         val row=rows[identity.mediaKey]?:return reply("denied")
         val body=runCatching{Base64.decode(wire,Base64.NO_WRAP)}.getOrNull()?:return reply("denied")
         if(body.size!=size)return reply("denied")
-        val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
-        BitmapFactory.decodeByteArray(body,0,body.size,bounds)
-        if(bounds.outMimeType!="image/jpeg"||bounds.outWidth !in 1..4096||
-            bounds.outHeight !in 1..4096)return reply("denied")
+        if(!NativeThumbnailRetentionPolicy.jpegBounds(body))return reply("denied")
         val accepted=NativeThumbnailRetentionPolicy.admit(row,identity,request.optString("mode"),
             request.optString("proof").takeIf{it.isNotEmpty()},body)?:return reply("denied")
         if(!current())return reply("retry")
