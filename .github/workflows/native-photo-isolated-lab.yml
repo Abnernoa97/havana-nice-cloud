@@ -1,0 +1,87 @@
+name: HAVANA CLOUD · Native photo isolated emulator (NO DEPLOY)
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'tests/fixtures/native-photo-lab/**'
+      - '.github/workflows/native-photo-isolated-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-photo-isolated-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-lab:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'sn-03a/native-catalog-authority'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare isolated source archive (no production application or Internet)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$RUNNER_TEMP/native-photo-lab"
+          mkdir -p "$LAB"
+          git rev-parse HEAD
+          git archive HEAD | tar -x -C "$LAB"
+          python3 "$LAB/tests/fixtures/native-photo-lab/prepare.py" "$LAB"
+          git diff --exit-code
+          echo "SN_LAB=$LAB" >> "$GITHUB_ENV"
+      - name: Compile active flag using disposable debug key (no APK artifact)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SN_LAB/android"
+          env -u HNC_SIGNING_KEYSTORE HNC_APK_VARIANT=debug bash build-media3-apk.sh
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
+          APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          "$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.havananice.cloud.snlab'"
+          "$SDK/build-tools/35.0.0/aapt" dump permissions "$APK" > "$RUNNER_TEMP/snlab-permissions.txt"
+          if grep -q android.permission.INTERNET "$RUNNER_TEMP/snlab-permissions.txt"; then
+            echo "::error::Network permission in disconnected lab"; exit 1
+          fi
+          echo "SN_LAB_SDK=$SDK" >> "$GITHUB_ENV"
+          echo "SN_LAB_APK=$APK" >> "$GITHUB_ENV"
+      - name: Boot disposable Android emulator and verify offline persistence across process death
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$SN_LAB_SDK"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          ADB="$SDK/platform-tools/adb"
+          PKG=com.havananice.cloud.snlab
+          RUNNER="$PKG/com.havananice.cloud.NativePhotoLabInstrumentation"
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "emulator" "system-images;android-35;google_apis;x86_64"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force --name snlab --package "system-images;android-35;google_apis;x86_64"
+          "$SDK/emulator/emulator" -avd snlab -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect > "$RUNNER_TEMP/snlab-emulator.log" 2>&1 &
+          EMU=$!
+          trap '"$ADB" emu kill || true; kill "$EMU" 2>/dev/null || true' EXIT
+          timeout 480 "$ADB" wait-for-device
+          for i in $(seq 1 180); do
+            if [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            sleep 2
+          done
+          [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          "$ADB" shell svc wifi disable
+          "$ADB" shell svc data disable
+          "$ADB" install "$SN_LAB_APK"
+          for phase in seed reopen; do
+            timeout 180 "$ADB" shell am instrument -w -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
+            grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
+            grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
+            ! grep -q SN04E4B_LAB_FAIL "$RUNNER_TEMP/snlab-$phase.log"
+            "$ADB" shell am force-stop "$PKG"
+          done
+          "$ADB" uninstall "$PKG"
+          echo "SN04E4B: native lab, synthetic storage only, no production credentials, no data from cloud"

@@ -1,0 +1,167 @@
+package com.havananice.cloud
+
+import android.Manifest
+import android.app.Activity
+import android.app.Instrumentation
+import android.content.Context
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.os.Bundle
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.UUID
+
+/** Copied ONLY into the disposable lab archive. No real accounts, credentials,
+ * media files, WebView app or network. The same private SQLite/files are used
+ * across two Android process invocations on the emulator. */
+class NativePhotoLabInstrumentation : Instrumentation() {
+    private var phase=""
+    override fun onCreate(arguments:Bundle?) {
+        super.onCreate(arguments)
+        phase=arguments?.getString("phase").orEmpty()
+        start()
+    }
+    override fun onStart() {
+        try {
+            val app=targetContext.applicationContext
+            check(app.packageName=="com.havananice.cloud.snlab")
+            check(AppConfig.BASE_URL=="https://native-photo-lab.invalid")
+            check(app.checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_DENIED)
+            check(NativePhotoQueueFeature.ENABLED)
+            when(phase){
+                "seed" -> seed(app)
+                "reopen" -> reopen(app)
+                else -> error("unknown phase")
+            }
+            finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n")})
+        } catch(error:Throwable) {
+            finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream","SN04E4B_LAB_FAIL:$phase\n"+error.stackTraceToString())})
+        }
+    }
+    private val official=NativePhotoIdentity("drime:primary","drime:1","r1","thumbnail")
+    private val legacy=NativePhotoIdentity("drime:primary","drime:3","r1","thumbnail")
+    private val cover=NativePhotoIdentity("drime:primary","drime:5","r1","thumbnail")
+    private val quota=2L*1024*1024*1024
+
+    private fun jpeg():ByteArray {
+        val bitmap=Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888)
+        try {
+            bitmap.eraseColor(android.graphics.Color.BLUE)
+            return ByteArrayOutputStream().use{
+                check(bitmap.compress(Bitmap.CompressFormat.JPEG,90,it))
+                it.toByteArray()
+            }
+        } finally { bitmap.recycle() }
+    }
+    private fun row(id:NativePhotoIdentity,mime:String,body:ByteArray?,derivative:String?):JSONObject =
+        JSONObject().put("accountId",id.accountId).put("key",id.mediaKey).put("uploadedAt",id.revision)
+            .put("mimeType",mime).put("storageProvider","drime").put("remoteId",id.mediaKey.substringAfter(':'))
+            .put("remoteHash","original_"+id.mediaKey.substringAfter(':')).put("size",1000).apply {
+                if(body!=null&&derivative!=null)put("drimeThumbnail",JSONObject().put("remoteId",derivative)
+                    .put("remoteHash","small_"+derivative).put("size",body.size).put("sha256",NativePhotoFiles.sha256(body)))
+            }
+    private fun request(id:NativePhotoIdentity,mode:String,body:ByteArray,proof:String?=null)=
+        JSONObject().put("accountId",id.accountId).put("key",id.mediaKey).put("revision",id.revision)
+            .put("mode",mode).put("mime","image/jpeg").put("bytes",body.size)
+            .put("data",android.util.Base64.encodeToString(body,android.util.Base64.NO_WRAP)).apply{
+                if(proof!=null)put("proof",proof)
+            }
+    private fun count(store:NativePhotoStore):Int {
+        val page=store.verifiedPhotoPage("",32)
+        check(page.done)
+        return page.rows.size
+    }
+
+    private fun seed(app:Context) {
+        val store=NativePhotoStore.get(app)
+        check(store.photoUsage().used==0L&&count(store)==0)
+        NativeOfflinePreferences.initialize(app,null){NativeOfflinePreferences.State(true,false,quota,null)}
+        check(store.setPhotoQuota(quota)==quota)
+        val jpeg=jpeg()
+        val rows=JSONArray().put(row(official,"image/jpeg",jpeg,"2"))
+            .put(row(legacy,"image/jpeg",null,null)).put(row(cover,"video/mp4",jpeg,"6"))
+        val catalogBytes=JSONObject().put("accounts",JSONArray().put(JSONObject().put("id","drime:primary")))
+            .put("folders",JSONArray()).put("items",rows)
+            .put("catalogIntegrity",JSONObject().put("revision","lab").put("consistent",true)
+                .put("accounts",1).put("folders",0).put("items",3)).toString().toByteArray(Charsets.UTF_8)
+        check(store.savePhotoCatalog(listOf(catalogBytes),"\"hn-catalog-lab\"",NativePhotoFiles.sha256(catalogBytes)))
+        val catalog=checkNotNull(store.photoCatalog())
+        val parsed=NativePhotoPlanner.catalogRows(store,catalog){true}
+        val gridRow=parsed.single{it.key==legacy.mediaKey}
+        val grid=checkNotNull(NativeThumbnailRetentionPolicy.gridIdentity(gridRow))
+        val proof=checkNotNull(NativeThumbnailRetentionPolicy.gridProof(gridRow))
+        val owner=NativeThumbnailRetention()
+        val ticket=UUID.randomUUID().toString()
+        check(NativePhotoQueueController.beginRetention())
+        try {
+            check(!NativePhotoQueueController.beginRetention())
+            check(!NativePhotoQueueController.start(app,"lab",ticket,catalog,false){true})
+            fun accept(id:NativePhotoIdentity,mode:String,body:ByteArray,proof:String?=null,current:Boolean=true)=
+                owner.accept(store,catalog,request(id,mode,body,proof),{current},{current}).getString("state")
+            check(accept(official,"drime",jpeg)=="stored")
+            check(accept(official,"drime",jpeg)=="present")
+            check(accept(legacy,"grid",jpeg,proof)=="stored")
+            check(accept(cover,"drime",jpeg)=="stored")
+            check(accept(official.copy(revision="wrong"),"drime",jpeg)=="denied")
+            check(accept(official,"drime",jpeg,current=false)=="retry")
+            check(count(store)==3&&store.openVerified(grid)?.use{true}==true)
+        } finally { NativePhotoQueueController.endRetention() }
+        // Same native staging+transaction path as the transfer, using only JPEG
+        // generated in this test. An interrupted or revoked write cannot commit.
+        val temp=File.createTempFile("snlab",".tmp",app.cacheDir)
+        try {
+            val expected=NativePhotoSourcePolicy.Expected(jpeg.size.toLong(),NativePhotoFiles.sha256(jpeg))
+            val receipt=NativePhotoTransfer.stage(temp,ByteArrayInputStream(jpeg),expected.bytes,expected.bytes,
+                "image/jpeg",expected,{true},{true})
+            check(temp.inputStream().use{store.importVerified(official.copy(kind="preview"),"image/jpeg",receipt.bytes,receipt.sha,it)})
+            check(!ByteArrayInputStream(jpeg).use{store.importVerified(legacy.copy(kind="preview"),"image/jpeg",expected.bytes,expected.sha,it,stillAuthorized={false})})
+        } finally { temp.delete() }
+        check(count(store)==4)
+        val plan=NativePhotoPlanner.plan(store,catalog){true}
+        check(plan.photos==2&&plan.thumbnailsReady==1&&plan.previewsReady==1&&plan.pending.size==2)
+        check(plan.pending.all{it.mediaKey==legacy.mediaKey})
+        // Flag-on controller admission is exercised; missing grant/credential
+        // and disabled network must pause, never contact any backend.
+        NativeDeviceCredential.revoke(app)
+        NativeOfflineAccess.revoke(app)
+        check(NativePhotoQueueController.start(app,"lab",ticket,catalog,false){true})
+        check(NativePhotoQueueController.pause("lab",ticket))
+        check(NativePhotoQueueController.cancelAndAwait())
+        check(NativePhotoQueueController.status("lab",ticket)?.getString("state")=="paused")
+        check(count(store)==4)
+        NativePhotoSyncJournal.start(app,catalog,"native-photo-queue:lab-before-stop")
+        // Intentionally persist a running ledger; the next phase executes in
+        // a new process after adb force-stop, and must reconstruct from disk.
+    }
+
+    private fun reopen(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        check(NativeOfflinePreferences.read(app)?.maxBytes==quota)
+        check(store.photoUsage().used>0&&store.photoUsage().reserved==0L)
+        check(count(store)==4)
+        val gridRow=NativePhotoPlanner.catalogRows(store,catalog){true}.single{it.key==legacy.mediaKey}
+        val grid=checkNotNull(NativeThumbnailRetentionPolicy.gridIdentity(gridRow))
+        for(id in listOf(official,official.copy(kind="preview"),grid,cover))
+            check(store.openVerified(id)?.use{it.read()>=0}==true)
+        val journal=checkNotNull(NativePhotoSyncJournal.read(app))
+        check(journal.status(catalog,"native-photo-queue:lab-after-stop")=="interrupted")
+        val plan=NativePhotoPlanner.plan(store,catalog){true}
+        check(plan.photos==2&&plan.thumbnailsReady==1&&plan.previewsReady==1&&plan.pending.size==2)
+        val (run,resumed)=NativePhotoSyncJournal.start(app,catalog,"native-photo-queue:lab-after-stop")
+        check(resumed)
+        check(NativePhotoSyncJournal.finish(app,run.id,run.owner,"partial",catalog).state=="partial")
+        check(store.photoUsage().used>0&&count(store)==4)
+        // Explicit local clear in the isolated package only.
+        NativeOfflinePreferences.onClear(app,true)
+        NativePhotoSyncJournal.clear(app)
+        NativeOfflineAccess.revoke(app)
+        check(store.clearPilot())
+        check(store.photoUsage().used==0L&&store.photoUsage().reserved==0L&&count(store)==0)
+        check(store.photoCatalog()==null&&NativePhotoSyncJournal.read(app)==null)
+        check(NativeOfflinePreferences.read(app)?.enabled==true)
+    }
+}
