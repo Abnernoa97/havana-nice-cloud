@@ -147,6 +147,25 @@ export async function runPhotoSync(
         if (!controller.signal.aborted) throw Error('El catálogo cambió antes de sincronizar. Tus fotos preparadas se conservan.');
         return;
       }
+      if(window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true){
+        phase='cola Android';
+        const snapshot=context.liveCatalogRef.current?.data as (OfflineSnapshot & {catalogIntegrity?:{revision?:string}})|undefined;
+        if(!snapshot||snapshot.items!==liveItems||!isCurrentSyncCatalog())throw Error('native_queue_revision_unconfirmed');
+        const settings=await offlineSettings();
+        if(!settings.enabled)throw Error('Activa primero la biblioteca sin conexión');
+        await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
+        if(!isCurrentSyncCatalog())return;
+        const result=await (await import('./native-photo-queue-port')).runNativePhotoQueue(
+          snapshot.catalogIntegrity?.revision??'',automatic,controller.signal,isCurrentSyncCatalog,p=>{
+            setOfflineSyncDetail(previous=>previous?{...previous,kind:'Preparando copias Android',done:p.confirmed,total:p.total,
+              errorCount:p.missing+p.unverified}:previous);
+          });
+        setOfflineNote(result.state==='complete'?'Biblioteca local verificada.':
+          result.reason==='capacity'?'Se alcanzó el límite offline configurado.':
+          'Sincronización Android parcial o pausada. Las copias preparadas se conservan.');
+        if(isCurrentSyncCatalog()&&result.state==='complete')await syncVideoCopies?.(controller.signal);
+        return; // No fallback to runOfflinePhotoSync or WebView pruning.
+      }
       phase = 'inventario y preparación local';
       let verifiedPreflight: {
         settings: Awaited<ReturnType<typeof offlineSettings>>;

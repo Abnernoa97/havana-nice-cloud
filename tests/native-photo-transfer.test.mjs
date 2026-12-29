@@ -59,6 +59,8 @@ test('candidate queue uses confirmed ledger and cancellation, cannot activate fr
  assert.match(transfer,/active\?\.cancel\(\)/);
  assert.match(transfer,/if\(!cancellation.attach\(call\)\)return Outcome.PAUSED/);
  assert.match(transfer,/store.openChunkRead\(identity.copy\(kind="thumbnail"\)\)/);
- for(const p of ['NativePhotoMessages.kt','NativePhotoRepairWorker.kt'])assert.doesNotMatch(read(root+p),/NativePhotoQueue/);
- assert.doesNotMatch(read('src/features/offline/runPhotoSync.ts'),/NativePhotoQueue/);
+ assert.match(read(root+'NativePhotoQueueController.kt'),/const val ENABLED = false/);
+ assert.match(read(root+'NativePhotoMessages.kt'),/if \(!NativePhotoQueueFeature.ENABLED\)/);
+ assert.match(read(root+'NativePhotoRepairWorker.kt'),/if \(NativePhotoQueueFeature.ENABLED\) return@withContext Result.success/);
+ assert.match(read('src/features/offline/runPhotoSync.ts'),/supportsNativePhotoQueue\?\.\(\)===true/);
 });

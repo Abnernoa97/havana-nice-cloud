@@ -1,0 +1,85 @@
+package com.havananice.cloud
+
+import android.content.Context
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import org.json.JSONObject
+
+/** Release interlock. Candidate code is wired but cannot start on this build.
+ * Change only after the isolated APK/backend and legacy-source acceptance. */
+internal object NativePhotoQueueFeature {
+    const val ENABLED = false
+}
+
+/** One native foreground run independent of bridge IO. Polling only observes
+ * progress: it never starts another request or supplies a media URL. */
+internal object NativePhotoQueueController {
+    private val executor=Executors.newSingleThreadExecutor()
+    private class Session(val owner:String,val ticket:String,
+                          val stop:NativePhotoCancellation=NativePhotoCancellation()) {
+        val done=CountDownLatch(1)
+        @Volatile var progress=NativePhotoQueue.Progress(0,0,0,0,0)
+        @Volatile var result:NativePhotoQueue.Result?=null
+    }
+    private var active:Session?=null
+
+    @Synchronized fun start(context:Context,owner:String,ticket:String,
+                           expected:NativePhotoStore.PhotoCatalog,wifiOnly:Boolean,current:()->Boolean):Boolean {
+        if(!NativePhotoQueueFeature.ENABLED || !current() || !ticket.matches(Regex("[a-f0-9-]{36}")))return false
+        val old=active
+        if(old!=null&&old.done.count!=0L)return false
+        val app=context.applicationContext
+        val session=Session(owner,ticket)
+        active=session
+        executor.execute {
+            try {
+                val store=NativePhotoStore.get(app)
+                val prefs=checkNotNull(NativeOfflinePreferences.read(app))
+                val network=NativeOfflineNetwork(app)
+                val cookie=checkNotNull(network.sessionCookie())
+                val binding=NativeOriginalSelection.fingerprint(cookie)
+                check(current() && session.stop.running() && store.photoCatalog()==expected &&
+                    prefs.enabled && (!wifiOnly||prefs.autoWifi&&network.onWifi()) &&
+                    network.connectionIdentity()!=null && NativeOfflineAccess.read(app)?.allows(expected,binding)==true)
+                // In enabled builds all legacy bridge photo writers/repair
+                // workers are denied before this point. Clear only staging
+                // and old repair tickets, not a single committed photo.
+                NativePhotoRepairScheduler.cancel(app)
+                store.pauseRepairs()
+                check(NativePhotoChunkTransfer.clearStaging(app))
+                session.result=NativePhotoQueue.run(app,expected,wifiOnly,session.stop,current) { session.progress=it }
+            } catch(_:Exception) {
+                session.result=NativePhotoQueue.Result("paused",session.progress,"handoff_unconfirmed")
+            } finally {
+                session.done.countDown()
+            }
+        }
+        return true
+    }
+    @Synchronized fun status(owner:String,ticket:String):JSONObject? {
+        val session=active?.takeIf{it.owner==owner&&it.ticket==ticket}?:return null
+        val result=session.result.takeIf{session.done.count==0L}
+        val p=result?.progress?:session.progress
+        return JSONObject().put("ok",true).put("runId",ticket).put("state",result?.state?:"running")
+            .put("reason",result?.reason?:JSONObject.NULL).put("total",p.total)
+            .put("attempted",p.attempted).put("confirmed",p.confirmed)
+            .put("missing",p.missing).put("unverified",p.unverified)
+    }
+    @Synchronized fun pause(owner:String,ticket:String):Boolean {
+        val session=active?.takeIf{it.owner==owner&&it.ticket==ticket}?:return false
+        session.stop.cancel()
+        return true
+    }
+    @Synchronized fun cancelOwner(owner:String) {
+        active?.takeIf{it.owner==owner}?.stop?.cancel()
+    }
+    @Synchronized fun cancelAll() { active?.stop?.cancel() }
+
+    /** Only on bridge IO, never UI. No clear may proceed if the worker
+     * has not acknowledged termination. */
+    fun cancelAndAwait():Boolean {
+        val session=synchronized(this){active?.also{it.stop.cancel()}}?:return true
+        return runCatching{session.done.await(45,TimeUnit.SECONDS)}.getOrDefault(false)
+    }
+}

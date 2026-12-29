@@ -16,7 +16,7 @@ class NativeUploadBridge(
     fun supportsNativeAudioUpload(): Boolean = true
 
     @JavascriptInterface
-    fun supportsNativePhotoRepair(): Boolean = true
+    fun supportsNativePhotoRepair(): Boolean = !NativePhotoQueueFeature.ENABLED
 
     @JavascriptInterface
     fun supportsConfirmedPhotoWrites(): Boolean = true
@@ -39,6 +39,8 @@ class NativeUploadBridge(
 
     @JavascriptInterface
     fun supportsNativePhotoPlanning(): Boolean = activity.isTrustedNativePage()
+    @JavascriptInterface
+    fun supportsNativePhotoQueue(): Boolean = NativePhotoQueueFeature.ENABLED && activity.isTrustedNativePage()
 
     @JavascriptInterface
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()

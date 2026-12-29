@@ -30,12 +30,22 @@ internal object NativeOfflinePreferences {
         check(prefs(context).edit().putString("state", state.json().toString()).commit())
         return state
     }
+    @Synchronized
     fun initialize(context: Context, legacy: State?, fallback: () -> State): State =
         read(context) ?: commit(context, legacy ?: fallback())
+    @Synchronized
     fun write(context: Context, state: State): State {
         check(read(context) != null)
         return commit(context, state)
     }
+    @Synchronized
+    fun markPhotoComplete(context:Context,current:()->Boolean):Boolean {
+        val state=read(context)?:return false
+        if(!state.enabled||!current())return false
+        commit(context,state.copy(lastSyncedAt=Instant.now().toString()))
+        return true
+    }
+    @Synchronized
     fun onClear(context: Context, release: Boolean) {
         if (release) read(context)?.let { commit(context, it.afterClear(true)) }
         else commit(context, State(false, false, NativePhotoFiles.DEFAULT_QUOTA_BYTES, null))

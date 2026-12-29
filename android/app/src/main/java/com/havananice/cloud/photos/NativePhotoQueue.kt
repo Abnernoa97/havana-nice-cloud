@@ -16,7 +16,7 @@ internal object NativePhotoQueue {
 
     /** Explicit caller runs on an IO thread and owns the same cancellation
      * handle for pause, logout, clear or generation change. */
-    fun run(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+    fun run(context:Context,expected:NativePhotoStore.PhotoCatalog,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
             current:()->Boolean,emit:(Progress)->Unit):Result {
         if(!active.compareAndSet(null,cancellation))return Result("busy",empty,"active")
         val app=context.applicationContext
@@ -29,6 +29,7 @@ internal object NativePhotoQueue {
             val store=NativePhotoStore.get(app)
             val network=NativeOfflineNetwork(app)
             val catalog=store.photoCatalog()?:return Result("paused",empty,"catalog")
+            if(catalog!=expected)return Result("paused",empty,"catalog")
             val session=network.sessionCookie()?:return Result("paused",empty,"session")
             val binding=NativeOriginalSelection.fingerprint(session)
             val connection=network.connectionIdentity()?:return Result("paused",empty,"network")
@@ -52,6 +53,9 @@ internal object NativePhotoQueue {
             // catalog digest and grant checked before and after the scan.
             fun scanning()=cancellation.running() && current()
             val plan=NativePhotoPlanner.plan(store,catalog,::scanning)
+            if(!authorized())return Result("paused",empty,"authorization")
+            val settings=checkNotNull(NativeOfflinePreferences.read(app))
+            if(store.photoUsage().quota!=settings.maxBytes)return Result("paused",empty,"quota_unconfirmed")
             if(!authorized())return Result("paused",empty,"authorization")
             run=NativePhotoSyncJournal.start(app,catalog,owner).first
             progress=Progress(plan.pending.size,0,0,0,0)
@@ -90,7 +94,8 @@ internal object NativePhotoQueue {
                 if(!authorized()){state="paused";reason="authorization"}
                 else if(plan.photos>0&&progress.confirmed==progress.total){
                     val finalPlan=NativePhotoPlanner.plan(store,catalog,::scanning)
-                    if(authorized()&&finalPlan.photos==plan.photos&&finalPlan.pending.isEmpty())state="complete"
+                    if(authorized()&&finalPlan.photos==plan.photos&&finalPlan.pending.isEmpty()&&
+                        NativeOfflinePreferences.markPhotoComplete(app,::authorized))state="complete"
                     else reason="verification_pending"
                 } else reason="pending"
             }

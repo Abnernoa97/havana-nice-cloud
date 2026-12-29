@@ -1,0 +1,41 @@
+import { nativePhotoQueueMessage } from './native-photo-port';
+type QueueProgress={state:string;total:number;attempted:number;confirmed:number;missing:number;unverified:number;reason?:string|null};
+type Message=typeof nativePhotoQueueMessage;
+const delay=()=>new Promise<void>(resolve=>setTimeout(resolve,800));
+/** A client ticket is known before start. Missing ACK never authorizes another
+ * start or the old web downloader. Any uncertain termination requests pause. */
+export async function runNativePhotoQueue(revision:string,automatic:boolean,signal:AbortSignal,
+    current:()=>boolean,onProgress:(progress:QueueProgress)=>void,
+    message:Message=nativePhotoQueueMessage,wait:()=>Promise<void>=delay):Promise<QueueProgress>{
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(revision)||signal.aborted||!current())throw Error('native_queue_revision');
+  const runId=crypto.randomUUID(), etag='"hn-catalog-'+revision+'"';
+  const pause=()=>message({op:'photo-queue-pause',runId}).catch(()=>null);
+  const abort=()=>{void pause();};
+  signal.addEventListener('abort',abort,{once:true});
+  let finished=false;
+  try{
+    const start=await message({op:'photo-queue-start',runId,etag,wifiOnly:automatic});
+    // ACK can be lost; query the same ticket, never start twice.
+    if(start&&(!start.ok||start.runId!==runId))throw Error('native_queue_start_denied');
+    let misses=0,paused=false,pausedPolls=0;
+    while(true){
+      if((signal.aborted||!current())&&!paused){paused=true;await pause();}
+      const reply=await message({op:'photo-queue-status',runId});
+      if(reply?.ok&&reply.runId===runId){
+        const {state,total,attempted,confirmed,missing,unverified,reason}=reply;
+        const counts=[total,attempted,confirmed,missing,unverified];
+        if(!counts.every(n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0)||
+          attempted!>total!||confirmed!+missing!+unverified!>attempted!||
+          !['running','complete','partial','paused','superseded','busy'].includes(state??''))throw Error('native_queue_status_invalid');
+        const progress={state:state!,total:total!,attempted:attempted!,confirmed:confirmed!,missing:missing!,unverified:unverified!,reason};
+        onProgress(progress);misses=0;
+        if(state!=='running'){finished=true;return progress;}
+      }else if(++misses>=3)throw Error('native_queue_status_unconfirmed');
+      if(paused&&++pausedPolls>=60)throw Error('native_queue_pause_unconfirmed');
+      await wait();
+    }
+  }finally{
+    signal.removeEventListener('abort',abort);
+    if(!finished)await pause();
+  }
+}
