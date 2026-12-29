@@ -79,7 +79,7 @@ test('G4/G5 keep manual sync and invalidations fresh while sharing only overlapp
  assert.match(app,/loadPrivateData: automatic \? loadAutomaticPrivateData : loadPrivateData/);
  assert.match(app,/fresh \? loadPrivateData\(\) : loadAutomaticPrivateData\(\)/);
  assert.match(app,/owner.pendingFresh=true;queueRefresh\(\)/);
- assert.match(app,/if \(offlineSyncActiveRef.current\) return;\s*const work/);
+ assert.match(app,/if \(offlineSyncActiveRef.current \|\| offlineClearTaskRef.current\) return;\s*const work/);
 });
 
 test('Drime offline photo sources prefer a verified HD preview only for missing copies; Google stays canonical',()=>{
