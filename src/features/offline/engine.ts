@@ -153,11 +153,11 @@ export async function changeOfflineSettings(partial: Partial<OfflineSettings>): 
 export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void, nativeRevision?: string): Promise<void> {
   return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
-  if ((nativeRevision??etag)?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
-    const saved = await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot, (nativeRevision??etag)!, nativeRevision ? etag??null : undefined);
-    if (!saved) throw Error('native_catalog_unconfirmed');
+  const tag=nativeRevision??etag;
+  if (tag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    if(!await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot,tag,nativeRevision?etag??null:undefined))throw Error('native_catalog_unconfirmed');
   }
-  // Store the catalog and its version atomically.
+  // Atomic catalog and version.
   await setRecord('meta', {
     id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
     etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
