@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 // OPFS video compression and transfer code loads only when Profile is opened.
 // Keep the main gallery and photo-first offline engine lightweight.
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
@@ -50,16 +50,23 @@ export default function OfflineProfileSection({
       return bridge?.supportsNativeCompressedOffline?.()===true;
     } catch { return false; }
   })();
-  useEffect(() => {
+  const usageEpoch = useRef(0);
+  const confirmDiagnosticUsage = useCallback((usage: NativePhotoUsage | null) => {
+    // A completed diagnostic supersedes an earlier in-flight automatic read.
+    usageEpoch.current++;
+    setNativeUsage(usage);
+  }, []);
+  useLayoutEffect(() => {
+    const id = ++usageEpoch.current;
     let current = true;
     setNativeUsage(null);
     setQuotaNote('');
     if (enabled && (!nativeWriter || !syncing) && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
       void import('./native-photo-port').then(port => port.readNativePhotoQuota())
-        .then(usage => { if (current) setNativeUsage(usage); }).catch(() => {});
+        .then(usage => { if (current && id === usageEpoch.current) setNativeUsage(usage); }).catch(() => {});
     }
     return () => { current = false; };
-  }, [enabled, nativeWriter, syncing, offlineStats, offlinePrefs?.maxBytes]);
+  }, [enabled, nativeWriter, syncing, offlineStats, offlinePrefs?.maxBytes, mediaItems]);
   async function changeNativeQuota(bytes: number) {
     if (quotaBusy) return;
     setQuotaBusy(true);
@@ -193,7 +200,7 @@ export default function OfflineProfileSection({
                           <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={() => onToggleEnabled(false)}>DESACTIVAR Y BORRAR COPIAS</button>
                         </div>
                         <Suspense fallback={null}>
-                          {nativeWriter ? <NativeRetentionAuditPanel mediaItems={mediaItems} overview={offlineStats} busy={syncing} /> :
+                          {nativeWriter ? <NativeRetentionAuditPanel mediaItems={mediaItems} overview={offlineStats} busy={syncing} quotaScope={offlinePrefs?.maxBytes} onUsageConfirmed={confirmDiagnosticUsage} /> :
                             <OfflineRetentionAuditPanel mediaItems={mediaItems} />}
                         </Suspense>
                       </div>
