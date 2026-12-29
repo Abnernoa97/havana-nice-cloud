@@ -249,10 +249,11 @@ test('lost WebView settings and catalog restore from opted-in Android inventory'
     .replaceAll('export async function','async function')
     .replaceAll("import('./native-photo-port')",'Promise.resolve(nativePort)');
   const data = {folders:[],items:[{key:'saved'}],accounts:[]};
+  let nativeSnapshot={data,etag:'"hn-catalog-saved"'};
   const nativePort = {
     hasNativePhotoCatalog:async()=>true,
     readNativePhotoQuota:async()=>({quota:5*1024**3}),
-    loadNativePhotoCatalog:async()=>({data,etag:'"hn-catalog-saved"'}),
+    loadNativePhotoCatalog:async()=>nativeSnapshot,
   };
   const restore = new Function('nativePort','window','getRecord',
     'const DEFAULT_BYTES=512*1024*1024;'+code+';return {offlineSettings,loadOfflineCatalogVersion};')(
@@ -261,6 +262,12 @@ test('lost WebView settings and catalog restore from opted-in Android inventory'
   assert.equal((await restore.offlineSettings()).maxBytes,5*1024**3);
   assert.deepEqual(await restore.loadOfflineCatalogVersion(),
     {data,etag:'"hn-catalog-saved"'});
+  nativeSnapshot={data:{...data,nativeCatalogHttpEtag:null},etag:'"hn-catalog-saved"'};
+  assert.deepEqual(await restore.loadOfflineCatalogVersion(),{data,etag:null});
+  nativeSnapshot={data:{...data,nativeCatalogHttpEtag:'W/"hn-catalog-saved"'},etag:'"hn-catalog-saved"'};
+  assert.deepEqual(await restore.loadOfflineCatalogVersion(),{data,etag:'W/"hn-catalog-saved"'});
+  nativeSnapshot={data:{...data,nativeCatalogHttpEtag:'"wrong"'},etag:'"hn-catalog-saved"'};
+  assert.deepEqual(await restore.loadOfflineCatalogVersion(),{data,etag:null});
 });
 
 test('Android reader stays in the existing lazy port and catalog invalidation wins during module load', async()=>{
@@ -291,30 +298,75 @@ test('Android reader stays in the existing lazy port and catalog invalidation wi
   assert.equal(reads,0,'logout or a catalog change invalidates pending lazy loads');
 });
 
+function nativeAdmissionLab(lab) {
+ const text=readFileSync(new URL('../src/features/offline/native-catalog-admission.ts',import.meta.url),'utf8');
+ const validator=readFileSync(new URL('../src/services/catalog-conditional-version.ts',import.meta.url),'utf8');
+ const engine=readFileSync(new URL('../src/features/offline/engine.ts',import.meta.url),'utf8');
+ const save=engine.slice(engine.indexOf('export async function saveOfflineCatalog('),engine.indexOf('export async function loadOfflineCatalogVersion<'));
+ const body=stripTypeScriptTypes(validator+'\n'+save+'\n'+text.slice(text.indexOf('export async function confirmNativeCatalog')),{mode:'strip'})
+  .replaceAll('export async function','async function').replaceAll('export function','function')
+  .replaceAll("await import('./native-photo-port')",'nativePort');
+ const port={...lab,streamingSupported:()=>true};
+ let saves=0,record=null;
+ const wrapped={...port,saveNativePhotoCatalog:async(data,etag)=>{saves++;return lab.saveNativePhotoCatalog(data,etag);}};
+ const funcs=new Function('window','nativePort','serializeOfflineWrite','offlineSettings','setRecord',body+';return {confirmNativeCatalog,recoverProfileInventory};')(
+   {HavanaNativePhotos:{}},wrapped,async fn=>fn(),async()=>({enabled:true}),async(_store,value)=>{record=value;});
+ return {...funcs,saves:()=>saves,record:()=>record};
+}
+function attestedCatalog(items,revision='profile'){
+ return {items,accounts:[{id:'account'}],folders:[],google:{},catalogIntegrity:{consistent:true,revision,accounts:1,folders:0,items:items.length}};
+}
 test('SO-A03 profile metadata repair recognizes existing native copies without downloading bodies or admitting a revoked session',async()=>{
- const lab=catalogLab();
+ const lab=catalogLab(),admission=nativeAdmissionLab(lab);
  const rows=Array.from({length:432},(_,i)=>({accountId:'account',key:'photo-'+i,revision:'v1',kind:'thumbnail',bytes:100}));
  lab.setRows(rows);
- const data={items:rows};
+ const data=attestedCatalog(rows);
  const catalog={data,etag:'"hn-catalog-profile"'};
  const ctx={liveCatalogRef:{current:catalog},offlineCatalogSaveRef:{current:Promise.resolve()}};
- let saves=0,reads=0,authorized=true;
- const text=readFileSync(new URL('../src/features/offline/native-catalog-admission.ts',import.meta.url),'utf8');
- const body=stripTypeScriptTypes(text.slice(text.indexOf('export async function confirmNativeCatalog')),{mode:'strip'})
-  .replaceAll('export async function','async function').replace("await import('./native-photo-port')",'nativePort');
- const port={...lab,streamingSupported:()=>true};
- const recover=new Function('window','nativePort','saveOfflineCatalog',body+';return recoverProfileInventory;')({HavanaNativePhotos:{}},port,async(data,etag)=>{saves++;assert.equal(await lab.saveNativePhotoCatalog(data,etag),true);});
+ let reads=0,authorized=true;
  const current=()=>authorized;
  const read=async()=>{reads++;return lab.loadNativePhotoInventory();};
  const failure=new Error('native_inventory_unconfirmed');
  assert.equal(await lab.loadNativePhotoInventory(),null);
- assert.equal((await recover(ctx,current,read,failure)).size,432);
- assert.equal(saves,1);assert.equal(reads,1);
- assert.equal((await recover(ctx,current,read,failure)).size,432);
- assert.equal(saves,1);assert.equal(reads,2);
+ assert.equal((await admission.recoverProfileInventory(ctx,current,read,failure)).size,432);
+ assert.equal(admission.saves(),1);assert.equal(reads,1);
+ assert.equal((await admission.recoverProfileInventory(ctx,current,read,failure)).size,432);
+ assert.equal(admission.saves(),1);assert.equal(reads,2);
  authorized=false;
- await assert.rejects(recover(ctx,current,read,failure),/native_inventory_unconfirmed/);
- assert.equal(saves,1);assert.equal(reads,2);
+ await assert.rejects(admission.recoverProfileInventory(ctx,current,read,failure),/native_inventory_unconfirmed/);
+ assert.equal(admission.saves(),1);assert.equal(reads,2);
+});
+
+test('SO-A02 exact Android admission accepts verified catalog without HTTP ETag or with weak ETag, never fabricates HTTP proof',async()=>{
+ for(const header of [null,'W/"hn-catalog-profile"','"hn-catalog-profile"']){
+   const lab=catalogLab(),admission=nativeAdmissionLab(lab);
+   const data=attestedCatalog([{key:'photo',accountId:'account',mimeType:'image/jpeg'}]);
+   const ctx={liveCatalogRef:{current:{data,etag:header}},offlineCatalogSaveRef:{current:Promise.resolve()}};
+   assert.equal(await admission.confirmNativeCatalog(ctx,data.items,()=>true),true);
+   assert.equal(admission.saves(),1);
+   const native=await lab.loadNativePhotoCatalog();
+   assert.equal(native.etag,'"hn-catalog-profile"');
+   assert.deepEqual(native.data,header==='"hn-catalog-profile"'?data:{...data,nativeCatalogHttpEtag:header});
+   assert.equal(admission.record().etag,header==='"hn-catalog-profile"'?header:undefined);
+   assert.equal(await admission.confirmNativeCatalog(ctx,data.items,()=>true),true);
+   assert.equal(admission.saves(),1);
+ }
+});
+
+test('SO-A02 rejects superseded identity, mismatched revision and incomplete or unverified catalog before any native write',async()=>{
+ const lab=catalogLab(),admission=nativeAdmissionLab(lab);
+ const data=attestedCatalog([{key:'photo',accountId:'account'}]);
+ const ctx={liveCatalogRef:{current:{data,etag:null}},offlineCatalogSaveRef:{current:Promise.resolve()}};
+ assert.equal(await admission.confirmNativeCatalog(ctx,data.items,()=>false),false);
+ await assert.rejects(admission.confirmNativeCatalog(ctx,[...data.items],()=>true),/catálogo activo cambió/);
+ ctx.liveCatalogRef.current={data,etag:'"hn-catalog-wrong"'};
+ await assert.rejects(admission.confirmNativeCatalog(ctx,data.items,()=>true),/revisión completa verificada/);
+ ctx.liveCatalogRef.current={data:{...data,catalogIntegrity:{...data.catalogIntegrity,items:2}},etag:null};
+ await assert.rejects(admission.confirmNativeCatalog(ctx,data.items,()=>true),/revisión completa verificada/);
+ ctx.liveCatalogRef.current={data:{...data,catalogIntegrity:undefined},etag:null};
+ await assert.rejects(admission.confirmNativeCatalog(ctx,data.items,()=>true),/revisión completa verificada/);
+ assert.equal(admission.saves(),0);
+ assert.equal(await lab.loadNativePhotoCatalog(),null);
 });
 
 test('explicit native sync waits for a transient local reader without bypassing cancellation or clear', async()=>{
