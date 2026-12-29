@@ -60,7 +60,9 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // 2026-12-16: explicit Android queue handoff repair, guarded sleeping-chain wake only; preserve every other hash.
 // SO-N01: reviewed private photo receipt read by identity; existing upload and backend hashes remain pinned.
 // SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
+// SO-A03: reviewed native photo capacity/temporary write failure handling and physical file tests only.
 const expected={
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoPressureTest.kt": "9aa23b9e58a3084374eaa05a782ea3457c8336df",
   'worker/audio/store.ts':'b63cee91005bc580316c2adb937e8b0043e4d7e0',
   'worker/auth/store.ts':'b93cbe543be84f104e2dd8c73be8b4df5eebff6b',
   'worker/books/routes.ts':'237259748078493ffe58bfb00ef6616c525a90e8',
@@ -101,7 +103,7 @@ const expected={
   'worker/google/transport.ts':'a77cc1a18a69935b79c00b42e4175818551c1eb1',
   'worker/contracts/records.ts':'6f3717a89925377e797f2de470fdebc0baef33e7',
   'worker/http/response.ts':'5c239d2967c8dff7e3de9193d6eab9c5ec5ade14',
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "ccba00deab4a0e275bde818131d00a23401bfdbb",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoChunkTransfer.kt": "a2c4633207b905f8d7fba6faaf4274a8450fe23a",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimePosterTimeTest.kt": "70f9cbb07bca6f4461bf212fef86d6a36c49ffdb",
   "android/app/src/test/java/com/havananice/cloud/NativeDrimeDirectEngineTest.kt": "6dffc34a56d9d6965c09c99ee04269cbf310939d",
   "android/app/src/main/java/com/havananice/cloud/providers/drime/direct/NativeDrimeDirectEngine.kt": "ffa698a41720f753909a15a8883f8f46dedd99a9",
@@ -171,11 +173,11 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeOriginalMediaTest.kt": "a8e1749660723928656c1ab113d54a72e2c380a3",
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "b1944fb17f0a41386ec0f4d5d3c49112b291d6ca",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "fbe3aa1b181083382ee76744044d713e064e34d9",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "0004789e0954338470dcb2dc0ea197efe3765988",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "1d4464ba1bcb94d8c056de0672b7d1972706cd21",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "73cf4e6385193f09a97dedbffd450f7ce5adca64",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "e057562ee90091cb064e187fba7f4ff934a38c8d",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "32992396074a7791aaddf5deb5a2d6113295dc15",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoFiles.kt": "6dead0d2ebe75a896b6ff4cd5ea478903cade488",
   "android/app/src/test/java/com/havananice/cloud/NativeUrlPolicyTest.kt": "eb9cbcacb21c6a40ad4626e9441a6dde8bed167a",
   "android/app/src/main/java/com/havananice/cloud/security/NativeUrlPolicy.kt": "d8ffacb1219da2fca706db7f50b0c55d7db72531",
   "android/app/src/test/java/com/havananice/cloud/NativeAudioPolicyTest.kt": "dba42068964531528f9876254c3e01226a389348",
