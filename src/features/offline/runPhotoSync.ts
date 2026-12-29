@@ -164,7 +164,7 @@ export async function runPhotoSync(
           result.reason==='capacity'?'Se alcanzó el límite offline configurado.':
           'Sincronización Android parcial o pausada. Las copias preparadas se conservan.');
         if(isCurrentSyncCatalog()&&result.state==='complete')await syncVideoCopies?.(controller.signal);
-        return; // No fallback to runOfflinePhotoSync or WebView pruning.
+        return; // No fallback to the legacy writer or WebView pruning.
       }
       phase = 'inventario y preparación local';
       let verifiedPreflight: {
