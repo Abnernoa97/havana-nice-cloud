@@ -21,7 +21,7 @@ export async function confirmNativeCatalog(context:NativeCatalogAdmission,items:
   // The authenticated response attests its exact revision even when WebView
   // strips the HTTP ETag. Android needs a stable local revision, not a HTTP
   // validator. The real response ETag remains separate in storage.
-  const revision=(catalog.data as OfflineSnapshot & {catalogIntegrity:{revision:string}}).catalogIntegrity.revision;
+  const revision=(catalog.data as OfflineSnapshot<unknown,MediaRecord> & {catalogIntegrity:{revision:string}}).catalogIntegrity.revision;
   if(!/^[A-Za-z0-9_-]{1,128}$/.test(revision))throw Error('La revisión del catálogo Android no es válida.');
   const etag='"hn-catalog-'+revision+'"';
   const valid=()=>current()&&context.liveCatalogRef.current===catalog;
