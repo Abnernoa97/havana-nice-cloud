@@ -12,6 +12,7 @@ declare global {
       supportsQueueRecovery?(): boolean;
       supportsNativeCatalogAuthority?(): boolean;
       supportsNativeOfflinePreferences?(): boolean;
+      supportsNativeDeviceCredential?(): boolean;
       retryPending?(): void;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;

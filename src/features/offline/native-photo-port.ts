@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
-type Reply = { initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -47,6 +47,18 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
 }
 function identity(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number) {
   return { accountId: item.accountId, key: item.key, revision: item.driveModifiedAt || item.uploadedAt || '1', kind, bytes };
+}
+
+export async function nativeCredentialMessage(op:'credential-read'|'credential-write'|'credential-revoke',token?:string):Promise<Reply>{
+  const version=epoch;
+  for(let attempt=0;attempt<12&&version===epoch;attempt++){
+    const reply=await send({op,token},5000);
+    if(version!==epoch)break;
+    if(reply?.ok)return reply;
+    if(!reply?.busy)break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw Error('native_credential_unconfirmed');
 }
 
 export async function nativePreferenceMessage(op: 'preferences-read'|'preferences-init'|'preferences-write', settings?:unknown):Promise<Reply> {

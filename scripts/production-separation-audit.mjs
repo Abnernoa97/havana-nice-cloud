@@ -174,7 +174,10 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "b1944fb17f0a41386ec0f4d5d3c49112b291d6ca",
   // SN-01 release receipt/generation gate; SN-02 candidate adds read-only free-space field only.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "eb1f20521dc80c6b72fc3c270144a4f24bea86e5",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "512dd50798d40e842dba0362366455c3597eb0c9",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflinePreferences.kt": "4d0641142872173c33ea361c31e79514941c9eb4",
+  "android/app/src/test/java/com/havananice/cloud/NativeOfflinePreferencesTest.kt": "940140c1bdd93ae88611a5f4f64597c3d9949988",
+  "android/app/src/main/java/com/havananice/cloud/security/NativeDeviceCredential.kt": "7a7ca312ab8b060f039d764873282b6b8ffaa39d",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "568c1469cd9764e2ed0aa62229cb62e3e2675d45",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSchema.kt": "e057562ee90091cb064e187fba7f4ff934a38c8d",
@@ -197,7 +200,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDownloadBridge.kt": "bd531fd8aaf559b441c16ad48f16ca26b6559853",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeMediaBridge.kt": "2e91bedfddad8bf5d669560c9be85644a5898643",
   // SN-03A candidate: explicit catalog-authority capability; upload bridge unchanged otherwise.
-  "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "99873ba6097062ada87fa17a1864b67151228a2b",
+  "android/app/src/main/java/com/havananice/cloud/bridges/NativeUploadBridge.kt": "ce7785fe58fb3f440e12c163c15ee3640f99824b",
   "android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt": "3f33f84a958a898c8e0d7c7c15eec68e96a78971",
   "android/app/src/main/java/com/havananice/cloud/uploads/QueueItem.kt": "4b33b63567bda97f73ae271f5914f43e86e35e15",
   "android/app/src/main/java/com/havananice/cloud/uploads/UploadNotificationGuard.kt": "83d114e59047948f429844931d462c2dea16dc88",

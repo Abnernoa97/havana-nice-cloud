@@ -29,6 +29,9 @@ class NativeUploadBridge(
     fun supportsNativeOfflinePreferences(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
+    fun supportsNativeDeviceCredential(): Boolean = activity.isTrustedNativePage()
+
+    @JavascriptInterface
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface

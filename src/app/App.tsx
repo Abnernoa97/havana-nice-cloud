@@ -1058,7 +1058,9 @@ export default function App() {
 
   async function login(event: FormEvent) {
     event.preventDefault();
-    return runLogin(password, { setLoginError, setPassword, setAuth, loadPrivateData:async()=>{setOfflineMode(false);setFileSessionConfirmed(true);return loadPrivateData();} });
+    const credential=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true?await import('../features/offline/native-device-credential'):null;
+    const ticket=credential?.credentialGeneration();
+    return runLogin(password, { setLoginError, setPassword, setAuth, saveNativeCredential:credential?token=>credential.saveDeviceCredential(token,ticket):undefined, loadPrivateData:async()=>{setOfflineMode(false);setFileSessionConfirmed(true);return loadPrivateData();} });
   }
 
   async function createFolder(event: FormEvent) {
@@ -1914,6 +1916,8 @@ export default function App() {
     await offlineClearTaskRef.current?.catch(() => undefined);
     privateDataReadVersionRef.current += 1;
     try {
+      if(window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true)
+        await (await import('../features/offline/native-device-credential')).revokeDeviceCredential();
       const response = await fetch('/api/auth/logout', {
         method: 'POST', credentials: 'same-origin',
       });

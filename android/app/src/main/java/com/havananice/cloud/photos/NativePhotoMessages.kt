@@ -11,6 +11,7 @@ import java.util.concurrent.Executors
 /** Origin- and main-frame-scoped, asynchronous pilot. No arbitrary file or URL access. */
 internal class NativePhotoMessages(private val activity: MainActivity) {
     private var busy = false
+    private var credentialBusy = false
     @Volatile private var generation = 0L
     @Volatile private var closed = false
     @Volatile private var blocked = false
@@ -167,6 +168,34 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 respond(JSONObject().put("ok",launched))
                             } else respond(result)
                         }
+                    }
+                }
+                return@addWebMessageListener
+            }
+            if (op in setOf("credential-read", "credential-write", "credential-revoke")) {
+                // Independent of photo opt-in and clear barriers; never expose
+                // credential methods on the legacy all-frame JavascriptInterface.
+                if (credentialBusy) {
+                    respond(JSONObject().put("ok", false).put("busy", true)); return@addWebMessageListener
+                }
+                credentialBusy = true
+                val epoch = generation
+                executor.execute {
+                    val result = runCatching {
+                        check(!closed && generation == epoch)
+                        when (op) {
+                            "credential-write" -> NativeDeviceCredential.save(activity, request.getString("token"))
+                            "credential-revoke" -> NativeDeviceCredential.revoke(activity)
+                        }
+                        if (op == "credential-read") {
+                            val state = NativeDeviceCredential.read(activity)
+                            JSONObject().put("ok", true).put("initialized", state.initialized)
+                                .put("credential", state.token ?: JSONObject.NULL)
+                        } else JSONObject().put("ok", true)
+                    }.getOrElse { JSONObject().put("ok", false) }
+                    activity.runOnUiThread {
+                        credentialBusy = false
+                        if (epoch == generation && !closed) respond(result)
                     }
                 }
                 return@addWebMessageListener
