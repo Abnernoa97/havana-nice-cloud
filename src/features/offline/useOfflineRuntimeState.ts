@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { hasConfirmedPhotoWriter } from '../../services/offline-origin-capacity';
 import useOfflineStoragePersistence from './useOfflineStoragePersistence';
 import {
   offlineSettings, offlineProgressFromInventory, readOfflineCopyInventory,
@@ -39,11 +40,16 @@ export default function useOfflineRuntimeState<F, M extends MediaRecord, A, G>(a
   // A verified local catalog can begin inspecting its actual device copies
   // while the network is still checking authentication. Prewarm never sets
   // UI numbers and never contacts the server, writes data or downloads media.
-  // Cache Storage keys + IndexedDB receipts are read only once per physical
-  // inventory, and authentication is still required to display the results.
+  // Android reads the native verifier only; PWA reads its browser inventory.
+  // Authentication is still required to display either result.
   const prewarmOfflineCopyInventory = useCallback((): Promise<OfflineCopyInventory> => {
     if (offlineCopyInventoryRef.current) return offlineCopyInventoryRef.current;
-    const promise = readOfflineCopyInventory();
+    const promise = hasConfirmedPhotoWriter()
+      ? import('./native-photo-port').then(async port => {
+        const native = await port.loadNativePhotoInventory();
+        if (!native && (await offlineSettings()).enabled) throw Error('native_inventory_unconfirmed');
+        return {all: [], cachedUrls: new Set<string>(), native};
+      }) : readOfflineCopyInventory();
     offlineCopyInventoryRef.current = promise;
     offlineInventoryVerifiedAtRef.current = 0;
     void promise.then(() => {
@@ -71,12 +77,12 @@ export default function useOfflineRuntimeState<F, M extends MediaRecord, A, G>(a
     }
     const inventoryPromise = prewarmOfflineCopyInventory();
     try {
-      // Tiny private IndexedDB checkpoint and settings read in parallel with
-      // physical receipt/key scan. "previous" is explicitly time-qualified;
+      // Settings and the PWA-only checkpoint are read alongside verification.
+      // "previous" is explicitly time-qualified;
       // no checkpoint ever grants access or substitutes the current verifier.
       const [settings, previous] = await Promise.all([
         offlineSettings(),
-        forcePhysicalRead ? Promise.resolve(null) : loadLastVerifiedOfflineOverview(items),
+        forcePhysicalRead || hasConfirmedPhotoWriter() ? Promise.resolve(null) : loadLastVerifiedOfflineOverview(items),
       ]);
       if (readId !== offlineOverviewReadRef.current) return;
       setOfflinePrefs(settings);
@@ -109,7 +115,7 @@ export default function useOfflineRuntimeState<F, M extends MediaRecord, A, G>(a
       setOfflineNote(current => current==='Inventario offline no confirmado.' ? '' : current);
       // The only checkpoint writer follows the canonical physical verifier.
       // It is read-only display metadata, not a second offline sync engine.
-      if (state.enabled) void saveLastVerifiedOfflineOverview(items, state, verifiedAt);
+      if (state.enabled && !hasConfirmedPhotoWriter()) void saveLastVerifiedOfflineOverview(items, state, verifiedAt);
     } catch {
       if (readId === offlineOverviewReadRef.current) {
         setOfflineStats(null);
