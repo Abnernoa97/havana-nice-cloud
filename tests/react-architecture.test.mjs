@@ -463,10 +463,10 @@ test('offline profile settings have one visual owner with unchanged sync/abort/c
   assert.match(source,/onClearCopies/);
   assert.doesNotMatch(source, /hnOfflineDisclaimer|Solo se guardan copias optimizadas/);
   assert.match(source,/onPause/);
-  assert.match(main,/clearPhotoCopiesIncludingNative\(clearOfflinePhotoCopies\)/);
+  assert.match(main,/clearPhotoCopiesIncludingNative\(clearOfflinePhotoCopies, true\)/);
   assert.match(main,/await clearPhotoCopiesIncludingNative\(clearAllOfflineData\)/);
   const cleanup=read('src/features/offline/thumbnails.ts');
-  assert.match(cleanup,/Promise\.allSettled\(\[clearWeb\(\), import\('\.\/native-photo-port'\)\.then\(port => port\.clearNativePhotoCopies\(\)\)\]\)/);
+  assert.match(cleanup,/Promise\.allSettled\(\[clearWeb\(\), import\('\.\/native-photo-port'\)\.then\(port => port\.clearNativePhotoCopies\(release\)\)\]\)/);
   assert.match(main,/changeOfflineSettings\(\{maxBytes\}\)/);
   assert.match(main,/offlineAbortRef\.current\?\.abort\(\)/);
   assert.doesNotMatch(source,/\bfetch\(|window\.history|localStorage|indexedDB\.|addEventListener\(/);

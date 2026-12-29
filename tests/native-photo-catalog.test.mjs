@@ -45,7 +45,7 @@ function catalogLab() {
     }
   };
   const functions = new Function('bridge','send','crypto','TextEncoder','TextDecoder','btoa','atob',
-    'let blocked=false;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativeOfflineCatalogVersion,loadNativePhotoInventory,hasNativePhotoCatalog};')(
+    'let blocked=false,epoch=0;const limit=1024*1024,maxImage=15*1024*1024;const streamingSupported=()=>true;'+catalogCode+';return {saveNativePhotoCatalog,loadNativePhotoCatalog,loadNativeOfflineCatalogVersion,loadNativePhotoInventory,hasNativePhotoCatalog};')(
     () => true,send,webcrypto,TextEncoder,TextDecoder,btoa,atob);
   return {...functions, failAt(part){failPart=part}, corrupt(){saved.parts[0]=btoa('tampered')}, setRows(rows){inventoryRows=rows}};
 }
@@ -424,4 +424,128 @@ test('physical capacity denial at start, append or commit is surfaced and never 
    assert.equal(events.includes('photo-abort'),denied!=='photo-start');
    assert.equal(events.includes('photo-commit'),denied==='photo-commit');
  }
+});
+
+// SN-01: run the entire actual TypeScript port with a simulated Android
+// dispatcher. These are ACK/lifecycle tests, not physical-device evidence.
+function clearLifecycleLab() {
+  const raw = source.replace(/^import .*;$/gm, '');
+  const js = stripTypeScriptTypes(raw,{mode:'strip'})
+    .replace(/export (async function|function|const)/g,'$1');
+  const calls = [];
+  let handler, saved = false, token = null, nativeBlocked = false, rejectClear = false;
+  const deferred = new Map();
+  const bridge = {
+    set onmessage(value){handler=value;},
+    postMessage(raw){
+      const req=JSON.parse(raw); calls.push(req.op);
+      const ack=(data)=>handler({data:JSON.stringify({id:req.id,...data})});
+      if (deferred.has(req.op)) { deferred.get(req.op)(ack); return; }
+      if(req.op==='clear'){
+        nativeBlocked=true; token=null; saved=false;
+        if(rejectClear){ack({ok:false});return;}
+        token=req.release?'release-test':null;
+        ack({ok:true, releaseToken:token});return;
+      }
+      if(req.op==='resume-clear'){
+        const ok=nativeBlocked && token!==null && req.token===token;
+        if(ok){nativeBlocked=false;token=null;}
+        ack({ok});return;
+      }
+      if(nativeBlocked){ack({ok:false});return;}
+      if(req.op==='quota-read'){ack({ok:true,quota:32*1024*1024,used:saved?3:0,reserved:0});return;}
+      if(req.op==='catalog-info'){ack({ok:saved,etag:'"hn-catalog-test"'});return;}
+      if(req.op==='photo-commit')saved=true;
+      ack({ok:true});
+    }
+  };
+  const old=globalThis.HavanaNativeUploads;
+  globalThis.HavanaNativeUploads={supportsNativePhotoStreaming:()=>true};
+  const port=new Function('window',js+';return {clearNativePhotoCopies,readNativePhotoQuota,hasNativePhotoCatalog,saveNewNativePhoto};')(
+    {HavanaNativePhotos:bridge,HavanaNativeUploads:{supportsNativePhotoRepair:()=>true}});
+  const save=()=>port.saveNewNativePhoto({accountId:'acct',key:'photo',uploadedAt:'1'},'thumbnail',
+    new Blob(['abc'],{type:'image/jpeg'}),new AbortController().signal);
+  return {port,save,calls,deferred,failClear(){rejectClear=true;},dispose(){globalThis.HavanaNativeUploads=old;}};
+}
+
+test('SN-01 release remains blocked until explicit ACK then writes a fresh native copy without reload',async()=>{
+  const l=clearLifecycleLab();
+  try{
+    assert.equal(await l.save(),true);
+    const resume=await l.port.clearNativePhotoCopies(true);
+    assert.equal(await l.port.readNativePhotoQuota(),null);
+    assert.equal(await l.save(),false);
+    await resume();
+    assert.equal((await l.port.readNativePhotoQuota()).used,0);
+    assert.equal(await l.save(),true);
+    assert.equal((await l.port.readNativePhotoQuota()).used,3);
+    await assert.rejects(resume(),/stale/);
+  }finally{l.dispose();}
+});
+
+test('SN-01 failed clear, revoke and stale release receipt never reopen',async()=>{
+  const l=clearLifecycleLab();
+  try{
+    const resume=await l.port.clearNativePhotoCopies(true);
+    await l.port.clearNativePhotoCopies(false);
+    await assert.rejects(resume(),/stale/);
+    assert.equal(await l.save(),false);
+    l.failClear();
+    await assert.rejects(l.port.clearNativePhotoCopies(true),/clear_failed/);
+    assert.equal(await l.port.readNativePhotoQuota(),null);
+  }finally{l.dispose();}
+});
+
+test('SN-01 late old import ACK cannot commit in a new generation',async()=>{
+  const l=clearLifecycleLab();
+  try{
+    let reply;
+    const pending=new Promise(resolve=>l.deferred.set('photo-start',ack=>{reply=ack;resolve();}));
+    const old=l.save();
+    await pending;
+    const resume=await l.port.clearNativePhotoCopies(true);
+    await resume();
+    l.deferred.delete('photo-start');
+    reply({ok:true});
+    assert.equal(await old,false);
+    assert.equal(l.calls.filter(op=>op==='photo-commit').length,0);
+    assert.equal(await l.save(),true);
+  }finally{l.dispose();}
+});
+
+test('SN-01 late clear ACK from a revoked generation does not issue a resume message',async()=>{
+  const l=clearLifecycleLab();
+  try{
+    let reply;
+    const dispatched=new Promise(resolve=>l.deferred.set('clear',ack=>{reply=ack;resolve();}));
+    const release=l.port.clearNativePhotoCopies(true);
+    const rejected=assert.rejects(release,/clear_failed/);
+    await dispatched;
+    l.deferred.delete('clear');
+    await l.port.clearNativePhotoCopies(false);
+    reply({ok:true,releaseToken:'old-token'});
+    await rejected;
+    assert.equal(l.calls.includes('resume-clear'),false);
+    assert.equal(await l.save(),false);
+  }finally{l.dispose();}
+});
+
+test('SN-01 native release receipt is never consumed when browser cleanup fails',async()=>{
+  const cleanup=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+  const start=cleanup.indexOf('export async function clearPhotoCopiesIncludingNative');
+  const end=cleanup.indexOf('export async function setPhotoRepairWifi',start);
+  const js=stripTypeScriptTypes(cleanup.slice(start,end),{mode:'strip'}).replace('export async function','async function')
+    .replace("import('./native-photo-port')","loadPort()");
+  let resumed=0,clearMode=null;
+  const clear=new Function('window','clearThumbnailManifest','loadPort',js+';return clearPhotoCopiesIncludingNative;')(
+    {HavanaNativePhotos:{}},()=>{},async()=>({clearNativePhotoCopies:async release=>{
+      clearMode=release; return release?async()=>{resumed++;}:undefined;
+    }}));
+  await assert.rejects(clear(async()=>{throw Error('disk failure');},true),/offline_clear_failed/);
+  assert.equal(resumed,0);
+  await clear(async()=>{},true);
+  assert.equal(resumed,1);
+  await clear(async()=>{});
+  assert.equal(clearMode,false);
+  assert.equal(resumed,1);
 });

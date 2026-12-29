@@ -97,11 +97,11 @@ test('the session watcher and logout keep one owner and no new cache writer',()=
   assert.match(app,/await clearPhotoCopiesIncludingNative\(clearAllOfflineData\)\.catch/);
   const cleanup=read('src/features/offline/thumbnails.ts');
   assert.match(cleanup,/clearThumbnailManifest\(\);[\s\S]*?return clearWeb\(\)/);
-  assert.match(cleanup,/Promise\.allSettled\(\[clearWeb\(\), import\('\.\/native-photo-port'\)\.then\(port => port\.clearNativePhotoCopies\(\)\)\]\)/);
+  assert.match(cleanup,/Promise\.allSettled\(\[clearWeb\(\), import\('\.\/native-photo-port'\)\.then\(port => port\.clearNativePhotoCopies\(release\)\)\]\)/);
   assert.match(cleanup,/results\.some\(result => result\.status === 'rejected'\)/);
   const native=read('src/features/offline/native-photo-port.ts');
-  assert.match(native,/blocked = true;\s*videoRecovered = false;\s*clearSucceeded = false;\s*const version=\+\+epoch;\s*const reply = await send\(\{op:'clear'\}/);
-  assert.match(native,/if \(!reply\?\.ok \|\| version!==epoch\) throw Error\('native_photo_clear_failed'\);\s*clearSucceeded=true;/);
+  assert.match(native,/blocked = true;\s*videoRecovered = false;\s*clearSucceeded = false;\s*const version=\+\+epoch;[\s\S]*?const reply = await send\(\{op:'clear',release\}/);
+  assert.match(native,/if \(!reply\?\.ok \|\| version!==epoch\) throw Error\('native_photo_clear_failed'\);\s*if \(!release\) return;/);
   const nativeMessages=read('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt');
   assert.match(nativeMessages,/blocked = true\s*videoRecovered=false\s*clearSucceeded=false\s*generation\+\+/);
   assert.match(nativeMessages,/val recover=blocked && clearSucceeded && !clearing && op=="original-sync"/);

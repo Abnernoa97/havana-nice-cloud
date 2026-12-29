@@ -70,11 +70,14 @@ export function clearThumbnailManifest(): void {
 }
 
 // Explicit cleanup uses one owner; PWA without bridge retains its old behavior.
-export async function clearPhotoCopiesIncludingNative(clearWeb: () => Promise<void>): Promise<void> {
+export async function clearPhotoCopiesIncludingNative(clearWeb: () => Promise<void>, release = false): Promise<void> {
   clearThumbnailManifest();
   if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) return clearWeb();
-  const results = await Promise.allSettled([clearWeb(), import('./native-photo-port').then(port => port.clearNativePhotoCopies())]);
+  const results = await Promise.allSettled([clearWeb(), import('./native-photo-port').then(port => port.clearNativePhotoCopies(release))]);
   if (results.some(result => result.status === 'rejected')) throw Error('offline_clear_failed');
+  const native = results[1];
+  if (native.status === 'fulfilled') await native.value?.();
+  clearThumbnailManifest();
 }
 
 export async function setPhotoRepairWifi(enabled: boolean): Promise<void> {
