@@ -123,8 +123,8 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc wifi disable
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
-          for phase in seed reopen; do
-            timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
+          for phase in seed reopen queue queue-reopen; do
+            timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
             ! grep -q SN04E4B_LAB_FAIL "$RUNNER_TEMP/snlab-$phase.log"

@@ -34,6 +34,8 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             when(phase){
                 "seed" -> seed(app)
                 "reopen" -> reopen(app)
+                "queue" -> queue(app)
+                "queue-reopen" -> queueReopen(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n")})
@@ -135,6 +137,86 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         NativePhotoSyncJournal.start(app,catalog,"native-photo-queue:lab-before-stop")
         // Intentionally persist a running ledger; the next phase executes in
         // a new process after adb force-stop, and must reconstruct from disk.
+    }
+
+    private val google=NativePhotoIdentity("google:lab","g-lab","r2","thumbnail")
+    private fun awaitQueue(ticket:String):JSONObject {
+        repeat(600){
+            val state=checkNotNull(NativePhotoQueueController.status("queue-lab",ticket))
+            if(state.getString("state")!="running")return state
+            Thread.sleep(50)
+        }
+        error("native queue timed out")
+    }
+
+    private fun queue(app:Context) {
+        val store=NativePhotoStore.get(app)
+        check(count(store)==0&&store.photoCatalog()==null)
+        check(NativeOfflinePreferences.read(app)?.enabled==true)
+        check(store.setPhotoQuota(quota)==quota)
+        val body=jpeg()
+        val googleRow=JSONObject().put("accountId",google.accountId).put("key",google.mediaKey)
+            .put("storageProvider","google-drive").put("remoteId","gremote")
+            .put("mimeType","image/jpeg").put("driveModifiedAt",google.revision).put("uploadedAt","r1")
+        val rows=JSONArray().put(row(official,"image/jpeg",body,"2")).put(googleRow)
+        val data=JSONObject().put("accounts",JSONArray().put(JSONObject().put("id",official.accountId))
+            .put(JSONObject().put("id",google.accountId))).put("folders",JSONArray()).put("items",rows)
+            .put("catalogIntegrity",JSONObject().put("revision","queue-lab").put("consistent",true)
+                .put("accounts",2).put("folders",0).put("items",2)).toString().toByteArray(Charsets.UTF_8)
+        check(store.savePhotoCatalog(listOf(data),"\"hn-catalog-queue-lab\"",NativePhotoFiles.sha256(data)))
+        val catalog=checkNotNull(store.photoCatalog())
+        NativePhotoLabNetwork.jpeg=body
+        NativePhotoLabNetwork.enabled=true
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativeOfflineAccess.authorize(app,catalog)
+        fun run():JSONObject {
+            val ticket=UUID.randomUUID().toString()
+            check(NativePhotoQueueController.start(app,"queue-lab",ticket,catalog,false){true})
+            return awaitQueue(ticket)
+        }
+        try {
+            // An old server can issue a valid cookie, but not a queue protocol
+            // witness. The real run must pause before the first media request.
+            NativePhotoLabNetwork.protocol=false
+            check(run().getString("state")=="paused")
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth")&&count(store)==0)
+            // One valid Drime copy committed, followed by a provider rate limit.
+            NativePhotoLabNetwork.protocol=true
+            NativePhotoLabNetwork.googleLimited=true
+            val limited=run()
+            check(limited.getString("state")=="paused"&&limited.getString("reason")=="limited")
+            check(limited.getInt("confirmed")==1&&count(store)==1)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","auth","drime:1/thumbnail","g-lab/thumbnail"))
+            check(NativeOfflinePreferences.read(app)?.lastSyncedAt==null)
+            // Replan from physical receipts. Drime thumbnail must not be
+            // downloaded twice; its preview can reuse the exact same digest.
+            NativePhotoLabNetwork.googleLimited=false
+            val completed=run()
+            check(completed.getString("state")=="complete"&&completed.getInt("confirmed")==3)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","auth","drime:1/thumbnail","g-lab/thumbnail",
+                "auth","g-lab/thumbnail","g-lab/preview"))
+            check(count(store)==4&&store.photoUsage().reserved==0L)
+            check(NativePhotoPlanner.plan(store,catalog){true}.pending.isEmpty())
+            check(NativeOfflinePreferences.read(app)?.lastSyncedAt!=null)
+        } finally {
+            NativePhotoQueueController.cancelAndAwait()
+            NativePhotoLabNetwork.enabled=false
+            NativeDeviceCredential.revoke(app)
+        }
+    }
+    private fun queueReopen(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        check(!NativePhotoLabNetwork.enabled&&count(store)==4)
+        for(id in listOf(official,official.copy(kind="preview"),google,google.copy(kind="preview")))
+            check(store.openVerified(id)?.use{it.read()>=0}==true)
+        check(NativePhotoPlanner.plan(store,catalog){true}.pending.isEmpty())
+        check(NativeOfflinePreferences.read(app)?.lastSyncedAt!=null)
+        check(NativePhotoSyncJournal.read(app)?.state=="complete")
+        NativeOfflineAccess.revoke(app)
+        NativePhotoSyncJournal.clear(app)
+        NativeOfflinePreferences.onClear(app,true)
+        check(store.clearPilot()&&count(store)==0&&store.photoUsage().used==0L)
     }
 
     private fun reopen(app:Context) {

@@ -24,4 +24,8 @@ replace(manifest, '<application\n', '<instrumentation android:name="com.havanani
 replace(manifest, 'android:label="HAVANA NICE CLOUD"', 'android:label="HAVANA CLOUD LAB ONLY"')
 shutil.copyfile(root / "tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt",
                 cloud / "photos/NativePhotoLabInstrumentation.kt")
-print("SN_LAB_PREPARED: isolated package, reserved .invalid host, no INTERNET, production signing key unused")
+# Keep the original network source in Git. Only this no-INTERNET disposable
+# APK gets the deterministic, socket-free response adapter.
+shutil.copyfile(root / "tests/fixtures/native-photo-lab/NativePhotoLabNetwork.kt",
+                cloud / "offline/NativeOfflineNetwork.kt")
+print("SN_LAB_PREPARED: isolated package, reserved .invalid host, no INTERNET, synthetic response adapter, production signing key unused")
