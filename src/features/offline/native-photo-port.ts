@@ -202,10 +202,14 @@ async function importPhotoChunks(item:LocalPhotoRecord,kind:LocalPhotoKind,blob:
       const chunk = new Uint8Array(await blob.slice(offset,offset+partSize).arrayBuffer());
       let raw='';
       for (let pos=0;pos<chunk.length;pos+=8192) raw+=String.fromCharCode(...chunk.subarray(pos,pos+8192));
-      if (!(await catalogMessage({op:'photo-append',offset,data:btoa(raw)},5000))?.ok) return false;
+      const reply = await catalogMessage({op:'photo-append',offset,data:btoa(raw)},5000);
+      if (reply?.capacityDenied) throw new DOMException('Sin capacidad para otra copia nativa.','QuotaExceededError');
+      if (!reply?.ok) return false;
     }
     if (blocked || version!==epoch || signal?.aborted) return false;
-    confirmed=(await catalogMessage({op:'photo-commit'},15000))?.ok===true;
+    const reply = await catalogMessage({op:'photo-commit'},15000);
+    if (reply?.capacityDenied) throw new DOMException('Sin capacidad para otra copia nativa.','QuotaExceededError');
+    confirmed=reply?.ok===true;
     return confirmed;
   } finally { if(!confirmed) await catalogMessage({op:'photo-abort'}); }
 }
