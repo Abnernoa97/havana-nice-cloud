@@ -269,8 +269,8 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     /** Same physical capacity gate for imports and network repair preflight. */
     @Synchronized
-    fun canFit(bytes: Long, repair: Repair? = null): Boolean {
-        if (bytes !in 1L..NativePhotoFiles.MAX_IMAGE_BYTES) return false
+    fun canFit(bytes: Long, repair: Repair? = null, stagingBytes: Long = 0): Boolean {
+        if (bytes !in 1L..NativePhotoFiles.MAX_IMAGE_BYTES || stagingBytes !in 0..bytes) return false
         if (!root.isDirectory && !root.mkdirs()) return false
         val db = writableDatabase
         pruneExpiredRepairs(db)
@@ -281,7 +281,7 @@ internal class NativePhotoStore private constructor(context: Context) :
         fun fits(): Boolean {
             val used = physicalBytes() ?: return false
             val freeAfterOriginalReservations = root.usableSpace - originals.allReservations()
-            return NativePhotoFiles.fitsCapacity(used, freeAfterOriginalReservations, outstanding, bytes, quota)
+            return NativePhotoFiles.fitsCapacity(used, freeAfterOriginalReservations, outstanding, bytes, quota, stagingBytes)
         }
         if (fits()) return true
         // Only under storage pressure. A failed inventory read authorizes no deletion.

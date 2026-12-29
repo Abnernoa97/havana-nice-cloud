@@ -34,12 +34,12 @@ internal object NativePhotoFiles {
      * User limits can restrict the pilot but cannot raise its hard ceiling.
      */
     fun fitsCapacity(used: Long, free: Long, reserved: Long, incoming: Long,
-                     quota: Long = DEFAULT_QUOTA_BYTES): Boolean {
+                     quota: Long = DEFAULT_QUOTA_BYTES, stagingBytes: Long = 0): Boolean {
         if (!validQuota(quota) || incoming !in 1..MAX_IMAGE_BYTES || used < 0 || free < 0 ||
-            reserved !in 0..quota || used > quota) return false
+            reserved !in 0..quota || used > quota || stagingBytes !in 0..incoming) return false
         if (reserved > quota - used) return false
         return incoming <= quota - used - reserved &&
-            free >= FREE_RESERVE_BYTES + reserved + incoming
+            free >= FREE_RESERVE_BYTES + reserved + incoming + stagingBytes
     }
 
     private val filePattern = Regex("[a-f0-9-]{36}\\.photo")

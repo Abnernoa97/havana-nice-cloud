@@ -92,7 +92,7 @@ test('one store reserves capacity for pending repair tickets and credits only th
  assert.match(photoQueries,/SELECT COALESCE\(SUM\(bytes\),0\) FROM photo_repairs/);
  assert.match(store,/repair\.bytes != bytes \|\| !hasRepair\(repair\)/);
  assert.match(store,/reserved - \(repair\?\.bytes \?: 0L\)/);
- assert.match(store,/fitsCapacity\(used, freeAfterOriginalReservations, outstanding, bytes, quota\)/);
+ assert.match(store,/fitsCapacity\(used, freeAfterOriginalReservations, outstanding, bytes, quota, stagingBytes\)/);
  assert.match(store,/importVerified\(job\.identity, mime, job\.bytes, NativePhotoFiles\.sha256\(data\), it, repair = job\)/);
  assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming/);
 });
@@ -632,4 +632,16 @@ test('native read locates a verified copy without a WebView byte receipt',async(
  assert.equal(calls[0].bytes,-1);
  assert.equal(await readNative(item,'thumbnail',data.length+1),undefined);
  assert.match(read(root+'photos/NativePhotoStore.kt'),/saved\.bytes !in 1L\.\.NativePhotoFiles\.MAX_BRIDGE_BYTES/);
+});
+
+test('staged images count both physical bodies in the common quota gate and never clear existing copies on denial',()=>{
+ const store=read(root+'photos/NativePhotoStore.kt'),files=read(root+'photos/NativePhotoFiles.kt'),chunk=read(root+'photos/NativePhotoChunkTransfer.kt'),messages=read(root+'photos/NativePhotoMessages.kt');
+ assert.match(files,/free >= FREE_RESERVE_BYTES \+ reserved \+ incoming \+ stagingBytes/);
+ assert.match(files,/stagingBytes !in 0\.\.incoming/);
+ assert.match(store,/stagingBytes !in 0\.\.bytes/);
+ assert.match(chunk,/store\.canFit\(bytes, stagingBytes = bytes\)/);
+ assert.match(chunk,/root\.usableSpace < NativePhotoFiles\.FREE_RESERVE_BYTES \+ 2L \* bytes - received/);
+ assert.match(chunk,/onCapacityDenied = \{ capacityDenied = true \}/);
+ assert.match(messages,/if \(!ok\) \{ photoTransfer = null; transfer\?\.abort\(\) \}/);
+ assert.doesNotMatch(chunk,/clearPilot\(|clearPrivateBodies\(/);
 });

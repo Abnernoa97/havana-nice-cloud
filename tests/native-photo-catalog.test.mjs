@@ -400,3 +400,28 @@ test('explicit native sync waits for a transient local reader without bypassing 
   assert.equal(await cleared,false);
   assert.equal(third.writes(),0);
 });
+
+test('physical capacity denial at start, append or commit is surfaced and never clears confirmed photos', async () => {
+ const start=source.indexOf('async function importPhotoChunks(');
+ const end=source.indexOf('async function importPhotoBlob(',start);
+ const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ for(const denied of ['photo-start','photo-append','photo-commit']){
+   let events=[], saved=new Map([['confirmed','existing body']]);
+   const send=async request=>{
+     events.push(request.op);
+     if(request.op===denied)return {ok:false,capacityDenied:true};
+     if(request.op==='photo-start'||request.op==='photo-append'||request.op==='photo-abort')return {ok:true};
+     if(request.op==='photo-commit'){saved.set('new','body');return {ok:true};}
+     assert.fail(request.op);
+   };
+   const importChunks=new Function('send','DOMException',
+     'let blocked=false,epoch=0;const partSize=65536;'+
+     'function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+
+     'async function catalogMessage(request){return send(request)}'+code+';return importPhotoChunks;')(send,DOMException);
+   await assert.rejects(importChunks({key:'new',accountId:'a',uploadedAt:'v1'},'preview',
+     new Blob([new Uint8Array(140000)],{type:'image/jpeg'}),0),{name:'QuotaExceededError'});
+   assert.deepEqual([...saved],[['confirmed','existing body']]);
+   assert.equal(events.includes('photo-abort'),denied!=='photo-start');
+   assert.equal(events.includes('photo-commit'),denied==='photo-commit');
+ }
+});

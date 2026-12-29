@@ -280,21 +280,25 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                     request.optString("revision"), request.optString("kind"))
                                 val sha = request.optString("sha").takeIf { it.isNotEmpty() }
                                 val size = request.optLong("bytes", -1)
-                                if (size !in 1..NativePhotoFiles.MAX_IMAGE_BYTES || !store.canFit(size) ||
-                                    activity.filesDir.usableSpace < NativePhotoFiles.FREE_RESERVE_BYTES + 2L * size)
-                                    JSONObject().put("ok", false).put("capacityDenied", true)
-                                else {
+                                try {
                                     photoTransfer = NativePhotoChunkTransfer(activity, store, identity,
                                         request.optString("mime"), size, sha)
                                     JSONObject().put("ok", true)
+                                } catch (_: NativePhotoCapacityDenied) {
+                                    JSONObject().put("ok", false).put("capacityDenied", true)
                                 }
                             }
-                            "photo-append" -> JSONObject().put("ok", photoTransfer?.append(
-                                request.getString("data"), request.getLong("offset")) == true)
+                            "photo-append" -> {
+                                val transfer = photoTransfer
+                                val ok = transfer?.append(request.getString("data"), request.getLong("offset")) == true
+                                if (!ok) { photoTransfer = null; transfer?.abort() }
+                                JSONObject().put("ok", ok).put("capacityDenied", transfer?.capacityDenied == true)
+                            }
                             "photo-commit" -> {
                                 val transfer = photoTransfer
                                 photoTransfer = null
-                                JSONObject().put("ok", transfer?.commit() == true)
+                                val ok = transfer?.commit() == true
+                                JSONObject().put("ok", ok).put("capacityDenied", transfer?.capacityDenied == true)
                             }
                             "photo-abort" -> { closePhotoSessions(); JSONObject().put("ok", true) }
                             "photo-read-start" -> {

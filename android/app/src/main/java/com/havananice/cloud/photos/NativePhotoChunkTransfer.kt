@@ -7,6 +7,8 @@ import java.io.FileOutputStream
 import java.security.MessageDigest
 import java.util.UUID
 
+internal class NativePhotoCapacityDenied : IllegalStateException()
+
 /** One bounded transfer. The body stays on private disk, never in a bridge-sized byte array. */
 internal class NativePhotoChunkTransfer(context: Context, private val store: NativePhotoStore,
     private val identity: NativePhotoIdentity, private val mime: String, private val bytes: Long,
@@ -17,6 +19,8 @@ internal class NativePhotoChunkTransfer(context: Context, private val store: Nat
     private val digest = MessageDigest.getInstance("SHA-256")
     private var received = 0L
     private var closed = false
+    var capacityDenied = false
+        private set
 
     init {
         require(identity.valid() && bytes in 1..NativePhotoFiles.MAX_IMAGE_BYTES &&
@@ -26,22 +30,34 @@ internal class NativePhotoChunkTransfer(context: Context, private val store: Nat
         // this staging file exists. Reserve both disk bodies before accepting.
         require(root.isDirectory || root.mkdirs())
         reclaimStale(root)
-        require(store.canFit(bytes) && root.usableSpace >=
-            NativePhotoFiles.FREE_RESERVE_BYTES + 2L * bytes)
+        if (!store.canFit(bytes, stagingBytes = bytes)) throw NativePhotoCapacityDenied()
         temp = File(root, UUID.randomUUID().toString() + ".tmp")
         check(temp.createNewFile())
-        output = FileOutputStream(temp)
+        output = try { FileOutputStream(temp) } catch (error: Exception) {
+            temp.delete()
+            throw error
+        }
     }
 
     fun append(data: String, offset: Long): Boolean = runCatching {
         check(!closed && offset == received)
         val part = Base64.decode(data, Base64.NO_WRAP)
         check(part.size in 1..65536 && received + part.size <= bytes)
+        // Physical space can change after admission. Stop this staging write
+        // before consuming the reserve or the remaining verified-copy budget.
+        if (root.usableSpace < NativePhotoFiles.FREE_RESERVE_BYTES + 2L * bytes - received) {
+            capacityDenied = true
+            return@runCatching false
+        }
         output.write(part)
         digest.update(part)
         received += part.size
         true
-    }.getOrDefault(false)
+    }.getOrElse {
+        if (root.usableSpace < NativePhotoFiles.FREE_RESERVE_BYTES + 2L * bytes - received)
+            capacityDenied = true
+        false
+    }
 
     fun commit(): Boolean = try {
         check(!closed && received == bytes)
@@ -50,8 +66,12 @@ internal class NativePhotoChunkTransfer(context: Context, private val store: Nat
         closed = true
         val sha = digest.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
         check(expectedSha == null || expectedSha == sha)
-        temp.inputStream().use { store.importVerified(identity, mime, bytes, sha, it) }
-    } catch (_: Exception) { false } finally { abort() }
+        temp.inputStream().use { store.importVerified(identity, mime, bytes, sha, it,
+            onCapacityDenied = { capacityDenied = true }) }
+    } catch (_: Exception) {
+        if (root.usableSpace < NativePhotoFiles.FREE_RESERVE_BYTES + bytes) capacityDenied = true
+        false
+    } finally { abort() }
 
     fun abort() {
         if (!closed) runCatching { output.close() }
