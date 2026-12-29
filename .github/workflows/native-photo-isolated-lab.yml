@@ -42,6 +42,13 @@ jobs:
           set -euo pipefail
           cd "$SN_LAB/android"
           env -u HNC_SIGNING_KEYSTORE HNC_APK_VARIANT=debug bash build-media3-apk.sh
+          python3 - <<'PYTEST'
+          import pathlib, xml.etree.ElementTree as ET
+          result = pathlib.Path("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoLoopbackTransferTest.xml")
+          suite = ET.parse(result).getroot()
+          assert suite.attrib["tests"] == "3" and suite.attrib["failures"] == "0" and suite.attrib["errors"] == "0" and suite.attrib["skipped"] == "0", suite.attrib
+          print("SN04E4D_LOOPBACK_OK: 3 real socket tests, no skipped tests")
+          PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
           "$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.havananice.cloud.snlab'"
@@ -62,26 +69,57 @@ jobs:
           RUNNER="$PKG/com.havananice.cloud.NativePhotoLabInstrumentation"
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/snlab-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "emulator" "system-images;android-35;google_apis;x86_64"
+          EMULATOR="$SDK/emulator/emulator"
+          "$EMULATOR" -version
+          "$EMULATOR" -accel-check
+          df -h "$RUNNER_TEMP" "$SDK"
           echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force --name snlab --package "system-images;android-35;google_apis;x86_64"
-          "$SDK/emulator/emulator" -avd snlab -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader_indirect > "$RUNNER_TEMP/snlab-emulator.log" 2>&1 &
+          test -f "$ANDROID_AVD_HOME/snlab.ini"
+          "$EMULATOR" -list-avds | grep -Fx snlab
+          "$ADB" start-server
+          SERIAL=emulator-5554
+          LOG="$RUNNER_TEMP/snlab-emulator.log"
+          "$EMULATOR" -avd snlab -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader -accel on -cores 2 -memory 2048 -feature -Vulkan -verbose > "$LOG" 2>&1 &
           EMU=$!
-          trap '"$ADB" emu kill || true; kill "$EMU" 2>/dev/null || true' EXIT
-          timeout 480 "$ADB" wait-for-device
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if (( result != 0 )); then
+              echo "::group::Emulator failure diagnostics"
+              tail -n 220 "$LOG" || true
+              "$ADB" devices -l || true
+              echo "::endgroup::"
+            fi
+            "$ADB" -s "$SERIAL" emu kill || true
+            kill "$EMU" 2>/dev/null || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          # A dead emulator must fail immediately, not silently burn eight
+          # minutes in adb wait-for-device. Require the exact lab serial.
           for i in $(seq 1 180); do
-            if [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]; then break; fi
+            if ! kill -0 "$EMU" 2>/dev/null; then
+              echo "::error::Emulator exited before boot"; exit 1
+            fi
+            if [[ "$("$ADB" -s "$SERIAL" get-state 2>/dev/null || true)" == device ]] &&
+               [[ "$(timeout 5 "$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              break
+            fi
             sleep 2
           done
-          [[ "$("$ADB" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
-          "$ADB" shell svc wifi disable
-          "$ADB" shell svc data disable
-          "$ADB" install "$SN_LAB_APK"
+          [[ "$(timeout 10 "$ADB" -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          "$ADB" -s "$SERIAL" shell svc wifi disable
+          "$ADB" -s "$SERIAL" shell svc data disable
+          "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           for phase in seed reopen; do
-            timeout 180 "$ADB" shell am instrument -w -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
+            timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
             ! grep -q SN04E4B_LAB_FAIL "$RUNNER_TEMP/snlab-$phase.log"
-            "$ADB" shell am force-stop "$PKG"
+            "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
           done
-          "$ADB" uninstall "$PKG"
+          "$ADB" -s "$SERIAL" uninstall "$PKG"
           echo "SN04E4B: native lab, synthetic storage only, no production credentials, no data from cloud"
