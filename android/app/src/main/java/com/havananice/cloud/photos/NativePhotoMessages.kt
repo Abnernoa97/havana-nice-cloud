@@ -244,6 +244,39 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
+            if (op == "photo-plan") {
+                // Read-only candidate. Never schedules a worker, writes a
+                // receipt, downloads media or changes existing sync admission.
+                if (blocked || clearing || busy || accessDenied) {
+                    respond(JSONObject().put("ok", false).put("busy", busy && !blocked && !clearing && !accessDenied))
+                    return@addWebMessageListener
+                }
+                busy = true
+                val epoch = generation
+                val grantEpoch = accessGeneration
+                executor.execute {
+                    val result = runCatching {
+                        val current = { !closed && !blocked && !accessDenied && generation == epoch &&
+                            accessGeneration == grantEpoch }
+                        val store = NativePhotoStore.get(activity)
+                        val catalog = checkNotNull(store.photoCatalog())
+                        check(current() && catalog.etag == request.getString("etag") &&
+                            NativeOfflinePreferences.read(activity)?.enabled == true &&
+                            NativeOfflineAccess.read(activity)?.allows(catalog, NativeOfflineAccess.currentBinding(activity)) == true)
+                        val plan = NativePhotoPlanner.plan(store,catalog,current)
+                        check(current() && NativeOfflineAccess.read(activity)?.allows(catalog, NativeOfflineAccess.currentBinding(activity)) == true)
+                        JSONObject().put("ok",true).put("etag",catalog.etag).put("sha",catalog.sha)
+                            .put("photos",plan.photos).put("thumbnailsReady",plan.thumbnailsReady)
+                            .put("previewsReady",plan.previewsReady).put("storedBytes",plan.storedBytes)
+                            .put("pending",plan.pending.size)
+                    }.getOrElse { JSONObject().put("ok",false) }
+                    activity.runOnUiThread {
+                        busy=false
+                        if (epoch==generation && grantEpoch==accessGeneration && !blocked && !accessDenied) respond(result)
+                    }
+                }
+                return@addWebMessageListener
+            }
             if (op in setOf("sync-run-read", "sync-run-start", "sync-run-finish")) {
                 if (blocked || clearing || busy) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked && !clearing))

@@ -136,9 +136,9 @@ export default function App() {
   // Authentication revalidation retains the original effect position/order.
   useOnlineSessionVerification(auth?.authenticated, onlineCatalogVerified, offlineMode, (status) => {
     privateDataReadVersionRef.current += 1;
+    liveCatalogRef.current = null; catalogProofRef.current = null;
     if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
       void import('../features/offline/native-offline-access').then(port=>port.revokeNativeOfflineAccess()).catch(()=>undefined);
-    liveCatalogRef.current = null; catalogProofRef.current = null;
     confirmedOnlineCatalogRef.current=false;
     setOnlineCatalogVerified(null);
     clearDrimeSessionThumbnails();

@@ -1,0 +1,158 @@
+package com.havananice.cloud
+
+import android.util.JsonReader
+import android.util.JsonToken
+import java.io.ByteArrayInputStream
+import java.io.InputStream
+import java.io.InputStreamReader
+import java.io.SequenceInputStream
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.Enumeration
+
+/** Read-only Android planner over the committed catalog and verified receipts.
+ * Stream catalog chunks; never materialize a second JSON catalog or fetch it.
+ * This is a point-in-time plan: the future writer must revalidate each task.
+ */
+internal object NativePhotoPlanner {
+    private fun text(reader:JsonReader):String? = when(reader.peek()) {
+        JsonToken.NULL -> { reader.nextNull(); null }
+        JsonToken.STRING -> reader.nextString()
+        else -> error("catalog_field_type")
+    }
+    private fun row(reader:JsonReader):NativePhotoPendingPlan.Row {
+        var account:String?=null
+        var key:String?=null
+        var mime:String?=null
+        var uploaded:String?=null
+        var modified:String?=null
+        var trashed=false
+        var driveTrashed=false
+        val seen=HashSet<String>()
+        reader.beginObject()
+        while(reader.hasNext()) {
+            val name=reader.nextName()
+            require(seen.add(name))
+            when(name) {
+                "accountId" -> account=text(reader)
+                "key" -> key=text(reader)
+                "mimeType" -> mime=text(reader)
+                "uploadedAt" -> uploaded=text(reader)
+                "driveModifiedAt" -> modified=text(reader)
+                "trashedAt" -> trashed=!text(reader).isNullOrEmpty()
+                "driveTrashed" -> driveTrashed=if(reader.peek()==JsonToken.NULL){reader.nextNull();false}else reader.nextBoolean()
+                else -> reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return NativePhotoPendingPlan.Row(account,checkNotNull(key),modified?.takeIf{it.isNotEmpty()}
+            ?:uploaded?.takeIf{it.isNotEmpty()}?:"1",checkNotNull(mime),trashed||driveTrashed)
+    }
+    private fun count(reader:JsonReader):Int {
+        var count=0
+        reader.beginArray()
+        while(reader.hasNext()){
+            check(count<NativePhotoPendingPlan.MAX_CATALOG_ITEMS)
+            reader.skipValue();count++
+        }
+        reader.endArray()
+        return count
+    }
+    private data class Integrity(val revision:String?,val consistent:Boolean,val accounts:Int,val folders:Int,val items:Int)
+    private fun integrity(reader:JsonReader):Integrity{
+        var revision:String?=null
+        var consistent=false
+        var accounts=-1
+        var folders=-1
+        var items=-1
+        val seen=HashSet<String>()
+        reader.beginObject()
+        while(reader.hasNext()){
+            val name=reader.nextName()
+            require(seen.add(name))
+            when(name){
+                "revision"->revision=text(reader)
+                "consistent"->consistent=reader.nextBoolean()
+                "accounts"->accounts=reader.nextInt()
+                "folders"->folders=reader.nextInt()
+                "items"->items=reader.nextInt()
+                else->reader.skipValue()
+            }
+        }
+        reader.endObject()
+        return Integrity(revision,consistent,accounts,folders,items)
+    }
+    private fun catalogRows(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):List<NativePhotoPendingPlan.Row>{
+        require(catalog.parts in 1..512)
+        val digest=MessageDigest.getInstance("SHA-256")
+        val source=SequenceInputStream(object:Enumeration<InputStream>{
+            var index=0
+            override fun hasMoreElements()=index<catalog.parts
+            override fun nextElement():InputStream {
+                check(current())
+                val bytes=checkNotNull(store.photoCatalogPart(index++))
+                require(bytes.size in 1..65536)
+                return ByteArrayInputStream(bytes)
+            }
+        })
+        val rows=ArrayList<NativePhotoPendingPlan.Row>()
+        var proof:Integrity?=null
+        var accounts=-1
+        var folders=-1
+        var hasItems=false
+        val seen=HashSet<String>()
+        JsonReader(InputStreamReader(DigestInputStream(source,digest),Charsets.UTF_8)).use { reader ->
+            reader.beginObject()
+            while(reader.hasNext()){
+                check(current())
+                val name=reader.nextName()
+                require(seen.add(name))
+                when(name){
+                    "accounts"->accounts=count(reader)
+                    "folders"->folders=count(reader)
+                    "items"->{
+                        hasItems=true
+                        reader.beginArray()
+                        while(reader.hasNext()){
+                            check(current() && rows.size<NativePhotoPendingPlan.MAX_CATALOG_ITEMS)
+                            rows.add(row(reader))
+                        }
+                        reader.endArray()
+                    }
+                    "catalogIntegrity"->proof=integrity(reader)
+                    else->reader.skipValue()
+                }
+            }
+            reader.endObject()
+            check(reader.peek()==JsonToken.END_DOCUMENT)
+        }
+        val attestation=checkNotNull(proof)
+        check(hasItems && accounts>=0 && folders>=0 && attestation.consistent &&
+            attestation.revision?.let { "\"hn-catalog-$it\"" }==catalog.etag &&
+            attestation.accounts==accounts && attestation.folders==folders && attestation.items==rows.size)
+        check(digest.digest().joinToString(""){"%02x".format(it)}==catalog.sha)
+        check(current() && store.photoCatalog()==catalog)
+        return rows
+    }
+    fun plan(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):NativePhotoPendingPlan.Plan{
+        val rows=catalogRows(store,catalog,current)
+        // Enumerate the physical verifier, not receipt-only metadata.
+        val verified=HashMap<NativePhotoIdentity,Long>()
+        var after=""
+        var pages=0
+        do {
+            check(current() && ++pages<=12_501)
+            val page=store.verifiedPhotoPage(after,32)
+            page.rows.forEach{
+                val identity=NativePhotoIdentity(it.accountId,it.key,it.revision,it.kind)
+                if(identity.valid()) verified[identity]=it.bytes
+            }
+            check(verified.size<=2*NativePhotoPendingPlan.MAX_CATALOG_ITEMS)
+            if(page.done)break
+            check(page.after>after)
+            after=page.after
+        }while(true)
+        check(current() && store.photoCatalog()==catalog)
+        return NativePhotoPendingPlan.select(rows,verified)
+    }
+}

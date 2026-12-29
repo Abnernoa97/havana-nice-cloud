@@ -15,6 +15,7 @@ declare global {
       supportsNativeDeviceCredential?(): boolean;
       supportsNativePhotoSyncJournal?(): boolean;
       supportsNativeOfflineAccess?(): boolean;
+      supportsNativePhotoPlanning?(): boolean;
       retryPending?(): void;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;

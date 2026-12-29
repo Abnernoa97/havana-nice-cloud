@@ -206,9 +206,6 @@ export function useCatalogReadCoordinator([
       // consent. Keep private bytes untouched, but revoke their display gate.
       if (isLatestRead()) {
         confirmedOnlineCatalogRef.current=false;
-        if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
-          await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
-        if(!isLatestRead())return null;
         setOnlineCatalogVerified(null);
         clearStartupIndex();
         setFileSessionConfirmed(false);
@@ -222,6 +219,8 @@ export function useCatalogReadCoordinator([
         setFolders([]);
         setGoogleAccounts([]);
         setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + ' · sesión no autorizada.');
+        if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+          await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
       }
       return null;
     }
