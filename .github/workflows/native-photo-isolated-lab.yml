@@ -73,6 +73,15 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "emulator" "system-images;android-35;google_apis;x86_64"
           EMULATOR="$SDK/emulator/emulator"
+          # QEMU links PulseAudio even with -no-audio. The runner's minimal
+          # image lacks libpulse.so.0; install only emulator runtime libraries.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libegl1 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 libxkbcommon0 libxkbcommon-x11-0 libnss3 libfontconfig1 libdbus-1-3
+          QEMU="$SDK/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          LD_LIBRARY_PATH="$SDK/emulator/lib64:$SDK/emulator/lib64/qt/lib" ldd "$QEMU" | tee "$RUNNER_TEMP/snlab-qemu-libraries.txt"
+          if grep -F 'not found' "$RUNNER_TEMP/snlab-qemu-libraries.txt"; then
+            echo "::error::Emulator runtime library missing"; exit 1
+          fi
           "$EMULATOR" -version
           "$EMULATOR" -accel-check
           df -h "$RUNNER_TEMP" "$SDK"
