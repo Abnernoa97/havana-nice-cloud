@@ -27,4 +27,11 @@ Android es dueño del catálogo privado, ajustes, inventario, cola durable, arch
 ## Política de entrega
 SN-01 primero. No ejecutar SN-02 en el mismo paquete. Prueba aislada y regresión de Android + web, exacto diff, versión de rollback, aprobación de publicación, confirmar ausencia de transferencias. No iniciar Android build/Cloudflare adicional ni descargas masivas sin aprobación. No declarar 100% por CI solamente. Preservar SQL, upload, Drime/Google, fluidez y diseños; ninguna migración destructiva. No tocar la galería online ni otras aplicaciones.
 
-**Punto de reanudación: SN-01, defecto del bloqueo después de Liberar copias confirmado por reproducción aislada. Pendiente corrección y validación física.**
+## SN-01 — candidato de corrección (sin publicar)
+
+- Protocolo de liberación en dos fases: Android bloquea y cancela sesiones de escritura/lectura previas, limpia copias, devuelve recibo de un solo uso de la generación actual. Solo tras ACK nativo y limpieza web confirmada el puente solicita reanudación. Fallo, revocación, repetición o ACK antiguo no habilitan escritura. El catálogo y las copias nuevas requieren los controles de identidad existentes. Desactivar/cerrar sesión no emite recibo.
+- Se invalida la respuesta pendiente de operaciones viejas y las continuaciones de catálogo/lectura/importación se sujetan al epoch. Se bloquea otra sincronización mientras la liberación manual esté activa. No se cambia el motor de descarga/subida, D1, proveedores, cuotas, datos remotos, ni la interfaz visual.
+- Pruebas locales: 73/73 focalizadas (incluyen cinco escenarios de SN-01 con puente Android simulado); suite adicional native-photo-repair 31/35, exactamente los cuatro fallos de aserciones históricos reproducidos en la base cf3ce865 (inventario original, jobs, mantenimiento, cuerpo comprimido). Sin cambios en esos cuatro contratos. Separación de producción 171 blobs aprobada, layout sin duplicados, sin despliegue.
+- La validación aislada no prueba APK/dispositivo. Se requieren CI exacta, autorización de publicación, APK compatible con la firma original y PWA compatible; APK 1.1.54 antiguo no puede emitir el recibo nuevo. No publicar el puente por separado. Mantener PWA 1614/Android 1.1.54 en producción hasta decisión del propietario.
+
+**Punto de reanudación: SN-01 candidato implementado; pendiente CI, entrega conjunta autorizada y aceptación física liberar → sincronizar → pausar sin recargar. No avanzar a SN-02.**

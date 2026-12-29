@@ -15,6 +15,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var closed = false
     @Volatile private var blocked = false
     private var clearing = false
+    private var releaseToken: String? = null
     // Clear remains a barrier for the photo pilot. Only an authenticated new
     // video sync can reopen the original transfer/playback route.
     @Volatile private var videoRecovered = false
@@ -349,17 +350,37 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
+            if (op == "resume-clear") {
+                // A single-use receipt belongs to this page generation and
+                // only to an explicit release, never logout or opt-out.
+                val token = releaseToken
+                val allowed = !clearing && blocked && token != null && request.optString("token") == token
+                if (allowed) {
+                    releaseToken = null
+                    blocked = false
+                }
+                respond(JSONObject().put("ok", allowed))
+                return@addWebMessageListener
+            }
             if (op == "clear") {
-                if (clearing) { respond(JSONObject().put("ok", false)); return@addWebMessageListener }
+                releaseToken = null
+                if (clearing) {
+                    generation++
+                    respond(JSONObject().put("ok", false)); return@addWebMessageListener
+                }
                 clearing = true
                 // Barrier: prior IO finishes first, later reads/imports are denied.
                 blocked = true
                 videoRecovered=false
                 clearSucceeded=false
                 generation++
+                val clearEpoch = generation
+                val release = request.optBoolean("release", false)
+                val legacy = !request.has("release")
                 catalogTransfer = null
                 executor.execute {
                     val ok = runCatching {
+                        closePhotoSessions()
                         val store = NativePhotoStore.get(activity)
                         NativeOriginalScheduler.cancel(activity)
                         val originalsCleared = store.originals.revokeAll()
@@ -367,7 +388,16 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         NativePhotoRepairScheduler.cancel(activity)
                         cleared && originalsCleared
                     }.getOrDefault(false)
-                    activity.runOnUiThread { clearing = false; clearSucceeded=ok; respond(JSONObject().put("ok", ok)) }
+                    activity.runOnUiThread {
+                        clearing = false
+                        val current = ok && clearEpoch == generation && !closed && activity.isTrustedNativePage()
+                        // Retain the old authenticated video recovery only
+                        // for old clients; explicit revocation stays blocked.
+                        clearSucceeded = current && legacy
+                        val token = if (current && release) java.util.UUID.randomUUID().toString() else null
+                        releaseToken = token
+                        respond(JSONObject().put("ok", current).put("releaseToken", token))
+                    }
                 }
                 return@addWebMessageListener
             }
@@ -430,9 +460,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         }
     }
 
-    fun invalidatePage() { generation++; catalogTransfer = null; executor.execute { closePhotoSessions() } }
+    fun invalidatePage() { generation++; releaseToken = null; catalogTransfer = null; executor.execute { closePhotoSessions() } }
     fun close() {
         closed = true
+        releaseToken = null
         generation++
         catalogTransfer = null
     }

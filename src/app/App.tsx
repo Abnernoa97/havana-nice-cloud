@@ -1843,8 +1843,10 @@ export default function App() {
     });
   }
 
+  const offlineClearTaskRef = useRef<Promise<void> | null>(null);
+
   function queueOfflinePhotoSync(automatic = false, nativeVideoOnly = false) {
-    if (offlineSyncActiveRef.current) return;
+    if (offlineSyncActiveRef.current || offlineClearTaskRef.current) return;
     const work = synchronizeOfflinePhotos(automatic,nativeVideoOnly);
     offlineSyncTaskRef.current = work;
     void work.finally(() => {
@@ -1859,6 +1861,7 @@ export default function App() {
       try {
         await offlineSyncTaskRef.current?.catch(()=>undefined);
         await offlineCatalogSaveRef.current.catch(()=>undefined);
+        await offlineClearTaskRef.current?.catch(() => undefined);
         await clearPhotoCopiesIncludingNative(clearAllOfflineData);
         invalidateOfflineOverview();
         setOfflinePrefs(await offlineSettings());
@@ -1907,6 +1910,8 @@ export default function App() {
       return;
     }
     offlineAbortRef.current?.abort();
+    // Complete or reject any release while the old session is still valid.
+    await offlineClearTaskRef.current?.catch(() => undefined);
     privateDataReadVersionRef.current += 1;
     try {
       const response = await fetch('/api/auth/logout', {
@@ -2704,9 +2709,18 @@ export default function App() {
                   onPause: () => offlineAbortRef.current?.abort(),
                   onClearCopies: () => {
                     if (!window.confirm('¿Liberar copias offline del teléfono? Los originales en Google Drive no se modificarán.')) return;
-                    void clearPhotoCopiesIncludingNative(clearOfflinePhotoCopies)
-                      .then(() => refreshOfflineOverview(mediaItems, true))
-                      .catch(() => setOfflineNote('No se pudieron limpiar las copias locales.'));
+                    if (offlineClearTaskRef.current) return;
+                    offlineAbortRef.current?.abort();
+                    const work = (async () => {
+                      await offlineSyncTaskRef.current?.catch(() => undefined);
+                      await offlineCatalogSaveRef.current.catch(() => undefined);
+                      await clearPhotoCopiesIncludingNative(clearOfflinePhotoCopies, true);
+                      await refreshOfflineOverview(mediaItems, true);
+                    })();
+                    offlineClearTaskRef.current = work;
+                    void work.catch(() => setOfflineNote('No se pudieron limpiar las copias locales.')).finally(() => {
+                      if (offlineClearTaskRef.current === work) offlineClearTaskRef.current = null;
+                    });
                   },
                   onToggleEnabled: (enabled) => { void setOfflineEnabled(enabled); },
                 }}

@@ -515,7 +515,7 @@ test('video sync recovers after confirmed clear with fresh native authorization,
  assert.match(messages,/NativeOriginalAuthorization\(network,true\)[\s\S]*?\.catalog\(NativeOfflineFiles.Kind.VIDEO,binding\)/);
  assert.match(messages,/if\(recover && result.optBoolean\("ok"\)\) videoRecovered=true/);
  assert.match(messages,/if \(busy \|\| blocked \|\| op !in setOf\("read", "import", "repair"\)/);
- assert.match(messages,/clearSucceeded=ok/);
+ assert.match(messages,/clearSucceeded = current && legacy/);
  assert.match(port,/if \(!reply\?\.ok \|\| version!==epoch\) throw Error\('native_photo_clear_failed'\)/);
  assert.match(port,/if\(job && blocked\) videoRecovered=true/);
  assert.match(bridge,/isNativeVideoWifiAvailable\(\): Boolean = activity.isTrustedNativePage\(\)/);
@@ -577,7 +577,7 @@ test('P5 a missing local photo returns without waiting for optional repair ackno
   let resolve,reject;
   const ack=new Promise((a,b)=>{resolve=a;reject=b});
   const calls=[];
-  const run=new Function('readNativePhoto','caches','PHOTO_CACHE_NAME','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial;const limit=1024*1024;function streamingSupported(){return false}'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
+  const run=new Function('readNativePhoto','caches','PHOTO_CACHE_NAME','offerNativePhoto','supportsRepair','identity','send','initial','blocked','repairsPaused', 'let active=initial,epoch=0;const limit=1024*1024;function streamingSupported(){return false}'+js+';return {matchNativeAwarePhoto,busy:()=>active};')(
    async()=>native,{open:async()=>({match:async()=>web})},'hn-cloud-private-photos-v1',()=>calls.push('import'),()=>repair,()=>({key:'fixture'}),(request,timeout)=>{calls.push([request.op,timeout]);return ack},active,blocked,paused);
   return {...run,calls,resolve,reject};
  }
