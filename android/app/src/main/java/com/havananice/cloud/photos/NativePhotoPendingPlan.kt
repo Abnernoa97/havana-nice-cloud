@@ -9,7 +9,10 @@ internal object NativePhotoPendingPlan {
         val mime:String, val trashed:Boolean, val source:NativePhotoSourcePolicy.Metadata=NativePhotoSourcePolicy.Metadata())
     data class Plan(val photos:Int, val thumbnailsReady:Int, val previewsReady:Int,
         val storedBytes:Long, val pending:List<NativePhotoIdentity>, val rows:Map<String,Row>,
-        val catalogSha:String?=null)
+        val catalogSha:String?=null) {
+        private val pendingSet by lazy { pending.toHashSet() }
+        fun isPending(identity:NativePhotoIdentity)=identity in pendingSet
+    }
 
     fun select(rows:List<Row>, verified:Map<NativePhotoIdentity,Long>):Plan {
         require(rows.size <= MAX_CATALOG_ITEMS)

@@ -3,6 +3,8 @@ package com.havananice.cloud
 import java.io.ByteArrayInputStream
 import java.io.File
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Request
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -30,6 +32,34 @@ class NativePhotoTransferTest {
         assertNull(source.expected)
         assertNull(source.url.toHttpUrl().queryParameter("drimeId"))
         assertEquals("r1",source.url.toHttpUrl().queryParameter("v"))
+    }
+    @Test fun googleRequiresRealDriveRevisionAndExactProofHeader() {
+        val row=NativePhotoPendingPlan.Row("google:one","g-key","2026-12-29T12:00:00Z","image/jpeg",false,
+            NativePhotoSourcePolicy.Metadata(provider="google-drive",remoteId="gid",driveRevision="2026-12-29T12:00:00Z"))
+        fun id(kind:String)=NativePhotoIdentity("google:one","g-key",row.revision,kind)
+        val thumb=NativePhotoSourcePolicy.resolve(row,id("thumbnail"))
+        assertEquals("x-hn-google-thumb",thumb.google!!.header)
+        assertEquals(row.revision,thumb.url.toHttpUrl().queryParameter("v"))
+        assertEquals("%5B%22g-key%22%2C%22google%3Aone%22%2C%22gid%22%2C%222026-12-29T12%3A00%3A00Z%22%5D",thumb.google!!.value)
+        assertTrue(thumb.acceptsGoogle(thumb.google!!.value))
+        assertFalse(thumb.acceptsGoogle(null))
+        assertFalse(thumb.acceptsGoogle(thumb.google!!.value+"x"))
+        assertEquals("x-hn-google-preview",NativePhotoSourcePolicy.resolve(row,id("preview")).google!!.header)
+        assertFalse(NativePhotoSourcePolicy.resolve(row.copy(source=row.source.copy(driveRevision=null)),id("thumbnail")).hasProof())
+    }
+    @Test fun cancellationCancelsCurrentAndRejectsLateSocketWithoutNetwork() {
+        val client=OkHttpClient()
+        fun call()=client.newCall(Request.Builder().url("https://example.invalid/").build())
+        val stop=NativePhotoCancellation()
+        val first=call()
+        assertTrue(stop.attach(first))
+        stop.cancel()
+        assertTrue(first.isCanceled())
+        assertFalse(stop.running())
+        stop.detach(first)
+        val late=call()
+        assertFalse(stop.attach(late))
+        assertTrue(late.isCanceled())
     }
     @Test(expected=IllegalArgumentException::class)
     fun revisionMismatchCannotResolve() {

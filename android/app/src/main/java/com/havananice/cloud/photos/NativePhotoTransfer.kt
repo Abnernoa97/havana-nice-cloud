@@ -6,9 +6,25 @@ import java.io.FileOutputStream
 import java.io.InputStream
 import java.security.MessageDigest
 import java.util.UUID
+import okhttp3.Call
 
-/** Candidate only: one bounded native transfer, no worker/bridge activation.
- * The future coordinator must serialize tasks and own cancellation/generation. */
+/** One run's active socket. Cancellation is sticky, including a call
+ * registered concurrently with pause. Never holds the store monitor. */
+internal class NativePhotoCancellation {
+    @Volatile private var stopped=false
+    private var active:Call?=null
+    fun running()=!stopped
+    @Synchronized fun attach(call:Call):Boolean {
+        if(stopped){call.cancel();return false}
+        check(active==null)
+        active=call
+        return true
+    }
+    @Synchronized fun detach(call:Call){if(active===call)active=null}
+    @Synchronized fun cancel(){stopped=true;active?.cancel()}
+}
+
+/** Candidate only: bounded native transfer, no worker/bridge activation. */
 internal class NativePhotoTransfer(context:Context) {
     private val app=context.applicationContext
     private val store=NativePhotoStore.get(app)
@@ -19,7 +35,7 @@ internal class NativePhotoTransfer(context:Context) {
     private class Capacity:IllegalStateException()
 
     fun copy(plan:NativePhotoPendingPlan.Plan,catalog:NativePhotoStore.PhotoCatalog,
-             identity:NativePhotoIdentity,wifiOnly:Boolean,current:()->Boolean):Outcome {
+             identity:NativePhotoIdentity,wifiOnly:Boolean,cancellation:NativePhotoCancellation,current:()->Boolean):Outcome {
         if(plan.catalogSha!=catalog.sha)return Outcome.PAUSED
         val row=plan.rows[identity.mediaKey]?:return Outcome.MISSING
         val session=network.sessionCookie()?:return Outcome.UNAUTHORIZED
@@ -27,7 +43,7 @@ internal class NativePhotoTransfer(context:Context) {
         val binding=NativeOriginalSelection.fingerprint(session)
         fun authorized():Boolean = runCatching {
             val prefs=NativeOfflinePreferences.read(app)
-            current() && prefs?.enabled==true && (!wifiOnly||prefs?.autoWifi==true) &&
+            cancellation.running() && current() && prefs?.enabled==true && (!wifiOnly||prefs?.autoWifi==true) &&
                 network.sessionCookie()==session && network.connectionIdentity()==connection &&
                 (!wifiOnly||network.onWifi()) && store.photoCatalog()==catalog &&
                 NativeOfflineAccess.read(app)?.allows(catalog,binding)==true
@@ -36,60 +52,84 @@ internal class NativePhotoTransfer(context:Context) {
         return try {
             val source=NativePhotoSourcePolicy.resolve(row,identity)
             if(store.openVerified(identity)?.use { true }==true) return Outcome.READY
-            if(identity !in plan.pending)return Outcome.MISSING
-            if(source.expected==null)return Outcome.UNVERIFIED_SOURCE
-            val client=network.client(40,wifiOnly)
+            if(!plan.isPending(identity))return Outcome.MISSING
+            if(!source.hasProof())return Outcome.UNVERIFIED_SOURCE
+            fun persist(input:InputStream,mime:String,budget:Long,declared:Long,expected:NativePhotoSourcePolicy.Expected?):Outcome {
+                if(!NativePhotoFiles.validMetadata(mime,budget,"0".repeat(64))||
+                    (declared>=0&&declared!=budget))return Outcome.FAILED
+                if(!store.canFit(budget,stagingBytes=budget))return Outcome.CAPACITY
+                check(root.isDirectory||root.mkdirs())
+                val temp=File(root,UUID.randomUUID().toString()+".tmp")
+                check(temp.createNewFile())
+                try {
+                    val receipt=stage(temp,input,budget,declared,mime,expected,
+                        { cancellation.running() && current() && network.connectionIdentity()==connection && (!wifiOnly||network.onWifi()) },
+                        {received->root.usableSpace>=NativePhotoFiles.FREE_RESERVE_BYTES+2*budget-received})
+                    if(!authorized())return Outcome.PAUSED
+                    var capacityDenied=false
+                    val saved=temp.inputStream().use { stream->
+                        store.importVerified(identity,mime,receipt.bytes,receipt.sha,stream,
+                            stillAuthorized=::authorized,onCapacityDenied={capacityDenied=true})
+                    }
+                    return when {
+                        saved->Outcome.STORED
+                        !authorized()->Outcome.PAUSED
+                        capacityDenied->Outcome.CAPACITY
+                        else->Outcome.FAILED
+                    }
+                } finally { temp.delete() }
+            }
+            fun reuse(candidate:NativePhotoSourcePolicy.Source):Outcome? {
+                val expected=candidate.expected?:return null
+                if(identity.kind!="preview" || candidate.fallback!=null)return null
+                val small=store.openChunkRead(identity.copy(kind="thumbnail"))?:return null
+                return small.third.use { input ->
+                    if(small.first!="image/jpeg"||small.second!=expected.bytes)return@use null
+                    // Exact authenticated derivative digest, not merely equal lengths.
+                    try { persist(input,small.first,small.second,small.second,expected) }
+                    catch(_:Paused){Outcome.PAUSED}
+                    catch(_:Capacity){Outcome.CAPACITY}
+                    catch(_:Exception){null}
+                }
+            }
+            val client by lazy { network.client(40,wifiOnly) }
             fun fetch(candidate:NativePhotoSourcePolicy.Source):Outcome {
                 if(!authorized())return Outcome.PAUSED
-                // A locally computed hash alone cannot prove the remote revision.
-                // Google/legacy routes need an exact source attestation before activation.
-                if(candidate.expected==null)return Outcome.UNVERIFIED_SOURCE
+                if(!candidate.hasProof())return Outcome.UNVERIFIED_SOURCE
+                reuse(candidate)?.let{if(it!=Outcome.FAILED)return it}
                 val request=network.request(candidate.url,session).header("x-hn-offline-sync","1")
                 candidate.hint?.let { request.header("x-hn-drime-snapshot",it) }
-                client.newCall(request.build()).execute().use { response ->
-                    if(!authorized())return Outcome.PAUSED
-                    when(response.code){
-                        401,403->return Outcome.UNAUTHORIZED
-                        429,503->return Outcome.LIMITED
-                        404->{
-                            response.close()
-                            return if(candidate.fallback!=null)fetch(candidate.fallback) else Outcome.MISSING
-                        }
-                        410,415->return Outcome.MISSING
-                        200->Unit
-                        else->return Outcome.FAILED
-                    }
-                    if(response.header("x-hn-thumbnail-cache")=="LEGACY-ORIGINAL")return Outcome.MISSING
-                    if(response.header("Content-Encoding")?.lowercase()?.let{it!="identity"}==true)return Outcome.FAILED
-                    val mime=response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
-                        ?:return Outcome.FAILED
-                    val body=response.body?:return Outcome.FAILED
-                    val declared=body.contentLength()
-                    val budget=candidate.expected?.bytes ?: if(declared>=0)declared else NativePhotoFiles.MAX_IMAGE_BYTES
-                    if(!NativePhotoFiles.validMetadata(mime,budget,"0".repeat(64))||
-                        (declared>=0&&declared!=budget))return Outcome.FAILED
-                    if(!store.canFit(budget,stagingBytes=budget))return Outcome.CAPACITY
-                    check(root.isDirectory||root.mkdirs())
-                    val temp=File(root,UUID.randomUUID().toString()+".tmp")
-                    check(temp.createNewFile())
-                    try {
-                        val receipt=stage(temp,body.byteStream(),budget,declared,mime,candidate.expected,
-                            { current() && network.connectionIdentity()==connection && (!wifiOnly||network.onWifi()) },
-                            {received->root.usableSpace>=NativePhotoFiles.FREE_RESERVE_BYTES+2*budget-received})
+                if(candidate.google!=null)request.header("x-hn-native-photo","1")
+                val call=client.newCall(request.build())
+                if(!cancellation.attach(call))return Outcome.PAUSED
+                var fallback=false
+                val result=try {
+                    call.execute().use { response ->
                         if(!authorized())return Outcome.PAUSED
-                        var capacityDenied=false
-                        val saved=temp.inputStream().use { input->
-                            store.importVerified(identity,mime,receipt.bytes,receipt.sha,input,
-                                stillAuthorized=::authorized,onCapacityDenied={capacityDenied=true})
+                        when(response.code){
+                            401,403->return Outcome.UNAUTHORIZED
+                            429,503->return Outcome.LIMITED
+                            404->{fallback=candidate.fallback!=null;return@use Outcome.MISSING}
+                            410,415->return Outcome.MISSING
+                            412->return Outcome.UNVERIFIED_SOURCE
+                            200->Unit
+                            else->return Outcome.FAILED
                         }
-                        return when {
-                            saved->Outcome.STORED
-                            !authorized()->Outcome.PAUSED
-                            capacityDenied->Outcome.CAPACITY
-                            else->Outcome.FAILED
-                        }
-                    } finally { temp.delete() }
-                }
+                        if(response.header("x-hn-thumbnail-cache")=="LEGACY-ORIGINAL")return Outcome.MISSING
+                        if(candidate.google!=null&&!candidate.acceptsGoogle(response.header(candidate.google.header)))
+                            return Outcome.UNVERIFIED_SOURCE
+                        if(response.header("Content-Encoding")?.lowercase()?.let{it!="identity"}==true)return Outcome.FAILED
+                        val mime=response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
+                            ?:return Outcome.FAILED
+                        val body=response.body?:return Outcome.FAILED
+                        val declared=body.contentLength()
+                        val limit=candidate.google?.limit ?: NativePhotoFiles.MAX_IMAGE_BYTES
+                        val budget=candidate.expected?.bytes ?: if(declared>=0)declared else limit
+                        if(budget>limit)return Outcome.FAILED
+                        persist(body.byteStream(),mime,budget,declared,candidate.expected)
+                    }
+                } finally { cancellation.detach(call) }
+                return if(fallback)fetch(checkNotNull(candidate.fallback)) else result
             }
             fetch(source)
         } catch(_:Paused){Outcome.PAUSED}

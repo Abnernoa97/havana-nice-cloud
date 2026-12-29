@@ -11,9 +11,14 @@ internal object NativePhotoSourcePolicy {
     data class Derivative(val remoteId:String?,val remoteHash:String?,val size:Long?,
         val sha256:String?,val width:Int?=null,val height:Int?=null)
     data class Metadata(val provider:String?=null,val remoteId:String?=null,val remoteHash:String?=null,
-        val size:Long?=null,val originalSha:String?=null,val thumbnail:Derivative?=null,val display:Derivative?=null)
+        val size:Long?=null,val originalSha:String?=null,val thumbnail:Derivative?=null,val display:Derivative?=null,val driveRevision:String?=null)
     data class Expected(val bytes:Long,val sha:String)
-    data class Source(val url:String,val hint:String?=null,val expected:Expected?=null,val fallback:Source?=null)
+    data class GoogleProof(val header:String,val value:String,val limit:Long)
+    data class Source(val url:String,val hint:String?=null,val expected:Expected?=null,val fallback:Source?=null,
+        val google:GoogleProof?=null) {
+        fun hasProof()=expected!=null||google!=null
+        fun acceptsGoogle(actual:String?):Boolean=google?.let{actual==it.value}==true
+    }
 
     private fun locator(metadata:Metadata):Boolean =
         metadata.remoteId?.matches(Regex("[1-9][0-9]{0,15}"))==true &&
@@ -51,12 +56,26 @@ internal object NativePhotoSourcePolicy {
         require(!row.trashed&&row.mime.startsWith("image/")&&identity.valid()&&
             row.accountId==identity.accountId&&row.key==identity.mediaKey&&row.revision==identity.revision)
         val metadata=row.source
-        fun canonical(kind:String)=AppConfig.BASE_URL.toHttpUrl().newBuilder().addPathSegments("api/media")
+        fun canonical(kind:String,versioned:Boolean=false)=AppConfig.BASE_URL.toHttpUrl().newBuilder().addPathSegments("api/media")
             .addPathSegment(row.key).addPathSegment(kind).apply {
-                if(kind=="preview")addQueryParameter("v",row.revision)
+                if(kind=="preview"||versioned)addQueryParameter("v",row.revision)
             }.build().toString()
-        if(metadata.provider!="drime"||row.accountId!="drime:primary"||!row.key.startsWith("drime:")||!locator(metadata))
-            return Source(canonical(identity.kind))
+        if(metadata.provider!="drime"||row.accountId!="drime:primary"||!row.key.startsWith("drime:")||!locator(metadata)){
+            // Same proof as existing Google thumbnail retention. A real Drive
+            // modifiedTime is mandatory; uploadedAt is not remote evidence.
+            val remote=metadata.remoteId
+            val google=(metadata.provider==null||metadata.provider=="google-drive") &&
+                !row.key.startsWith("drime:") && row.accountId!="drime:primary" &&
+                remote!=null && remote.isNotBlank() && remote.length<=512 && remote.none{it.isISOControl()} &&
+                metadata.driveRevision==row.revision && row.revision.matches(Regex("[A-Za-z0-9_:.+\\-]{1,128}"))
+            if(!google)return Source(canonical(identity.kind))
+            val thumb=identity.kind=="thumbnail"
+            val proof=encode(listOf(row.key,checkNotNull(row.accountId),checkNotNull(remote),row.revision)
+                .joinToString(",",prefix="[",postfix="]",transform=::json))
+            return Source(canonical(identity.kind,true),google=GoogleProof(
+                if(thumb)"x-hn-google-thumb" else "x-hn-google-preview",proof,
+                if(thumb)128L*1024 else NativePhotoFiles.MAX_IMAGE_BYTES))
+        }
         fun direct(kind:String)=AppConfig.BASE_URL.toHttpUrl().newBuilder().addPathSegments("api/media")
             .addPathSegment(row.key).addPathSegment(kind).addQueryParameter("drimeId",metadata.remoteId)
             .addQueryParameter("drimeHash",metadata.remoteHash).addQueryParameter("drimeSize",metadata.size.toString()).build().toString()

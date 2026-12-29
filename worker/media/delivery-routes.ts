@@ -193,14 +193,26 @@ export async function handleMediaDelivery(request: Request, url: URL, env: Env, 
       try {
         const token = await refreshGoogleAccessToken(account.refreshToken, env);
         const authorization = { authorization: `Bearer ${token}` };
+        // Candidate native sync only: same provider request, one extra metadata field,
+        // no additional D1 query, no change of the existing online preview contract.
+        const nativePhoto = request.headers.get('x-hn-native-photo')==='1';
+        const revision = nativePhoto ? url.searchParams.get('v') : null;
+        if(nativePhoto&&(!revision||!(/^[A-Za-z0-9_:.+\-]{1,128}$/).test(revision)||
+          revision!==media.driveModifiedAt||media.trashedAt||media.driveTrashed)){
+          return new Response(null,{status:412,headers:{'cache-control':'private, no-store'}});
+        }
+        const fields=nativePhoto?'thumbnailLink,modifiedTime':'thumbnailLink';
         const metadataResult = await fetch(
-          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=thumbnailLink`,
+          `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(media.remoteId)}?fields=${fields}`,
           { headers: authorization },
         );
         if (!metadataResult.ok) {
           return json({ error: 'preview_metadata_failed' }, { status: 502 });
         }
-        const metadata = await metadataResult.json() as { thumbnailLink?: string };
+        const metadata = await metadataResult.json() as { thumbnailLink?: string; modifiedTime?:string };
+        if(nativePhoto&&metadata.modifiedTime!==revision){
+          return new Response(null,{status:412,headers:{'cache-control':'private, no-store'}});
+        }
         if (!metadata.thumbnailLink) {
           return json({ error: 'preview_unavailable' }, { status: 404 });
         }
@@ -227,6 +239,11 @@ export async function handleMediaDelivery(request: Request, url: URL, env: Env, 
         const headers = privateMediaPreviewHeaders(
           mimeType, resolution, imageResponse.headers.get('content-length'),
         );
+        if(nativePhoto){
+          headers.set('cache-control','private, no-store');
+          headers.set('x-hn-google-preview',
+            encodeURIComponent(JSON.stringify([media.key,media.accountId,media.remoteId,revision])));
+        }
         return new Response(imageResponse.body, { status: 200, headers });
       } catch (error) {
         console.error('Display preview failed', media.key, error);
@@ -275,7 +292,8 @@ export async function handleMediaDelivery(request: Request, url: URL, env: Env, 
       );
       const cachedThumbnail = await thumbnailCache.match(thumbnailCacheKey);
 
-      if (cachedThumbnail) {
+      const nativeThumbnail = request.headers.get('x-hn-native-photo')==='1';
+      if (cachedThumbnail && (!nativeThumbnail || (cacheVersion && cachedThumbnail.headers.has('x-hn-google-thumb')))) {
         const headers = new Headers(cachedThumbnail.headers);
         headers.set('x-hn-thumbnail-cache', 'HIT');
         return new Response(cachedThumbnail.body, {
@@ -291,6 +309,9 @@ export async function handleMediaDelivery(request: Request, url: URL, env: Env, 
         return json({ error: 'media_not_found' }, { status: 404 });
       }
 
+      if(nativeThumbnail&&(!cacheVersion||cacheVersion!==media.driveModifiedAt||media.trashedAt||media.driveTrashed)){
+        return new Response(null,{status:412,headers:{'cache-control':'private, no-store'}});
+      }
       if (media.storageProvider === 'drime' || isDrimeCatalogAccount(media.accountId)) {
         return json({ error: 'drime_thumbnail_identity_unverified' }, { status: 502, headers: { 'cache-control': 'no-store' } });
       }
@@ -340,6 +361,9 @@ export async function handleMediaDelivery(request: Request, url: URL, env: Env, 
           modifiedTime?: string;
         };
 
+        if(nativeThumbnail&&metadata.modifiedTime!==cacheVersion){
+          return new Response(null,{status:412,headers:{'cache-control':'private, no-store'}});
+        }
         if (!metadata.thumbnailLink) {
           const legacyOriginal = await legacyTrashedImageFallback();
           if (legacyOriginal) return legacyOriginal;

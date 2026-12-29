@@ -1,0 +1,114 @@
+package com.havananice.cloud
+
+import android.content.Context
+import android.os.SystemClock
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
+
+/** Serial, foreground candidate. The durable queue is the committed catalog
+ * minus verified bodies; never persist a skip cursor or assume a download
+ * completed from progress. No scheduler, bridge or UI calls this yet. */
+internal object NativePhotoQueue {
+    private val active=AtomicReference<NativePhotoCancellation?>(null)
+    data class Progress(val total:Int,val attempted:Int,val confirmed:Int,val missing:Int,val unverified:Int)
+    data class Result(val state:String,val progress:Progress,val reason:String?)
+    private val empty=Progress(0,0,0,0,0)
+
+    /** Explicit caller runs on an IO thread and owns the same cancellation
+     * handle for pause, logout, clear or generation change. */
+    fun run(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+            current:()->Boolean,emit:(Progress)->Unit):Result {
+        if(!active.compareAndSet(null,cancellation))return Result("busy",empty,"active")
+        val app=context.applicationContext
+        var progress=empty
+        var run:NativePhotoSyncJournal.Run?=null
+        var reason:String?=null
+        var state="partial"
+        val owner="native-photo-queue:"+UUID.randomUUID().toString()
+        try {
+            val store=NativePhotoStore.get(app)
+            val network=NativeOfflineNetwork(app)
+            val catalog=store.photoCatalog()?:return Result("paused",empty,"catalog")
+            val session=network.sessionCookie()?:return Result("paused",empty,"session")
+            val binding=NativeOriginalSelection.fingerprint(session)
+            val connection=network.connectionIdentity()?:return Result("paused",empty,"network")
+            fun authorized():Boolean=runCatching {
+                val prefs=NativeOfflinePreferences.read(app)
+                val journal=run
+                cancellation.running() && current() && prefs?.enabled==true &&
+                    (!wifiOnly||prefs?.autoWifi==true) && (!wifiOnly||network.onWifi()) &&
+                    network.sessionCookie()==session && network.connectionIdentity()==connection &&
+                    store.photoCatalog()==catalog && NativeOfflineAccess.read(app)?.allows(catalog,binding)==true &&
+                    (journal==null||NativePhotoSyncJournal.read(app)==journal)
+            }.getOrDefault(false)
+            if(!authorized())return Result("paused",empty,"authorization")
+            // No competing legacy ledger; an explicit future handoff is needed.
+            val previous=NativePhotoSyncJournal.read(app)
+            if(previous?.state=="running"&&!previous.owner.startsWith("native-photo-queue:"))
+                return Result("busy",empty,"journal_running")
+            // A previous candidate run without this process's active lease
+            // was interrupted; reconstruct from disk, not its saved progress.
+            // Planning iterates every row. Only cheap cancellation per row;
+            // catalog digest and grant checked before and after the scan.
+            fun scanning()=cancellation.running() && current()
+            val plan=NativePhotoPlanner.plan(store,catalog,::scanning)
+            if(!authorized())return Result("paused",empty,"authorization")
+            run=NativePhotoSyncJournal.start(app,catalog,owner).first
+            progress=Progress(plan.pending.size,0,0,0,0)
+            runCatching{emit(progress)}
+            var lastEmit=SystemClock.elapsedRealtime()
+            val transfer=NativePhotoTransfer(app)
+            var failures=0
+            // Empty catalog is a hold, not an instruction to clear files.
+            if(plan.photos==0)reason="empty_catalog"
+            else for(identity in plan.pending){
+                if(!authorized()){state="paused";reason="authorization";break}
+                val outcome=transfer.copy(plan,catalog,identity,wifiOnly,cancellation,::authorized)
+                progress=progress.copy(attempted=progress.attempted+1)
+                when(outcome){
+                    NativePhotoTransfer.Outcome.READY,NativePhotoTransfer.Outcome.STORED->{
+                        progress=progress.copy(confirmed=progress.confirmed+1);failures=0
+                    }
+                    NativePhotoTransfer.Outcome.MISSING->{
+                        progress=progress.copy(missing=progress.missing+1);failures++
+                    }
+                    NativePhotoTransfer.Outcome.UNVERIFIED_SOURCE->{
+                        progress=progress.copy(unverified=progress.unverified+1)
+                        // A missing local proof costs no remote request. A failed
+                        // remote attestation, however, is a reason to throttle.
+                        val row=checkNotNull(plan.rows[identity.mediaKey])
+                        if(NativePhotoSourcePolicy.resolve(row,identity).hasProof())failures++
+                    }
+                    else->{state="paused";reason=outcome.name.lowercase();break}
+                }
+                if(failures>=3){reason="source_hold";break}
+                val now=SystemClock.elapsedRealtime()
+                if(now-lastEmit>=800){runCatching{emit(progress)};lastEmit=now}
+            }
+            if(reason==null){
+                // Completion is an independent physical plan, not the counter.
+                if(!authorized()){state="paused";reason="authorization"}
+                else if(plan.photos>0&&progress.confirmed==progress.total){
+                    val finalPlan=NativePhotoPlanner.plan(store,catalog,::scanning)
+                    if(authorized()&&finalPlan.photos==plan.photos&&finalPlan.pending.isEmpty())state="complete"
+                    else reason="verification_pending"
+                } else reason="pending"
+            }
+        } catch(_:Exception) {
+            state=if(cancellation.running())"partial" else "paused"
+            reason="interrupted"
+        } finally {
+            // A lost ACK or interrupted write never changes receipts. A stale
+            // owner cannot finish a replacement run.
+            run?.let { ledger ->
+                val finished=runCatching { NativePhotoSyncJournal.finish(app,ledger.id,owner,state,
+                    NativePhotoStore.get(app).photoCatalog()) }.getOrNull()
+                if(finished==null){state="partial";reason="journal_unconfirmed"}
+                else state=finished.state
+            }
+            runCatching{emit(progress)}
+            active.compareAndSet(cancellation,null)
+        }
+        return Result(state,progress,reason)
+    }
+}

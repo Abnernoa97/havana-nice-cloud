@@ -85,7 +85,7 @@ internal object NativePhotoPlanner {
         }
         reader.endObject()
         return NativePhotoPendingPlan.Row(account,checkNotNull(key),modified?.takeIf{it.isNotEmpty()}
-            ?:uploaded?.takeIf{it.isNotEmpty()}?:"1",checkNotNull(mime),trashed||driveTrashed,source)
+            ?:uploaded?.takeIf{it.isNotEmpty()}?:"1",checkNotNull(mime),trashed||driveTrashed,source.copy(driveRevision=modified))
     }
     private fun count(reader:JsonReader):Int {
         var count=0

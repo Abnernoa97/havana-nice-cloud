@@ -32,3 +32,33 @@ test('no transfer activation, guard is additive to existing verified importer',(
  for(const p of ['NativePhotoMessages.kt','NativePhotoRepairWorker.kt'])assert.doesNotMatch(read(root+p),/NativePhotoTransfer\(/);
  assert.doesNotMatch(read('src/features/offline/runPhotoSync.ts'),/NativePhotoTransfer/);
 });
+test('Google native delivery uses existing route metadata witness, not extra catalog requests',()=>{
+ const src=read(root+'NativePhotoSourcePolicy.kt');
+ assert.match(src,/metadata.driveRevision==row.revision/);
+ assert.match(src,/x-hn-google-thumb/);assert.match(src,/x-hn-google-preview/);
+ const transfer=read(root+'NativePhotoTransfer.kt');
+ assert.match(transfer,/candidate.acceptsGoogle\(response.header\(candidate.google.header\)\)/);
+ assert.match(transfer,/if\(!candidate.hasProof\(\)\)return Outcome.UNVERIFIED_SOURCE/);
+ assert.match(transfer,/412->return Outcome.UNVERIFIED_SOURCE/);
+ const worker=read('worker/media/delivery-routes.ts');
+ const preview=worker.slice(worker.indexOf('const mediaPreviewMatch'),worker.indexOf('const mediaThumbnailMatch'));
+ assert.match(preview,/nativePhoto\?'thumbnailLink,modifiedTime':'thumbnailLink'/);
+ assert.match(preview,/metadata.modifiedTime!==revision/);
+ assert.match(preview,/headers.set\('x-hn-google-preview'/);
+ assert.equal((preview.match(/store.getMedia\(/g)||[]).length,1);
+ assert.equal((preview.match(/store.getGoogleDeliveryAccount\(/g)||[]).length,1);
+ assert.equal((preview.match(/metadataResult = await fetch\(/g)||[]).length,1);
+});
+test('candidate queue uses confirmed ledger and cancellation, cannot activate from old flow',()=>{
+ const queue=read(root+'NativePhotoQueue.kt'),transfer=read(root+'NativePhotoTransfer.kt');
+ assert.match(queue,/active.compareAndSet\(null,cancellation\)/);
+ assert.match(queue,/NativePhotoSyncJournal.start\(app,catalog,owner\)/);
+ assert.match(queue,/finalPlan.pending.isEmpty\(\)/);
+ assert.match(queue,/NativePhotoSyncJournal.finish/);
+ assert.match(queue,/failures>=3/);
+ assert.match(transfer,/active\?\.cancel\(\)/);
+ assert.match(transfer,/if\(!cancellation.attach\(call\)\)return Outcome.PAUSED/);
+ assert.match(transfer,/store.openChunkRead\(identity.copy\(kind="thumbnail"\)\)/);
+ for(const p of ['NativePhotoMessages.kt','NativePhotoRepairWorker.kt'])assert.doesNotMatch(read(root+p),/NativePhotoQueue/);
+ assert.doesNotMatch(read('src/features/offline/runPhotoSync.ts'),/NativePhotoQueue/);
+});
