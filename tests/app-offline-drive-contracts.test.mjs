@@ -98,7 +98,8 @@ test('SO-A02 Android catalog confirmation precedes inventory and writer; an unkn
   assert.match(confirm,/context.offlineCatalogSaveRef.current.catch/);
   assert.match(confirm,/context.offlineCatalogSaveRef.current=task.then/);
   assert.match(confirm,/hasNativePhotoCatalog\(etag\)/);
-  assert.match(confirm,/await saveOfflineCatalog\(catalog.data,etag\)/);
+  assert.match(confirm,/hasVerifiedBootstrapCatalog\(catalog.data,catalog.etag\)/);
+  assert.match(confirm,/await saveOfflineCatalog\(catalog.data,catalog.etag\?\?undefined,undefined,etag\)/);
   assert.ok(offlineCoordinator.indexOf('confirmNativeCatalog(context,liveItems,isCurrentSyncCatalog)')<offlineCoordinator.indexOf('let verifiedPreflight:'));
   assert.match(offlineRuntime,/setOfflineStats\(null\);\s*setOfflineNote\('Inventario offline no confirmado/);
 });

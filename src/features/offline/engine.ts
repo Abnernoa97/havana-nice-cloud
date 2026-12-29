@@ -150,14 +150,14 @@ export async function changeOfflineSettings(partial: Partial<OfflineSettings>): 
   await setRecord('meta', { id: 'settings', ...current, ...partial });
   });
 }
-export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void): Promise<void> {
+export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void, nativeRevision?: string): Promise<void> {
   return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
-  if (etag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
-    const saved = await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot, etag);
-    if (!saved) throw Error('native_catalog_unconfirmed');
+  const tag=nativeRevision??etag;
+  if (tag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+    if(!await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot,tag,nativeRevision?etag??null:undefined))throw Error('native_catalog_unconfirmed');
   }
-  // Store the catalog and its version atomically.
+  // Atomic catalog and version.
   await setRecord('meta', {
     id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
     etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
@@ -176,7 +176,7 @@ export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
   });
   if (snapshot && Array.isArray(snapshot.data?.items)) return { data: snapshot.data as T, etag: snapshot.etag ?? null };
   if (typeof window !== 'undefined' && 'HavanaNativePhotos' in window)
-    return import('./native-photo-port').then(port => port.loadNativePhotoCatalog<T>()).catch(() => null);
+    return import('./native-photo-port').then(port => port.loadNativeOfflineCatalogVersion<T>()).catch(() => null);
   return null;
 }
 export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T | null> {

@@ -1,6 +1,7 @@
 import type { RefObject } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import { saveOfflineCatalog, type OfflineSnapshot } from './engine';
+import { hasVerifiedBootstrapCatalog } from '../../services/catalog-conditional-version';
 
 type NativeCatalogAdmission = {
   liveCatalogRef: RefObject<{data:OfflineSnapshot<unknown,MediaRecord>;etag:string|null}|null>;
@@ -14,8 +15,15 @@ export async function confirmNativeCatalog(context:NativeCatalogAdmission,items:
   const catalog=context.liveCatalogRef.current;
   const port=await import('./native-photo-port');
   if(!port.streamingSupported())return true;
-  if(catalog?.data.items!==items||!catalog.etag?.startsWith('"hn-catalog-'))throw Error('Catálogo Android pendiente de verificar.');
-  const etag=catalog.etag;
+  if(!current()||context.liveCatalogRef.current!==catalog)return false;
+  if(catalog?.data.items!==items)throw Error('El catálogo activo cambió antes de verificarlo en Android.');
+  if(!hasVerifiedBootstrapCatalog(catalog.data,catalog.etag))throw Error('El catálogo no tiene una revisión completa verificada.');
+  // The authenticated response attests its exact revision even when WebView
+  // strips the HTTP ETag. Android needs a stable local revision, not a HTTP
+  // validator. The real response ETag remains separate in storage.
+  const revision=(catalog.data as OfflineSnapshot<unknown,MediaRecord> & {catalogIntegrity:{revision:string}}).catalogIntegrity.revision;
+  if(!/^[A-Za-z0-9_-]{1,128}$/.test(revision))throw Error('La revisión del catálogo Android no es válida.');
+  const etag='"hn-catalog-'+revision+'"';
   const valid=()=>current()&&context.liveCatalogRef.current===catalog;
   // Join the existing catalog writer barrier so sync, profile, logout and
   // explicit clearing cannot race a second native catalog publication.
@@ -23,7 +31,7 @@ export async function confirmNativeCatalog(context:NativeCatalogAdmission,items:
     if(!valid())return false;
     if(!await port.hasNativePhotoCatalog(etag)){
       if(!valid())return false;
-      await saveOfflineCatalog(catalog.data,etag);
+      await saveOfflineCatalog(catalog.data,catalog.etag??undefined,undefined,etag);
       if(!valid())return false;
       if(!await port.hasNativePhotoCatalog(etag))throw Error('Catálogo Android pendiente. Las copias se conservan.');
     }
