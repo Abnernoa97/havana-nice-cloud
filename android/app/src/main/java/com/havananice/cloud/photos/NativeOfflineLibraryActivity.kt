@@ -1,5 +1,6 @@
 package com.havananice.cloud
 
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
@@ -30,12 +31,15 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     private var loading=false
     private var accessCheckPending=false
     private var offset=0
+    private var videoMode=false
     private lateinit var root:LinearLayout
     private lateinit var status:TextView
     private lateinit var content:LinearLayout
     private lateinit var previous:Button
     private lateinit var next:Button
     private lateinit var back:Button
+    private lateinit var photosTab:Button
+    private lateinit var videosTab:Button
 
     private data class Cell(val id:NativePhotoIdentity,val bitmap:Bitmap?)
     private data class Page(val cells:List<Cell>,val more:Boolean)
@@ -53,14 +57,19 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             text="Biblioteca sin conexión";textSize=23f;setTextColor(Color.rgb(30,43,52))
             setPadding(dp(4),dp(8),dp(4),dp(8))
         })
+        val tabs=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
+        photosTab=Button(this).apply{text="Fotos";setOnClickListener{switchMode(false)}}
+        videosTab=Button(this).apply{text="Videos";setOnClickListener{switchMode(true)}}
+        for(button in listOf(photosTab,videosTab))tabs.addView(button,LinearLayout.LayoutParams(0,dp(48),1f))
+        root.addView(tabs)
         status=TextView(this).apply {textSize=15f;setTextColor(Color.rgb(45,67,82));setPadding(dp(4),dp(4),dp(4),dp(8))}
         root.addView(status)
         content=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
         root.addView(content,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
         val controls=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
         back=Button(this).apply {text="Cerrar";setOnClickListener{finish()}}
-        previous=Button(this).apply {text="Anterior";setOnClickListener{if(!loading&&offset>0)loadPage(offset-PAGE_SIZE)}}
-        next=Button(this).apply {text="Siguiente";setOnClickListener{if(!loading)loadPage(offset+PAGE_SIZE)}}
+        previous=Button(this).apply {text="Anterior";setOnClickListener{if(!loading&&offset>0)loadSelectedPage(offset-PAGE_SIZE)}}
+        next=Button(this).apply {text="Siguiente";setOnClickListener{if(!loading)loadSelectedPage(offset+PAGE_SIZE)}}
         for(button in listOf(back,previous,next))controls.addView(button,LinearLayout.LayoutParams(0,dp(48),1f))
         root.addView(controls)
         setContentView(root)
@@ -80,7 +89,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                 if(!isCurrent(ticket)){opened?.close();return@post}
                 if(!valid||opened==null){opened?.close();deny();return@post}
                 library=opened
-                loadPage(0)
+                loadSelectedPage(offset)
                 main.postDelayed(accessPoll,500)
             }
         }
@@ -117,8 +126,91 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         content.removeAllViews()
         status.text=message
         previous.isEnabled=false;next.isEnabled=false
+        photosTab.isEnabled=false;videosTab.isEnabled=false
         back.text="Cerrar";back.setOnClickListener{finish()}
         loading=false
+    }
+
+    private fun enableTabs(){
+        photosTab.isEnabled=videoMode
+        videosTab.isEnabled=!videoMode
+    }
+
+    private fun switchMode(video:Boolean){
+        if(!active||loading||library==null||videoMode==video)return
+        videoMode=video;offset=0
+        loadSelectedPage(0)
+    }
+
+    private fun loadSelectedPage(start:Int){
+        if(videoMode)loadVideoPage(start) else loadPage(start)
+    }
+
+    private fun loadVideoPage(start:Int){
+        val session=library?:return
+        if(!active||loading)return
+        val ticket=generation
+        clearSurface("Buscando copias de video registradas…");loading=true
+        worker.execute {
+            val page=session.videoPage(start,PAGE_SIZE)
+            main.post {
+                if(!isCurrent(ticket)||library!==session)return@post
+                if(page==null){deny();return@post}
+                loading=false
+                // A receipt can expire while paging. Do not strand the user
+                // on an empty later page.
+                if(start>0&&page.rows.isEmpty()){loadVideoPage(0);return@post}
+                offset=start
+                content.removeAllViews()
+                status.text=if(page.rows.isEmpty())"No hay copias de video registradas en este catálogo."
+                    else "Videos con copia registrada · se verifica al abrir"
+                val scroll=ScrollView(this)
+                val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                for(media in page.rows){
+                    list.addView(Button(this).apply {
+                        text=media.displayName
+                        contentDescription="Abrir video local: "+media.displayName
+                        setOnClickListener{openLocalVideo(session,media.storageId())}
+                    },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                scroll.addView(list)
+                content.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+                previous.isEnabled=offset>0;next.isEnabled=page.more
+                enableTabs()
+            }
+        }
+    }
+
+    private fun openLocalVideo(session:NativeOfflineLibrary,id:String){
+        if(!active||loading||library!==session)return
+        val ticket=generation
+        clearSurface("Verificando el archivo de video…");loading=true
+        worker.execute {
+            val token=NativeOriginalPlayback.authorizeOfflineVideo(applicationContext,session,id)
+            val valid=session.current()
+            main.post {
+                if(!isCurrent(ticket)||library!==session){
+                    token?.let(NativeOriginalPlayback::discard);return@post
+                }
+                if(!valid){token?.let(NativeOriginalPlayback::discard);deny();return@post}
+                loading=false
+                if(token==null){
+                    status.text="La copia de video no está disponible o no se pudo verificar."
+                    back.text="Volver";back.setOnClickListener{loadVideoPage(offset)}
+                    enableTabs();return@post
+                }
+                val launched=runCatching {
+                    startActivity(Intent(this,NativeVideoActivity::class.java)
+                        .putExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token))
+                }.isSuccess
+                if(!launched){
+                    NativeOriginalPlayback.discard(token)
+                    status.text="No se pudo abrir el reproductor local."
+                    back.text="Volver";back.setOnClickListener{loadVideoPage(offset)}
+                    enableTabs()
+                }
+            }
+        }
     }
 
     private fun loadPage(start:Int){
@@ -170,6 +262,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         scroll.addView(grid)
         content.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
         previous.isEnabled=offset>0;next.isEnabled=page.more
+        enableTabs()
     }
 
     private fun loadPreview(id:NativePhotoIdentity){
@@ -196,6 +289,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                 },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
                 loading=false
                 back.text="Volver";back.setOnClickListener{loadPage(offset)}
+                enableTabs()
             }
         }
     }

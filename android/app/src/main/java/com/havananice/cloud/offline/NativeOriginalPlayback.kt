@@ -90,6 +90,12 @@ internal object NativeOriginalPlayback {
         }
     }.getOrNull()
 
+    /** Cancel only this unused handoff, never a different pending grant. */
+    @Synchronized
+    fun discard(token:String) {
+        if(pending?.first==token)pending=null
+    }
+
     @Synchronized
     fun consume(token: String): Grant? {
         val entry = pending ?: return null

@@ -976,3 +976,19 @@ test('standalone video grants require exact current proof and physically verifie
  assert.doesNotMatch(read,/writableDatabase|pruneCopies|\.delete\(|\.update\(/);
  assert.match(lab,/SN07C2_VIDEO_REOPEN: exact verified body/);
 });
+
+test('native standalone video tab lists matching receipts and hands off only a verified token',()=>{
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const player=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(library,/store.originals.reconcileRows\(proof.grant.binding\)/);
+ assert.match(library,/filter\{it.key in registered\}/);
+ assert.match(ui,/session.videoPage\(start,PAGE_SIZE\)/);
+ assert.match(ui,/NativeOriginalPlayback.authorizeOfflineVideo\(applicationContext,session,id\)/);
+ assert.match(ui,/putExtra\(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token\)/);
+ assert.doesNotMatch(ui,/EXTRA_PAYLOAD|EXTRA_COOKIE|WebView\(/);
+ assert.match(player,/if\(grant.offlineVideo!=null\)window.addFlags\(android.view.WindowManager.LayoutParams.FLAG_SECURE\)/);
+ assert.match(player,/hideStandaloneVideoSurface\(\)/);
+ assert.match(lab,/SN07C3_NATIVE_VIDEO_UI: matching receipt only/);
+});

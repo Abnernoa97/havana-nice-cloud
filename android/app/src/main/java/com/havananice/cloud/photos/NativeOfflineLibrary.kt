@@ -34,6 +34,20 @@ internal class NativeOfflineLibrary private constructor(
         val result=rows.subList(offset,minOf(rows.size,offset+limit)).toList()
         return result.takeIf{current()}
     }
+    data class VideoPage(val rows:List<NativeOriginalMedia>,val more:Boolean)
+    /** List only unexpired, same-session receipts matching this exact
+     * catalog. A registered receipt is NOT a verified playable body: full
+     * integrity is checked at open, not by scanning every video on entry. */
+    fun videoPage(offset:Int,limit:Int):VideoPage?=runCatching {
+        if(offset<0||limit !in 1..64||!current())return null
+        val registered=store.originals.reconcileRows(proof.grant.binding)
+            .asSequence().filter{it.kind==NativeOfflineFiles.Kind.VIDEO}
+            .map{it.id}.toHashSet()
+        if(!current())return null
+        val matches=videos.entries.asSequence().filter{it.key in registered}.map{it.value}
+            .drop(offset).take(limit+1).toList()
+        VideoPage(matches.take(limit),matches.size>limit).takeIf{current()}
+    }.getOrNull()
     /** Exact attested video metadata only. Not a receipt or playback grant.
      * No audio admission from the photo/video bootstrap. */
     fun videoIdentity(id:String):NativeOriginalMedia? {

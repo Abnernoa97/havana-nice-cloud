@@ -81,6 +81,7 @@ class NativeVideoActivity : ComponentActivity() {
                 nextOriginalCheck = android.os.SystemClock.elapsedRealtime() + 1000L
                 if (!NativeOriginalPlayback.allowed(this@NativeVideoActivity,grant)) {
                     if (::player.isInitialized) player.pause()
+                    hideStandaloneVideoSurface()
                     finish()
                     return
                 }
@@ -114,6 +115,7 @@ class NativeVideoActivity : ComponentActivity() {
                 val grant = NativeOriginalPlayback.consume(token)
                     ?: error("Copia local no autorizada. Vuelve a abrir el video.")
                 check(NativeOriginalPlayback.allowed(this,grant))
+                if(grant.offlineVideo!=null)window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
                 originalGrant = grant
                 val copy = grant.copy
                 NativePlaylist(listOf(NativeVideoItem(copy.media.mediaKey,copy.media.displayName,
@@ -585,10 +587,25 @@ class NativeVideoActivity : ComponentActivity() {
         }
     }
 
+    /** On native standalone revocation, remove pixels before closing.
+     * The existing WebView-origin player and online rendering are unchanged. */
+    private fun hideStandaloneVideoSurface(){
+        if(originalGrant?.offlineVideo==null)return
+        if(::playerView.isInitialized){
+            playerView.player=null
+            playerView.visibility=View.GONE
+        }
+        if(::posterView.isInitialized){
+            posterView.setImageDrawable(null)
+            posterView.visibility=View.GONE
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         VideoDiagnostics.mark(this, "video:onStart")
         if (originalGrant?.let { !NativeOriginalPlayback.allowed(this,it) } == true) {
+            hideStandaloneVideoSurface()
             finish()
             return
         }

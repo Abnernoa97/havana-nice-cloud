@@ -53,6 +53,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-ui" -> libraryUi(app)
                 "library-startup" -> libraryStartup(app)
                 "library-video-seed" -> libraryVideoSeed(app)
+                "library-video-ui" -> libraryVideoUi(app)
                 "library-video-reopen" -> libraryVideoReopen(app)
                 else -> error("unknown phase")
             }
@@ -1030,6 +1031,97 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         } finally {NativePhotoLabNetwork.enabled=false}
         check(NativePhotoLabNetwork.calls.isEmpty())
         benchOutput="SN07C2_VIDEO_SEED:4 receipts, attested catalog, no HTTP\n"
+    }
+
+    /** Exercise the actual library tab and private Media3 Activity. No
+     * bridge, arbitrary file path, WebView or provider HTTP is involved. */
+    @androidx.media3.common.util.UnstableApi
+    private fun libraryVideoUi(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val inventory=store.originals
+        val proof=checkNotNull(NativeOfflineAccess.readerProof(app))
+        val before=inventory.reconcileRows(proof.grant.binding).toSet()
+        val expected=originalRows(app).single{it.first.kind==NativeOfflineFiles.Kind.VIDEO}.first
+        check(NativePhotoLabNetwork.cookie()==null&&NativePhotoLabNetwork.calls.isEmpty())
+        val local=checkNotNull(NativeOfflineLibrary.open(app))
+        val page=checkNotNull(local.videoPage(0,12))
+        check(page.rows.map{it.storageId()}==listOf(expected.storageId())&&!page.more)
+        check(local.videoPage(1,12)?.rows?.isEmpty()==true&&local.videoPage(0,0)==null)
+        local.close()
+        val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
+        val gallery=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
+        var currentPlayer:NativeVideoActivity?=null
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence{
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all(activity:Activity)=views(activity.window.decorView).toList()
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+20000
+            do{
+                var done=false
+                runOnMainSync{done=condition()}
+                if(done)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+        fun videoButton()=all(gallery).filterIsInstance<android.widget.Button>().singleOrNull{
+            it.contentDescription?.toString()=="Abrir video local: "+expected.displayName
+        }
+        fun openActual():NativeVideoActivity {
+            waitUntil("matching video receipt not listed"){videoButton()?.isShown==true}
+            runOnMainSync {
+                val buttons=all(gallery).filterIsInstance<android.widget.Button>()
+                    .filter{it.contentDescription?.toString()?.startsWith("Abrir video local:")==true}
+                check(buttons.size==1&&all(gallery).none{it is WebView})
+                check(checkNotNull(videoButton()).performClick())
+            }
+            val player=checkNotNull(waitForMonitorWithTimeout(monitor,20000)) as NativeVideoActivity
+            currentPlayer=player
+            waitUntil("no local video frame rendered"){
+                val view=all(player).filterIsInstance<androidx.media3.ui.PlayerView>().singleOrNull()
+                val p=view?.player
+                check(p?.playerError==null)
+                p!=null&&p.videoSize.width==96&&p.videoSize.height==64&&
+                    VideoDiagnostics.playbackMetrics().contains("google / local / first-frame:")
+            }
+            runOnMainSync {
+                check((player.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0)
+                check(all(player).none{it is WebView})
+                check(player.intent.getStringExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT)!=null)
+                check(player.intent.getStringExtra(NativeVideoActivity.EXTRA_PAYLOAD)==null)
+            }
+            return player
+        }
+        try {
+            waitUntil("video tab unavailable"){
+                all(gallery).filterIsInstance<android.widget.Button>().any{it.text.toString()=="Videos"&&it.isEnabled}
+            }
+            runOnMainSync {
+                check(all(gallery).filterIsInstance<android.widget.Button>().single{it.text.toString()=="Videos"}.performClick())
+            }
+            val first=openActual()
+            runOnMainSync{first.finish()}
+            waitUntil("library did not resume video tab"){first.isDestroyed&&videoButton()?.isShown==true}
+            val second=openActual()
+            NativePhotoLabNetwork.enabled=true
+            waitUntil("player did not close on reconnect"){
+                second.isFinishing||second.isDestroyed
+            }
+            waitUntil("gallery did not discard content after reconnect"){
+                videoButton()==null&&all(gallery).filterIsInstance<android.widget.TextView>().any{
+                    it.text.toString().contains("Biblioteca no disponible")
+                }
+            }
+            check(inventory.reconcileRows(proof.grant.binding).toSet()==before&&NativePhotoLabNetwork.calls.isEmpty())
+            benchOutput="SN07C3_NATIVE_VIDEO_UI: matching receipt only, actual private frame, return to video tab, reconnect closes, no HTTP\n"
+        } finally {
+            removeMonitor(monitor)
+            runOnMainSync{currentPlayer?.let{if(!it.isDestroyed)it.finish()};gallery.finish()}
+            NativePhotoLabNetwork.enabled=false
+        }
     }
 
     private fun libraryVideoReopen(app:Context) {
