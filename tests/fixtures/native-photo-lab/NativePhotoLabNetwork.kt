@@ -24,6 +24,9 @@ internal object NativePhotoLabNetwork {
     private val nativeSession="hn_cloud_session=v1.4102444800."+"b".repeat(43)
     private const val googleProof="%5B%22g-lab%22%2C%22google%3Alab%22%2C%22gremote%22%2C%22r2%22%5D"
     @Volatile var enabled=false
+    // Only for legacy WebView/Media3 fixture hosts. Select the online UI
+    // route without enabling transport, network cookies, Wi-Fi or DNS.
+    @Volatile var routeOnlyOnline=false
     @Volatile var offlineSession=false
     @Volatile var changedSession=false
     @Volatile var connectionTag="snlab-connection"
@@ -101,7 +104,7 @@ internal object NativePhotoLabNetwork {
  * production source. No fallback real transport can execute. */
 internal class NativeOfflineNetwork(context:Context) {
     init { check(context.applicationContext.packageName=="com.havananice.cloud.snlab") }
-    fun connectionIdentity():String?=NativePhotoLabNetwork.connectionTag.takeIf{NativePhotoLabNetwork.enabled}
+    fun connectionIdentity():String?=NativePhotoLabNetwork.connectionTag.takeIf{NativePhotoLabNetwork.enabled||NativePhotoLabNetwork.routeOnlyOnline}
     fun onWifi()=NativePhotoLabNetwork.enabled
     fun cookie()=NativePhotoLabNetwork.cookie()
     fun sessionCookie()=cookie()

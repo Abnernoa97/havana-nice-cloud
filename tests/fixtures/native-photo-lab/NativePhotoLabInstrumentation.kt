@@ -428,7 +428,13 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         }
         check(rows.length()==24)
         val before=store.photoUsage()
-        val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        NativePhotoLabNetwork.routeOnlyOnline=true
+        val activity=try {
+            startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        } catch(error:Throwable){
+            NativePhotoLabNetwork.routeOnlyOnline=false
+            throw error
+        }
         try {
             fun evaluate(script:String):String {
                 val done=CountDownLatch(1)
@@ -470,7 +476,10 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             val after=store.photoUsage()
             check(before.used==after.used&&after.reserved==0L)
             benchOutput="SN05_READ_BENCH:"+result.toString()+"\n"
-        } finally { runOnMainSync { activity.finish() } }
+        } finally {
+            runOnMainSync { activity.finish() }
+            NativePhotoLabNetwork.routeOnlyOnline=false
+        }
     }
 
     /** Real Media3 decoder, seek and private-file source, no provider calls.
@@ -489,7 +498,13 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             .putInt(16).putShort(1.toShort()).putShort(1.toShort()).putInt(16000).putInt(32000)
             .putShort(2.toShort()).putShort(16.toShort()).put("data".toByteArray()).putInt(sampleBytes)
         audio.writeBytes(wav.array())
-        val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        NativePhotoLabNetwork.routeOnlyOnline=true
+        val activity=try {
+            startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        } catch(error:Throwable){
+            NativePhotoLabNetwork.routeOnlyOnline=false
+            throw error
+        }
         val surfaceReady=CountDownLatch(1)
         lateinit var surface:android.view.SurfaceView
         try {
@@ -575,6 +590,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             benchOutput="SN06D_LOCAL_MEDIA:"+stats.toString()+"\n"
         } finally {
             runOnMainSync { activity.finish() }
+            NativePhotoLabNetwork.routeOnlyOnline=false
             check(video.delete()&&audio.delete())
         }
     }
@@ -942,7 +958,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
     private fun libraryStartup(app:Context) {
         val store=NativePhotoStore.get(app)
         val catalog=checkNotNull(store.photoCatalog())
-        check(!NativeOfflineLibrary.canOffer(app))
+        check(!NativePhotoLabNetwork.routeOnlyOnline&&!NativeOfflineLibrary.canOffer(app))
         NativePhotoLabNetwork.enabled=true
         NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
         NativeOfflineAccess.authorize(app,catalog)
