@@ -14,6 +14,8 @@ internal class NativeOfflineLibrary private constructor(
     private val videos:Map<String,NativeOriginalMedia>,
     private val hierarchy:NativeOfflineHierarchy?
 ) {
+    private val photosByKey=rows.associateBy{it.mediaKey}
+    private val videosByKey=videos.values.associateBy{it.mediaKey}
     private val allowedIdentities=rows.toHashSet()
     @Volatile private var ended=false
     fun close(){ended=true}
@@ -49,6 +51,34 @@ internal class NativeOfflineLibrary private constructor(
         if(!current())return null
         return hierarchy?.unplaced(offset,limit)?.takeIf{current()}
     }
+
+    sealed interface FolderItem {
+        data class Child(val folder:NativeOfflineHierarchy.Folder):FolderItem
+        data class Photo(val id:NativePhotoIdentity):FolderItem
+        data class Video(val media:NativeOriginalMedia,val registered:Boolean):FolderItem
+    }
+    data class FolderPage(val folder:NativeOfflineHierarchy.Folder?,val rows:List<FolderItem>,
+        val more:Boolean,val hasUnplaced:Boolean)
+    fun folderViewPage(parent:String?,unplacedOnly:Boolean,offset:Int,limit:Int):FolderPage?=runCatching {
+        if(!current())return null
+        val tree=hierarchy?:return null
+        val entries=tree.entries(parent,unplacedOnly,offset,limit)?:return null
+        val containsVideo=entries.rows.any{it is NativeOfflineHierarchy.Entry.Media&&videosByKey.containsKey(it.key)}
+        val registered=if(containsVideo)store.originals.reconcileRows(proof.grant.binding)
+            .asSequence().filter{it.kind==NativeOfflineFiles.Kind.VIDEO}.map{it.id}.toHashSet()
+            else emptySet()
+        val items=entries.rows.map{entry->
+            when(entry){
+                is NativeOfflineHierarchy.Entry.Child->FolderItem.Child(entry.folder)
+                is NativeOfflineHierarchy.Entry.Media->{
+                    val photo=photosByKey[entry.key]
+                    if(photo!=null)FolderItem.Photo(photo)
+                    else {val media=checkNotNull(videosByKey[entry.key]);FolderItem.Video(media,media.storageId() in registered)}
+                }
+            }
+        }
+        FolderPage(parent?.let(tree::folder),items,entries.more,tree.hasUnplaced()).takeIf{current()}
+    }.getOrNull()
 
     data class VideoPage(val rows:List<NativeOriginalMedia>,val more:Boolean)
     /** List only unexpired, same-session receipts matching this exact

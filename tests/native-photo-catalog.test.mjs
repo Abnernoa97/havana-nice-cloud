@@ -1008,3 +1008,15 @@ test('standalone hierarchy is an optional exact catalog projection, never repare
  assert.doesNotMatch(hierarchy,/android\.|\.client\(|\.request\(|writableDatabase|\.delete\(/);
  assert.match(lab,/SN07D1_FOLDER_INDEX: exact nested tree/);
 });
+
+test('native folder navigation uses the same attested read-only catalog and bounded pages',()=>{
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(library,/tree.entries\(parent,unplacedOnly,offset,limit\)/);
+ assert.match(library,/FolderPage\(parent\?\.let\(tree::folder\),items,entries.more,tree.hasUnplaced\(\)\).takeIf\{current\(\)\}/);
+ assert.match(ui,/session.folderViewPage\(key,unplaced,start,PAGE_SIZE\)/);
+ assert.match(ui,/enterFolder\(page.folder\?\.parentKey\)/);
+ assert.match(ui,/Sin copia local/);
+ assert.match(lab,/SN07D2_FOLDER_UI: manual order/);
+});

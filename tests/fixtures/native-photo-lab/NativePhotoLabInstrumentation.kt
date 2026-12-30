@@ -1255,6 +1255,12 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(library.folderMediaKeys(null,0,1)?.rows==listOf("bench-4"))
         check(library.folderMediaKeys("absent",0,12)==null)
         check(library.page(0,64)?.size==24)
+        val view=checkNotNull(library.folderViewPage("child",false,0,12))
+        check(view.rows.filterIsInstance<NativeOfflineLibrary.FolderItem.Photo>().single().id.mediaKey=="bench-1")
+        check(view.rows.filterIsInstance<NativeOfflineLibrary.FolderItem.Video>().single().let{
+            it.media.mediaKey==videoKey&&!it.registered
+        })
+        folderUi(app)
         folders.getJSONObject(0).put("parentKey","child") // disconnected a/child cycle
         admit("invalid-folder-tree")
         check(library.folderChildren(null,0,12)==null&&library.page(0,1)==null)
@@ -1266,7 +1272,59 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(flat.page(0,1)==null)
         val after=store.photoUsage()
         check(after.used==before.used&&after.reserved==before.reserved&&count(store)==24&&NativePhotoLabNetwork.calls.isEmpty())
-        benchOutput="SN07D1_FOLDER_INDEX: exact nested tree, manual order, unplaced separate, audio excluded, cycle disables only hierarchy, no HTTP\n"
+        benchOutput+="SN07D1_FOLDER_INDEX: exact nested tree, manual order, unplaced separate, audio excluded, cycle disables only hierarchy, no HTTP\n"
+    }
+
+    private fun folderUi(app:Context){
+        val gallery=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence{
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all()=views(gallery.window.decorView).toList()
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+20000
+            do{
+                var done=false
+                runOnMainSync{done=condition()}
+                if(done)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+        fun find(label:String)=all().firstOrNull{it.contentDescription?.toString()==label||
+            (it is android.widget.Button&&it.text.toString()==label)}
+        fun click(label:String){
+            waitUntil("folder control not available: "+label){find(label)?.let{it.isShown&&it.isEnabled}==true&&gallery.hasWindowFocus()}
+            runOnMainSync{check(checkNotNull(find(label)).performClick())}
+        }
+        try{
+            click("Carpetas")
+            waitUntil("root hierarchy missing"){find("Abrir carpeta: a")!=null&&find("Abrir carpeta: b")!=null}
+            runOnMainSync {
+                val names=all().mapNotNull{it.contentDescription?.toString()}.filter{it.startsWith("Abrir carpeta:")}
+                check(names==listOf("Abrir carpeta: b","Abrir carpeta: a")&&all().none{it is WebView})
+            }
+            click("Abrir carpeta: a")
+            click("Abrir carpeta: child")
+            waitUntil("missing explicit unavailable video"){all().filterIsInstance<android.widget.TextView>()
+                .any{it.text.toString().endsWith("· Sin copia local")}}
+            click("Abrir fotografía de carpeta")
+            waitUntil("folder photo did not open"){all().filterIsInstance<android.widget.ImageView>()
+                .any{it.contentDescription?.toString()=="Fotografía local"&&it.drawable!=null}}
+            click("Volver")
+            waitUntil("preview did not return to folder"){find("Abrir fotografía de carpeta")!=null&&find("Subir")!=null}
+            click("Subir")
+            waitUntil("parent not restored"){find("Abrir carpeta: child")!=null}
+            click("Subir")
+            click("Abrir archivos sin carpeta")
+            waitUntil("unplaced files not separated"){all().count{it.contentDescription?.toString()=="Abrir fotografía de carpeta"}==2}
+        } finally {
+            runOnMainSync{gallery.finish()}
+            waitForIdleSync()
+        }
+        benchOutput+="SN07D2_FOLDER_UI: manual order, nested navigation, local photo, return, missing video, unplaced separate, no WebView\n"
     }
 
     private fun reopen(app:Context) {

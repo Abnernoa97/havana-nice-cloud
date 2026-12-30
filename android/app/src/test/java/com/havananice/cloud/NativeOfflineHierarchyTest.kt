@@ -28,6 +28,22 @@ class NativeOfflineHierarchyTest {
         assertTrue(tree.children(null,Int.MAX_VALUE,12)!!.rows.isEmpty())
     }
 
+    @Test fun mixedPagesDoNotDuplicateOrLoseEntries(){
+        val tree=checkNotNull(NativeOfflineHierarchy.build(listOf(f("a"),f("b"),f("c","a")),
+            listOf(m("root"),m("other"),m("inside","a"),m("lost","absent"))))
+        assertEquals(listOf(NativeOfflineHierarchy.Entry.Child(f("a")),NativeOfflineHierarchy.Entry.Child(f("b")),
+            NativeOfflineHierarchy.Entry.Media("root")),tree.entries(null,false,0,3)!!.rows)
+        assertTrue(tree.entries(null,false,0,3)!!.more)
+        assertEquals(listOf(NativeOfflineHierarchy.Entry.Media("other")),tree.entries(null,false,3,3)!!.rows)
+        assertFalse(tree.entries(null,false,3,3)!!.more)
+        assertEquals(listOf(NativeOfflineHierarchy.Entry.Child(f("c","a")),NativeOfflineHierarchy.Entry.Media("inside")),
+            tree.entries("a",false,0,12)!!.rows)
+        assertTrue(tree.hasUnplaced())
+        assertEquals(listOf(NativeOfflineHierarchy.Entry.Media("lost")),tree.entries(null,true,0,12)!!.rows)
+        assertNull(tree.entries("a",true,0,12));assertNull(tree.entries("absent",false,0,12))
+        assertNull(tree.entries(null,false,0,65))
+    }
+
     @Test fun malformedFoldersNeverBecomeRootOrRepaired(){
         for(folders in listOf(listOf(f("x"),f("x")),listOf(f("x","missing")),
             listOf(f("x","x")),listOf(f("x","y"),f("y","x")),listOf(f("ok"),f("x","y"),f("y","x")),

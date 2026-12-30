@@ -31,7 +31,11 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     private var loading=false
     private var accessCheckPending=false
     private var offset=0
-    private var videoMode=false
+    private enum class Mode { PHOTOS, VIDEOS, FOLDERS }
+    private var mode=Mode.PHOTOS
+    private var folderKey:String?=null
+    private var unplacedOnly=false
+    private lateinit var foldersTab:Button
     private lateinit var root:LinearLayout
     private lateinit var status:TextView
     private lateinit var content:LinearLayout
@@ -58,9 +62,10 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             setPadding(dp(4),dp(8),dp(4),dp(8))
         })
         val tabs=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        photosTab=Button(this).apply{text="Fotos";setOnClickListener{switchMode(false)}}
-        videosTab=Button(this).apply{text="Videos";setOnClickListener{switchMode(true)}}
-        for(button in listOf(photosTab,videosTab))tabs.addView(button,LinearLayout.LayoutParams(0,dp(48),1f))
+        photosTab=Button(this).apply{text="Fotos";setOnClickListener{switchMode(Mode.PHOTOS)}}
+        videosTab=Button(this).apply{text="Videos";setOnClickListener{switchMode(Mode.VIDEOS)}}
+        foldersTab=Button(this).apply{text="Carpetas";setOnClickListener{switchMode(Mode.FOLDERS)}}
+        for(button in listOf(photosTab,videosTab,foldersTab))tabs.addView(button,LinearLayout.LayoutParams(0,dp(48),1f))
         root.addView(tabs)
         status=TextView(this).apply {textSize=15f;setTextColor(Color.rgb(45,67,82));setPadding(dp(4),dp(4),dp(4),dp(8))}
         root.addView(status)
@@ -126,24 +131,112 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         content.removeAllViews()
         status.text=message
         previous.isEnabled=false;next.isEnabled=false
-        photosTab.isEnabled=false;videosTab.isEnabled=false
+        photosTab.isEnabled=false;videosTab.isEnabled=false;foldersTab.isEnabled=false
         back.text="Cerrar";back.setOnClickListener{finish()}
         loading=false
     }
 
     private fun enableTabs(){
-        photosTab.isEnabled=videoMode
-        videosTab.isEnabled=!videoMode
+        photosTab.isEnabled=mode!=Mode.PHOTOS
+        videosTab.isEnabled=mode!=Mode.VIDEOS
+        foldersTab.isEnabled=mode!=Mode.FOLDERS
     }
 
-    private fun switchMode(video:Boolean){
-        if(!active||loading||library==null||videoMode==video)return
-        videoMode=video;offset=0
+    private fun switchMode(selected:Mode){
+        if(!active||loading||library==null||mode==selected)return
+        mode=selected;offset=0;folderKey=null;unplacedOnly=false
         loadSelectedPage(0)
     }
 
     private fun loadSelectedPage(start:Int){
-        if(videoMode)loadVideoPage(start) else loadPage(start)
+        when(mode){
+            Mode.PHOTOS->loadPage(start)
+            Mode.VIDEOS->loadVideoPage(start)
+            Mode.FOLDERS->loadFolderPage(start)
+        }
+    }
+
+    private fun enterFolder(key:String?,unplaced:Boolean=false){
+        if(!active||loading||library==null)return
+        folderKey=key;unplacedOnly=unplaced
+        loadFolderPage(0)
+    }
+
+    private fun loadFolderPage(start:Int){
+        val session=library?:return
+        if(!active||loading)return
+        val ticket=generation
+        val key=folderKey
+        val unplaced=unplacedOnly
+        clearSurface("Verificando carpetas locales…");loading=true
+        worker.execute {
+            val page=session.folderViewPage(key,unplaced,start,PAGE_SIZE)
+            val bitmaps=page?.rows.orEmpty().filterIsInstance<NativeOfflineLibrary.FolderItem.Photo>()
+                .associate{it.id to decode(session.read(it.id)?.second,256)}
+            val valid=session.current()
+            main.post {
+                if(!isCurrent(ticket)||library!==session||!valid){
+                    bitmaps.values.forEach{it?.recycle()}
+                    if(isCurrent(ticket)&&library===session)deny()
+                    return@post
+                }
+                loading=false
+                if(page==null){
+                    if(key!=null||unplaced){enterFolder(null);return@post}
+                    status.text="No hay una jerarquía local verificada. Fotos y videos siguen disponibles."
+                    enableTabs();return@post
+                }
+                offset=start
+                status.text=if(unplaced)"Archivos sin carpeta disponible"
+                    else page.folder?.name?:"Carpetas"
+                val scroll=ScrollView(this)
+                val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
+                fun addButton(label:String,description:String,action:()->Unit){
+                    list.addView(Button(this).apply{
+                        text=label;contentDescription=description;setOnClickListener{action()}
+                    },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT))
+                }
+                if(key==null&&!unplaced&&start==0&&page.hasUnplaced)
+                    addButton("Archivos sin carpeta disponible","Abrir archivos sin carpeta"){enterFolder(null,true)}
+                for(item in page.rows)when(item){
+                    is NativeOfflineLibrary.FolderItem.Child->addButton(item.folder.name,"Abrir carpeta: "+item.folder.name){
+                        enterFolder(item.folder.key)
+                    }
+                    is NativeOfflineLibrary.FolderItem.Photo->{
+                        val box=LinearLayout(this).apply{
+                            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+                            contentDescription="Abrir fotografía de carpeta"
+                            setOnClickListener{loadPreview(item.id)}
+                        }
+                        box.addView(ImageView(this).apply{
+                            scaleType=ImageView.ScaleType.CENTER_CROP
+                            setBackgroundColor(Color.rgb(229,235,239))
+                            bitmaps[item.id]?.let{setImageBitmap(it)}
+                        },LinearLayout.LayoutParams(dp(80),dp(80)))
+                        box.addView(TextView(this).apply{
+                            text=if(bitmaps[item.id]!=null)"Fotografía local" else "Sin miniatura local"
+                            setPadding(dp(12),0,dp(4),0)
+                        })
+                        list.addView(box)
+                    }
+                    is NativeOfflineLibrary.FolderItem.Video->{
+                        if(item.registered)addButton(item.media.displayName,"Abrir video local: "+item.media.displayName){
+                            openLocalVideo(session,item.media.storageId())
+                        } else list.addView(TextView(this).apply{
+                            text=item.media.displayName+" · Sin copia local";setPadding(dp(8),dp(12),dp(8),dp(12))
+                        })
+                    }
+                }
+                if(page.rows.isEmpty())list.addView(TextView(this).apply{text="No hay archivos en esta carpeta."})
+                scroll.addView(list)
+                content.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
+                previous.isEnabled=offset>0;next.isEnabled=page.more
+                if(key!=null||unplaced){
+                    back.text="Subir";back.setOnClickListener{enterFolder(page.folder?.parentKey)}
+                }
+                enableTabs()
+            }
+        }
     }
 
     private fun loadVideoPage(start:Int){
@@ -196,7 +289,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                 loading=false
                 if(token==null){
                     status.text="La copia de video no está disponible o no se pudo verificar."
-                    back.text="Volver";back.setOnClickListener{loadVideoPage(offset)}
+                    back.text="Volver";back.setOnClickListener{loadSelectedPage(offset)}
                     enableTabs();return@post
                 }
                 val launched=runCatching {
@@ -206,7 +299,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                 if(!launched){
                     NativeOriginalPlayback.discard(token)
                     status.text="No se pudo abrir el reproductor local."
-                    back.text="Volver";back.setOnClickListener{loadVideoPage(offset)}
+                    back.text="Volver";back.setOnClickListener{loadSelectedPage(offset)}
                     enableTabs()
                 }
             }
@@ -288,7 +381,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                     contentDescription="Fotografía local"
                 },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
                 loading=false
-                back.text="Volver";back.setOnClickListener{loadPage(offset)}
+                back.text="Volver";back.setOnClickListener{loadSelectedPage(offset)}
                 enableTabs()
             }
         }

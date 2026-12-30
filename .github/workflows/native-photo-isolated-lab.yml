@@ -67,8 +67,8 @@ jobs:
           assert video.attrib["tests"] == "3" and video.attrib["failures"] == "0" and video.attrib["errors"] == "0" and video.attrib["skipped"] == "0", video.attrib
           print("SN07C1_VIDEO_IDENTITY_OK: 3 identity tests, no skipped tests")
           hierarchy = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOfflineHierarchyTest.xml").getroot()
-          assert hierarchy.attrib["tests"] == "4" and hierarchy.attrib["failures"] == "0" and hierarchy.attrib["errors"] == "0" and hierarchy.attrib["skipped"] == "0", hierarchy.attrib
-          print("SN07D1_FOLDER_POLICY_OK: 4 hierarchy tests, no skipped tests")
+          assert hierarchy.attrib["tests"] == "5" and hierarchy.attrib["failures"] == "0" and hierarchy.attrib["errors"] == "0" and hierarchy.attrib["skipped"] == "0", hierarchy.attrib
+          print("SN07D1_FOLDER_POLICY_OK: 5 hierarchy tests, no skipped tests")
           PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
@@ -153,6 +153,7 @@ jobs:
             "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
           done
           grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
+          grep -F 'SN07D2_FOLDER_UI:' "$RUNNER_TEMP/snlab-library-folders.log"
           grep -F 'SN07D1_FOLDER_INDEX:' "$RUNNER_TEMP/snlab-library-folders.log"
           grep -F 'SN07C3_NATIVE_VIDEO_UI:' "$RUNNER_TEMP/snlab-library-video-ui.log"
           grep -F 'SN07C2_VIDEO_REOPEN:' "$RUNNER_TEMP/snlab-library-video-reopen.log"

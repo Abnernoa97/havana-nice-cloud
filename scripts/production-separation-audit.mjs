@@ -62,8 +62,8 @@ const baselineCommit='ed57e30a36e9a0ce72a32163a88335aab4c95a94';
 // SO-N02: bounded private staging for native photo chunks; no upload/backend mutation.
 // SO-A03: reviewed native photo capacity/temporary write failure handling and physical file tests only.
 const expected={
-  "android/app/src/test/java/com/havananice/cloud/NativeOfflineHierarchyTest.kt": "fcf210c10b600f487749066a28b328c3e4d34f24",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineHierarchy.kt": "0ba65d0ae0c199c4c421983580c17b4d0275c322",
+  "android/app/src/test/java/com/havananice/cloud/NativeOfflineHierarchyTest.kt": "e510b3aa6d850f551af499cae9289fa519af05dc",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineHierarchy.kt": "b0fe0ae47179475773370a366e893f2598712937",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPressureTest.kt": "a50cd4c5934ee3ac48906c1c2e76672140bb8139",
   'worker/audio/store.ts':'b63cee91005bc580316c2adb937e8b0043e4d7e0',
   'worker/auth/store.ts':'b93cbe543be84f104e2dd8c73be8b4df5eebff6b',
@@ -184,8 +184,8 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativePhotoSyncJournalTest.kt": "97dc3b3f0264ce5b0cecd82d64f1cbac056c4e45",
   "android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt": "8abc5b531cd654743bdff01d801a4bb4e44ab243",
   "android/app/src/test/java/com/havananice/cloud/NativeOfflineAccessTest.kt": "d0e96b6ce79574b1f8e3cba8318bccf46f72815d",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt": "1c7d286906b7ca7b25f2f578d7ccd2285a20de24",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt": "7994b2158a3210d85d4089cb2cff9049bee86393",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt": "003473dbf04d176adca0912935f4efa7d8f201be",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt": "54c784d25e7bf34811899fb390614de3a14203d3",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt": "c9adcc637fffc5cd425e2152083dddf0fff15552",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPendingPlan.kt": "f7a9b08030192429f746b38aac3567451c2680e8",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPendingPlanTest.kt": "066b96ab35e99fbc371801d8cb31e8d755e89e33",

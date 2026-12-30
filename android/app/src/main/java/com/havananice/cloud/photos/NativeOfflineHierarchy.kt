@@ -13,6 +13,27 @@ internal class NativeOfflineHierarchy private constructor(
     data class Placement(val mediaKey:String,val folderKey:String?,val known:Boolean=true)
     data class Page<T>(val rows:List<T>,val more:Boolean)
 
+    sealed interface Entry {
+        data class Child(val folder:Folder):Entry
+        data class Media(val key:String):Entry
+    }
+    fun hasUnplaced():Boolean=unplaced.isNotEmpty()
+    /** One bounded page; folder order followed by direct media order. */
+    fun entries(parent:String?,unplacedOnly:Boolean,offset:Int,limit:Int):Page<Entry>? {
+        if(offset<0||limit !in 1..64||(parent!=null&&!byKey.containsKey(parent))||
+            (unplacedOnly&&parent!=null))return null
+        val children=if(unplacedOnly)emptyList() else childrenByParent[parent].orEmpty()
+        val media=if(unplacedOnly)unplaced else mediaByParent[parent].orEmpty()
+        val total=children.size+media.size
+        val start=minOf(offset,total)
+        val end=minOf(start+limit,total)
+        val result=(start until end).map{index->
+            if(index<children.size)Entry.Child(children[index])
+            else Entry.Media(media[index-children.size])
+        }
+        return Page(result,end<total)
+    }
+
     fun folder(key:String):Folder?=byKey[key]
     fun children(parent:String?,offset:Int,limit:Int):Page<Folder>? {
         if(parent!=null&&!byKey.containsKey(parent))return null
