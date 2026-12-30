@@ -16,6 +16,24 @@ def replace(file, old, new):
 replace(root / "android/app/build.gradle", "applicationId 'com.havananice.cloud'", "applicationId 'com.havananice.cloud.snlab'")
 replace(cloud / "app/AppConfig.kt", 'https://havana-nice-cloud.soloaplicaciones97.workers.dev', 'https://native-photo-lab.invalid')
 replace(cloud / "photos/NativePhotoQueueController.kt", 'const val ENABLED = false', 'const val ENABLED = true')
+# Test-only WebView document intercepted inside the disconnected APK. Keep
+# the real MainActivity trust/navigation checks and NativePhotoMessages.
+replace(cloud / "app/MainActivity.kt",
+        "            webViewClient = object : WebViewClient() {",
+        """            webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse {
+                    val url=request.url.toString()
+                    if(request.isForMainFrame && (url==AppConfig.BASE_URL || url==AppConfig.BASE_URL+"/")) {
+                        return android.webkit.WebResourceResponse("text/html","UTF-8",assets.open("sn05-read-bench.html")).apply {
+                            responseHeaders=mapOf("Cache-Control" to "no-store")
+                        }
+                    }
+                    return android.webkit.WebResourceResponse("text/plain","UTF-8",404,"Not Found",emptyMap(),
+                        java.io.ByteArrayInputStream(ByteArray(0)))
+                }""")
+assets = base / "assets"
+assets.mkdir(exist_ok=True)
+shutil.copyfile(root / "tests/fixtures/native-photo-lab/thumbnail-read-bench.html", assets / "sn05-read-bench.html")
 manifest = base / "AndroidManifest.xml"
 replace(manifest, '<uses-permission android:name="android.permission.INTERNET" />',
         '<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />')

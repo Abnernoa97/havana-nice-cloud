@@ -4,6 +4,11 @@ import android.Manifest
 import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
+import android.content.Intent
+import android.webkit.WebView
+import android.view.ViewGroup
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.Bundle
@@ -19,6 +24,7 @@ import java.util.UUID
  * across two Android process invocations on the emulator. */
 class NativePhotoLabInstrumentation : Instrumentation() {
     private var phase=""
+    private var benchOutput=""
     override fun onCreate(arguments:Bundle?) {
         super.onCreate(arguments)
         phase=arguments?.getString("phase").orEmpty()
@@ -36,9 +42,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "reopen" -> reopen(app)
                 "queue" -> queue(app)
                 "queue-reopen" -> queueReopen(app)
+                "bench-seed" -> benchSeed(app)
+                "bench-read" -> benchRead(app)
                 else -> error("unknown phase")
             }
-            finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n")})
+            finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
         } catch(error:Throwable) {
             finish(Activity.RESULT_CANCELED,Bundle().apply{putString("stream","SN04E4B_LAB_FAIL:$phase\n"+error.stackTraceToString())})
         }
@@ -228,6 +236,97 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         NativePhotoSyncJournal.clear(app)
         NativeOfflinePreferences.onClear(app,true)
         check(store.clearPilot()&&count(store)==0&&store.photoUsage().used==0L)
+    }
+
+    // Exactly 24 deterministic, distinct 192x192 synthetic JPEGs. No user
+    // files and no provider request, then force-stop before measuring.
+    private fun benchSeed(app:Context) {
+        val store=NativePhotoStore.get(app)
+        check(count(store)==0&&store.photoCatalog()==null)
+        val rows=JSONArray()
+        val accounts=JSONArray().put(JSONObject().put("id","drime:primary")).put(JSONObject().put("id","google:lab"))
+        repeat(24){index->
+            val account=if(index%2==0)"drime:primary" else "google:lab"
+            val id=NativePhotoIdentity(account,"bench-"+index,"r1","thumbnail")
+            val bitmap=Bitmap.createBitmap(192,192,Bitmap.Config.ARGB_8888)
+            val random=java.util.Random(1000L+index)
+            try {
+                val pixels=IntArray(192*192){0xff000000.toInt() or random.nextInt(1 shl 24)}
+                bitmap.setPixels(pixels,0,192,0,0,192,192)
+                val body=ByteArrayOutputStream().use{
+                    check(bitmap.compress(Bitmap.CompressFormat.JPEG,88,it))
+                    it.toByteArray()
+                }
+                check(body.size in 4096..131072)
+                val sha=NativePhotoFiles.sha256(body)
+                check(ByteArrayInputStream(body).use{store.importVerified(id,"image/jpeg",body.size.toLong(),sha,it)})
+                rows.put(JSONObject().put("accountId",account).put("key",id.mediaKey).put("uploadedAt",id.revision)
+                    .put("mimeType","image/jpeg").put("labBytes",body.size).put("labSha",sha))
+            } finally { bitmap.recycle() }
+        }
+        val catalog=JSONObject().put("accounts",accounts).put("folders",JSONArray()).put("items",rows)
+            .put("catalogIntegrity",JSONObject().put("revision","bench-lab").put("consistent",true)
+                .put("accounts",2).put("folders",0).put("items",24)).toString().toByteArray(Charsets.UTF_8)
+        check(store.savePhotoCatalog(listOf(catalog),"\"hn-catalog-bench-lab\"",NativePhotoFiles.sha256(catalog)))
+        check(count(store)==24&&store.photoUsage().reserved==0L)
+    }
+    private fun benchRead(app:Context) {
+        val store=NativePhotoStore.get(app)
+        check(!NativePhotoLabNetwork.enabled&&NativePhotoLabNetwork.calls.isEmpty())
+        val catalog=checkNotNull(store.photoCatalog())
+        check(catalog.etag=="\"hn-catalog-bench-lab\"")
+        val items=JSONObject(String(checkNotNull(store.photoCatalogPart(0)),Charsets.UTF_8)).getJSONArray("items")
+        val rows=JSONArray()
+        repeat(items.length()){index->
+            val item=items.getJSONObject(index)
+            rows.put(JSONObject().put("accountId",item.getString("accountId")).put("key",item.getString("key"))
+                .put("revision",item.getString("uploadedAt")).put("bytes",item.getInt("labBytes")).put("sha",item.getString("labSha")))
+        }
+        check(rows.length()==24)
+        val before=store.photoUsage()
+        val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        try {
+            fun evaluate(script:String):String {
+                val done=CountDownLatch(1)
+                var reply:String?=null
+                runOnMainSync {
+                    val content=activity.findViewById<ViewGroup>(android.R.id.content)
+                    val view=content.getChildAt(0) as WebView
+                    view.evaluateJavascript(script){value->reply=value;done.countDown()}
+                }
+                check(done.await(5,TimeUnit.SECONDS))
+                return checkNotNull(reply)
+            }
+            var ready=false
+            repeat(100){
+                if(!ready) {
+                    ready=activity.isTrustedNativePage()&&evaluate("typeof window.runBenchmark === 'function'")=="true"
+                    if(!ready)Thread.sleep(100)
+                }
+            }
+            check(ready){"isolated trusted WebView page did not load"}
+            evaluate("void window.runBenchmark("+rows.toString()+")")
+            var output="null"
+            repeat(600){
+                if(output=="null"){
+                    output=evaluate("window.benchResult || null")
+                    if(output=="null")Thread.sleep(100)
+                }
+            }
+            check(output!="null"){"bridge benchmark timed out"}
+            val result=JSONObject(output)
+            check(result.optBoolean("ok")){result.toString()}
+            for(transport in listOf("binary","base64"))for(stage in listOf("bridge","decoded")){
+                val stats=result.getJSONObject(transport).getJSONObject(stage)
+                check(stats.getInt("n")==24)
+                val p50=stats.getDouble("p50");val p95=stats.getDouble("p95")
+                check(p50.isFinite()&&p95.isFinite()&&p50>=0&&p95>=p50)
+            }
+            check(NativePhotoLabNetwork.calls.isEmpty()&&count(store)==24)
+            val after=store.photoUsage()
+            check(before.used==after.used&&after.reserved==0L)
+            benchOutput="SN05_READ_BENCH:"+result.toString()+"\n"
+        } finally { runOnMainSync { activity.finish() } }
     }
 
     private fun reopen(app:Context) {
