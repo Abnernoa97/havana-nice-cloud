@@ -145,6 +145,7 @@ class NativeVideoActivity : ComponentActivity() {
             player = NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,
                 loadControl = loadControl,
                 preferSoftwareDecoder = false,
+                privateFile = originalGrant != null,
             )
             VideoDiagnostics.mark(this, "video:player_ready")
 
@@ -233,6 +234,7 @@ class NativeVideoActivity : ComponentActivity() {
             player = NativeVideoPlayerFactory.buildPlayer(this, mediaSourceFactory,
                 loadControl = loadControl,
                 preferSoftwareDecoder = true,
+                privateFile = originalGrant != null,
             )
             playerView.player = player
             attachPlayerListener()
@@ -272,6 +274,15 @@ class NativeVideoActivity : ComponentActivity() {
             showControls = ::showControls,
             updateProgress = ::updateProgress,
             markFirstFrame = { firstFrameRendered = true; if (player === owner) finishFrameTiming("first-frame") },
+            currentOwner = { player === owner && !isFinishing && !isDestroyed },
+            localPlaybackIntent = { if (originalGrant != null) playbackIntent() else null },
+            audioReady = {
+                if (isLocalAudio() && frameTiming != null) {
+                    finishFrameTiming("audio-ready")
+                    VideoDiagnostics.mark(this, "audio:ready")
+                    posterView.visibility = View.GONE
+                }
+            },
             itemTransition = {
                 if (player !== owner) return@NativeVideoEvents
                 currentIndex = player.currentMediaItemIndex.coerceIn(
@@ -296,7 +307,8 @@ class NativeVideoActivity : ComponentActivity() {
             onClose = { finish() },
             onTogglePlayback = { togglePlayback() },
             onTap = {
-                if (controlsVisible) setControlsVisible(false)
+                if (isLocalAudio()) showControls(autoHide = false)
+                else if (controlsVisible) setControlsVisible(false)
                 else showControls(autoHide = player.isPlaying)
             },
             onSeekBy = { seekBy(it) },
@@ -390,7 +402,10 @@ class NativeVideoActivity : ComponentActivity() {
     private fun drimeNetworkVideo(): Boolean = originalGrant == null &&
         playlistItems.getOrNull(currentIndex)?.key?.startsWith("drime:") == true
 
-    private fun playbackIntent(): Boolean = if (drimeNetworkVideo())
+    private fun isLocalAudio(): Boolean =
+        originalGrant?.copy?.media?.kind == NativeOfflineFiles.Kind.AUDIO
+
+    private fun playbackIntent(): Boolean = if (drimeNetworkVideo() || originalGrant != null)
         player.playWhenReady && player.playerError == null && player.playbackState != Player.STATE_ENDED
     else player.isPlaying
 
@@ -438,7 +453,9 @@ class NativeVideoActivity : ComponentActivity() {
 
     private fun scheduleControlsHide() {
         handler.removeCallbacks(hideControls)
-        handler.postDelayed(hideControls, 2_500)
+        // A private audio file has no video frame; keep its player controls
+        // visible rather than hiding the only useful surface.
+        if (!isLocalAudio()) handler.postDelayed(hideControls, 2_500)
     }
 
     private fun setControlsVisible(visible: Boolean) {

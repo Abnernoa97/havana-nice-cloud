@@ -1,4 +1,5 @@
 """Build a disposable, disconnected APK. Never patch the checked-out source."""
+import base64
 import pathlib
 import shutil
 import sys
@@ -34,6 +35,10 @@ replace(cloud / "app/MainActivity.kt",
 assets = base / "assets"
 assets.mkdir(exist_ok=True)
 shutil.copyfile(root / "tests/fixtures/native-photo-lab/thumbnail-read-bench.html", assets / "sn05-read-bench.html")
+# Generated silent 96x64 H.264 test pattern, no sourced media or audio.
+(assets / "sn06d-silent.mp4").write_bytes(base64.b64decode(
+    (root / "tests/fixtures/native-photo-lab/silent-video.mp4.b64").read_text()))
+
 manifest = base / "AndroidManifest.xml"
 replace(manifest, '<uses-permission android:name="android.permission.INTERNET" />',
         '<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />')

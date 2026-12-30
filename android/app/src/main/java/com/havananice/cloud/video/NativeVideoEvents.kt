@@ -23,10 +23,14 @@ internal class NativeVideoEvents(
     private val markFirstFrame: () -> Unit,
     private val itemTransition: () -> Unit,
     private val playerError: (PlaybackException) -> Unit,
+    private val currentOwner: () -> Boolean,
+    private val localPlaybackIntent: () -> Boolean?,
+    private val audioReady: () -> Unit,
 ) : Player.Listener {
     override fun onIsPlayingChanged(isPlaying: Boolean) {
+        if (!currentOwner()) return
         runCatching {
-            playIndicator.text = if (isPlaying) "Ⅱ" else "▶"
+            playIndicator.text = if (localPlaybackIntent() ?: isPlaying) "Ⅱ" else "▶"
             if (isPlaying) {
                 scheduleControlsHide()
             } else {
@@ -35,7 +39,15 @@ internal class NativeVideoEvents(
         }
     }
 
+    override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+        if (!currentOwner()) return
+        // A private file can be buffering even when the user requested play.
+        // The control reflects intent, not a transient decoder state.
+        localPlaybackIntent()?.let { playIndicator.text = if (it) "Ⅱ" else "▶" }
+    }
+
     override fun onPlaybackStateChanged(playbackState: Int) {
+        if (!currentOwner()) return
         runCatching {
             val stateName = when (playbackState) {
                 Player.STATE_IDLE -> "idle"
@@ -54,6 +66,7 @@ internal class NativeVideoEvents(
 
             if (playbackState == Player.STATE_READY) {
                 updateProgress()
+                audioReady()
             }
 
             if (playbackState == Player.STATE_ENDED) {
@@ -64,12 +77,14 @@ internal class NativeVideoEvents(
     }
 
     override fun onRenderedFirstFrame() {
+        if (!currentOwner()) return
         VideoDiagnostics.mark(context, "video:first_frame")
         markFirstFrame()
         posterView.visibility = View.GONE
     }
 
     override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+        if (!currentOwner()) return
         VideoDiagnostics.mark(
             context,
             "video:item_transition",
@@ -79,6 +94,7 @@ internal class NativeVideoEvents(
     }
 
     override fun onPlayerError(error: PlaybackException) {
+        if (!currentOwner()) return
         VideoDiagnostics.recordPlayerError(context, error)
         playerError(error)
     }

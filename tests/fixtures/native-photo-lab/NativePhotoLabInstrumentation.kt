@@ -44,6 +44,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "queue-reopen" -> queueReopen(app)
                 "bench-seed" -> benchSeed(app)
                 "bench-read" -> benchRead(app)
+                "media-read" -> mediaRead(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -457,6 +458,112 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(before.used==after.used&&after.reserved==0L)
             benchOutput="SN05_READ_BENCH:"+result.toString()+"\n"
         } finally { runOnMainSync { activity.finish() } }
+    }
+
+    /** Real Media3 decoder, seek and private-file source, no provider calls.
+     * The grant/inventory path is separately audited; this fixture tests the
+     * playback primitive, not authorization of a downloaded video. */
+    @androidx.media3.common.util.UnstableApi
+    private fun mediaRead(app:Context) {
+        check(!NativePhotoLabNetwork.enabled&&NativePhotoLabNetwork.calls.isEmpty())
+        val video=File(app.filesDir,"sn06d-lab.mp4")
+        val audio=File(app.filesDir,"sn06d-lab.wav")
+        app.assets.open("sn06d-silent.mp4").use{input->video.outputStream().use{input.copyTo(it)}}
+        // 5 seconds of PCM silence: no music or external media.
+        val sampleBytes=5*16000*2
+        val wav=java.nio.ByteBuffer.allocate(44+sampleBytes).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        wav.put("RIFF".toByteArray()).putInt(36+sampleBytes).put("WAVEfmt ".toByteArray())
+            .putInt(16).putShort(1.toShort()).putShort(1.toShort()).putInt(16000).putInt(32000)
+            .putShort(2.toShort()).putShort(16.toShort()).put("data".toByteArray()).putInt(sampleBytes)
+        audio.writeBytes(wav.array())
+        val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val surfaceReady=CountDownLatch(1)
+        lateinit var surface:android.view.SurfaceView
+        try {
+            runOnMainSync {
+                surface=android.view.SurfaceView(activity)
+                surface.holder.addCallback(object:android.view.SurfaceHolder.Callback {
+                    override fun surfaceCreated(holder:android.view.SurfaceHolder){surfaceReady.countDown()}
+                    override fun surfaceChanged(holder:android.view.SurfaceHolder,format:Int,width:Int,height:Int){}
+                    override fun surfaceDestroyed(holder:android.view.SurfaceHolder){}
+                })
+                activity.setContentView(surface)
+            }
+            check(surfaceReady.await(15,TimeUnit.SECONDS)){"native test surface absent"}
+            val stats=JSONObject()
+            for((kind,file) in listOf("video" to video,"audio" to audio)){
+                val before=NativePhotoFiles.sha256(file.readBytes())
+                val ready=CountDownLatch(1)
+                val frame=CountDownLatch(1)
+                val seekReady=CountDownLatch(1)
+                val error=java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+                val seeking=java.util.concurrent.atomic.AtomicBoolean(false)
+                var player:androidx.media3.exoplayer.ExoPlayer?=null
+                val started=android.os.SystemClock.elapsedRealtime()
+                try {
+                    runOnMainSync {
+                        val factory=androidx.media3.exoplayer.source.DefaultMediaSourceFactory(androidx.media3.datasource.FileDataSource.Factory())
+                        val p=NativeVideoPlayerFactory.buildPlayer(activity,factory,NativeVideoPlayerFactory.createLoadControl(),false,privateFile=true)
+                        player=p
+                        if(kind=="video")p.setVideoSurfaceView(surface)
+                        p.addListener(object:androidx.media3.common.Player.Listener{
+                            override fun onPlaybackStateChanged(state:Int){
+                                if(state==androidx.media3.common.Player.STATE_READY){
+                                    ready.countDown()
+                                    if(seeking.get())seekReady.countDown()
+                                }
+                            }
+                            override fun onRenderedFirstFrame(){frame.countDown()}
+                            override fun onPlayerError(value:androidx.media3.common.PlaybackException){
+                                error.set(value);ready.countDown();frame.countDown();seekReady.countDown()
+                            }
+                        })
+                        p.setMediaItem(androidx.media3.common.MediaItem.fromUri(android.net.Uri.fromFile(file)))
+                        p.playWhenReady=false
+                        p.prepare()
+                    }
+                    check(ready.await(20,TimeUnit.SECONDS)){"$kind not ready"}
+                    if(kind=="video")check(frame.await(20,TimeUnit.SECONDS)){"first frame not rendered"}
+                    check(error.get()==null){error.get().toString()}
+                    val startup=android.os.SystemClock.elapsedRealtime()-started
+                    val seekStarted=android.os.SystemClock.elapsedRealtime()
+                    runOnMainSync {
+                        val p=checkNotNull(player)
+                        check(p.duration in 4800L..5200L&&p.isCurrentMediaItemSeekable)
+                        seeking.set(true)
+                        p.seekTo(3000)
+                        if(p.playbackState==androidx.media3.common.Player.STATE_READY)seekReady.countDown()
+                    }
+                    check(seekReady.await(15,TimeUnit.SECONDS)){"$kind seek not ready"}
+                    check(error.get()==null){error.get().toString()}
+                    runOnMainSync {
+                        val p=checkNotNull(player)
+                        check(p.currentPosition in 2750L..3250L&&!p.playWhenReady)
+                    }
+                    val seekVerified=android.os.SystemClock.elapsedRealtime()-seekStarted
+                    runOnMainSync { checkNotNull(player).play() }
+                    var advanced=false
+                    repeat(50){
+                        if(!advanced){
+                            runOnMainSync{advanced=checkNotNull(player).currentPosition>=3250}
+                            if(!advanced)Thread.sleep(100)
+                        }
+                    }
+                    check(advanced&&error.get()==null){"$kind did not advance"}
+                    runOnMainSync { checkNotNull(player).pause();check(!checkNotNull(player).playWhenReady) }
+                    check(NativePhotoFiles.sha256(file.readBytes())==before)
+                    stats.put(kind,JSONObject().put(if(kind=="video")"firstFrameMs" else "readyMs",startup)
+                        .put("seekPositionVerifiedMs",seekVerified))
+                } finally {
+                    runOnMainSync { player?.clearVideoSurface();player?.release() }
+                }
+            }
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            benchOutput="SN06D_LOCAL_MEDIA:"+stats.toString()+"\n"
+        } finally {
+            runOnMainSync { activity.finish() }
+            check(video.delete()&&audio.delete())
+        }
     }
 
     private fun reopen(app:Context) {
