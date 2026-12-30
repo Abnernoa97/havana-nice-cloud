@@ -41,6 +41,7 @@ internal object NativePhotoLabNetwork {
     @Volatile var display=ByteArray(0)
     @Volatile var displayStatus=200
     @Volatile var forbidCookie=false
+    @Volatile var loginStatus=200
     @Volatile var catalogStatus=200
     @Volatile var catalogTag=""
     @Volatile var catalogExpectedTag:String?=null
@@ -59,6 +60,16 @@ internal object NativePhotoLabNetwork {
         check(enabled && req.url.host=="native-photo-lab.invalid" && req.url.isHttps)
         val path=req.url.encodedPath
         val response=Response.Builder().request(req).protocol(Protocol.HTTP_1_1).message("lab")
+        if(path=="/api/auth/login"){
+            calls.add("login")
+            check(req.method=="POST"&&req.header("Cookie")==null&&req.header("Cache-Control")=="no-store")
+            val buffer=Buffer()
+            checkNotNull(req.body).writeTo(buffer)
+            check(JSONObject(buffer.readUtf8()).getString("password")=="lab-password")
+            val json=if(loginStatus==200)JSONObject().put("ok",true).put("deviceToken",token)
+                else JSONObject().put("error","lab_rejection")
+            return response.code(loginStatus).body(json.toString().toResponseBody("application/json".toMediaType())).build()
+        }
         if(path=="/api/auth/device") {
             calls.add("auth")
             check(req.method=="POST" && req.header("x-hn-native-photo-queue")=="v1")
