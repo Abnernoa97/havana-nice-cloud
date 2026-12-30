@@ -51,6 +51,9 @@ jobs:
           pressure = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoPressureTest.xml").getroot()
           assert pressure.attrib["tests"] == "4" and pressure.attrib["failures"] == "0" and pressure.attrib["errors"] == "0" and pressure.attrib["skipped"] == "0", pressure.attrib
           print("SN04E4K_PHYSICAL_BUDGET_OK: 4 pressure/accounting tests, no skipped tests")
+          planner = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoPendingPlanTest.xml").getroot()
+          assert planner.attrib["tests"] == "9" and planner.attrib["failures"] == "0" and planner.attrib["errors"] == "0" and planner.attrib["skipped"] == "0", planner.attrib
+          print("SN06A_PLANNER_OK: 9 planner/accounting tests, no skipped tests")
           PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"

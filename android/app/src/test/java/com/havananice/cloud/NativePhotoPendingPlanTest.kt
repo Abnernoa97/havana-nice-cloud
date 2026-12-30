@@ -20,6 +20,47 @@ class NativePhotoPendingPlanTest {
         assertEquals(165L,plan.storedBytes)
         assertEquals(listOf(id("two","thumbnail"),id("one","preview")),plan.pending)
     }
+    @Test fun largeFreshLibraryMakesPreviewsEligibleBeforeAllThumbnailsFinish() {
+        val rows=(0 until 130).map{row("photo-$it")}
+        val plan=NativePhotoPendingPlan.select(rows,emptyMap())
+        assertEquals(260,plan.pending.size)
+        assertEquals(260,plan.pending.toSet().size)
+        assertEquals((0 until 64).map{id("photo-$it","thumbnail")},plan.pending.take(64))
+        assertEquals((0 until 8).map{id("photo-$it","preview")},plan.pending.drop(64).take(8))
+        for(index in rows.indices) {
+            check(plan.pending.indexOf(id("photo-$index","thumbnail")) <
+                plan.pending.indexOf(id("photo-$index","preview")))
+        }
+    }
+    @Test fun largeResumeStartsBoundedPreviewTrancheForPhysicallyReadyThumbnails() {
+        val rows=(0 until 130).map{row("photo-$it")}
+        val confirmed=buildMap {
+            for(i in 0 until 64)put(id("photo-$i","thumbnail"),20L)
+            for(i in 0 until 8)put(id("photo-$i","preview"),500L)
+            // A stale or foreign receipt must not affect the order or count.
+            put(id("photo-64","thumbnail",revision="old"),20L)
+            put(id("photo-65","thumbnail",account="foreign"),20L)
+        }
+        val plan=NativePhotoPendingPlan.select(rows,confirmed)
+        assertEquals(64,plan.thumbnailsReady)
+        assertEquals(8,plan.previewsReady)
+        assertEquals(5280L,plan.storedBytes)
+        assertEquals(188,plan.pending.size)
+        assertEquals(188,plan.pending.toSet().size)
+        assertEquals((8 until 16).map{id("photo-$it","preview")},plan.pending.take(8))
+        assertEquals(id("photo-64","thumbnail"),plan.pending[8])
+        check(plan.pending.none{it in confirmed})
+        for(i in 64 until 130)check(plan.pending.indexOf(id("photo-$i","thumbnail"))<
+            plan.pending.indexOf(id("photo-$i","preview")))
+    }
+    @Test fun largeLibraryWithAllThumbnailsVerifiedDrainsEveryMissingPreview() {
+        val rows=(0 until 130).map{row("photo-$it")}
+        val confirmed=rows.associate {id(it.key,"thumbnail") to 20L}
+        val plan=NativePhotoPendingPlan.select(rows,confirmed)
+        assertEquals(130,plan.thumbnailsReady)
+        assertEquals(0,plan.previewsReady)
+        assertEquals(rows.map{id(it.key,"preview")},plan.pending)
+    }
     @Test fun zeroOrOversizeReceiptsCannotBecomeReady() {
         val plan=NativePhotoPendingPlan.select(listOf(row("one")),
             mapOf(id("one","thumbnail") to 0L,id("one","preview") to NativePhotoFiles.MAX_IMAGE_BYTES+1))
