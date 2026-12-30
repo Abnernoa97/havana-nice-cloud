@@ -457,3 +457,12 @@ PWA/Worker 1616 `1ac00881-e37f-40d1-8feb-9215fcd09469`, despliegue `cbb60907-6b3
 - Planificador nativo separado por tag y testigo, misma exclusión WorkManager para no competir con video/audio legacy. El trabajo conserva WiFi, cuota y pausa por ticket. El nuevo planificador no programa mantenimiento antiguo de cookie. Aún no hay botón nativo de descarga de videos.
 - Laboratorio real de autoridad, manifiesto, contenido WebM sintético silencioso, SHA, recibo y autorización de reproducción local; prohíbe cookie WebView, comprueba una autenticación, binding distinto del cookie de sesión, ausencia de red y revocación. No afirmar validación de WorkManager con red real ni prueba física.
 - Próximo: migrar mantenimiento/reconciliación de videos y exponer control nativo propio; primera inscripción aún web y funciones remotas históricas no migradas. CI pendiente.
+
+**SN-09B.5.1 CI APROBADA**: 398311bc160d8c1d34a3b10464bc50968980131e, Android 52847354263 y emulador 52847354015. Autoridad local y descarga verificada de WebM por cliente nativo; no prueba WorkManager con red física.
+
+## SN-09B.5.2 — Mantenimiento de videos exclusivamente local (candidato)
+- Auditoría confirma que NativeOriginalRecordValues ya registra derivados comprimidos con caducidad 253402300799999 (año 9999); 24/48/72 horas aplica únicamente a temporales originales/audio. No alterar recibos existentes ni política de cuota.
+- Con flag nativo, worker periódico ejecuta solamente pruneExpired local (temporales vencidos, leases y huérfanos no referenciados). Retorna antes de crear cliente, leer cookie o consultar catálogo remoto. No reconciliación destructiva de servidor al reconectar. El catálogo nativo comprometido controla visibilidad; los cuerpos comprimidos no se eliminan automáticamente por fallo de red o cambio de catálogo remoto; ocupan cuota hasta liberación explícita/validación de integridad.
+- Un mismo trabajo periódico persistente, tanto desde cola de videos nativa como antigua; con flag apagada se conserva conducta histórica. Reconexión del candidato no agenda mantenimiento de red.
+- Laboratorio añade recibo temporal vencido y prueba mantenimiento online/offline/revocado, manteniendo WebM verificado, hash, cero requests y cookie prohibida. CI pendiente. Sin cambios en SQL remoto, proveedores, PWA ni motor de subida.
+- Pendiente B.5.3: botones de sincronización de video, progreso y pausa nativos, prueba WorkManager en entorno físico; después primera inscripción local y retirada final de rutas WebView para Smart Offline.

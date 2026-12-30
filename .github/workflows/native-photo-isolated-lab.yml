@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-lab:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09b-native-bootstrap' || github.head_ref == 'candidate/sn09b2-local-authority' || github.head_ref == 'candidate/sn09b3-native-sync' || github.head_ref == 'candidate/sn09b4-native-controls' || github.head_ref == 'candidate/sn09b5-native-video-auth')
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09b-native-bootstrap' || github.head_ref == 'candidate/sn09b2-local-authority' || github.head_ref == 'candidate/sn09b3-native-sync' || github.head_ref == 'candidate/sn09b4-native-controls' || github.head_ref == 'candidate/sn09b5-native-video-auth' || github.head_ref == 'candidate/sn09b52-local-maintenance')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -158,6 +158,7 @@ jobs:
             fi
           done
           grep -F 'SN07D3_WEB_LOSS_SEED:' "$RUNNER_TEMP/snlab-library-web-loss-seed.log"
+          grep -F 'SN09B52_LOCAL_MAINTENANCE:' "$RUNNER_TEMP/snlab-native-video-authority.log"
           grep -F 'SN09B5_NATIVE_VIDEO_AUTH:' "$RUNNER_TEMP/snlab-native-video-authority.log"
           grep -F 'SN09B4_NATIVE_SYNC_UI:' "$RUNNER_TEMP/snlab-native-sync-ui.log"
           grep -F 'SN09B3_NATIVE_QUEUE:' "$RUNNER_TEMP/snlab-queue.log"
