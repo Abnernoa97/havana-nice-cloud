@@ -6,13 +6,14 @@ export interface LoginContext {
   setPassword: Dispatch<SetStateAction<string>>;
   setAuth: Dispatch<SetStateAction<AuthStatus | null>>;
   loadPrivateData: () => Promise<unknown>;
+  saveNativeCredential?: (token:string)=>Promise<void>;
 }
 
 /** The original private password login, preserving cookie, error messages,
  * optional Android trusted-device bridge and the verified catalog read.
  */
 export async function runLogin(password: string, {
-  setLoginError, setPassword, setAuth, loadPrivateData,
+  setLoginError, setPassword, setAuth, loadPrivateData, saveNativeCredential,
 }: LoginContext): Promise<void> {
     setLoginError('');
 
@@ -39,7 +40,9 @@ export async function runLogin(password: string, {
 
     if (window.HavanaNativeUploads?.isAvailable?.() && data.deviceToken) {
       try {
-        window.localStorage.setItem('hn_trusted_device_token', data.deviceToken);
+        if(window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true)
+          await saveNativeCredential?.(data.deviceToken);
+        else window.localStorage.setItem('hn_trusted_device_token', data.deviceToken);
       } catch {
         // La sesión normal sigue funcionando aunque el almacenamiento local falle.
       }

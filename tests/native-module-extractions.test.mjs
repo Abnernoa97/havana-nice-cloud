@@ -117,7 +117,17 @@ test('photo store retains sole database, synchronized admission and durable comm
 
 test('photo body helpers remain file-only while store owns clear authorization and shared capacity',()=>{
  const s=read('photos/NativePhotoStore.kt'),f=read('photos/NativePhotoFiles.kt');
- assert.match(s,/private fun physicalBytes\(\): Long\? = NativePhotoFiles.physicalBytes\(root\)/);
+ assert.match(s,/private val physicalBudget=NativePhotoPhysicalBudget \{ NativePhotoFiles.physicalBytes\(root\) \}/);
+ assert.match(s,/private fun physicalBytes\(\): Long\? = physicalBudget.used\(\)/);
+ const usage=s.slice(s.indexOf('fun photoUsage()'),s.indexOf('fun setPhotoQuota'));
+ assert.ok(usage.indexOf('physicalBudget.invalidate()')<usage.indexOf('checkNotNull(physicalBytes())'));
+ const write=s.slice(s.indexOf('fun importVerified('),s.indexOf('fun readPilot('));
+ assert.ok(write.indexOf('physicalBudget.added(bytes)')<write.indexOf('db.beginTransaction()'));
+ assert.match(write,/if \(file == null\) \{[\s\S]*?physicalBudget.invalidate\(\)/);
+ const queue=read('photos/NativePhotoQueue.kt');
+ assert.match(queue,/store.beginPhotoAdmissionBatch\(\)/);
+ assert.match(queue,/finally \{[\s\S]*?budgetOwner\?\.endPhotoAdmissionBatch\(\)/);
+ assert.match(f,/if\(!active \|\| known==null \|\| checks>=128\)/);
  assert.match(f,/if \(!root.exists\(\)\) 0L else root.listFiles\(\)\?\.filter \{ it.isFile \}\?\.sumOf \{ it.length\(\) \}/);
  assert.match(s,/NativePhotoFiles.verifiedFile\(root, saved.fileName, saved.mime, saved.bytes, saved.sha\)/);
  assert.match(f,/if \(!validMetadata\(mime, bytes, sha\)\) return null/);

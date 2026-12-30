@@ -103,6 +103,8 @@ class NativePhotoRepairWorker(context: Context, params: WorkerParameters) : Coro
     }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        // Exclusive native queue builds never run the legacy point-lookup worker.
+        if (NativePhotoQueueFeature.ENABLED) return@withContext Result.success()
         val store = NativePhotoStore.get(applicationContext)
         if (store.pendingRepairs().isEmpty()) return@withContext Result.success()
         // Avoid indefinite background retries on a failed catalog/network.

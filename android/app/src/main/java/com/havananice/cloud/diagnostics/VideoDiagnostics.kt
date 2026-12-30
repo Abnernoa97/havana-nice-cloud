@@ -25,7 +25,7 @@ object VideoDiagnostics {
     @Synchronized
     fun recordFrameTiming(provider: String, source: String, outcome: String, ms: Long) {
         if (provider !in listOf("google", "drime") || source !in listOf("network-route", "local") ||
-            outcome !in listOf("first-frame", "error", "aborted") || ms < 0) return
+            outcome !in listOf("first-frame", "audio-ready", "error", "aborted") || ms < 0) return
         val bucket = frames.getOrPut("$provider / $source / $outcome") { FrameBucket() }
         bucket.count++
         bucket.recent.addLast(ms.coerceAtMost(300_000L))

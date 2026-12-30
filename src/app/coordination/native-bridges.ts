@@ -10,6 +10,13 @@ declare global {
       pickAudioFiles?(folderKey: string, folderName: string): void;
       cancelAudioPending?(): void;
       supportsQueueRecovery?(): boolean;
+      supportsNativeCatalogAuthority?(): boolean;
+      supportsNativeOfflinePreferences?(): boolean;
+      supportsNativeDeviceCredential?(): boolean;
+      supportsNativePhotoSyncJournal?(): boolean;
+      supportsNativeOfflineAccess?(): boolean;
+      supportsNativePhotoPlanning?(): boolean;
+      supportsNativePhotoQueue?(): boolean;
       retryPending?(): void;
       pickFiles(folderKey: string, folderName: string): void;
       getStatus(): string;

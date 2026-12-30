@@ -39,4 +39,24 @@ class NativeOriginalMediaTest {
         assertNull(item(kind, name = "track.wav", mime = "audio/wav"))
         assertNull(item(kind, name = "track.mp3", mime = "audio/mpeg", bytes = 3_000_000_001L))
     }
+    @Test fun standaloneVideoIdentityMatchesCanonicalAndNeverUsesPhotoFallback() {
+        fun video(account:String?="a",remote:String?="r",modified:String?="2026-11-30T08:00:00Z",
+                  uploaded:String?=null,mime:String?="video/mp4",bytes:Long?=1024,
+                  sha:String?=null,trashed:Boolean=false)=NativeOriginalMedia.fromOfflineVideoCatalog(
+            account,"k",remote,modified,uploaded,"original.mp4",mime,bytes,sha,trashed)
+        val canonical=item()!!
+        assertEquals(canonical.storageId(),video()!!.storageId())
+        assertEquals(canonical.storageId(),video(modified="",uploaded=canonical.revision)!!.storageId())
+        assertNotEquals(canonical.storageId(),video(account="b")!!.storageId())
+        assertNotEquals(canonical.storageId(),video(remote="changed")!!.storageId())
+        assertNotEquals(canonical.storageId(),video(bytes=2048)!!.storageId())
+        assertNotEquals(canonical.storageId(),video(sha="a".repeat(64))!!.storageId())
+        assertNull(video(modified=null,uploaded=null))
+        assertNull(video(modified="null",uploaded=" "))
+        assertNull(video(mime="audio/mp4"))
+        assertNull(video(mime="image/jpeg"))
+        assertNull(video(bytes=null))
+        assertNull(video(sha="broken"))
+        assertNull(video(trashed=true))
+    }
 }

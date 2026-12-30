@@ -1,0 +1,175 @@
+name: HAVANA CLOUD · Native photo isolated emulator (NO DEPLOY)
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'tests/fixtures/native-photo-lab/**'
+      - '.github/workflows/native-photo-isolated-lab.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-photo-isolated-lab-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-lab:
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold')
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Prepare isolated source archive (no production application or Internet)
+        shell: bash
+        run: |
+          set -euo pipefail
+          LAB="$RUNNER_TEMP/native-photo-lab"
+          mkdir -p "$LAB"
+          git rev-parse HEAD
+          git archive HEAD | tar -x -C "$LAB"
+          python3 "$LAB/tests/fixtures/native-photo-lab/prepare.py" "$LAB"
+          git diff --exit-code
+          echo "SN_LAB=$LAB" >> "$GITHUB_ENV"
+      - name: Compile active flag using disposable debug key (no APK artifact)
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$SN_LAB/android"
+          env -u HNC_SIGNING_KEYSTORE HNC_APK_VARIANT=debug bash build-media3-apk.sh
+          python3 - <<'PYTEST'
+          import pathlib, xml.etree.ElementTree as ET
+          result = pathlib.Path("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoLoopbackTransferTest.xml")
+          suite = ET.parse(result).getroot()
+          assert suite.attrib["tests"] == "3" and suite.attrib["failures"] == "0" and suite.attrib["errors"] == "0" and suite.attrib["skipped"] == "0", suite.attrib
+          print("SN04E4D_LOOPBACK_OK: 3 real socket tests, no skipped tests")
+          pressure = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoPressureTest.xml").getroot()
+          assert pressure.attrib["tests"] == "4" and pressure.attrib["failures"] == "0" and pressure.attrib["errors"] == "0" and pressure.attrib["skipped"] == "0", pressure.attrib
+          print("SN04E4K_PHYSICAL_BUDGET_OK: 4 pressure/accounting tests, no skipped tests")
+          planner = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoPendingPlanTest.xml").getroot()
+          assert planner.attrib["tests"] == "11" and planner.attrib["failures"] == "0" and planner.attrib["errors"] == "0" and planner.attrib["skipped"] == "0", planner.attrib
+          print("SN06C3_PLANNER_OK: 11 planner/accounting tests, no skipped tests")
+          transfer = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoTransferTest.xml").getroot()
+          assert transfer.attrib["tests"] == "7" and transfer.attrib["failures"] == "0" and transfer.attrib["errors"] == "0" and transfer.attrib["skipped"] == "0", transfer.attrib
+          print("SN06C1_UPGRADE_POLICY_OK: 7 transfer/source tests, no skipped tests")
+          original = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOriginalPolicyTest.xml").getroot()
+          assert original.attrib["tests"] == "8" and original.attrib["failures"] == "0" and original.attrib["errors"] == "0" and original.attrib["skipped"] == "0", original.attrib
+          print("SN06D2_ORIGINAL_POLICY_OK: 8 authorization/policy tests, no skipped tests")
+          access = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOfflineAccessTest.xml").getroot()
+          assert access.attrib["tests"] == "2" and access.attrib["failures"] == "0" and access.attrib["errors"] == "0" and access.attrib["skipped"] == "0", access.attrib
+          print("SN07A_ACCESS_POLICY_OK: 2 local access tests, no skipped tests")
+          video = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOriginalMediaTest.xml").getroot()
+          assert video.attrib["tests"] == "3" and video.attrib["failures"] == "0" and video.attrib["errors"] == "0" and video.attrib["skipped"] == "0", video.attrib
+          print("SN07C1_VIDEO_IDENTITY_OK: 3 identity tests, no skipped tests")
+          hierarchy = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOfflineHierarchyTest.xml").getroot()
+          assert hierarchy.attrib["tests"] == "5" and hierarchy.attrib["failures"] == "0" and hierarchy.attrib["errors"] == "0" and hierarchy.attrib["skipped"] == "0", hierarchy.attrib
+          print("SN07D1_FOLDER_POLICY_OK: 5 hierarchy tests, no skipped tests")
+          PYTEST
+          SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
+          APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          "$SDK/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.havananice.cloud.snlab'"
+          "$SDK/build-tools/35.0.0/aapt" dump permissions "$APK" > "$RUNNER_TEMP/snlab-permissions.txt"
+          if grep -q android.permission.INTERNET "$RUNNER_TEMP/snlab-permissions.txt"; then
+            echo "::error::Network permission in disconnected lab"; exit 1
+          fi
+          echo "SN_LAB_SDK=$SDK" >> "$GITHUB_ENV"
+          echo "SN_LAB_APK=$APK" >> "$GITHUB_ENV"
+      - name: Boot disposable Android emulator and verify offline persistence across process death
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="$SN_LAB_SDK"
+          export ANDROID_HOME="$SDK" ANDROID_SDK_ROOT="$SDK"
+          ADB="$SDK/platform-tools/adb"
+          PKG=com.havananice.cloud.snlab
+          RUNNER="$PKG/com.havananice.cloud.NativePhotoLabInstrumentation"
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/snlab-avds"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "emulator" "system-images;android-35;google_apis;x86_64"
+          EMULATOR="$SDK/emulator/emulator"
+          # QEMU links PulseAudio even with -no-audio. The runner's minimal
+          # image lacks libpulse.so.0; install only emulator runtime libraries.
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libpulse0 libgl1 libegl1 libx11-6 libx11-xcb1 libxcb1 libxcb-cursor0 libxkbcommon0 libxkbcommon-x11-0 libnss3 libfontconfig1 libdbus-1-3
+          QEMU="$SDK/emulator/qemu/linux-x86_64/qemu-system-x86_64"
+          LD_LIBRARY_PATH="$SDK/emulator/lib64:$SDK/emulator/lib64/qt/lib" ldd "$QEMU" | tee "$RUNNER_TEMP/snlab-qemu-libraries.txt"
+          if grep -F 'not found' "$RUNNER_TEMP/snlab-qemu-libraries.txt"; then
+            echo "::error::Emulator runtime library missing"; exit 1
+          fi
+          "$EMULATOR" -version
+          "$EMULATOR" -accel-check
+          df -h "$RUNNER_TEMP" "$SDK"
+          echo no | "$SDK/cmdline-tools/latest/bin/avdmanager" create avd --force --name snlab --package "system-images;android-35;google_apis;x86_64"
+          test -f "$ANDROID_AVD_HOME/snlab.ini"
+          "$EMULATOR" -list-avds | grep -Fx snlab
+          "$ADB" start-server
+          SERIAL=emulator-5554
+          LOG="$RUNNER_TEMP/snlab-emulator.log"
+          "$EMULATOR" -avd snlab -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -gpu swiftshader -accel on -cores 2 -memory 2048 -feature -Vulkan -verbose > "$LOG" 2>&1 &
+          EMU=$!
+          cleanup() {
+            result=$?
+            trap - EXIT
+            if (( result != 0 )); then
+              echo "::group::Emulator failure diagnostics"
+              tail -n 220 "$LOG" || true
+              "$ADB" devices -l || true
+              echo "::endgroup::"
+            fi
+            "$ADB" -s "$SERIAL" emu kill || true
+            kill "$EMU" 2>/dev/null || true
+            exit "$result"
+          }
+          trap cleanup EXIT
+          # A dead emulator must fail immediately, not silently burn eight
+          # minutes in adb wait-for-device. Require the exact lab serial.
+          for i in $(seq 1 180); do
+            if ! kill -0 "$EMU" 2>/dev/null; then
+              echo "::error::Emulator exited before boot"; exit 1
+            fi
+            if [[ "$("$ADB" -s "$SERIAL" get-state 2>/dev/null || true)" == device ]] &&
+               [[ "$(timeout 5 "$ADB" -s "$SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              break
+            fi
+            sleep 2
+          done
+          [[ "$(timeout 10 "$ADB" -s "$SERIAL" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
+          "$ADB" -s "$SERIAL" shell svc wifi disable
+          "$ADB" -s "$SERIAL" shell svc data disable
+          "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
+          "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders library-web-loss-seed library-web-loss-reopen; do
+            timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
+            grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
+            grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
+            ! grep -q SN04E4B_LAB_FAIL "$RUNNER_TEMP/snlab-$phase.log"
+            "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
+            if [[ "$phase" == library-web-loss-seed ]]; then
+              # Only the verified disposable package, after process death.
+              [[ "$PKG" == com.havananice.cloud.snlab ]]
+              "$ADB" -s "$SERIAL" shell "run-as $PKG sh -c 'test -f app_webview/snlab-loss-marker && rm -rf app_webview cache/WebView && test ! -e app_webview'"
+            fi
+          done
+          grep -F 'SN07D3_WEB_LOSS_SEED:' "$RUNNER_TEMP/snlab-library-web-loss-seed.log"
+          grep -F 'SN07D3_WEB_LOSS_REOPEN:' "$RUNNER_TEMP/snlab-library-web-loss-reopen.log"
+          grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
+          grep -F 'SN07D2_FOLDER_UI:' "$RUNNER_TEMP/snlab-library-folders.log"
+          grep -F 'SN07D1_FOLDER_INDEX:' "$RUNNER_TEMP/snlab-library-folders.log"
+          grep -F 'SN07C3_NATIVE_VIDEO_UI:' "$RUNNER_TEMP/snlab-library-video-ui.log"
+          grep -F 'SN07C2_VIDEO_REOPEN:' "$RUNNER_TEMP/snlab-library-video-reopen.log"
+          grep -F 'SN07B_STARTUP:' "$RUNNER_TEMP/snlab-library-startup.log"
+          grep -F 'SN07B_NATIVE_UI:' "$RUNNER_TEMP/snlab-library-ui.log"
+          grep -F 'SN07A_LIBRARY_REOPEN:' "$RUNNER_TEMP/snlab-library-reopen.log"
+          grep -F 'SN06D_PRIVATE_PLAYER:' "$RUNNER_TEMP/snlab-original-player.log"
+          grep -F 'SN06D_GRANT_REOPEN:' "$RUNNER_TEMP/snlab-original-reopen.log"
+          grep -F 'SN06D_LOCAL_MEDIA:' "$RUNNER_TEMP/snlab-media-read.log"
+          grep -F 'SN05_READ_BENCH:' "$RUNNER_TEMP/snlab-bench-read.log"
+          "$ADB" -s "$SERIAL" uninstall "$PKG"
+          echo "SN04E4B: native lab, synthetic storage only, no production credentials, no data from cloud"

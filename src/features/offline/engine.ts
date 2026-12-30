@@ -1,16 +1,11 @@
 import { subscribeRetentionHandoff, type RetentionMemory, type RetentionMemoryProof } from './thumbnail-retention-handoff';
-import { createThumbnailRetentionQueue, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
+import { createThumbnailRetentionQueue, createRetainedNativeInventory, retainNativeBatch, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
 import { MAX_RESPONSE, offlinePhotoUrl as receiptPhotoUrl, idFor as receiptIdFor, versionFor as receiptVersionFor, accountedOfflineReceiptBytes as receiptAccountedBytes, isPreparedOfflineReceipt as receiptIsPrepared, offlineCatalogSignature as receiptCatalogSignature, planOfflineReconciliation as receiptReconciliationPlan, drimeGridReceipt, gridRetentionIdentity, nativeGridThumbnailRecord, type OfflineMedia, type ConfirmedDeletedOfflineMedia, type StoredEntry } from './receipt-policy';
 import { verifyPhotoSource, readBoundedImageBlob, verifiedPreparedPhotoResponse } from './photo-source-validation';
 import { nativePhotoKey } from './native-photo-identity';
 
-/**
- * HAVANA CLOUD 2 — opt-in offline photo library.
- * IndexedDB holds a single private catalog, settings and verified file receipts.
- * Android owns confirmed photo bodies; the PWA retains browser receipts and bodies.
- * Original images and videos remain separate.
- */
+/** Opt-in library: native catalog on capable Android; legacy/PWA browser storage. */
 export type { OfflineMedia, ConfirmedDeletedOfflineMedia } from './receipt-policy';
 export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G = unknown> {
   folders: F[];
@@ -18,8 +13,9 @@ export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G =
   accounts: A[];
   google: G;
 }
-/** Live verified counts from the active offline download. */
+/** Active download. */
 export interface OfflineSyncProgress {
+  nativeOverviewConfirmed?: boolean;
   done: number;
   total: number;
   kind: string;
@@ -126,6 +122,8 @@ async function allEntries(): Promise<StoredEntry[]> {
   finally { db.close(); }
 }
 export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedAt: string | null }> {
+  if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeOfflinePreferences?.()===true)
+    return (await import('./native-offline-preferences')).readOrMigrateNativePreferences(()=>getRecord<StoredSettings>('meta','settings'));
   const stored = await getRecord<StoredSettings>('meta', 'settings').catch(error => {
     if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
     return undefined;
@@ -143,26 +141,33 @@ export async function offlineSettings(): Promise<OfflineSettings & { lastSyncedA
     lastSyncedAt: stored?.lastSyncedAt ?? null,
   };
 }
+async function persistSettings(settings:OfflineSettings & {lastSyncedAt:string|null}):Promise<void>{
+  const native=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeOfflinePreferences?.()===true;
+  if(native)await (await import('./native-offline-preferences')).writeNativePreferences(settings);
+  await setRecord('meta',{id:'settings',...settings}).catch(error=>{if(!native)throw error;});
+}
 export async function changeOfflineSettings(partial: Partial<OfflineSettings>): Promise<void> {
   if (partial.enabled === false) copyEpoch++;
   return serializeOfflineWrite(async () => {
   const current = await offlineSettings();
-  await setRecord('meta', { id: 'settings', ...current, ...partial });
+  await persistSettings({...current,...partial});
   });
 }
 export async function saveOfflineCatalog(snapshot: OfflineSnapshot, etag?: string, onCommitted?: () => void, nativeRevision?: string): Promise<void> {
   return serializeOfflineWrite(async () => {
   if (!(await offlineSettings()).enabled) return;
+  const nativeOwner=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true;
   const tag=nativeRevision??etag;
-  if (tag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
+  if(nativeOwner) await (await import('./native-catalog-authority')).commitAuthoritativeNativeCatalog(snapshot,etag,nativeRevision);
+  else if (tag?.startsWith('"hn-catalog-') && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
     if(!await (await import('./native-photo-port')).saveNativePhotoCatalog(snapshot,tag,nativeRevision?etag??null:undefined))throw Error('native_catalog_unconfirmed');
   }
-  // Atomic catalog and version.
+  // Compatibility mirror for legacy browser body readers.
   await setRecord('meta', {
     id: 'catalog', data: snapshot, savedAt: new Date().toISOString(),
     etag: etag?.startsWith('"hn-catalog-') ? etag : undefined,
-  } satisfies StoredSnapshot);
-  // Publish metadata only after IndexedDB commits the authoritative snapshot.
+  } satisfies StoredSnapshot).catch(error=>{if(!nativeOwner)throw error;});
+  // Native ACK or PWA transaction authorizes publication.
   onCommitted?.();
   });
 }
@@ -170,6 +175,8 @@ export async function loadOfflineCatalogVersion<T extends OfflineSnapshot>():
   Promise<{ data: T; etag: string | null } | null> {
   const settings = await offlineSettings();
   if (!settings.enabled) return null;
+  if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true)
+    return import('./native-catalog-authority').then(port=>port.readAuthoritativeNativeCatalog<T>());
   const snapshot = await getRecord<StoredSnapshot>('meta', 'catalog').catch(error => {
     if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) throw error;
     return undefined;
@@ -183,9 +190,7 @@ export async function loadOfflineCatalog<T extends OfflineSnapshot>(): Promise<T
   return (await loadOfflineCatalogVersion<T>())?.data ?? null;
 }
 
-// Online launch index: metadata only, separate from the opt-in Offline catalog.
-// Callers may expose this index only after a successful live session check.
-// This record does not authorize offline reads, persist media, or change sync.
+// Online startup index requires a live session; never authorizes offline reads.
 const ONLINE_STARTUP_CATALOG_KEY = 'online-startup-catalog-v1';
 type OnlineStartupCatalog = { id: typeof ONLINE_STARTUP_CATALOG_KEY; data: OfflineSnapshot; etag: string | null; snapshotProof?: string };
 // Only restart-safe signed certificates, bound to the exact metadata record.
@@ -204,11 +209,7 @@ export async function clearOnlineStartupCatalog(): Promise<void> {
 }
 
 
-/** Last genuinely verified device inventory (NOT a live/authoritative count).
- * Saved in the existing private IndexedDB meta store for instant cold-open UI.
- * Displayed only as "última comprobación" until a fresh physical scan finishes.
- * Never consulted for sync, quota enforcement, permissions or media access.
- */
+/** Last genuinely verified device inventory: PWA display checkpoint only; never authorizes sync, quota or access. */
 export interface LastVerifiedOfflineOverview {
   verifiedAt: string;
   progress: Pick<OfflineProgress, 'photoCount' | 'thumbnailsReady' | 'previewsReady' | 'storedBytes'>;
@@ -271,9 +272,7 @@ function networkPolicyAllowsAuto() {
 }
 export const canAutoSyncOnWifi = networkPolicyAllowsAuto;
 
-/** Physical receipts and cache keys actually read from this device.
- * Can be projected onto a newly hydrated catalog without re-scanning keys.
- */
+/** Physical inventory reused across catalog projections. */
 export interface OfflineCopyInventory {
   all: StoredEntry[];
   cachedUrls: ReadonlySet<string>;
@@ -325,8 +324,7 @@ export async function recoverNativeOfflineMetadata(inventory:OfflineCopyInventor
   });
 }
 
-/** Restore exact missing Drime receipts under the existing writer/clear lock.
- * No network, media writes, deletes, or inferred Google/generated receipts. */
+/** Restore exact Drime receipts without network or media writes/deletes. */
 export async function recoverMissingOfflinePhotoReceipts(current:()=>boolean):Promise<number> {
   const epoch=copyEpoch;
   return serializeOfflineWrite(async()=>{
@@ -347,8 +345,9 @@ export function offlineProgressFromInventory(
   settings: OfflineSettings & {lastSyncedAt: string | null},
   inventory: OfflineCopyInventory,
 ): OfflineProgress {
-  const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const nativeWriter = hasConfirmedPhotoWriter();
+  const nativeQueue=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.();
+  const photos=items.filter(x=>x.mimeType.startsWith('image/')&&(!nativeQueue||!x.trashedAt&&!x.driveTrashed));
   const expected = new Map<string, { item: OfflineMedia; kind: 'thumbnail' | 'preview' }>();
   for (const item of photos) {
     for (const kind of ['thumbnail', 'preview'] as const) {
@@ -375,7 +374,7 @@ export function offlineProgressFromInventory(
   };
 }
 
-/** Backward-compatible one-shot verified overview, with concurrent reads. */
+/** One-shot verified overview. */
 export async function offlineProgress(
   items: OfflineMedia[],
   knownSettings?: OfflineSettings & {lastSyncedAt: string | null},
@@ -387,14 +386,7 @@ export async function offlineProgress(
   return offlineProgressFromInventory(items, settings, inventory);
 }
 
-/**
- * One reconciliation policy for Smart Offline Sync and cleanup.
- * - A missing catalog key never proves that an offline copy was deleted.
- * - A newer version positively present in the catalog may supersede a receipt
- *   only after the new library pass succeeds.
- * - An empty catalog with existing receipts cannot authorize reconciliation.
- * Explicit sign-out/opt-out/clear-copies remain separate user actions.
- */
+/** Only positive revision/deletion evidence permits reconciliation; empty/missing keys do not. */
 export function planOfflineReconciliation(
   items: readonly OfflineMedia[],
   receipts: readonly StoredEntry[],
@@ -429,11 +421,7 @@ async function removePlannedOfflineReceipts(
   return removed;
 }
 
-/**
- * The one completion gate. Only a fully downloaded, still-authoritative
- * catalog can reconcile obsolete versions and record successful sync.
- * A cancellation/fresher catalog leaves the old completion timestamp alone.
- */
+/** Completion requires a fully downloaded, still-current catalog. */
 export async function pruneOfflineFiles(
   items: OfflineMedia[],
   isCurrent: () => boolean,
@@ -446,7 +434,7 @@ export async function pruneOfflineFiles(
   if (!isCurrent()) return false;
   const settings = await offlineSettings();
   if (!settings.enabled || !isCurrent()) return false;
-  await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: new Date().toISOString() });
+  await persistSettings({...settings,lastSyncedAt: new Date().toISOString()});
   return true;
   });
 }
@@ -561,14 +549,13 @@ export async function runOfflinePhotoSync(
   // Never reconcile an unexpectedly empty catalog.
   if (planOfflineReconciliation(photos, [...entries.values()]).hold) {
     emitProgress('Catálogo vacío: se conservan fotos offline', true);
-    // This attempt never began: keep the last genuine completion timestamp
-    // instead of making prepared photos appear "reset to zero".
+    // The attempt never began; retain the completion timestamp.
     return { completed: false, errors: 0 };
   }
   if (signal.aborted) return { completed: false, errors: 0 };
   // Only finalization writes a successful completion.
   if (settings.lastSyncedAt !== null) {
-    await setRecord('meta', { id: 'settings', ...settings, lastSyncedAt: null });
+    await persistSettings({...settings,lastSyncedAt: null});
   }
   for (const task of tasks) {
     // No retry loop while a device moves out of cell coverage.
@@ -704,8 +691,7 @@ export async function runOfflinePhotoSync(
     }
     if (outOfSpace) break;
   }
-  // This reports only successful downloads. Final reconciliation and the
-  // "lastSyncedAt" receipt belong to pruneOfflineFiles, never this pass.
+  // Only pruneOfflineFiles records a successful completion.
   const completed = !outOfSpace && !signal.aborted && errors === 0;
   return { completed, errors, outOfSpace };
   });
@@ -722,8 +708,9 @@ async function clearOfflinePhotoCopiesUnlocked(): Promise<void> {
     tx.objectStore('files').clear();
     await done;
   } finally {db.close();}
-  const current = await offlineSettings();
-  await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
+  const current=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeOfflinePreferences?.()===true
+    ? await getRecord<StoredSettings>('meta','settings') : await offlineSettings();
+  if(current)await setRecord('meta', {id:'settings',...current,lastSyncedAt:null});
 }
 export async function clearOfflinePhotoCopies(): Promise<void> {
   copyEpoch++; inventoryGeneration++;
@@ -793,19 +780,17 @@ export function offerGeneratedDrimePreview(item:RetainedDrimePhoto,blob:Blob,cur
 function offerBoundedPreview(item:RetainedDrimePhoto,blob:Blob,current:()=>boolean,identity:string|null,proof?:Pick<RetentionCandidate,'googleProof'|'gridProof'>):void {
   retentionQueue.offer(identity,{item,blob,current,epoch:copyEpoch,...proof});
 }
-let retainedInventory:{until:number;epoch:number;quota:number;copies:Map<string,number>}|undefined;
-async function retainedNativeInventory(quota:number){
-  if(retainedInventory&&retainedInventory.epoch===copyEpoch&&retainedInventory.quota===quota&&retainedInventory.until>Date.now())return retainedInventory.copies;
-  const epoch=copyEpoch,port=await import('./native-photo-port');
+const retainedNativeInventory=createRetainedNativeInventory(()=>copyEpoch,async quota=>{
+  const port=await import('./native-photo-port');
   await port.alignNativePhotoQuota(quota);
-  const copies=new Map(await port.loadNativePhotoInventory()??[]);
-  retainedInventory={until:Date.now()+60000,epoch,quota,copies};
-  return copies;
-}
+  return new Map(await port.loadNativePhotoInventory()??[]);
+});
 export async function retainVerifiedDrimeThumbnails(batch: readonly RetentionCandidate[], onBusy?:()=>void, onRetry?:(candidate:RetentionCandidate)=>void): Promise<number> {
   if (!batch.length) return 0;
   if (writes && !onRetry) { onBusy?.(); return 0; }
   const retain = async () => {
+    if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true)
+      return retainNativeBatch<RetainedDrimePhoto>(batch,()=>copyEpoch,(await import('./native-photo-port')).retainNativeThumbnail,()=>inventoryGeneration++,onRetry);
     const settings = await offlineSettings();
     if (!settings.enabled) return 0;
     const snapshot = await loadOfflineCatalogVersion<OfflineSnapshot<unknown,RetainedDrimePhoto>>();

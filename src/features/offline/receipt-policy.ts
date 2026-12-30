@@ -4,9 +4,12 @@ export interface OfflineMedia {
   mimeType: string;
   driveModifiedAt?: string | null;
   uploadedAt: string;
+  trashedAt?: string | null;
+  driveTrashed?: boolean;
 }
 // Shared, storage-independent photo read contract for web and Android.
 export type LocalPhotoKind = 'thumbnail' | 'preview';
+export type NativePhotoReadOptions={signal?:AbortSignal;priority?:()=>number};
 export interface LocalPhotoRecord {
   key: string;
   accountId: string;

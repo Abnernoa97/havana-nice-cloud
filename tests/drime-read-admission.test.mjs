@@ -1361,3 +1361,28 @@ test('DR-R05: trusted thumbnail receipt reads one authenticated hash, retains di
  assert.equal((await deliverDrimeCatalogThumbnail(service,{...row,trashedAt:'today'})).status,502);
  assert.equal(calls,5);assert.equal(models,0);
 });
+
+test('SN-04E4 native legacy grid witness is emitted only for combined verified private locator, no legacy fallback',async()=>{
+ const {deliverDrimeDirectThumbnail,drimeDirectIdentity}=await load('integrations/drime/delivery.ts');
+ const {directDrimeDerivativeReceipt,deliverDrimeEdgeThumbnail,matchingDrimeThumbnail}=await load('integrations/drime/edge-thumbnail.ts');
+ const params=new URLSearchParams('drimeId=9&drimeHash=abc&drimeSize=4');
+ const image=()=>new Response(Uint8Array.of(255,216,255,217),{headers:{'content-type':'image/jpeg','content-length':'4','x-hn-drime-direct-thumbnail':'1'}});
+ let calls=0,mode='combined';
+ const service={resolveOriginal:async(id,requestMode)=>{calls++;assert.deepEqual(id,{remoteId:'9',remoteHash:'abc',size:4});assert.equal(requestMode,'thumbnail');
+   return mode==='combined'?image():mode==='old'?Response.json({name:'photo.jpg',mimeType:'image/jpeg'}):new Response(null,{status:429,headers:{'retry-after':'7'}});
+ },readThumbnail:async()=>assert.fail('native grid never runs old metadata fallback'),readMedia:async()=>assert.fail('no original')};
+ const w=readFileSync('worker/media/delivery-routes.ts','utf8');
+ const start=w.indexOf('async function directDrimeDerivative'),stop=w.indexOf('// endregion media-helpers',start);
+ const helper=new Function('json','drimeDirectIdentity','directDrimeDerivativeReceipt','deliverDrimeEdgeThumbnail','admitDrimeDelivery','deliverDrimeDirectThumbnail','caches','googleStore','matchingDrimeThumbnail',stripTypeScriptTypes(w.slice(start,stop),{mode:'strip'})+';return directDrimeDerivative;');
+ const json=(v,o)=>Response.json(v,o);
+ const route=helper(json,drimeDirectIdentity,directDrimeDerivativeReceipt,deliverDrimeEdgeThumbnail,async(_env,kind,run)=>{assert.equal(kind,'thumbnail');return run()},deliverDrimeDirectThumbnail,{},()=>assert.fail('no SQL catalog'),matchingDrimeThumbnail);
+ const read=async(kind,query=params)=>{const url=new URL('https://example.test/api/media/drime%3A9/'+kind+'?'+query);return route(new Request(url,{headers:{'x-hn-drime-native-grid':'1'}}),url,'drime:9',{DRIME_STORAGE:service},{},kind==='display')};
+ let response=await read('thumbnail');
+ assert.equal(response.status,200);assert.equal(response.headers.get('x-hn-drime-native-grid'),encodeURIComponent(JSON.stringify(['9','abc',4])));
+ assert.equal(calls,1);await response.body.cancel();
+ mode='old';response=await read('thumbnail');assert.equal(response.status,412);assert.equal(response.headers.get('x-hn-drime-native-grid'),null);
+ mode='limited';response=await read('thumbnail');assert.equal(response.status,429);assert.equal(response.headers.get('x-hn-drime-native-grid'),null);
+ assert.equal((await read('preview')).status,400);assert.equal((await read('thumbnail',new URLSearchParams())).status,400);assert.equal(calls,3);
+ mode='combined';response=await deliverDrimeDirectThumbnail(service,params);
+ assert.equal(response.status,200);assert.equal(response.headers.get('x-hn-drime-native-grid'),null);await response.body.cancel();
+});
