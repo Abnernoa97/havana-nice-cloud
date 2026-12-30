@@ -99,8 +99,14 @@ internal class NativeOfflineLibrary private constructor(
     /** List only unexpired, same-session receipts matching this exact
      * catalog. A registered receipt is NOT a verified playable body: full
      * integrity is checked at open, not by scanning every video on entry. */
-    fun videoPage(offset:Int,limit:Int):VideoPage?=runCatching {
-        if(offset<0||limit !in 1..64||!current())return null
+    fun videoPage(offset:Int,limit:Int):VideoPage? =
+        if(limit in 1..64)videoProjection(offset,limit)else null
+    /** Rebuild only the already loaded prefix, without replacing the visible
+     * gallery until the new local projection is ready. */
+    fun videoPrefix(limit:Int):VideoPage? =
+        if(limit in 1..4096)videoProjection(0,limit)else null
+    private fun videoProjection(offset:Int,limit:Int):VideoPage?=runCatching {
+        if(offset<0||!current())return null
         val registered=store.originals.reconcileRows(proof.grant.binding)
             .asSequence().filter{it.kind==NativeOfflineFiles.Kind.VIDEO}
             .map{it.id}.toHashSet()

@@ -32,6 +32,29 @@ internal class NativeOriginalDeviceSession private constructor(
         return session.cookie
     }
     companion object {
+        /** Video sync makes newly added videos visible in the same local
+         * catalog. One native authentication + ETag request, then reuse
+         * that exact session for the video manifests and bodies. */
+        fun openWithCatalog(context:Context,network:NativeOfflineNetwork,witness:String,binding:String,
+                            wifiOnly:Boolean,current:()->Boolean):NativeOriginalDeviceSession? {
+            val app=context.applicationContext
+            val stop=NativePhotoCancellation()
+            fun admitted():Boolean=runCatching{
+                val proof=NativeOfflineAccess.nativeReaderProof(app)
+                NativePhotoQueueFeature.ENABLED&&current()&&stop.running()&&
+                    NativeOfflinePreferences.read(app)?.enabled==true&&proof?.deviceOwned==true&&
+                    proof.credentialWitness==witness&&proof.grant.binding==binding&&
+                    network.connectionIdentity()!=null&&(!wifiOnly||network.onWifi())
+            }.getOrDefault(false)
+            if(!admitted())return null
+            if(!NativePhotoQueueController.beginExternalCatalog(stop))throw IOException("catalog_busy")
+            try{
+                val acquired=NativeCatalogBootstrap.refreshForQueue(app,wifiOnly,stop,::admitted)?:return null
+                return NativeOriginalDeviceSession(app,network,witness,binding,acquired.session,wifiOnly,current)
+                    .takeIf{it.current()}
+            }finally{NativePhotoQueueController.endExternalCatalog(stop)}
+        }
+
         fun open(context:Context,network:NativeOfflineNetwork,witness:String,binding:String,
                  wifiOnly:Boolean,current:()->Boolean):NativeOriginalDeviceSession? {
             val app=context.applicationContext

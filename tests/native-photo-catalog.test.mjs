@@ -1124,3 +1124,22 @@ test('native video maintenance operates locally, before any legacy network admis
  assert.match(worker,/fun reconnect\(context: Context\)[\s\S]*?if\(NativePhotoQueueFeature.ENABLED\)return/);
  assert.match(download,/NativeOriginalMaintenance.ensure\(context\)/);
 });
+
+test('native video controls preserve the durable ticket and refresh only a local projection',()=>{
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const worker=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt','utf8');
+ const auth=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt','utf8');
+ const controller=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt','utf8');
+ assert.match(ui,/NativeOriginalScheduler.enqueueDeviceSync/);
+ assert.match(ui,/NativeOriginalScheduler.pauseDeviceSync/);
+ assert.match(ui,/session.videoPrefix\(limit\)/);
+ assert.match(library,/if\(limit in 1\.\.4096\)videoProjection\(0,limit\)/);
+ assert.match(worker,/hn_native_video_ui_v1/);
+ assert.match(worker,/var ready=alreadySaved.size/);
+ assert.match(worker,/NativeOriginalDeviceSession.openWithCatalog/);
+ assert.match(auth,/NativeCatalogBootstrap.refreshForQueue/);
+ assert.match(auth,/finally\{NativePhotoQueueController.endExternalCatalog\(stop\)\}/);
+ assert.match(controller,/externalCatalog\?\.stop\?\.cancel\(\)/);
+ assert.doesNotMatch(ui,/WebView\(|\.client\(|\.request\(/);
+});

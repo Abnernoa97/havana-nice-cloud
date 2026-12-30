@@ -23,6 +23,7 @@ import java.util.concurrent.Executors
 class NativeOfflineLibraryActivity : ComponentActivity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val entryWorker=Executors.newSingleThreadExecutor()
+    private val videoWorker=Executors.newSingleThreadExecutor()
     private val main=Handler(Looper.getMainLooper())
     private var library:NativeOfflineLibrary?=null
     @Volatile private var generation=0L
@@ -53,6 +54,17 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     private lateinit var syncInfo:TextView
     private var syncAction=false
     private var progressMarker:String?=null
+    private var videoState:NativeOriginalScheduler.Status?=null
+    private var videoKnown=false
+    private var videoChecking=false
+    private var videoAction=false
+    private var videoLastPoll=0L
+    private var videoMarker:String?=null
+    private var videoRefreshing=false
+    private fun resetVideoStatus(){
+        videoState=null;videoKnown=false;videoChecking=false;videoAction=false
+        videoLastPoll=0L;videoMarker=null;videoRefreshing=false
+    }
     private lateinit var adapter:Tiles
     private val rows=ArrayList<Tile>()
     private val cache=object:LruCache<NativePhotoIdentity,Bitmap>(16*1024*1024){
@@ -141,7 +153,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     override fun onResume(){
         super.onResume()
         if(!::grid.isInitialized||isFinishing)return
-        active=true;syncAction=false;val ticket=++generation
+        active=true;syncAction=false;resetVideoStatus();val ticket=++generation
         val retained=library
         // Hide every private pixel until the original proof is checked again.
         // A warm resume must not parse the entire committed catalog again.
@@ -201,6 +213,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     private fun renderSync(session:NativeOfflineLibrary,online:Boolean,state:org.json.JSONObject?){
         syncPanel.visibility=if(session.deviceOwned())View.VISIBLE else View.GONE
         if(!session.deviceOwned())return
+        if(mode==Mode.VIDEOS){renderVideoSync(online);requestVideoStatus(session);return}
         val running=state?.optString("state")=="running"
         val pausing=running&&state?.optBoolean("pauseRequested")==true
         syncButton.text=if(pausing)"Pausando…" else if(running)"Pausar" else "Sincronizar fotos"
@@ -232,7 +245,99 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             if(!previewing)refreshVisibleTiles()
         }
     }
+    private fun renderVideoSync(online:Boolean){
+        val state=videoState
+        val running=state?.active()==true
+        val counts=state?.takeIf{it.planned}?.let{"Videos guardados ${it.ready}/${it.total}"}
+        syncButton.text=if(running)"Pausar videos" else "Sincronizar videos"
+        syncButton.isEnabled=videoKnown&&!videoAction&&(running||online)
+        syncInfo.text=when{
+            videoAction->"Procesando…"
+            !videoKnown->"Verificando copias de video…"
+            state?.state in setOf("ENQUEUED","BLOCKED")->"Videos en cola · Wi-Fi"
+            running->counts?:"Preparando videos…"
+            state?.state=="SUCCEEDED"->counts?:"Videos sincronizados"
+            state?.state=="CANCELLED"->"Videos pausados"
+            state?.state=="FAILED"->"Sincronización incompleta"
+            !online->"Sin conexión · copias locales"
+            else->"Videos en el dispositivo"
+        }
+    }
+    private fun requestVideoStatus(session:NativeOfflineLibrary,force:Boolean=false){
+        if(!active||mode!=Mode.VIDEOS||!session.deviceOwned()||videoChecking||videoAction)return
+        val now=android.os.SystemClock.elapsedRealtime()
+        if(!force&&now-videoLastPoll<1500)return
+        videoChecking=true;videoLastPoll=now
+        val ticket=generation
+        videoWorker.execute{
+            val state=runCatching{
+                if(session.current())NativeOriginalScheduler.deviceStatus(applicationContext,null).takeIf{session.current()}else null
+            }.getOrNull()
+            main.post{
+                if(!valid(ticket)||library!==session)return@post
+                videoChecking=false
+                if(mode!=Mode.VIDEOS)return@post
+                videoState=state;videoKnown=state!=null
+                renderVideoSync(connected())
+                val marker=state?.let{"${it.id}:${it.state}:${it.ready}:${it.total}:${it.planned}"}
+                if(marker!=null&&marker!=videoMarker&&!loading&&!videoRefreshing){
+                    if(refreshVideoRows(session))videoMarker=marker
+                }
+            }
+        }
+    }
+    private fun refreshVideoRows(session:NativeOfflineLibrary):Boolean{
+        if(rows.size>4096||previewing)return false
+        val limit=maxOf(PAGE_SIZE,rows.size)
+        val anchor=(rows.getOrNull(grid.firstVisiblePosition) as? Tile.Video)?.media?.storageId()
+        val top=grid.getChildAt(0)?.top?:0
+        val ticket=generation;val pageScreen=screen
+        videoRefreshing=true
+        worker.execute{
+            val page=session.videoPrefix(limit)
+            val allowed=session.current()
+            main.post{
+                if(!valid(ticket)||pageScreen!=screen||library!==session||mode!=Mode.VIDEOS)return@post
+                videoRefreshing=false
+                if(!allowed){replaceInvalid(session);return@post}
+                if(page==null){videoMarker=null;return@post}
+                val next=page.rows.map{Tile.Video(it,true)}
+                offset=next.size;more=page.more
+                if(next!=rows){
+                    rows.clear();rows.addAll(next)
+                    status.text=if(rows.isEmpty())"Sin archivos disponibles localmente" else localLabel()
+                    adapter.notifyDataSetChanged()
+                    val index=rows.indexOfFirst{(it as? Tile.Video)?.media?.storageId()==anchor}
+                    if(anchor!=null&&index>=0)grid.setSelectionFromTop(index,top)
+                }
+            }
+        }
+        return true
+    }
+    private fun toggleVideoSync(){
+        val session=library?:return
+        if(videoAction||!videoKnown||!session.deviceOwned())return
+        videoAction=true;renderVideoSync(connected())
+        val ticket=generation
+        videoWorker.execute{
+            val ok=runCatching{
+                if(!session.current())false else {
+                    val state=NativeOriginalScheduler.deviceStatus(applicationContext,null)
+                    val id=state.id
+                    if(state.active()&&id!=null)NativeOriginalScheduler.pauseDeviceSync(applicationContext,id)
+                    else connected()&&NativeOriginalScheduler.enqueueDeviceSync(applicationContext)!=null
+                }
+            }.getOrDefault(false)
+            main.post{
+                if(!valid(ticket)||library!==session)return@post
+                videoAction=false
+                if(!ok)Toast.makeText(this,"Sincronización de videos no disponible.",Toast.LENGTH_SHORT).show()
+                if(mode==Mode.VIDEOS)requestVideoStatus(session,true)
+            }
+        }
+    }
     private fun toggleSync(){
+        if(mode==Mode.VIDEOS){toggleVideoSync();return}
         val session=library?:return
         if(syncAction||!session.deviceOwned())return
         syncAction=true;syncButton.isEnabled=false
@@ -275,7 +380,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             val sync=if(accepted)opened?.syncTicket()?.let(NativePhotoQueueController::deviceStatus)else null
             main.post{
                 if(!valid(ticket)){opened?.close();return@post}
-                checking=false;syncAction=false
+                checking=false;syncAction=false;resetVideoStatus()
                 if(!accepted||opened==null){opened?.close();deny();root.visibility=View.VISIBLE;return@post}
                 session.close();library=opened
                 // If the selected folder was removed, the normal page logic
@@ -314,7 +419,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         }
     }
     private fun clear(message:String){
-        screen++;loading=false;more=false;offset=0;rows.clear();pending.clear();misses.clear();cache.evictAll();covers.evictAll();coverPending.clear();coverMisses.clear()
+        screen++;loading=false;videoRefreshing=false;videoMarker=null;more=false;offset=0;rows.clear();pending.clear();misses.clear();cache.evictAll();covers.evictAll();coverPending.clear();coverMisses.clear()
         previewing=false;preview.setImageDrawable(null);preview.visibility=View.GONE;tabs.visibility=View.VISIBLE
         grid.visibility=View.VISIBLE;adapter.notifyDataSetChanged()
         status.text=message
@@ -322,7 +427,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     }
     private fun deny(){
         library?.close();library=null;generation++;checking=false;main.removeCallbacks(poll)
-        cloud.visibility=View.GONE;syncPanel.visibility=View.GONE;syncAction=false;progressMarker=null
+        cloud.visibility=View.GONE;syncPanel.visibility=View.GONE;syncAction=false;progressMarker=null;resetVideoStatus()
         clear("Biblioteca no disponible. Conecta Internet para verificar tu sesión.")
     }
     private fun select(m:Mode){
@@ -330,6 +435,16 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         if(mode==m&&!previewing&&folderKey==null&&!unplacedOnly)return
         mode=m;folderKey=null;folderParent=null;folderName="HAVANA NICE";unplacedOnly=false
         openPage()
+        val session=library?:return
+        if(session.deviceOwned()){
+            if(m==Mode.VIDEOS){
+                videoKnown=false;renderVideoSync(connected());requestVideoStatus(session,true)
+            }else{
+                syncButton.text="Sincronizar fotos";syncButton.isEnabled=false
+                syncInfo.text="Verificando copias…"
+                main.removeCallbacks(poll);main.post(poll)
+            }
+        }
     }
     private fun enter(key:String?,name:String,unplaced:Boolean=false){
         folderKey=key;folderName=name;unplacedOnly=unplaced
@@ -344,7 +459,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     }
     private fun loadNext(){
         val session=library?:return
-        if(!active||loading||!more||previewing)return
+        if(!active||loading||videoRefreshing||!more||previewing)return
         loading=true
         val ticket=generation;val pageScreen=screen;val start=offset
         val selected=mode;val key=folderKey;val orphan=unplacedOnly
@@ -543,7 +658,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         }
     }
     override fun onPause(){
-        active=false;generation++;main.removeCallbacksAndMessages(null);checking=false
+        active=false;generation++;main.removeCallbacksAndMessages(null);checking=false;resetVideoStatus()
         // FLAG_SECURE remains set and contents are hidden immediately.
         // The resident session is neither shown nor trusted while paused.
         if(::root.isInitialized)root.visibility=View.INVISIBLE
@@ -552,7 +667,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     }
     override fun onDestroy(){
         library?.close();library=null
-        worker.shutdownNow();entryWorker.shutdownNow()
+        worker.shutdownNow();entryWorker.shutdownNow();videoWorker.shutdownNow()
         super.onDestroy()
     }
     companion object{

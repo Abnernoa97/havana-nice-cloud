@@ -1807,7 +1807,15 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         NativePhotoLabNetwork.originalRows=mapOf(media.mediaKey to row)
         try{
             val network=NativeOfflineNetwork(app)
-            val device=checkNotNull(NativeOriginalDeviceSession.open(app,network,proof.credentialWitness,binding,true){true})
+            NativePhotoLabNetwork.catalogStatus=304
+            NativePhotoLabNetwork.catalogTag=checkNotNull(store.photoCatalog()).etag
+            NativePhotoLabNetwork.catalogExpectedTag=NativePhotoLabNetwork.catalogTag
+            check(NativePhotoQueueController.beginLegacyCatalogMutation())
+            try{
+                check(runCatching{NativeOriginalDeviceSession.openWithCatalog(app,network,proof.credentialWitness,binding,true){true}}.isFailure)
+                check(NativePhotoLabNetwork.calls.isEmpty())
+            }finally{NativePhotoQueueController.endLegacyCatalogMutation()}
+            val device=checkNotNull(NativeOriginalDeviceSession.openWithCatalog(app,network,proof.credentialWitness,binding,true){true})
             val auth=NativeOriginalAuthorization(network,true,device){true}
             check(NativeOriginalSelection.fingerprint(auth.currentSession(binding))!=binding)
             check(runCatching{auth.currentSession("f".repeat(64))}.isFailure)
@@ -1824,7 +1832,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 })
             }
             check(inventory.hasVerifiedCopy(media,binding))
-            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","video/list","original/video/native-worker-video",
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap","video/list","original/video/native-worker-video",
                 "video/manifest","video/content","video/manifest"))
             NativePhotoLabNetwork.calls.clear()
             // A real temporary audio receipt is deliberately expired ONLY
@@ -1851,13 +1859,18 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 NativeOriginalPlayback.authorizeOfflineVideo(app,library,media.storageId()))))
             check(NativeOriginalPlayback.allowed(app,playback)&&playback.copy.file.readBytes().contentEquals(body))
             check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.enabled=true
+            nativeVideoControlUi(app)
+            NativePhotoLabNetwork.enabled=false
+            check(inventory.hasVerifiedCopy(media,binding)&&NativePhotoLabNetwork.calls.isEmpty())
             NativeDeviceCredential.revoke(app)
             check(!NativeOriginalPlayback.allowed(app,playback))
             check(NativeOriginalLocalMaintenance.run(inventory))
             check(playback.copy.file.readBytes().contentEquals(body)&&NativePhotoLabNetwork.calls.isEmpty())
             library.close()
             benchOutput="SN09B5_NATIVE_VIDEO_AUTH: one native auth, pinned manifest and exact stored WebM, local playback grant, wrong binding/network/revoke denied, no browser\n"+
-                "SN09B52_LOCAL_MAINTENANCE: online/offline/revoked, expired temporary receipt removed, persistent WebM intact, no HTTP or browser\n"
+                "SN09B52_LOCAL_MAINTENANCE: online/offline/revoked, expired temporary receipt removed, persistent WebM intact, no HTTP or browser\n"+
+                "SN09B53_NATIVE_VIDEO_UI: exclusive catalog, ETag, video control, ticket retained after Activity recreation, pause, copies intact\n"
         }finally{
             NativePhotoLabNetwork.forbidCookie=false
             NativePhotoLabNetwork.nativeVideoMode=false
@@ -1866,6 +1879,74 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             NativeOfflineAccess.revoke(app)
             NativeDeviceCredential.revoke(app)
             check(inventory.revokeAll())
+        }
+    }
+
+    /** Real WorkManager queue/pause with actual emulator Wi-Fi/data off.
+     * Simulate a validated but non-Wi-Fi route for the control, then no
+     * connection on reopen. Even if the emulator schedules a worker, the
+     * real worker's Wi-Fi gate must keep it queued/retrying, without HTTP. */
+    private fun nativeVideoControlUi(app:Context){
+        fun launch()=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
+        // The UI may enqueue over a validated metered route. The worker
+        // must not be allowed to authenticate or finish a synthetic transfer.
+        val wasEnabled=NativePhotoLabNetwork.enabled
+        val wasRoute=NativePhotoLabNetwork.routeOnlyOnline
+        NativePhotoLabNetwork.enabled=false
+        NativePhotoLabNetwork.routeOnlyOnline=true
+        var gallery=launch()
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence{
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all()=views(gallery.window.decorView).toList()
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+25000
+            do{
+                var done=false
+                runOnMainSync{done=condition()}
+                if(done)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            var summary=""
+            runOnMainSync{summary=all().filterIsInstance<android.widget.TextView>().joinToString(" | "){it.text.toString()}}
+            val state=NativeOriginalScheduler.deviceStatus(app,null)
+            error("$message: scheduler=$state, UI=$summary, calls=${NativePhotoLabNetwork.calls.toList()}")
+        }
+        fun button(label:String)=all().filterIsInstance<android.widget.Button>().firstOrNull{it.text.toString()==label}
+        fun click(label:String){
+            waitUntil("video control unavailable: "+label){button(label)?.let{it.isShown&&it.isEnabled}==true&&gallery.hasWindowFocus()}
+            runOnMainSync{check(checkNotNull(button(label)).performClick())}
+        }
+        try{
+            click("Videos")
+            click("Sincronizar videos")
+            waitUntil("video ticket not visible"){button("Pausar videos")?.isEnabled==true}
+            val job=NativeOriginalScheduler.deviceStatus(app,null)
+            check(job.id!=null&&job.active()&&!job.planned)
+            check(NativeOriginalScheduler.status(app,null).id==null)
+            NativePhotoLabNetwork.routeOnlyOnline=false
+            runOnMainSync{gallery.finish()}
+            waitUntil("previous gallery not destroyed"){gallery.isDestroyed}
+            waitForIdleSync()
+            val afterClose=NativeOriginalScheduler.deviceStatus(app,null)
+            check(afterClose.id==job.id&&afterClose.active()){"video ticket changed while closed: $afterClose, original=$job, calls=${NativePhotoLabNetwork.calls.toList()}"}
+            gallery=launch()
+            click("Videos")
+            waitUntil("video ticket lost on reopen"){button("Pausar videos")?.isEnabled==true}
+            check(NativeOriginalScheduler.deviceStatus(app,null).id==job.id)
+            click("Pausar videos")
+            waitUntil("video pause not shown"){all().filterIsInstance<android.widget.TextView>().any{it.text.toString()=="Videos pausados"}}
+            val paused=NativeOriginalScheduler.deviceStatus(app,null)
+            check(paused.id==job.id&&paused.state=="CANCELLED")
+            waitUntil("local video lost on pause"){all().any{it.contentDescription?.toString()?.startsWith("Abrir video local:")==true}}
+            runOnMainSync{check(all().none{it is WebView})}
+        }finally{
+            runOnMainSync{gallery.finish()}
+            waitForIdleSync()
+            NativePhotoLabNetwork.enabled=wasEnabled
+            NativePhotoLabNetwork.routeOnlyOnline=wasRoute
         }
     }
 

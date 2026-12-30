@@ -28,12 +28,27 @@ internal object NativePhotoQueueController {
     private var retentionActive=false
     private var legacyMutation=false
     private var clearActive=false
+    private class CatalogLease(val stop:NativePhotoCancellation,val done:CountDownLatch=CountDownLatch(1))
+    private var externalCatalog:CatalogLease?=null
+
+    // A video job can refresh the catalogue, but never alongside the photo
+    // coordinator, legacy writer, retention handoff or explicit clear.
+    @Synchronized fun beginExternalCatalog(stop:NativePhotoCancellation):Boolean {
+        if(!NativePhotoQueueFeature.ENABLED||externalCatalog!=null||legacyMutation||retentionActive||
+            clearActive||active?.done?.count?.let{it!=0L}==true)return false
+        externalCatalog=CatalogLease(stop)
+        return true
+    }
+    @Synchronized fun endExternalCatalog(stop:NativePhotoCancellation){
+        val lease=externalCatalog?.takeIf{it.stop===stop}?:return
+        externalCatalog=null;lease.done.countDown()
+    }
     private const val DEVICE_OWNER="native-device"
 
     // Exclusive against the actual write (not just a UI precheck).
     @Synchronized fun beginLegacyCatalogMutation():Boolean {
         val run=active
-        if(legacyMutation||clearActive||run?.deviceOwned==true&&run.done.count!=0L)return false
+        if(legacyMutation||clearActive||externalCatalog!=null||run?.deviceOwned==true&&run.done.count!=0L)return false
         legacyMutation=true
         return true
     }
@@ -42,7 +57,7 @@ internal object NativePhotoQueueController {
     @Synchronized fun beginClear():Boolean {
         if(clearActive)return false
         clearActive=true
-        active?.stop?.cancel()
+        active?.stop?.cancel();externalCatalog?.stop?.cancel()
         return true
     }
     @Synchronized fun endClear(){clearActive=false}
@@ -58,7 +73,7 @@ internal object NativePhotoQueueController {
     @Synchronized fun beginRetention():Boolean {
         val run=active
         if(!NativePhotoQueueFeature.ENABLED || retentionActive ||
-            clearActive || run!=null&&run.done.count!=0L&&!run.handoffComplete ||
+            clearActive || externalCatalog!=null || run!=null&&run.done.count!=0L&&!run.handoffComplete ||
             run?.deviceOwned==true&&run.done.count!=0L)return false
         retentionActive=true
         return true
@@ -69,7 +84,7 @@ internal object NativePhotoQueueController {
                            expected:NativePhotoStore.PhotoCatalog,wifiOnly:Boolean,current:()->Boolean):Boolean {
         if(!NativePhotoQueueFeature.ENABLED || !current() || !ticket.matches(Regex("[a-f0-9-]{36}")))return false
         val old=active
-        if(retentionActive || old!=null&&old.done.count!=0L || legacyMutation || clearActive)return false
+        if(retentionActive || old!=null&&old.done.count!=0L || legacyMutation || clearActive || externalCatalog!=null)return false
         val app=context.applicationContext
         val session=Session(owner,ticket)
         active=session
@@ -109,7 +124,7 @@ internal object NativePhotoQueueController {
     @Synchronized fun startDevice(context:Context,ticket:String,wifiOnly:Boolean):Boolean {
         if(!NativePhotoQueueFeature.ENABLED||!ticket.matches(Regex("[a-f0-9-]{36}")))return false
         val old=active
-        if(retentionActive||legacyMutation||clearActive||old!=null&&old.done.count!=0L)return false
+        if(retentionActive||legacyMutation||clearActive||externalCatalog!=null||old!=null&&old.done.count!=0L)return false
         val app=context.applicationContext
         val witness=NativeDeviceCredential.recordWitness(app)?:return false
         val session=Session(DEVICE_OWNER,ticket,deviceOwned=true,deviceWitness=witness)
@@ -165,13 +180,15 @@ internal object NativePhotoQueueController {
     @Synchronized fun cancelOwner(owner:String) {
         active?.takeIf{it.owner==owner}?.stop?.cancel()
     }
-    @Synchronized fun cancelAll() { active?.stop?.cancel() }
+    @Synchronized fun cancelAll() { active?.stop?.cancel();externalCatalog?.stop?.cancel() }
 
     /** Only on bridge IO, never UI. No clear may proceed if the worker
      * has not acknowledged termination. */
     fun cancelAndAwait():Boolean {
-        val session=synchronized(this){active?.also{it.stop.cancel()}}?:return true
-        return runCatching{session.done.await(45,TimeUnit.SECONDS)}.getOrDefault(false)
+        val waits=synchronized(this){
+            listOfNotNull(active?.also{it.stop.cancel()}?.done,externalCatalog?.also{it.stop.cancel()}?.done)
+        }
+        return runCatching{waits.all{it.await(45,TimeUnit.SECONDS)}}.getOrDefault(false)
     }
 }
 
