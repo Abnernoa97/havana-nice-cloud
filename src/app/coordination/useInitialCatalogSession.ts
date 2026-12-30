@@ -79,7 +79,18 @@ export function useInitialCatalogSession([
       // Render the already verified phone catalog IMMEDIATELY, whether
       // Android reports Wi-Fi or not. Authentication is then checked silently.
       // Nothing here downloads photos or turns on offline storage for opt-outs.
-      const previous = await loadOfflineCatalogVersion<
+      // The online index is deliberately lightweight and already verified.
+      // Do not block a normal online cold start on reconstructing the much
+      // larger native/offline catalog if this index is usable. Still require
+      // the existing server session before exposing the online index.
+      let fastIndexTimeout: number | undefined;
+      const startupIndex = navigator.onLine ? await Promise.race([
+        onlineIndexRead,
+        new Promise<null>(resolve => { fastIndexTimeout = window.setTimeout(() => resolve(null), 100); }),
+      ]).finally(() => window.clearTimeout(fastIndexTimeout)) : null;
+      const fastOnlineIndex = navigator.onLine && startupIndex &&
+        hasVerifiedBootstrapCatalog(startupIndex.data, startupIndex.etag) ? startupIndex : null;
+      const previous = fastOnlineIndex ? null : await loadOfflineCatalogVersion<
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
       const cached = previous?.data;
@@ -233,3 +244,4 @@ export function useInitialCatalogSession([
   }, [loadPrivateData]);
 // endregion useInitialCatalogSession
 }
+

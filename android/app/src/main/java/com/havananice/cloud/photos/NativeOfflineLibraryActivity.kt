@@ -22,11 +22,12 @@ import java.util.concurrent.Executors
  * recycles visible tiles. No WebView, network media or arbitrary file reads. */
 class NativeOfflineLibraryActivity : ComponentActivity() {
     private val worker=Executors.newSingleThreadExecutor()
+    private val entryWorker=Executors.newSingleThreadExecutor()
     private val main=Handler(Looper.getMainLooper())
     private var library:NativeOfflineLibrary?=null
-    private var generation=0L
+    @Volatile private var generation=0L
     private var screen=0L
-    private var active=false
+    @Volatile private var active=false
     private var loading=false
     private var more=false
     private var checking=false
@@ -117,16 +118,52 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         super.onResume()
         if(!::grid.isInitialized||isFinishing)return
         active=true;val ticket=++generation
-        clear("Verificando archivos guardados…")
-        worker.execute{
-            val opened=NativeOfflineLibrary.open(applicationContext)
+        val retained=library
+        // Hide every private pixel until the original proof is checked again.
+        // A warm resume must not parse the entire committed catalog again.
+        root.visibility=if(retained!=null)View.INVISIBLE else View.VISIBLE
+        entryWorker.execute{
+            val reuse=retained?.current()==true
+            val opened=if(reuse)retained else NativeOfflineLibrary.open(applicationContext)
             val allowed=opened?.current()==true
             main.post{
-                if(!valid(ticket)){opened?.close();return@post}
-                if(!allowed||opened==null){opened?.close();if(connected()){clear("");finish()}else deny();return@post}
-                library=opened
-                openPage()
+                if(!valid(ticket)){
+                    if(opened!==retained)opened?.close()
+                    return@post
+                }
+                if(!allowed||opened==null){
+                    if(opened!==retained)opened?.close()
+                    if(connected()){clear("");finish()}else deny()
+                    root.visibility=View.VISIBLE
+                    return@post
+                }
+                if(reuse&&library===retained){
+                    // The same grid, scroll position and bounded bitmap cache
+                    // remain resident. Interrupted visible loads may resume.
+                    if(previewing&&preview.drawable==null){
+                        previewing=false;preview.visibility=View.GONE
+                        grid.visibility=View.VISIBLE;tabs.visibility=View.VISIBLE;status.text="Sin conexión"
+                    }
+                    root.visibility=View.VISIBLE
+                    refreshVisibleTiles()
+                    if(rows.isEmpty()&&more)loadNext()
+                }else{
+                    retained?.close()
+                    library=opened
+                    openPage()
+                    root.visibility=View.VISIBLE
+                }
                 main.postDelayed(poll,500)
+            }
+        }
+    }
+    private fun refreshVisibleTiles(){
+        for(i in 0 until grid.childCount){
+            val cell=grid.getChildAt(i) as? LinearLayout?:continue
+            val img=cell.getChildAt(0) as? ImageView?:continue
+            when(val key=img.tag){
+                is NativePhotoIdentity->if(img.drawable==null)requestThumb(key)
+                is String->if(covers.get(key)==null)requestCover(key)
             }
         }
     }
@@ -185,6 +222,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         val ticket=generation;val pageScreen=screen;val start=offset
         val selected=mode;val key=folderKey;val orphan=unplacedOnly
         worker.execute{
+            if(!active||generation!=ticket)return@execute
             val page=runCatching{
                 when(selected){
                     Mode.PHOTOS->{
@@ -242,7 +280,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             enter(if(unplacedOnly)null else folderParent,"HAVANA NICE");return
         }
         if(mode!=Mode.FOLDERS){select(Mode.FOLDERS);return}
-        finish()
+        if(!moveTaskToBack(true))finish()
     }
     private inner class Tiles:BaseAdapter(){
         override fun getCount()=rows.size
@@ -291,6 +329,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         if(id in misses||pending.size>=24||!pending.add(id))return
         val ticket=generation;val viewScreen=screen
         worker.execute{
+            if(!active||generation!=ticket)return@execute
             val bmp=decode(session.read(id)?.second,256)
             val allowed=session.current()
             main.post{
@@ -313,6 +352,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         if(key in coverMisses||coverPending.size>=12||!coverPending.add(key))return
         val ticket=generation;val viewScreen=screen
         worker.execute{
+            if(!active||generation!=ticket)return@execute
             val images=session.folderCoverIds(key).mapNotNull{decode(session.read(it)?.second,128)}
             val bitmap=if(images.isEmpty())null else runCatching{
                 Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888).also{result->
@@ -377,11 +417,17 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     }
     override fun onPause(){
         active=false;generation++;main.removeCallbacksAndMessages(null);checking=false
-        library?.close();library=null
-        if(::grid.isInitialized)clear("")
+        // FLAG_SECURE remains set and contents are hidden immediately.
+        // The resident session is neither shown nor trusted while paused.
+        if(::root.isInitialized)root.visibility=View.INVISIBLE
+        pending.clear();coverPending.clear();loading=false
         super.onPause()
     }
-    override fun onDestroy(){worker.shutdownNow();super.onDestroy()}
+    override fun onDestroy(){
+        library?.close();library=null
+        worker.shutdownNow();entryWorker.shutdownNow()
+        super.onDestroy()
+    }
     companion object{
         private const val PAGE_SIZE=48
         private val INK=Color.rgb(32,36,34)
@@ -398,3 +444,4 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         }.getOrNull()
     }
 }
+
