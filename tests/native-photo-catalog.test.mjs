@@ -945,8 +945,8 @@ test('native launcher chooses candidate standalone library before constructing a
  assert.match(main,/else if\(NativePhotoQueueFeature\.ENABLED\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
  assert.match(main,/NativeOfflineLibrary\.canOffer\(app\)/);
  assert.match(main,/Intent\(this,NativeOfflineLibraryActivity::class\.java\)/);
- assert.match(main,/if\(!isOfflineNow\(\)&&!deviceOwned\)\{\s*restoreCloudSurface\(\)/);
- assert.match(main,/else showNativeLanding\(false\)/);
+ assert.match(main,/else showNativeEnrollment\(hasCredential,disabled\)/);
+ assert.match(main,/else if\(isOfflineNow\(\)\)showNativeLanding\(false\)/);
  assert.match(main,/if\(!routeOfflineIfNeeded\(\)\)resumeCloudRuntime\(\)/);
  assert.match(main,/if\(hasFocus&&nativeEntryResumed\)routeOfflineIfNeeded\(\)/);
  assert.match(main,/else if\(nativeEntryDeviceOwned\|\|isOfflineNow\(\)\)finish\(\)/);
@@ -1155,4 +1155,22 @@ test('explicit native enrollment uses deployed login and device bootstrap withou
  assert.match(enrollment,/beginExternalCatalog\(stop\)/);
  assert.match(credentials,/revision\(context\)!=expectedRevision/);
  assert.doesNotMatch(enrollment,/CookieManager|sessionCookie\(|\.cookie\(|WebView\(/);
+});
+
+test('native launcher connects enrollment and recovery, with cloud only by explicit choice',()=>{
+ const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
+ const view=readFileSync('android/app/src/main/java/com/havananice/cloud/security/NativeEnrollmentView.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ const startup=main.slice(main.indexOf('private fun chooseStartupSurface'),main.indexOf('private fun clearEnrollmentView'));
+ const route=main.slice(main.indexOf('private fun routeOfflineIfNeeded'),main.indexOf('private fun createCloudWebView'));
+ assert.match(startup,/if\(offer&&\(deviceOwned\|\|isOfflineNow\(\)\)\)/);
+ assert.doesNotMatch(startup,/restoreCloudSurface\(|createCloudWebView\(/);
+ assert.doesNotMatch(route,/restoreCloudSurface\(|createCloudWebView\(/);
+ assert.match(main,/NativeDeviceEnrollment.recover/);
+ assert.match(main,/NativeDeviceEnrollment.enroll/);
+ assert.match(main,/nativeEnrollmentStop\?\.cancel\(\)/);
+ assert.match(view,/isSaveEnabled=false/);
+ assert.match(view,/clearPassword\(\)/);
+ assert.doesNotMatch(view,/WebView|CookieManager/);
+ assert.match(lab,/SN09B62_NATIVE_ENTRY: explicit password/);
 });

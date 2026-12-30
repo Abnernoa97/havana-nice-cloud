@@ -63,6 +63,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "native-device-authority" -> nativeDeviceAuthority(app)
                 "native-video-authority" -> nativeVideoAuthority(app)
                 "native-enrollment" -> nativeEnrollment(app)
+                "native-enrollment-ui" -> nativeEnrollmentUi(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -574,6 +575,28 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(store.savePhotoCatalog(listOf(catalog),"\"hn-catalog-bench-lab\"",NativePhotoFiles.sha256(catalog)))
         check(count(store)==24&&store.photoUsage().reserved==0L)
     }
+    /** Historical WebView diagnostics deliberately request legacy cloud
+     * instead of relying on automatic navigation from the native launcher. */
+    private fun openLegacyCloudForLab(activity:MainActivity){
+        val deadline=android.os.SystemClock.elapsedRealtime()+20000
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence{
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        do{
+            var ready=false
+            runOnMainSync{
+                val all=views(activity.window.decorView).toList()
+                ready=all.any{it is WebView}
+                if(!ready)all.filterIsInstance<android.widget.Button>()
+                    .firstOrNull{it.isShown&&it.isEnabled&&it.text.toString()=="Volver a la nube"}?.performClick()
+            }
+            if(ready)return
+            Thread.sleep(100)
+        }while(android.os.SystemClock.elapsedRealtime()<deadline)
+        error("explicit legacy cloud surface unavailable")
+    }
+
     private fun benchRead(app:Context) {
         val store=NativePhotoStore.get(app)
         check(!NativePhotoLabNetwork.enabled&&NativePhotoLabNetwork.calls.isEmpty())
@@ -596,6 +619,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             throw error
         }
         try {
+            openLegacyCloudForLab(activity)
             fun evaluate(script:String):String {
                 val done=CountDownLatch(1)
                 var reply:String?=null
@@ -668,6 +692,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         val surfaceReady=CountDownLatch(1)
         lateinit var surface:android.view.SurfaceView
         try {
+            openLegacyCloudForLab(activity)
             runOnMainSync {
                 surface=android.view.SurfaceView(activity)
                 surface.holder.addCallback(object:android.view.SurfaceHolder.Callback {
@@ -1211,7 +1236,15 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 }
                 NativePhotoLabNetwork.enabled=true
                 runOnMainSync{denied.onWindowFocusChanged(true)}
-                waitUntil("missing-proof launcher did not recover on reconnect"){all(denied).any{it is WebView}}
+                waitUntil("missing-proof launcher did not offer native recovery on reconnect"){
+                    all(denied).none{it is WebView}&&all(denied).filterIsInstance<android.widget.Button>()
+                        .any{it.text.toString()=="Recuperar biblioteca"}
+                }
+                runOnMainSync{
+                    check(all(denied).filterIsInstance<android.widget.Button>()
+                        .single{it.text.toString()=="Volver a la nube"}.performClick())
+                }
+                waitUntil("explicit legacy action did not open cloud"){all(denied).any{it is WebView}}
             }finally{
                 runOnMainSync{denied.finish()}
                 waitUntil("denied launcher not closed"){denied.isDestroyed}
@@ -2018,6 +2051,112 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(!NativeOfflineLibrary.canOffer(app)&&NativeOfflineLibrary.open(app)==null)
             benchOutput="SN09B6_NATIVE_ENROLLMENT: password route, rate limit, canceled credential replacement, exclusive bootstrap, retry without password, offline read, no browser or body deletion\n"
         }finally{
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.forbidCookie=false
+            NativeOfflineAccess.revoke(app)
+            NativeDeviceCredential.revoke(app)
+        }
+    }
+
+    /** Real launcher/form integration; no browser cookie, server or network
+     * permission in the lab. Setup once, cold offline launch, recover native. */
+    private fun nativeEnrollmentUi(app:Context){
+        val catalog=checkNotNull(NativePhotoStore.get(app).photoCatalog())
+        NativeOfflineAccess.revoke(app)
+        NativeDeviceCredential.revoke(app)
+        NativePhotoLabNetwork.enabled=true
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.protocol=true
+        NativePhotoLabNetwork.catalogExpectedTag=catalog.etag
+        NativePhotoLabNetwork.catalogTag=catalog.etag
+        NativePhotoLabNetwork.catalogStatus=304
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence{
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all(activity:Activity)=views(activity.window.decorView).toList()
+        fun launch()=startActivitySync(Intent(app,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        var launcher:MainActivity?=null
+        var gallery:NativeOfflineLibraryActivity?=null
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+25000
+            do{
+                var done=false
+                runOnMainSync{done=condition()}
+                if(done)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+        fun button(activity:Activity,label:String)=all(activity).filterIsInstance<android.widget.Button>()
+            .firstOrNull{it.text.toString()==label&&it.isShown&&it.isEnabled}
+        fun submit(activity:MainActivity,label:String){
+            waitUntil("native access control unavailable: "+label){button(activity,label)!=null&&activity.hasWindowFocus()}
+            runOnMainSync{
+                check(all(activity).none{it is WebView})
+                if(label=="Entrar"){
+                    val input=all(activity).filterIsInstance<android.widget.EditText>().single()
+                    check(!input.isSaveEnabled)
+                    input.setText("lab-password")
+                }
+                check(checkNotNull(button(activity,label)).performClick())
+            }
+        }
+        fun captureGallery(action:()->Unit):NativeOfflineLibraryActivity{
+            val monitor=addMonitor(NativeOfflineLibraryActivity::class.java.name,null,false)
+            val opened=try{
+                action()
+                checkNotNull(waitForMonitorWithTimeout(monitor,25000)) as NativeOfflineLibraryActivity
+            }finally{removeMonitor(monitor)}
+            waitUntil("admitted library did not render"){
+                all(opened).filterIsInstance<android.widget.GridView>().singleOrNull()?.count?.let{it>0}==true
+            }
+            runOnMainSync{check(all(opened).none{it is WebView}&&all(checkNotNull(launcher)).none{it is WebView})}
+            return opened
+        }
+        fun closeBoth(){
+            val g=checkNotNull(gallery);val l=checkNotNull(launcher)
+            runOnMainSync{g.finish()}
+            waitUntil("native entry did not close cleanly"){g.isDestroyed&&l.isDestroyed}
+            gallery=null;launcher=null
+        }
+        try{
+            launcher=launch()
+            val first=checkNotNull(launcher)
+            waitUntil("first login did not stay native"){button(first,"Entrar")!=null}
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.loginStatus=401
+            submit(first,"Entrar")
+            waitUntil("native rejection not shown"){
+                all(first).filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Contraseña incorrecta")}
+            }
+            check(NativeDeviceCredential.read(app).token==null)
+            NativePhotoLabNetwork.loginStatus=200
+            NativePhotoLabNetwork.calls.clear()
+            gallery=captureGallery{submit(first,"Entrar")}
+            check(NativePhotoLabNetwork.calls.toList()==listOf("login","auth","bootstrap"))
+            check(NativeOfflineAccess.nativeReaderProof(app)!=null)
+            closeBoth()
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.enabled=false
+            gallery=captureGallery{launcher=launch()}
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            closeBoth()
+            NativeOfflineAccess.revoke(app)
+            NativePhotoLabNetwork.enabled=true
+            launcher=launch()
+            val recovery=checkNotNull(launcher)
+            waitUntil("existing token did not offer native recovery"){
+                button(recovery,"Recuperar biblioteca")!=null&&all(recovery).none{it is android.widget.EditText||it is WebView}
+            }
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            gallery=captureGallery{submit(recovery,"Recuperar biblioteca")}
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap"))
+            closeBoth()
+            benchOutput="SN09B62_NATIVE_ENTRY: explicit password, rejection, native gallery, cold reopen offline without HTTP, credential recovery without password or WebView\n"
+        }finally{
+            runOnMainSync{gallery?.finish();launcher?.finish()}
             NativePhotoLabNetwork.enabled=false
             NativePhotoLabNetwork.forbidCookie=false
             NativeOfflineAccess.revoke(app)
