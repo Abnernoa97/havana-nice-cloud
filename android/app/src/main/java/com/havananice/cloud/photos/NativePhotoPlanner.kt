@@ -51,11 +51,13 @@ internal object NativePhotoPlanner {
         reader.endObject()
         return NativePhotoSourcePolicy.Derivative(id,hash,size,sha,width,height)
     }
-    private fun row(reader:JsonReader,includeOfflineVideo:Boolean):NativePhotoPendingPlan.Row {
+    private fun row(reader:JsonReader,includeOfflineVideo:Boolean,includeFolders:Boolean):NativePhotoPendingPlan.Row {
         var account:String?=null
         var key:String?=null
         var mime:String?=null
         var displayName:String?=null
+        var folderKey:String?=null
+        var folderKnown=true
         var uploaded:String?=null
         var modified:String?=null
         var trashed=false
@@ -71,6 +73,10 @@ internal object NativePhotoPlanner {
                 "key" -> key=text(reader)
                 "mimeType" -> mime=text(reader)
                 "name" -> if(includeOfflineVideo)displayName=text(reader) else reader.skipValue()
+                "folderKey" -> if(!includeFolders)reader.skipValue() else when(reader.peek()){
+                    JsonToken.NULL,JsonToken.STRING->folderKey=text(reader)
+                    else->{reader.skipValue();folderKnown=false}
+                }
                 "uploadedAt" -> uploaded=text(reader)
                 "driveModifiedAt" -> modified=text(reader)
                 "trashedAt" -> trashed=!text(reader).isNullOrEmpty()
@@ -91,7 +97,7 @@ internal object NativePhotoPlanner {
             source.originalSha,trashed||driveTrashed) else null
         return NativePhotoPendingPlan.Row(account,checkNotNull(key),modified?.takeIf{it.isNotEmpty()}
             ?:uploaded?.takeIf{it.isNotEmpty()}?:"1",checkNotNull(mime),trashed||driveTrashed,
-            source.copy(driveRevision=modified),offlineVideo)
+            source.copy(driveRevision=modified),offlineVideo,folderKey,folderKnown)
     }
     private fun count(reader:JsonReader):Int {
         var count=0
@@ -103,6 +109,38 @@ internal object NativePhotoPlanner {
         reader.endArray()
         return count
     }
+    // Optional projection only. A malformed folder is recorded as null so
+    // the tree can fail closed without breaking the flat photo/video library.
+    private fun folder(reader:JsonReader):NativeOfflineHierarchy.Folder? {
+        if(reader.peek()!=JsonToken.BEGIN_OBJECT){reader.skipValue();return null}
+        var key:String?=null
+        var name:String?=null
+        var parent:String?=null
+        var order:Double?=null
+        var valid=true
+        val seen=HashSet<String>()
+        fun optionalText():String?=when(reader.peek()){
+            JsonToken.STRING,JsonToken.NULL->text(reader)
+            else->{reader.skipValue();valid=false;null}
+        }
+        reader.beginObject()
+        while(reader.hasNext()){
+            val field=reader.nextName()
+            if(!seen.add(field))valid=false
+            when(field){
+                "key"->key=optionalText()
+                "name"->name=optionalText()
+                "parentKey"->parent=optionalText()
+                "sortOrder"->order=if(reader.peek()==JsonToken.NUMBER)reader.nextString().toDoubleOrNull()
+                    ?.takeIf{it.isFinite()} else {reader.skipValue();null}
+                else->reader.skipValue()
+            }
+        }
+        reader.endObject()
+        if(!valid||!seen.contains("parentKey"))return null
+        return NativeOfflineHierarchy.Folder(key?:return null,name?:return null,parent,order)
+    }
+
     private data class Integrity(val revision:String?,val consistent:Boolean,val accounts:Int,val folders:Int,val items:Int)
     private fun integrity(reader:JsonReader):Integrity{
         var revision:String?=null
@@ -132,7 +170,16 @@ internal object NativePhotoPlanner {
         catalogRows(store,catalog,current,includeOfflineVideo=false)
 
     internal fun catalogRows(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean,
-                             includeOfflineVideo:Boolean):List<NativePhotoPendingPlan.Row>{
+                             includeOfflineVideo:Boolean):List<NativePhotoPendingPlan.Row> =
+        readCatalog(store,catalog,current,includeOfflineVideo,includeFolders=false).rows
+
+    internal data class CatalogProjection(val rows:List<NativePhotoPendingPlan.Row>,val folders:List<NativeOfflineHierarchy.Folder?>)
+    internal fun catalogRowsWithFolders(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean,
+                                       includeOfflineVideo:Boolean):CatalogProjection =
+        readCatalog(store,catalog,current,includeOfflineVideo,includeFolders=true)
+
+    private fun readCatalog(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean,
+                            includeOfflineVideo:Boolean,includeFolders:Boolean):CatalogProjection {
         require(catalog.parts in 1..512)
         val digest=MessageDigest.getInstance("SHA-256")
         val source=SequenceInputStream(object:Enumeration<InputStream>{
@@ -146,6 +193,7 @@ internal object NativePhotoPlanner {
             }
         })
         val rows=ArrayList<NativePhotoPendingPlan.Row>()
+        val folderRows=ArrayList<NativeOfflineHierarchy.Folder?>()
         var proof:Integrity?=null
         var accounts=-1
         var folders=-1
@@ -159,13 +207,21 @@ internal object NativePhotoPlanner {
                 require(seen.add(name))
                 when(name){
                     "accounts"->accounts=count(reader)
-                    "folders"->folders=count(reader)
+                    "folders"->if(!includeFolders)folders=count(reader) else {
+                        reader.beginArray()
+                        while(reader.hasNext()){
+                            check(current()&&folderRows.size<NativePhotoPendingPlan.MAX_CATALOG_ITEMS)
+                            folderRows.add(folder(reader))
+                        }
+                        reader.endArray()
+                        folders=folderRows.size
+                    }
                     "items"->{
                         hasItems=true
                         reader.beginArray()
                         while(reader.hasNext()){
                             check(current() && rows.size<NativePhotoPendingPlan.MAX_CATALOG_ITEMS)
-                            rows.add(row(reader,includeOfflineVideo))
+                            rows.add(row(reader,includeOfflineVideo,includeFolders))
                         }
                         reader.endArray()
                     }
@@ -182,7 +238,7 @@ internal object NativePhotoPlanner {
             attestation.accounts==accounts && attestation.folders==folders && attestation.items==rows.size)
         check(digest.digest().joinToString(""){"%02x".format(it)}==catalog.sha)
         check(current() && store.photoCatalog()==catalog)
-        return rows
+        return CatalogProjection(rows,folderRows)
     }
     fun plan(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):NativePhotoPendingPlan.Plan =
         plan(store,catalog,{_,_,_->true},current)

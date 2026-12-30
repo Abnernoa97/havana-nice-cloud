@@ -992,3 +992,19 @@ test('native standalone video tab lists matching receipts and hands off only a v
  assert.match(player,/hideStandaloneVideoSurface\(\)/);
  assert.match(lab,/SN07C3_NATIVE_VIDEO_UI: matching receipt only/);
 });
+
+test('standalone hierarchy is an optional exact catalog projection, never reparenting or a second network catalog',()=>{
+ const hierarchy=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineHierarchy.kt','utf8');
+ const planner=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt','utf8');
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(planner,/readCatalog\(store,catalog,current,includeOfflineVideo,includeFolders=false\).rows/);
+ assert.match(planner,/attestation.folders==folders/);
+ assert.match(planner,/==catalog.sha/);
+ assert.match(library,/NativePhotoPlanner.catalogRowsWithFolders/);
+ assert.match(library,/hierarchy\?\.children\(parent,offset,limit\)\?\.takeIf\{current\(\)\}/);
+ assert.match(hierarchy,/reached.size!=byKey.size/);
+ assert.match(hierarchy,/orphaned.add\(item.mediaKey\)/);
+ assert.doesNotMatch(hierarchy,/android\.|\.client\(|\.request\(|writableDatabase|\.delete\(/);
+ assert.match(lab,/SN07D1_FOLDER_INDEX: exact nested tree/);
+});
