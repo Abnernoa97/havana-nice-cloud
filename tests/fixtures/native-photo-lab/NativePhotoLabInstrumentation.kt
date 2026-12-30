@@ -1827,7 +1827,24 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(NativePhotoLabNetwork.calls.toList()==listOf("auth","video/list","original/video/native-worker-video",
                 "video/manifest","video/content","video/manifest"))
             NativePhotoLabNetwork.calls.clear()
+            // A real temporary audio receipt is deliberately expired ONLY
+            // in the disposable lab. Native maintenance must not remove the
+            // verified persistent compressed video or consult browser/server.
+            val (audio, audioRow)=originalRows(app).single{it.first.kind==NativeOfflineFiles.Kind.AUDIO}
+            val audioBytes=app.assets.open(audioRow.getString("name")).use{it.readBytes()}
+            val audioLease=checkNotNull(inventory.reserveOrRecover(audio,inventory.generation(),binding))
+            check(ByteArrayInputStream(audioBytes).use{inventory.writeReserved(audioLease,it,binding,{true},{true})})
+            synchronized(store){
+                check(store.writableDatabase.update("original_copies",android.content.ContentValues().apply{put("expires_at",0L)},
+                    "id=?",arrayOf(audio.storageId()))==1)
+            }
+            check(NativeOriginalLocalMaintenance.run(inventory))
+            check(inventory.hasVerifiedCopy(media,binding))
+            check(store.readableDatabase.query("original_copies",arrayOf("id"),"id=?",arrayOf(audio.storageId()),null,null,null)
+                .use{!it.moveToFirst()})
+            check(NativePhotoLabNetwork.calls.isEmpty())
             NativePhotoLabNetwork.enabled=false
+            check(NativeOriginalLocalMaintenance.run(inventory))
             check(!device.current()&&runCatching{auth.currentSession(binding)}.isFailure)
             val library=checkNotNull(NativeOfflineLibrary.open(app))
             val playback=checkNotNull(NativeOriginalPlayback.consume(checkNotNull(
@@ -1836,8 +1853,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(NativePhotoLabNetwork.calls.isEmpty())
             NativeDeviceCredential.revoke(app)
             check(!NativeOriginalPlayback.allowed(app,playback))
+            check(NativeOriginalLocalMaintenance.run(inventory))
+            check(playback.copy.file.readBytes().contentEquals(body)&&NativePhotoLabNetwork.calls.isEmpty())
             library.close()
-            benchOutput="SN09B5_NATIVE_VIDEO_AUTH: one native auth, pinned manifest and exact stored WebM, local playback grant, wrong binding/network/revoke denied, no browser\n"
+            benchOutput="SN09B5_NATIVE_VIDEO_AUTH: one native auth, pinned manifest and exact stored WebM, local playback grant, wrong binding/network/revoke denied, no browser\n"+
+                "SN09B52_LOCAL_MAINTENANCE: online/offline/revoked, expired temporary receipt removed, persistent WebM intact, no HTTP or browser\n"
         }finally{
             NativePhotoLabNetwork.forbidCookie=false
             NativePhotoLabNetwork.nativeVideoMode=false

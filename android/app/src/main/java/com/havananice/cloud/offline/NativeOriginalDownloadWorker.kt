@@ -254,8 +254,9 @@ internal object NativeOriginalScheduler {
             (if(witness==null) DEVICE_TAG !in active.tags else witnessTag(witness) in active.tags))
             active.id.toString() else null
         val generation = NativePhotoStore.get(context).originals.generation()
-        // The device path does not schedule the older cookie-bound maintenance.
-        if(witness==null)NativeOriginalMaintenance.ensure(context)
+        // The activated native maintenance worker performs only local
+        // housekeeping. The same unique periodic work prevents duplicates.
+        NativeOriginalMaintenance.ensure(context)
         val builder = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
         if(selection==null) builder.addTag(VIDEO_SYNC_TAG)
         if(witness!=null)builder.addTag(DEVICE_TAG).addTag(witnessTag(witness))

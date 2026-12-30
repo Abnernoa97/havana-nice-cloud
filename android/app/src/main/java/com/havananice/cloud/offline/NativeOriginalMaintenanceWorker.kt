@@ -18,6 +18,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 
+/** Candidate maintenance is exclusively local. The committed catalog
+ * controls visibility; background cloud reconciliation must not revoke a
+ * physically verified local library copy. Explicit clear, integrity checks
+ * and the already configured temporary-copy retention still apply. */
+internal object NativeOriginalLocalMaintenance {
+    fun run(inventory:NativeOriginalInventory):Boolean {
+        if(!NativePhotoQueueFeature.ENABLED)return false
+        inventory.pruneExpired()
+        return true
+    }
+}
+
 /** Expiry works without internet. Catalog revalidation only uses bounded
  * metadata, never downloads media. Network failures preserve local receipts;
  * online opening independently requires fresh authorization. */
@@ -35,6 +47,9 @@ class NativeOriginalMaintenanceWorker(context: Context, params: WorkerParameters
         if (!applicationContext.getDatabasePath(NativePhotoStore.DB_NAME).exists()) return@withContext Result.success()
         val inventory = NativePhotoStore.get(applicationContext).originals
         try {
+            // No CookieManager, DNS, HTTP or server availability is needed
+            // for maintenance in the native candidate, even with Wi-Fi on.
+            if(NativeOriginalLocalMaintenance.run(inventory))return@withContext Result.success()
             inventory.pruneExpired()
             val network = NativeOfflineNetwork(applicationContext)
             val connection = network.connectionIdentity() ?: return@withContext Result.success()
@@ -89,6 +104,9 @@ internal object NativeOriginalMaintenance {
             PeriodicWorkRequestBuilder<NativeOriginalMaintenanceWorker>(1,TimeUnit.HOURS).build())
     }
     fun reconnect(context: Context) {
+        // Native maintenance is periodic local housekeeping, not a network
+        // reconnection action. A reconnect must not start remote work.
+        if(NativePhotoQueueFeature.ENABLED)return
         if (!context.getDatabasePath(NativePhotoStore.DB_NAME).exists()) return
         val manager = WorkManager.getInstance(context.applicationContext)
         manager.enqueueUniqueWork(RECONNECT,ExistingWorkPolicy.KEEP,
@@ -132,3 +150,4 @@ internal class NativeOriginalReconnect(context: Context) {
         runCatching { manager.unregisterNetworkCallback(callback) }
     }
 }
+

@@ -1113,3 +1113,14 @@ test('device video work adopts one native authorization and durable local receip
  assert.match(auth,/proof.grant.binding==binding/);
  assert.match(resolver,/private val authorization:NativeOriginalAuthorization/);
 });
+
+test('native video maintenance operates locally, before any legacy network admission',()=>{
+ const worker=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMaintenanceWorker.kt','utf8');
+ const download=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt','utf8');
+ const local=worker.slice(worker.indexOf('object NativeOriginalLocalMaintenance'),worker.indexOf('class NativeOriginalMaintenanceWorker'));
+ assert.match(local,/inventory.pruneExpired\(\)/);
+ assert.doesNotMatch(local,/NativeOfflineNetwork|sessionCookie|\.request\(|revokeSnapshot/);
+ assert.ok(worker.indexOf('if(NativeOriginalLocalMaintenance.run(inventory))')<worker.indexOf('network.sessionCookie()'));
+ assert.match(worker,/fun reconnect\(context: Context\)[\s\S]*?if\(NativePhotoQueueFeature.ENABLED\)return/);
+ assert.match(download,/NativeOriginalMaintenance.ensure\(context\)/);
+});
