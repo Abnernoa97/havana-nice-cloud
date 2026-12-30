@@ -174,7 +174,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "09b7c7d7502fca01a9be4d38763966743a82a1e2",
   // SN-01 release receipt/generation gate; SN-02 candidate adds read-only free-space field only.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "2fce87b504cc3af4e426fe9aed4b825cf5decb43",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "57a6226beeaedf0733635fb1aae85e91088a9510",
   "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflinePreferences.kt": "6e61c4499748ecdc0e99f7a872a4ac344f2ca061",
   "android/app/src/test/java/com/havananice/cloud/NativeOfflinePreferencesTest.kt": "940140c1bdd93ae88611a5f4f64597c3d9949988",
   "android/app/src/main/java/com/havananice/cloud/security/NativeDeviceCredential.kt": "7a7ca312ab8b060f039d764873282b6b8ffaa39d",

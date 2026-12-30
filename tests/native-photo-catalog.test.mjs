@@ -723,3 +723,63 @@ test('native thumbnail inline opt-in uses one exchange and rejects invalidated o
  assert.match(read,/verifiedFile\(saved\)/);
  assert.doesNotMatch(read,/openVerified\(identity\)/);
 });
+
+// SN-05B: exact binary framing and origin-bound bridge client negotiation.
+test('binary thumbnail bridge accepts exact bounded frames only for opted-in reads',async()=>{
+ const sendCode=stripTypeScriptTypes(source.slice(source.indexOf('function decodeBinaryThumbnail('),source.indexOf('function identity(')),{mode:'strip'});
+ const readCode=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
+ const makeLab=new Function('target','let serial=0,epoch=0,blocked=false,active=false,readTail=Promise.resolve(); const pending=new Map(),maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return target} function identity(item,kind,bytes){return {kind,bytes}}'+sendCode+readCode+';return {send,decodeBinaryThumbnail,readNativePhoto,invalidate:()=>epoch++};');
+ const item={accountId:'a',key:'photo',uploadedAt:'v1'};
+ const data=new Uint8Array([1,2,253,4]);
+ function frame(meta,body=data){
+  const header=new TextEncoder().encode(JSON.stringify(meta));
+  const bytes=new Uint8Array(2+header.length+body.length);
+  new DataView(bytes.buffer).setUint16(0,header.length);bytes.set(header,2);bytes.set(body,2+header.length);
+  return bytes.buffer;
+ }
+ const base={id:'photo-1',ok:true,inline:true,mime:'image/jpeg',bytes:data.length};
+ const target={onmessage:null,postMessage(raw){
+  const req=JSON.parse(raw);assert.equal(req.binaryThumbnail,true);
+  queueMicrotask(()=>target.onmessage({data:frame({...base,id:req.id})}));
+ }};
+ const lab=makeLab(target);
+ const decoded=lab.decodeBinaryThumbnail(frame(base));
+ assert.deepEqual([...decoded.binaryBody],[...data]);
+ assert.equal(decoded.binaryBody.buffer.byteLength>decoded.binaryBody.byteLength,true);
+ for(const metadata of [
+  {...base,bytes:3},{...base,bytes:5},{...base,bytes:'4'},{...base,ok:false},
+  {...base,inline:false},{...base,id:'arbitrary'},{...base,mime:'text/html'},
+  {...base,token:'x'},{...base,data:'AQ=='},{...base,binaryBody:[]}
+ ])assert.equal(lab.decodeBinaryThumbnail(frame(metadata)),null);
+ assert.equal(lab.decodeBinaryThumbnail(frame({...base,bytes:131072},new Uint8Array(131072))).binaryBody.byteLength,131072);
+ assert.equal(lab.decodeBinaryThumbnail(frame({...base,bytes:131073},new Uint8Array(131073))),null);
+ assert.equal(lab.decodeBinaryThumbnail(frame(base,new Uint8Array())),null);
+ assert.equal(lab.decodeBinaryThumbnail(new ArrayBuffer(2)),null);
+ const oversizedHeader=frame({...base,padding:'x'.repeat(512)});
+ assert.equal(lab.decodeBinaryThumbnail(oversizedHeader),null);
+ const broken=frame(base);new DataView(broken).setUint16(0,65535);
+ assert.equal(lab.decodeBinaryThumbnail(broken),null);
+ const response=await lab.readNativePhoto(item,'thumbnail',-1);
+ assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[...data]);
+ assert.equal(response.headers.get('content-type'),'image/jpeg');
+ for(const req of [{op:'catalog-info'},{op:'photo-read-start',kind:'preview',binaryThumbnail:true},{op:'photo-read-start',kind:'thumbnail',binaryThumbnail:false}]){
+  target.postMessage=raw=>{const r=JSON.parse(raw);queueMicrotask(()=>target.onmessage({data:frame({...base,id:r.id})}));};
+  assert.equal(await lab.send(req,30),null);
+ }
+ // A valid but unrelated reply cannot complete another pending operation.
+ target.postMessage=raw=>{const r=JSON.parse(raw);queueMicrotask(()=>{
+  target.onmessage({data:frame({...base,id:'photo-99999'})});
+  target.onmessage({data:JSON.stringify({id:r.id,ok:true})});
+ });};
+ assert.equal((await lab.send({op:'catalog-info'},30)).ok,true);
+ // Revoked generation never yields a body even if bytes arrived intact.
+ target.postMessage=raw=>{const r=JSON.parse(raw);queueMicrotask(()=>{
+  lab.invalidate();target.onmessage({data:frame({...base,id:r.id})});
+ });};
+ assert.equal(await lab.readNativePhoto(item,'thumbnail',-1),undefined);
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt',import.meta.url),'utf8');
+ assert.match(bridge,/WebViewFeature\.isFeatureSupported\(WebViewFeature\.WEB_MESSAGE_ARRAY_BUFFER\)/);
+ assert.match(bridge,/if\(binaryRequested\) \{ binaryFrame=data; metadata \}/);
+ assert.match(bridge,/if \(epoch == generation && !blocked && readCurrent\(\)\)/);
+ assert.match(bridge,/reply\.postMessage\(frame\)/);
+});

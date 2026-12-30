@@ -538,6 +538,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     "photo-read-start", "photo-read-next", "photo-read-close")) {
                 val inlineRequested=NativePhotoQueueFeature.ENABLED && op=="photo-read-start" &&
                     request.optBoolean("inlineThumbnail", false)
+                val binaryRequested=inlineRequested && request.optBoolean("binaryThumbnail", false) &&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
                 if (blocked || busy || (inlineRequested && accessDenied)) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
                     return@addWebMessageListener
@@ -548,6 +550,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 val readCredential=credentialGeneration
                 fun readCurrent()=!inlineRequested || (!accessDenied && readGrant==accessGeneration && readCredential==credentialGeneration)
                 executor.execute {
+                    var binaryFrame: ByteArray? = null
                     val result = runCatching {
                         check(!closed && !blocked && generation == epoch && readCurrent())
                         val store = NativePhotoStore.get(activity)
@@ -588,9 +591,20 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 else if (inlineRequested && identity.kind == "thumbnail" && opened.second in 1L..131072L) {
                                     // Opt-in only. Old JS still receives the existing token/chunk protocol.
                                     // Exact finite read; the stored receipt and digest were verified at open.
+                                    val metadata=JSONObject().put("ok", true).put("inline", true).put("mime", opened.first)
+                                        .put("bytes", opened.second)
                                     val data = opened.third.use { stream ->
-                                        val bytes = ByteArray(opened.second.toInt())
-                                        var offset = 0
+                                        val header=if(binaryRequested)
+                                            metadata.put("id",id).toString().toByteArray(Charsets.UTF_8) else ByteArray(0)
+                                        check(!binaryRequested || header.size in 1..512)
+                                        val start=if(binaryRequested) header.size+2 else 0
+                                        val bytes = ByteArray(start+opened.second.toInt())
+                                        if(binaryRequested) {
+                                            bytes[0]=(header.size ushr 8).toByte()
+                                            bytes[1]=header.size.toByte()
+                                            header.copyInto(bytes,2)
+                                        }
+                                        var offset = start
                                         while (offset < bytes.size) {
                                             val count = stream.read(bytes, offset, bytes.size - offset)
                                             check(count > 0)
@@ -599,8 +613,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                         check(stream.read() == -1)
                                         bytes
                                     }
-                                    JSONObject().put("ok", true).put("inline", true).put("mime", opened.first)
-                                        .put("bytes", opened.second).put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+                                    if(binaryRequested) { binaryFrame=data; metadata }
+                                    else metadata.put("data", Base64.encodeToString(data, Base64.NO_WRAP))
                                 } else {
                                     val token = java.util.UUID.randomUUID().toString()
                                     photoRead = PhotoRead(token, opened.first, opened.second, opened.third)
@@ -625,7 +639,15 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     }.getOrElse { JSONObject().put("ok", false) }
                     activity.runOnUiThread {
                         busy = false
-                        if (epoch == generation && !blocked && readCurrent()) respond(result)
+                        if (epoch == generation && !blocked && readCurrent()) {
+                            val frame=binaryFrame
+                            if(frame!=null && result.optBoolean("ok") && !closed && activity.isTrustedNativePage()) {
+                                // Same trusted origin/main-frame reply, never a file URL or server request.
+                                runCatching { reply.postMessage(frame) }.onFailure {
+                                    respond(JSONObject().put("ok",false))
+                                }
+                            } else respond(result)
+                        }
                     }
                 }
                 return@addWebMessageListener

@@ -2,8 +2,8 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
-type Reply = { inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
-type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
+type Reply = { binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string | ArrayBuffer>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
 const partSize = 65536;
@@ -40,6 +40,20 @@ function supportsQuota(): boolean {
         .HavanaNativeUploads?.supportsNativePhotoQueue?.() === true;
   } catch { return false; }
 }
+// Binary thumbnail frames are local bridge replies, never network URLs.
+// Two-byte big-endian header length, UTF-8 JSON metadata, then exact image bytes.
+function decodeBinaryThumbnail(frame:ArrayBuffer):Reply|null {
+  if(frame.byteLength<4||frame.byteLength>131072+514)return null;
+  const headerBytes=new DataView(frame).getUint16(0);
+  if(headerBytes<1||headerBytes>512||2+headerBytes>=frame.byteLength)return null;
+  const body=new Uint8Array(frame,2+headerBytes);
+  const metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(frame,2,headerBytes))) as Reply;
+  if(!metadata||metadata.ok!==true||metadata.inline!==true||typeof metadata.id!=='string'||
+      !/^photo-[0-9]+$/.test(metadata.id)||typeof metadata.mime!=='string'||!metadata.mime.startsWith('image/')||
+      metadata.token!==undefined||metadata.data!==undefined||metadata.binaryBody!==undefined||
+      !Number.isSafeInteger(metadata.bytes)||metadata.bytes!==body.byteLength||body.byteLength>131072)return null;
+  return {...metadata,binaryBody:body};
+}
 function send(request: Record<string, unknown>, timeout: number): Promise<Reply | null> {
   const target = bridge();
   if (!target) return Promise.resolve(null);
@@ -47,9 +61,18 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
     const id = 'photo-' + (++serial);
     const finish = (reply: Reply | null) => { clearTimeout(timer); pending.delete(id); resolve(reply); };
     const timer = setTimeout(() => finish(null), timeout);
-    pending.set(id, finish);
+    pending.set(id, reply => {
+      if(reply?.binaryBody && (request.op!=='photo-read-start'||request.kind!=='thumbnail'||request.binaryThumbnail!==true)) {
+        finish(null); return;
+      }
+      finish(reply);
+    });
     target.onmessage = event => {
-      try { const reply = JSON.parse(event.data) as Reply; pending.get(reply.id)?.(reply); } catch { /* miss */ }
+      try {
+        const reply = typeof event.data==='string' ? JSON.parse(event.data) as Reply :
+          event.data instanceof ArrayBuffer ? decodeBinaryThumbnail(event.data) : null;
+        if(reply)pending.get(reply.id)?.(reply);
+      } catch { /* miss */ }
     };
     try { target.postMessage(JSON.stringify({ ...request, id })); } catch { finish(null); }
   });
@@ -238,12 +261,17 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   let readDone = false;
   try {
     if (streaming) {
-      const info = await send({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail'},15000);
+      const info = await send({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
       if (!info?.ok || !info.mime?.startsWith('image/') || blocked || version!==epoch ||
           !Number.isSafeInteger(info.bytes) || !info.bytes || info.bytes < 1 || info.bytes > maxImage ||
           (bytes > 0 && info.bytes !== bytes)) return;
       if(info.inline===true){
-        if(kind!=='thumbnail'||info.token||info.bytes>131072||typeof info.data!=='string'||info.data.length>174764)return;
+        if(kind!=='thumbnail'||info.token||info.bytes>131072)return;
+        if(info.binaryBody!==undefined){
+          if(!(info.binaryBody instanceof Uint8Array)||info.binaryBody.byteLength!==info.bytes||info.data!==undefined)return;
+          return new Response(info.binaryBody,{headers:{'content-type':info.mime,'content-length':String(info.bytes)}});
+        }
+        if(typeof info.data!=='string'||info.data.length>174764)return;
         const raw=atob(info.data);
         if(raw.length!==info.bytes)return;
         return new Response(Uint8Array.from(raw,value=>value.charCodeAt(0)),{headers:{'content-type':info.mime,'content-length':String(info.bytes)}});
