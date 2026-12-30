@@ -924,10 +924,14 @@ test('standalone offline photo UI remains private, bounded, inactive in producti
  const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
  assert.match(manifest,/android:name="\.NativeOfflineLibraryActivity"\s+android:exported="false"/);
  assert.match(ui,/if\(!NativePhotoQueueFeature\.ENABLED\)\{finish\(\);return\}/);
- assert.match(ui,/PAGE_SIZE=12/);
+ assert.match(ui,/PAGE_SIZE=48/);
+ assert.match(ui,/GridView\(this\)/);
+ assert.match(ui,/LruCache<NativePhotoIdentity,Bitmap>/);
+ assert.match(ui,/first\+visible>=total-6/);
+ assert.doesNotMatch(ui,/text="Siguiente"|text="Anterior"/);
  assert.match(ui,/FLAG_SECURE/);
  assert.match(ui,/library\?\.close\(\);library=null/);
- assert.match(ui,/content\.removeAllViews\(\)/);
+ assert.match(ui,/rows\.clear\(\);pending\.clear\(\);misses\.clear\(\);cache\.evictAll\(\)/);
  assert.match(ui,/if\(!allowed\)deny\(\)/);
  assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(|File\(/);
  assert.match(lab,/SN07B_NATIVE_UI:24 tiles/);
@@ -1023,8 +1027,8 @@ test('native folder navigation uses the same attested read-only catalog and boun
  const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
  assert.match(library,/tree.entries\(parent,unplacedOnly,offset,limit\)/);
  assert.match(library,/FolderPage\(parent\?\.let\(tree::folder\),items,entries.more,tree.hasUnplaced\(\)\).takeIf\{current\(\)\}/);
- assert.match(ui,/session.folderViewPage\(key,unplaced,start,PAGE_SIZE\)/);
- assert.match(ui,/enterFolder\(page.folder\?\.parentKey\)/);
+ assert.match(ui,/session.folderViewPage\(key,orphan,start,PAGE_SIZE\)/);
+ assert.match(ui,/folderParent=page.folder.parentKey/);
  assert.match(ui,/Sin copia local/);
  assert.match(lab,/SN07D2_FOLDER_UI: manual order/);
 });

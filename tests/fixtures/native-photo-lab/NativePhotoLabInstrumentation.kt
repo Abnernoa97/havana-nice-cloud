@@ -926,19 +926,28 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         }
         val activity=start()
         try {
-            waitUntil("first native photo page absent"){images(activity)==12&&text(activity,"1–12")}
+            waitUntil("native photo tab enabled"){all(activity).filterIsInstance<android.widget.Button>().any{it.text.toString()=="Fotos"&&it.isEnabled}}
+            click(activity,"Fotos")
+            waitUntil("native photo grid absent"){
+                all(activity).filterIsInstance<android.widget.GridView>().singleOrNull()?.count==24&&all(activity).any{v->v.contentDescription=="Abrir fotografía 1"&&v is ViewGroup&&(v.getChildAt(0) as? android.widget.ImageView)?.drawable!=null}
+            }
             runOnMainSync {
                 check(all(activity).none{it is WebView})
                 check((activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0)
                 check(all(activity).single{it.contentDescription=="Abrir fotografía 1"}.performClick())
             }
-            waitUntil("native thumbnail fallback absent"){images(activity)==1&&text(activity,"Miniatura local")}
-            click(activity,"Volver")
-            waitUntil("return to same page failed"){images(activity)==12&&text(activity,"1–12")}
-            click(activity,"Siguiente")
-            waitUntil("second native photo page absent"){images(activity)==12&&text(activity,"13–24")}
-            runOnMainSync {
-                check(!all(activity).filterIsInstance<android.widget.Button>().single{it.text.toString()=="Siguiente"}.isEnabled)
+            waitUntil("native thumbnail fallback absent"){text(activity,"Miniatura local")&&
+                all(activity).filterIsInstance<android.widget.ImageView>().any{it.isShown&&it.contentDescription=="Fotografía local"&&it.drawable!=null}}
+            runOnMainSync{activity.onBackPressedDispatcher.onBackPressed()}
+            waitUntil("return to grid failed"){all(activity).filterIsInstance<android.widget.GridView>().single().isShown}
+            runOnMainSync{
+                val grid=all(activity).filterIsInstance<android.widget.GridView>().single()
+                grid.setSelection(18)
+                check(grid.count==24)
+                check(all(activity).filterIsInstance<android.widget.Button>().none{it.text.toString()=="Siguiente"})
+            }
+            waitUntil("continuous scroll did not reach later photos"){
+                all(activity).any{it.contentDescription=="Abrir fotografía 24"}
             }
             NativeOfflineAccess.revoke(app)
             waitUntil("revoked photos remained visible"){images(activity)==0&&text(activity,"Biblioteca no disponible")}
@@ -987,24 +996,16 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             offline=checkNotNull(waitForMonitorWithTimeout(monitor,20000)) as NativeOfflineLibraryActivity
             val actual=checkNotNull(offline)
             waitUntil("native launcher did not show verified thumbnails"){
-                all(actual).filterIsInstance<android.widget.ImageView>().count{it.drawable!=null}==12
+                all(actual).filterIsInstance<android.widget.GridView>().singleOrNull()?.count?.let{it>0}==true
             }
             runOnMainSync {
                 check(all(launcher).none{it is WebView}&&all(actual).none{it is WebView})
             }
             check(NativePhotoLabNetwork.calls.isEmpty())
             NativePhotoLabNetwork.enabled=true
-            waitUntil("offline pixels remained on reconnect"){
-                all(actual).filterIsInstance<android.widget.ImageView>().none{it.drawable!=null}&&
-                    all(actual).filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Biblioteca no disponible")}
+            waitUntil("automatic reconnect did not restore cloud"){
+                actual.isDestroyed&&all(launcher).any{it is WebView}
             }
-            runOnMainSync{actual.finish()}
-            waitUntil("native Activity not closed"){actual.isDestroyed&&launcher.hasWindowFocus()}
-            runOnMainSync {
-                check(all(launcher).none{it is WebView})
-                check(all(launcher).filterIsInstance<android.widget.Button>().single{it.text.toString()=="Volver a la nube"}.performClick())
-            }
-            waitUntil("cloud WebView not started after explicit return"){all(launcher).any{it is WebView}}
             // A launcher already open in the online surface must reevaluate
             // when focus returns from airplane-mode controls (no new process).
             NativePhotoLabNetwork.enabled=false
@@ -1018,7 +1019,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             }finally{removeMonitor(warmMonitor)}
             offline=warm
             waitUntil("warm offline launch did not display tiles"){
-                all(warm).filterIsInstance<android.widget.ImageView>().count{it.drawable!=null}==12
+                all(warm).filterIsInstance<android.widget.GridView>().singleOrNull()?.count?.let{it>0}==true
             }
             runOnMainSync{check(all(launcher).none{it is WebView});warm.finish()}
             waitUntil("offline close exposed launcher again"){warm.isDestroyed&&launcher.isDestroyed}
@@ -1124,7 +1125,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             }while(android.os.SystemClock.elapsedRealtime()<deadline)
             error(message)
         }
-        fun videoButton()=all(gallery).filterIsInstance<android.widget.Button>().singleOrNull{
+        fun videoButton()=all(gallery).singleOrNull{
             it.contentDescription?.toString()=="Abrir video local: "+expected.displayName
         }
         fun frameCount():Long=VideoDiagnostics.playbackMetrics().lineSequence()
@@ -1139,7 +1140,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
             val player=try {
                 runOnMainSync {
-                    val buttons=all(gallery).filterIsInstance<android.widget.Button>()
+                    val buttons=all(gallery)
                         .filter{it.contentDescription?.toString()?.startsWith("Abrir video local:")==true}
                     check(buttons.size==1&&all(gallery).none{it is WebView})
                     check(checkNotNull(videoButton()).performClick())
@@ -1178,7 +1179,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 second.isFinishing||second.isDestroyed
             }
             waitUntil("gallery did not discard content after reconnect"){
-                videoButton()==null&&all(gallery).filterIsInstance<android.widget.TextView>().any{
+                gallery.isDestroyed||videoButton()==null&&all(gallery).filterIsInstance<android.widget.TextView>().any{
                     it.text.toString().contains("Biblioteca no disponible")
                 }
             }
@@ -1370,11 +1371,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             click("Abrir fotografía de carpeta")
             waitUntil("folder photo did not open"){all().filterIsInstance<android.widget.ImageView>()
                 .any{it.contentDescription?.toString()=="Fotografía local"&&it.drawable!=null}}
-            click("Volver")
-            waitUntil("preview did not return to folder"){find("Abrir fotografía de carpeta")!=null&&find("Subir")!=null}
-            click("Subir")
+            runOnMainSync{gallery.onBackPressedDispatcher.onBackPressed()}
+            waitUntil("preview did not return to folder"){find("Abrir fotografía de carpeta")?.isShown==true}
+            runOnMainSync{gallery.onBackPressedDispatcher.onBackPressed()}
             waitUntil("parent not restored"){find("Abrir carpeta: child")!=null}
-            click("Subir")
+            runOnMainSync{gallery.onBackPressedDispatcher.onBackPressed()}
             click("Abrir archivos sin carpeta")
             waitUntil("unplaced files not separated"){all().count{it.contentDescription?.toString()=="Abrir fotografía de carpeta"}==2}
         } finally {

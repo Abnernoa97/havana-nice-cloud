@@ -4,407 +4,390 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
-import android.widget.Button
-import android.widget.GridLayout
-import android.widget.ImageView
-import android.widget.LinearLayout
-import android.widget.ScrollView
-import android.widget.TextView
+import android.widget.*
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import java.util.concurrent.Executors
 
-/** Read-only Android gallery candidate. No WebView, no public export, no
- * provider/HTTP or files outside the authenticated NativeOfflineLibrary. */
+/** Native, read-only cloud gallery. Catalog pages stay bounded; GridView
+ * recycles visible tiles. No WebView, network media or arbitrary file reads. */
 class NativeOfflineLibraryActivity : ComponentActivity() {
     private val worker=Executors.newSingleThreadExecutor()
     private val main=Handler(Looper.getMainLooper())
     private var library:NativeOfflineLibrary?=null
     private var generation=0L
+    private var screen=0L
     private var active=false
     private var loading=false
-    private var accessCheckPending=false
+    private var more=false
+    private var checking=false
     private var offset=0
+    private var previewing=false
+    private var previewSerial=0L
     private enum class Mode { PHOTOS, VIDEOS, FOLDERS }
-    private var mode=Mode.PHOTOS
+    private var mode=Mode.FOLDERS
     private var folderKey:String?=null
+    private var folderParent:String?=null
+    private var folderName="HAVANA NICE"
     private var unplacedOnly=false
-    private lateinit var foldersTab:Button
     private lateinit var root:LinearLayout
+    private lateinit var title:TextView
     private lateinit var status:TextView
-    private lateinit var content:LinearLayout
-    private lateinit var previous:Button
-    private lateinit var next:Button
+    private lateinit var grid:GridView
+    private lateinit var preview:ImageView
     private lateinit var back:Button
-    private lateinit var photosTab:Button
-    private lateinit var videosTab:Button
-
-    private data class Cell(val id:NativePhotoIdentity,val bitmap:Bitmap?)
-    private data class Page(val cells:List<Cell>,val more:Boolean)
-    private data class Preview(val bitmap:Bitmap?,val isPreview:Boolean)
+    private lateinit var tabs:LinearLayout
+    private lateinit var adapter:Tiles
+    private val rows=ArrayList<Tile>()
+    private val cache=object:LruCache<NativePhotoIdentity,Bitmap>(16*1024*1024){
+        override fun sizeOf(key:NativePhotoIdentity,value:Bitmap)=value.allocationByteCount
+    }
+    private val pending=HashSet<NativePhotoIdentity>()
+    private val misses=HashSet<NativePhotoIdentity>()
+    private val covers=object:LruCache<String,Bitmap>(8*1024*1024){
+        override fun sizeOf(key:String,value:Bitmap)=value.allocationByteCount
+    }
+    private val coverPending=HashSet<String>()
+    private val coverMisses=HashSet<String>()
+    private sealed interface Tile {
+        data class Folder(val data:NativeOfflineHierarchy.Folder):Tile
+        data class Photo(val id:NativePhotoIdentity):Tile
+        data class Video(val media:NativeOriginalMedia,val registered:Boolean):Tile
+        object Unplaced:Tile
+    }
+    private data class Page(val rows:List<Tile>,val nextOffset:Int,val more:Boolean,
+                            val folder:NativeOfflineHierarchy.Folder?=null)
 
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
         if(!NativePhotoQueueFeature.ENABLED){finish();return}
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        root=LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL
-            setBackgroundColor(Color.rgb(245,247,249));setPadding(dp(12),dp(12),dp(12),dp(8))
-        }
-        root.addView(TextView(this).apply {
-            text="Biblioteca sin conexión";textSize=23f;setTextColor(Color.rgb(30,43,52))
-            setPadding(dp(4),dp(8),dp(4),dp(8))
-        })
-        val tabs=LinearLayout(this).apply{orientation=LinearLayout.HORIZONTAL}
-        photosTab=Button(this).apply{text="Fotos";setOnClickListener{switchMode(Mode.PHOTOS)}}
-        videosTab=Button(this).apply{text="Videos";setOnClickListener{switchMode(Mode.VIDEOS)}}
-        foldersTab=Button(this).apply{text="Carpetas";setOnClickListener{switchMode(Mode.FOLDERS)}}
-        for(button in listOf(photosTab,videosTab,foldersTab))tabs.addView(button,LinearLayout.LayoutParams(0,dp(48),1f))
-        root.addView(tabs)
-        status=TextView(this).apply {textSize=15f;setTextColor(Color.rgb(45,67,82));setPadding(dp(4),dp(4),dp(4),dp(8))}
+        root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setBackgroundColor(Color.WHITE)}
+        val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(8),dp(12),dp(4))}
+        back=Button(this).apply{text="‹";contentDescription="Volver";setOnClickListener{goBack()};styleButton(this)}
+        header.addView(back,LinearLayout.LayoutParams(dp(48),dp(48)))
+        title=TextView(this).apply{text="HAVANA NICE";textSize=24f;gravity=Gravity.CENTER_VERTICAL;setTextColor(INK);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        header.addView(title,LinearLayout.LayoutParams(0,dp(48),1f).apply{gravity=Gravity.CENTER_VERTICAL})
+        root.addView(header)
+        status=TextView(this).apply{textSize=13f;setTextColor(MUTED);setPadding(dp(16),dp(4),dp(16),dp(8))}
         root.addView(status)
-        content=LinearLayout(this).apply {orientation=LinearLayout.VERTICAL}
-        root.addView(content,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,0,1f))
-        val controls=LinearLayout(this).apply {orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER}
-        back=Button(this).apply {text="Cerrar";setOnClickListener{finish()}}
-        previous=Button(this).apply {text="Anterior";setOnClickListener{if(!loading&&offset>0)loadSelectedPage(offset-PAGE_SIZE)}}
-        next=Button(this).apply {text="Siguiente";setOnClickListener{if(!loading)loadSelectedPage(offset+PAGE_SIZE)}}
-        for(button in listOf(back,previous,next))controls.addView(button,LinearLayout.LayoutParams(0,dp(48),1f))
-        root.addView(controls)
+        adapter=Tiles()
+        grid=GridView(this).apply{
+            numColumns=3;horizontalSpacing=dp(6);verticalSpacing=dp(10)
+            stretchMode=GridView.STRETCH_COLUMN_WIDTH
+            setPadding(dp(12),0,dp(12),dp(12));clipToPadding=false
+            adapter=this@NativeOfflineLibraryActivity.adapter
+            onItemClickListener=android.widget.AdapterView.OnItemClickListener{_,_,position,_->activate(rows.getOrNull(position))}
+            setOnScrollListener(object:AbsListView.OnScrollListener{
+                override fun onScrollStateChanged(view:AbsListView?,state:Int){}
+                override fun onScroll(view:AbsListView?,first:Int,visible:Int,total:Int){
+                    if(!previewing&&visible>0&&first+visible>=total-6&&more&&!loading)loadNext()
+                }
+            })
+        }
+        root.addView(grid,LinearLayout.LayoutParams(-1,0,1f))
+        preview=ImageView(this).apply{scaleType=ImageView.ScaleType.FIT_CENTER;visibility=View.GONE;contentDescription="Fotografía local"}
+        root.addView(preview,LinearLayout.LayoutParams(-1,0,1f))
+        tabs=LinearLayout(this).apply{gravity=Gravity.CENTER;setPadding(dp(6),dp(4),dp(6),dp(8))}
+        listOf(Mode.FOLDERS to "Carpetas",Mode.PHOTOS to "Fotos",Mode.VIDEOS to "Videos").forEach{(m,label)->
+            tabs.addView(Button(this).apply{text=label;styleButton(this);setOnClickListener{select(m)}},
+                LinearLayout.LayoutParams(0,dp(48),1f))
+        }
+        root.addView(tabs)
         setContentView(root)
-        clearSurface("Verificando biblioteca…")
+        onBackPressedDispatcher.addCallback(this,object:OnBackPressedCallback(true){
+            override fun handleOnBackPressed(){goBack()}
+        })
+        clear("Verificando archivos guardados…")
     }
-
-    override fun onResume() {
+    private fun styleButton(button:Button){button.isAllCaps=false;button.setTextColor(INK);button.setBackgroundColor(Color.TRANSPARENT)}
+    private fun dp(n:Int)=(n*resources.displayMetrics.density).toInt()
+    private fun rounded(color:Int)=GradientDrawable().apply{setColor(color);cornerRadius=dp(12).toFloat()}
+    private fun valid(ticket:Long)=active&&generation==ticket&&!isFinishing&&!isDestroyed
+    override fun onResume(){
         super.onResume()
-        if(!::root.isInitialized||isFinishing)return
-        active=true;generation++
-        val ticket=generation
-        clearSurface("Verificando biblioteca…")
-        worker.execute {
+        if(!::grid.isInitialized||isFinishing)return
+        active=true;val ticket=++generation
+        clear("Verificando archivos guardados…")
+        worker.execute{
             val opened=NativeOfflineLibrary.open(applicationContext)
-            val valid=opened?.current()==true
-            main.post {
-                if(!isCurrent(ticket)){opened?.close();return@post}
-                if(!valid||opened==null){opened?.close();deny();return@post}
+            val allowed=opened?.current()==true
+            main.post{
+                if(!valid(ticket)){opened?.close();return@post}
+                if(!allowed||opened==null){opened?.close();if(connected()){clear("");finish()}else deny();return@post}
                 library=opened
-                loadSelectedPage(offset)
-                main.postDelayed(accessPoll,500)
+                openPage()
+                main.postDelayed(poll,500)
             }
         }
     }
-
-    private fun isCurrent(ticket:Long)=active&&ticket==generation&&!isFinishing&&!isDestroyed
-    private val accessPoll=object:Runnable{
-        override fun run() {
-            val session=library?:return
+    private fun connected()=runCatching{NativeOfflineNetwork(applicationContext).connectionIdentity()!=null}.getOrDefault(false)
+    private val poll=object:Runnable{
+        override fun run(){
             if(!active)return
-            if(!accessCheckPending){
-                accessCheckPending=true
-                val ticket=generation
-                worker.execute {
-                    val allowed=session.current()
-                    main.post {
-                        if(!isCurrent(ticket))return@post
-                        accessCheckPending=false
-                        if(!allowed)deny()
+            val session=library?:return
+            if(!checking){
+                checking=true;val ticket=generation
+                worker.execute{
+                    val online=connected();val allowed=!online&&session.current()
+                    main.post{
+                        if(!valid(ticket))return@post
+                        checking=false
+                        if(online){clear("");finish()}
+                        else if(!allowed)deny()
                     }
                 }
             }
             main.postDelayed(this,500)
         }
     }
-
-    private fun deny(){
-        library?.close();library=null;generation++
-        main.removeCallbacks(accessPoll);accessCheckPending=false
-        clearSurface("Biblioteca no disponible. Vuelve a abrirla cuando tengas autorización local.")
-    }
-
-    private fun clearSurface(message:String){
-        content.removeAllViews()
+    private fun clear(message:String){
+        screen++;loading=false;more=false;offset=0;rows.clear();pending.clear();misses.clear();cache.evictAll();covers.evictAll();coverPending.clear();coverMisses.clear()
+        previewing=false;preview.setImageDrawable(null);preview.visibility=View.GONE;tabs.visibility=View.VISIBLE
+        grid.visibility=View.VISIBLE;adapter.notifyDataSetChanged()
         status.text=message
-        previous.isEnabled=false;next.isEnabled=false
-        photosTab.isEnabled=false;videosTab.isEnabled=false;foldersTab.isEnabled=false
-        back.text="Cerrar";back.setOnClickListener{finish()}
-        loading=false
+        for(i in 0 until tabs.childCount)tabs.getChildAt(i).isEnabled=library!=null
     }
-
-    private fun enableTabs(){
-        photosTab.isEnabled=mode!=Mode.PHOTOS
-        videosTab.isEnabled=mode!=Mode.VIDEOS
-        foldersTab.isEnabled=mode!=Mode.FOLDERS
+    private fun deny(){
+        library?.close();library=null;generation++;checking=false;main.removeCallbacks(poll)
+        clear("Biblioteca no disponible. Conecta Internet para verificar tu sesión.")
     }
-
-    private fun switchMode(selected:Mode){
-        if(!active||loading||library==null||mode==selected)return
-        mode=selected;offset=0;folderKey=null;unplacedOnly=false
-        loadSelectedPage(0)
+    private fun select(m:Mode){
+        if(library==null)return
+        if(mode==m&&!previewing&&folderKey==null&&!unplacedOnly)return
+        mode=m;folderKey=null;folderParent=null;folderName="HAVANA NICE";unplacedOnly=false
+        openPage()
     }
-
-    private fun loadSelectedPage(start:Int){
-        when(mode){
-            Mode.PHOTOS->loadPage(start)
-            Mode.VIDEOS->loadVideoPage(start)
-            Mode.FOLDERS->loadFolderPage(start)
-        }
+    private fun enter(key:String?,name:String,unplaced:Boolean=false){
+        folderKey=key;folderName=name;unplacedOnly=unplaced
+        if(key==null)folderParent=null
+        openPage()
     }
-
-    private fun enterFolder(key:String?,unplaced:Boolean=false){
-        if(!active||loading||library==null)return
-        folderKey=key;unplacedOnly=unplaced
-        loadFolderPage(0)
+    private fun openPage(){
+        clear("Sin conexión")
+        title.text=if(mode==Mode.FOLDERS)folderName else if(mode==Mode.PHOTOS)"Fotos" else "Videos"
+        more=true
+        loadNext()
     }
-
-    private fun loadFolderPage(start:Int){
+    private fun loadNext(){
         val session=library?:return
-        if(!active||loading)return
-        val ticket=generation
-        val key=folderKey
-        val unplaced=unplacedOnly
-        clearSurface("Verificando carpetas locales…");loading=true
-        worker.execute {
-            val page=session.folderViewPage(key,unplaced,start,PAGE_SIZE)
-            val bitmaps=page?.rows.orEmpty().filterIsInstance<NativeOfflineLibrary.FolderItem.Photo>()
-                .associate{it.id to decode(session.read(it.id)?.second,256)}
-            val valid=session.current()
-            main.post {
-                if(!isCurrent(ticket)||library!==session||!valid){
-                    bitmaps.values.forEach{it?.recycle()}
-                    if(isCurrent(ticket)&&library===session)deny()
+        if(!active||loading||!more||previewing)return
+        loading=true
+        val ticket=generation;val pageScreen=screen;val start=offset
+        val selected=mode;val key=folderKey;val orphan=unplacedOnly
+        worker.execute{
+            val page=runCatching{
+                when(selected){
+                    Mode.PHOTOS->{
+                        val ids=session.page(start,PAGE_SIZE)?:return@runCatching null
+                        Page(ids.map{Tile.Photo(it)},start+ids.size,session.page(start+ids.size,1)?.isNotEmpty()==true)
+                    }
+                    Mode.VIDEOS->session.videoPage(start,PAGE_SIZE)?.let{p->
+                        Page(p.rows.map{Tile.Video(it,true)},start+p.rows.size,p.more)
+                    }
+                    Mode.FOLDERS->session.folderViewPage(key,orphan,start,PAGE_SIZE)?.let{p->
+                        val items=ArrayList<Tile>()
+                        if(key==null&&!orphan&&start==0&&p.hasUnplaced)items.add(Tile.Unplaced)
+                        p.rows.forEach{when(it){
+                            is NativeOfflineLibrary.FolderItem.Child->items.add(Tile.Folder(it.folder))
+                            is NativeOfflineLibrary.FolderItem.Photo->items.add(Tile.Photo(it.id))
+                            is NativeOfflineLibrary.FolderItem.Video->items.add(Tile.Video(it.media,it.registered))
+                        }}
+                        Page(items,start+p.rows.size,p.more,p.folder)
+                    }
+                }
+            }.getOrNull()
+            val allowed=session.current()
+            main.post{
+                if(!valid(ticket)||pageScreen!=screen||library!==session)return@post
+                loading=false
+                if(!allowed){if(connected()){clear("");finish()}else deny();return@post}
+                if(page==null){
+                    more=false
+                    // A legacy snapshot may have no attested folder tree.
+                    if(selected==Mode.FOLDERS){mode=Mode.PHOTOS;folderKey=null;unplacedOnly=false;openPage()}
+                    else status.text="Archivos no disponibles"
                     return@post
                 }
-                loading=false
-                if(page==null){
-                    if(key!=null||unplaced){enterFolder(null);return@post}
-                    status.text="No hay una jerarquía local verificada. Fotos y videos siguen disponibles."
-                    enableTabs();return@post
-                }
-                offset=start
-                status.text=if(unplaced)"Archivos sin carpeta disponible"
-                    else page.folder?.name?:"Carpetas"
-                val scroll=ScrollView(this)
-                val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-                fun addButton(label:String,description:String,action:()->Unit){
-                    list.addView(Button(this).apply{
-                        text=label;contentDescription=description;setOnClickListener{action()}
-                    },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT))
-                }
-                if(key==null&&!unplaced&&start==0&&page.hasUnplaced)
-                    addButton("Archivos sin carpeta disponible","Abrir archivos sin carpeta"){enterFolder(null,true)}
-                for(item in page.rows)when(item){
-                    is NativeOfflineLibrary.FolderItem.Child->addButton(item.folder.name,"Abrir carpeta: "+item.folder.name){
-                        enterFolder(item.folder.key)
-                    }
-                    is NativeOfflineLibrary.FolderItem.Photo->{
-                        val box=LinearLayout(this).apply{
-                            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
-                            contentDescription="Abrir fotografía de carpeta"
-                            setOnClickListener{loadPreview(item.id)}
-                        }
-                        box.addView(ImageView(this).apply{
-                            scaleType=ImageView.ScaleType.CENTER_CROP
-                            setBackgroundColor(Color.rgb(229,235,239))
-                            bitmaps[item.id]?.let{setImageBitmap(it)}
-                        },LinearLayout.LayoutParams(dp(80),dp(80)))
-                        box.addView(TextView(this).apply{
-                            text=if(bitmaps[item.id]!=null)"Fotografía local" else "Sin miniatura local"
-                            setPadding(dp(12),0,dp(4),0)
-                        })
-                        list.addView(box)
-                    }
-                    is NativeOfflineLibrary.FolderItem.Video->{
-                        if(item.registered)addButton(item.media.displayName,"Abrir video local: "+item.media.displayName){
-                            openLocalVideo(session,item.media.storageId())
-                        } else list.addView(TextView(this).apply{
-                            text=item.media.displayName+" · Sin copia local";setPadding(dp(8),dp(12),dp(8),dp(12))
-                        })
-                    }
-                }
-                if(page.rows.isEmpty())list.addView(TextView(this).apply{text="No hay archivos en esta carpeta."})
-                scroll.addView(list)
-                content.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-                previous.isEnabled=offset>0;next.isEnabled=page.more
-                if(key!=null||unplaced){
-                    back.text="Subir";back.setOnClickListener{enterFolder(page.folder?.parentKey)}
-                }
-                enableTabs()
+                if(page.folder!=null){folderParent=page.folder.parentKey;folderName=page.folder.name;title.text=folderName}
+                rows.addAll(page.rows);offset=page.nextOffset;more=page.more
+                status.text=if(rows.isEmpty())"Sin archivos disponibles sin conexión" else "Sin conexión"
+                adapter.notifyDataSetChanged()
             }
         }
     }
-
-    private fun loadVideoPage(start:Int){
+    private fun activate(tile:Tile?){
+        if(library==null||previewing)return
+        when(tile){
+            is Tile.Folder->enter(tile.data.key,tile.data.name)
+            is Tile.Photo->showPhoto(tile.id)
+            is Tile.Video->if(tile.registered)openVideo(tile.media.storageId())else
+                Toast.makeText(this,"Video sin copia local",Toast.LENGTH_SHORT).show()
+            Tile.Unplaced->enter(null,"Archivos sin carpeta",true)
+            null->Unit
+        }
+    }
+    private fun goBack(){
+        if(previewing){previewSerial++;previewing=false;preview.setImageDrawable(null);preview.visibility=View.GONE;grid.visibility=View.VISIBLE;tabs.visibility=View.VISIBLE;status.text="Sin conexión";return}
+        if(mode==Mode.FOLDERS&&(folderKey!=null||unplacedOnly)){
+            enter(if(unplacedOnly)null else folderParent,"HAVANA NICE");return
+        }
+        if(mode!=Mode.FOLDERS){select(Mode.FOLDERS);return}
+        finish()
+    }
+    private inner class Tiles:BaseAdapter(){
+        override fun getCount()=rows.size
+        override fun getItem(position:Int)=rows[position]
+        override fun getItemId(position:Int)=position.toLong()
+        override fun getView(position:Int,convertView:View?,parent:ViewGroup):View{
+            val box=(convertView as? LinearLayout)?:LinearLayout(this@NativeOfflineLibraryActivity).apply{
+                orientation=LinearLayout.VERTICAL
+                addView(ImageView(context).apply{scaleType=ImageView.ScaleType.CENTER_CROP;clipToOutline=true},
+                    LinearLayout.LayoutParams(-1,dp(96)))
+                addView(TextView(context).apply{textSize=13f;setTextColor(INK);maxLines=2;ellipsize=android.text.TextUtils.TruncateAt.END},
+                    LinearLayout.LayoutParams(-1,dp(36)))
+            }
+            val icon=box.getChildAt(0) as ImageView;val label=box.getChildAt(1) as TextView
+            val tile=getItem(position)
+            icon.setImageDrawable(null);icon.background=rounded(TILE);icon.tag=null
+            val width=((grid.width-grid.paddingLeft-grid.paddingRight-dp(12))/3).coerceAtLeast(dp(64))
+            icon.layoutParams.height=width
+            label.text="";label.visibility=View.VISIBLE
+            box.contentDescription=null; box.setOnClickListener{activate(tile)}
+            when(tile){
+                is Tile.Photo->{
+                    label.visibility=View.GONE
+                    box.contentDescription=if(mode==Mode.FOLDERS)"Abrir fotografía de carpeta" else "Abrir fotografía "+(position+1)
+                    icon.tag=tile.id
+                    val bitmap=cache.get(tile.id)
+                    if(bitmap!=null)icon.setImageBitmap(bitmap)else requestThumb(tile.id)
+                }
+                is Tile.Folder->{
+                    label.text=tile.data.name;box.contentDescription="Abrir carpeta: "+tile.data.name
+                    icon.tag=tile.data.key
+                    val cover=covers.get(tile.data.key)
+                    if(cover!=null)icon.setImageBitmap(cover)else{
+                        icon.setImageResource(android.R.drawable.ic_menu_agenda)
+                        requestCover(tile.data.key)
+                    }
+                }
+                is Tile.Video->{label.text=tile.media.displayName+if(tile.registered)"" else " · Sin copia local";box.contentDescription="Abrir video local: "+tile.media.displayName;icon.setImageResource(android.R.drawable.ic_media_play)}
+                Tile.Unplaced->{label.text="Archivos sin carpeta";box.contentDescription="Abrir archivos sin carpeta";icon.setImageResource(android.R.drawable.ic_menu_agenda)}
+            }
+            return box
+        }
+    }
+    private fun requestThumb(id:NativePhotoIdentity){
         val session=library?:return
-        if(!active||loading)return
-        val ticket=generation
-        clearSurface("Buscando copias de video registradas…");loading=true
-        worker.execute {
-            val page=session.videoPage(start,PAGE_SIZE)
-            main.post {
-                if(!isCurrent(ticket)||library!==session)return@post
-                if(page==null){deny();return@post}
-                loading=false
-                // A receipt can expire while paging. Do not strand the user
-                // on an empty later page.
-                if(start>0&&page.rows.isEmpty()){loadVideoPage(0);return@post}
-                offset=start
-                content.removeAllViews()
-                status.text=if(page.rows.isEmpty())"No hay copias de video registradas en este catálogo."
-                    else "Videos con copia registrada · se verifica al abrir"
-                val scroll=ScrollView(this)
-                val list=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL}
-                for(media in page.rows){
-                    list.addView(Button(this).apply {
-                        text=media.displayName
-                        contentDescription="Abrir video local: "+media.displayName
-                        setOnClickListener{openLocalVideo(session,media.storageId())}
-                    },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT))
-                }
-                scroll.addView(list)
-                content.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-                previous.isEnabled=offset>0;next.isEnabled=page.more
-                enableTabs()
-            }
-        }
-    }
-
-    private fun openLocalVideo(session:NativeOfflineLibrary,id:String){
-        if(!active||loading||library!==session)return
-        val ticket=generation
-        clearSurface("Verificando el archivo de video…");loading=true
-        worker.execute {
-            val token=NativeOriginalPlayback.authorizeOfflineVideo(applicationContext,session,id)
-            val valid=session.current()
-            main.post {
-                if(!isCurrent(ticket)||library!==session){
-                    token?.let(NativeOriginalPlayback::discard);return@post
-                }
-                if(!valid){token?.let(NativeOriginalPlayback::discard);deny();return@post}
-                loading=false
-                if(token==null){
-                    status.text="La copia de video no está disponible o no se pudo verificar."
-                    back.text="Volver";back.setOnClickListener{loadSelectedPage(offset)}
-                    enableTabs();return@post
-                }
-                val launched=runCatching {
-                    startActivity(Intent(this,NativeVideoActivity::class.java)
-                        .putExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token))
-                }.isSuccess
-                if(!launched){
-                    NativeOriginalPlayback.discard(token)
-                    status.text="No se pudo abrir el reproductor local."
-                    back.text="Volver";back.setOnClickListener{loadSelectedPage(offset)}
-                    enableTabs()
+        if(id in misses||pending.size>=24||!pending.add(id))return
+        val ticket=generation;val viewScreen=screen
+        worker.execute{
+            val bmp=decode(session.read(id)?.second,256)
+            val allowed=session.current()
+            main.post{
+                if(!valid(ticket)||viewScreen!=screen||library!==session||!allowed){bmp?.recycle();return@post}
+                // Missing thumbnails are remembered until this screen changes.
+                pending.remove(id)
+                if(bmp!=null)cache.put(id,bmp) else misses.add(id)
+                for(i in 0 until grid.childCount){
+                    val cell=grid.getChildAt(i) as? LinearLayout?:continue
+                    val img=cell.getChildAt(0) as? ImageView?:continue
+                    val visibleId=img.tag as? NativePhotoIdentity?:continue
+                    if(visibleId==id&&bmp!=null)img.setImageBitmap(bmp)
+                    else if(img.drawable==null)requestThumb(visibleId)
                 }
             }
         }
     }
-
-    private fun loadPage(start:Int){
+    private fun requestCover(key:String){
         val session=library?:return
-        if(!active||loading)return
-        val ticket=generation
-        clearSurface("Verificando copias locales…");loading=true
-        worker.execute {
-            val page=runCatching {
-                val ids=session.page(start,PAGE_SIZE)?:return@runCatching null
-                val cells=ids.map{ id -> Cell(id,decode(session.read(id)?.second,256)) }
-                val more=session.page(start+ids.size,1)?.isNotEmpty()==true
-                if(!session.current()){cells.forEach{it.bitmap?.recycle()};null}
-                else Page(cells,more)
+        if(key in coverMisses||coverPending.size>=12||!coverPending.add(key))return
+        val ticket=generation;val viewScreen=screen
+        worker.execute{
+            val images=session.folderCoverIds(key).mapNotNull{decode(session.read(it)?.second,128)}
+            val bitmap=if(images.isEmpty())null else runCatching{
+                Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888).also{result->
+                    val canvas=android.graphics.Canvas(result);canvas.drawColor(TILE)
+                    val paint=android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG)
+                    images.forEachIndexed{index,image->
+                        val size=if(images.size==1)256 else 127
+                        val left=(index%2)*129;val top=(index/2)*129
+                        val side=minOf(image.width,image.height)
+                        val sx=(image.width-side)/2;val sy=(image.height-side)/2
+                        canvas.drawBitmap(image,android.graphics.Rect(sx,sy,sx+side,sy+side),
+                            android.graphics.Rect(left,top,left+size,top+size),paint)
+                    }
+                }
             }.getOrNull()
-            main.post {
-                if(!isCurrent(ticket)||library!==session){
-                    page?.cells?.forEach{it.bitmap?.recycle()};return@post
+            images.forEach{it.recycle()}
+            val allowed=session.current()
+            main.post{
+                if(!valid(ticket)||viewScreen!=screen||library!==session||!allowed){bitmap?.recycle();return@post}
+                coverPending.remove(key)
+                if(bitmap!=null)covers.put(key,bitmap)else coverMisses.add(key)
+                for(i in 0 until grid.childCount){
+                    val cell=grid.getChildAt(i) as? LinearLayout?:continue
+                    val img=cell.getChildAt(0) as? ImageView?:continue
+                    val visibleKey=img.tag as? String?:continue
+                    if(visibleKey==key&&bitmap!=null)img.setImageBitmap(bitmap)
+                    else if(covers.get(visibleKey)==null)requestCover(visibleKey)
                 }
-                if(page==null){deny();return@post}
-                offset=start;loading=false;showPage(page)
             }
         }
     }
-
-    private fun showPage(page:Page){
-        content.removeAllViews()
-        status.text=if(page.cells.isEmpty())"No hay fotografías en este catálogo."
-            else "Fotos del catálogo: ${offset+1}–${offset+page.cells.size}"
-        val scroll=ScrollView(this)
-        val grid=GridLayout(this).apply {columnCount=3;rowCount=(page.cells.size+2)/3}
-        val cellWidth=((resources.displayMetrics.widthPixels-dp(24))/3).coerceAtLeast(dp(64))
-        page.cells.forEachIndexed{index,cell->
-            val box=LinearLayout(this).apply{
-                orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER
-                setPadding(dp(2),dp(2),dp(2),dp(2))
-                contentDescription="Abrir fotografía ${offset+index+1}"
-                setOnClickListener{loadPreview(cell.id)}
-            }
-            val photo=ImageView(this).apply {
-                scaleType=ImageView.ScaleType.CENTER_CROP
-                setBackgroundColor(Color.rgb(229,235,239))
-                if(cell.bitmap!=null)setImageBitmap(cell.bitmap)
-            }
-            box.addView(photo,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,cellWidth-dp(4)))
-            if(cell.bitmap==null)box.addView(TextView(this).apply{text="Sin miniatura";gravity=Gravity.CENTER})
-            grid.addView(box,GridLayout.LayoutParams().apply{width=cellWidth;height=ViewGroup.LayoutParams.WRAP_CONTENT})
-        }
-        scroll.addView(grid)
-        content.addView(scroll,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-        previous.isEnabled=offset>0;next.isEnabled=page.more
-        enableTabs()
-    }
-
-    private fun loadPreview(id:NativePhotoIdentity){
+    private fun showPhoto(id:NativePhotoIdentity){
         val session=library?:return
-        if(!active||loading)return
-        val ticket=generation
-        clearSurface("Abriendo copia local…");loading=true
-        worker.execute {
-            val high=decode(session.read(id.copy(kind="preview"))?.second,1600)
-            val image=high?:decode(session.read(id)?.second,256)
-            val result=if(session.current())Preview(image,high!=null) else {image?.recycle();null}
-            main.post {
-                if(!isCurrent(ticket)||library!==session){result?.bitmap?.recycle();return@post}
-                if(result==null){deny();return@post}
-                content.removeAllViews()
-                status.text=when{
-                    result.bitmap==null->"Esta fotografía no tiene una copia local disponible."
-                    result.isPreview->"Vista guardada · resolución según la copia"
-                    else->"Miniatura local · fotografía completa no disponible"
-                }
-                if(result.bitmap!=null)content.addView(ImageView(this).apply{
-                    scaleType=ImageView.ScaleType.FIT_CENTER;setImageBitmap(result.bitmap)
-                    contentDescription="Fotografía local"
-                },LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.MATCH_PARENT))
-                loading=false
-                back.text="Volver";back.setOnClickListener{loadSelectedPage(offset)}
-                enableTabs()
+        val ticket=generation;val viewScreen=screen
+        val serial=++previewSerial
+        previewing=true;grid.visibility=View.GONE;preview.visibility=View.VISIBLE;tabs.visibility=View.GONE
+        status.text="Abriendo copia local…"
+        worker.execute{
+            val full=decode(session.read(id.copy(kind="preview"))?.second,1600)
+            val image=full?:decode(session.read(id)?.second,256)
+            val allowed=session.current()
+            main.post{
+                if(!valid(ticket)||viewScreen!=screen||serial!=previewSerial||!previewing||library!==session||!allowed){image?.recycle();return@post}
+                preview.setImageBitmap(image)
+                status.text=if(image==null)"Fotografía sin copia local" else if(full==null)"Miniatura local" else "Sin conexión"
             }
         }
     }
-
+    private fun openVideo(id:String){
+        val session=library?:return
+        val ticket=generation;val viewScreen=screen
+        worker.execute{
+            val token=NativeOriginalPlayback.authorizeOfflineVideo(applicationContext,session,id)
+            val allowed=session.current()
+            main.post{
+                if(!valid(ticket)||viewScreen!=screen||library!==session||!allowed){token?.let(NativeOriginalPlayback::discard);return@post}
+                if(token==null){Toast.makeText(this,"Video sin copia local verificada",Toast.LENGTH_SHORT).show();return@post}
+                if(runCatching{startActivity(Intent(this,NativeVideoActivity::class.java).putExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token))}.isFailure)
+                    NativeOriginalPlayback.discard(token)
+            }
+        }
+    }
     override fun onPause(){
-        active=false;generation++;main.removeCallbacksAndMessages(null)
-        accessCheckPending=false
+        active=false;generation++;main.removeCallbacksAndMessages(null);checking=false
         library?.close();library=null
-        if(::content.isInitialized)clearSurface("Biblioteca pausada")
+        if(::grid.isInitialized)clear("")
         super.onPause()
     }
-
-    override fun onDestroy(){
-        worker.shutdownNow();super.onDestroy()
-    }
-
-    private fun dp(value:Int)=(value*resources.displayMetrics.density).toInt()
-    companion object {
-        private const val PAGE_SIZE=12
-        /** Decode bounded dimensions rather than allocate original-resolution
-         * bitmaps for each tile. Null/corrupt/oversize remains a local miss. */
-        private fun decode(bytes:ByteArray?,maxSide:Int):Bitmap?=runCatching {
+    override fun onDestroy(){worker.shutdownNow();super.onDestroy()}
+    companion object{
+        private const val PAGE_SIZE=48
+        private val INK=Color.rgb(32,36,34)
+        private val MUTED=Color.rgb(105,110,107)
+        private val TILE=Color.rgb(239,241,239)
+        private fun decode(bytes:ByteArray?,maxSide:Int):Bitmap?=runCatching{
             if(bytes==null||bytes.isEmpty())return null
             val bounds=BitmapFactory.Options().apply{inJustDecodeBounds=true}
             BitmapFactory.decodeByteArray(bytes,0,bytes.size,bounds)
