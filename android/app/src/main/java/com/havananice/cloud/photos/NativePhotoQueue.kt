@@ -66,7 +66,12 @@ internal object NativePhotoQueue {
             // Planning iterates every row. Only cheap cancellation per row;
             // catalog digest and grant checked before and after the scan.
             fun scanning()=cancellation.running() && current()
-            val plan=NativePhotoPlanner.plan(store,catalog,::scanning)
+            val retryNow=System.currentTimeMillis()
+            val retry=if(wifiOnly)null else NativePhotoQualityRetry.read(app,retryNow)
+            val plan=NativePhotoPlanner.plan(store,catalog,qualityAllowed=
+                if(retry==null||retry.providerHeld(retryNow))null else {row,id,upgrade->
+                    retry.allows(NativePhotoQualityRetry.key(row,id,upgrade),retryNow)
+                },current=::scanning)
             if(!authorized())return Result("paused",empty,"authorization")
             val settings=checkNotNull(NativeOfflinePreferences.read(app))
             store.beginPhotoAdmissionBatch()
@@ -92,6 +97,8 @@ internal object NativePhotoQueue {
                 try {
                     for((identity,upgrade) in plan.upgrades){
                         if(!authorized())return "authorization"
+                        val row=checkNotNull(plan.rows[identity.mediaKey])
+                        val retryKey=NativePhotoQualityRetry.key(row,identity,upgrade)
                         val outcome=transfer.copy(plan,catalog,identity,wifiOnly,cancellation,auth,::authorized,qualityUpgrade=true)
                         progress=progress.copy(qualityAttempted=progress.qualityAttempted+1)
                         when(outcome){
@@ -99,16 +106,25 @@ internal object NativePhotoQueue {
                                 progress=progress.copy(qualityConfirmed=progress.qualityConfirmed+1,
                                     overview=progress.overview?.replacePreview(upgrade.from.bytes,upgrade.to.bytes))
                             }
-                            NativePhotoTransfer.Outcome.LIMITED,NativePhotoTransfer.Outcome.UNAUTHORIZED,
-                            NativePhotoTransfer.Outcome.PAUSED->return outcome.name.lowercase()
+                            NativePhotoTransfer.Outcome.LIMITED->{
+                                if(authorized())NativePhotoQualityRetry.defer(app,retryKey,NativePhotoQualityRetry.TEMPORARY_MS,providerHold=true)
+                                return outcome.name.lowercase()
+                            }
+                            NativePhotoTransfer.Outcome.UNAUTHORIZED,NativePhotoTransfer.Outcome.PAUSED->return outcome.name.lowercase()
                             NativePhotoTransfer.Outcome.CAPACITY->break
                             NativePhotoTransfer.Outcome.FAILED->{
                                 // A write acknowledgement may be uncertain.
                                 // Never publish a guessed physical byte total.
                                 progress=progress.copy(overview=null)
+                                if(authorized())NativePhotoQualityRetry.defer(app,retryKey,NativePhotoQualityRetry.TEMPORARY_MS)
                                 break
                             }
-                            else->Unit // Missing/unattested display: keep the small view.
+                            NativePhotoTransfer.Outcome.MISSING,NativePhotoTransfer.Outcome.UNVERIFIED_SOURCE->{
+                                // Skip this descriptor before selecting the next
+                                // run's tranche. Other candidates remain eligible.
+                                if(!authorized()||!NativePhotoQualityRetry.defer(app,retryKey,NativePhotoQualityRetry.MISSING_MS))break
+                            }
+                            else->Unit
                         }
                         runCatching{emit(progress)}
                     }
@@ -164,7 +180,7 @@ internal object NativePhotoQueue {
                 // Completion is an independent physical plan, not the counter.
                 if(!authorized()){state="paused";reason="authorization"}
                 else if(plan.photos>0&&progress.confirmed==progress.total){
-                    val finalPlan=NativePhotoPlanner.plan(store,catalog,::scanning)
+                    val finalPlan=NativePhotoPlanner.plan(store,catalog,qualityAllowed=null,current=::scanning)
                     if(authorized()&&finalPlan.photos==plan.photos&&finalPlan.pending.isEmpty()&&
                         NativeOfflinePreferences.markPhotoComplete(app,::authorized)){
                         progress=progress.copy(overview=Overview(finalPlan.photos,finalPlan.thumbnailsReady,

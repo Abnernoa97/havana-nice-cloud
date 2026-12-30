@@ -19,7 +19,8 @@ internal object NativePhotoPendingPlan {
     }
 
     fun select(rows:List<Row>, verified:Map<NativePhotoIdentity,Long>,
-               previewDigests:Map<NativePhotoIdentity,String> = emptyMap()):Plan {
+               previewDigests:Map<NativePhotoIdentity,String> = emptyMap(),
+               qualityAllowed:((Row,NativePhotoIdentity,NativePhotoSourcePolicy.PreviewUpgrade)->Boolean)? = {_,_,_->true}):Plan {
         require(rows.size <= MAX_CATALOG_ITEMS)
         val keys=HashSet<String>()
         val photos=ArrayList<Row>()
@@ -84,7 +85,7 @@ internal object NativePhotoPendingPlan {
         // Optional work is not a missing copy. Select only physically verified
         // small previews with a distinct authenticated display descriptor.
         val upgrades=LinkedHashMap<NativePhotoIdentity,NativePhotoSourcePolicy.PreviewUpgrade>()
-        for(row in photos) {
+        if(qualityAllowed!=null)for(row in photos) {
             if(upgrades.size>=MAX_QUALITY_UPGRADES)break
             val small=row.source.thumbnail?:continue
             if(row.source.display==null)continue
@@ -92,7 +93,8 @@ internal object NativePhotoPendingPlan {
             if(previewDigests[identity]!=small.sha256||verified[identity]!=small.size||
                 small.sha256==null||small.size==null)continue
             val upgrade=NativePhotoSourcePolicy.previewUpgrade(row,identity)?:continue
-            if(upgrade.from.sha==previewDigests[identity]&&upgrade.from.bytes==verified[identity])
+            if(upgrade.from.sha==previewDigests[identity]&&upgrade.from.bytes==verified[identity]&&
+                qualityAllowed(row,identity,upgrade))
                 upgrades[identity]=upgrade
         }
         return Plan(photos.size,thumbs,previews,bytes,pending,photos.associateBy { it.key },upgrades=upgrades)

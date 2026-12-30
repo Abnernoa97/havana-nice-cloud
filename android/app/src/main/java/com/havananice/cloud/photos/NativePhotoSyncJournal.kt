@@ -49,5 +49,8 @@ internal object NativePhotoSyncJournal {
         val finalState = if (catalog == null || catalog.etag != prior.etag || catalog.sha != prior.sha) "superseded" else state
         return commit(context, prior.copy(state = finalState))
     }
-    fun clear(context: Context) { check(prefs(context).edit().remove("run").commit()) }
+    fun clear(context: Context) {
+        check(prefs(context).edit().remove("run").commit())
+        NativePhotoQualityRetry.clear(context)
+    }
 }

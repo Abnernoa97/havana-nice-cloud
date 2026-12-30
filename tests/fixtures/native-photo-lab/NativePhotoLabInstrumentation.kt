@@ -307,9 +307,26 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(missing.getString("state")=="complete"&&missing.getInt("qualityAttempted")==1&&missing.getInt("qualityConfirmed")==0)
             check(savedSha()==oldSha&&store.photoUsage().used==before)
             check(NativePhotoLabNetwork.calls.drop(offset)==listOf("auth","drime:1/display"))
+            val qualityPlan=NativePhotoPlanner.plan(store,catalog){true}
+            val qualityKey=NativePhotoQualityRetry.key(qualityPlan.rows.getValue(preview.mediaKey),preview,qualityPlan.upgrades.getValue(preview))
+            check(!checkNotNull(NativePhotoQualityRetry.read(app)).allows(qualityKey,System.currentTimeMillis()))
+            offset=NativePhotoLabNetwork.calls.size
+            check(run().getInt("qualityAttempted")==0)
+            check(NativePhotoLabNetwork.calls.drop(offset)==listOf("auth"))
+            // Simulate time beyond defer in the read policy without changing the
+            // system clock. Clear only the synthetic lab retry record for the
+            // next independent 429 scenario.
+            val later=System.currentTimeMillis()+NativePhotoQualityRetry.MISSING_MS+1
+            check(checkNotNull(NativePhotoQualityRetry.read(app,later)).allows(qualityKey,later))
+            NativePhotoQualityRetry.clear(app)
             NativePhotoLabNetwork.displayStatus=429
             val limitedQuality=run()
             check(limitedQuality.getString("state")=="paused"&&limitedQuality.getString("reason")=="limited"&&savedSha()==oldSha)
+            offset=NativePhotoLabNetwork.calls.size
+            check(run().getInt("qualityAttempted")==0)
+            check(NativePhotoLabNetwork.calls.drop(offset)==listOf("auth"))
+            check(!checkNotNull(NativePhotoQualityRetry.read(app)).allows("d".repeat(64),System.currentTimeMillis()))
+            NativePhotoQualityRetry.clear(app)
             NativePhotoLabNetwork.displayStatus=200
             offset=NativePhotoLabNetwork.calls.size
             val upgraded=run()
@@ -321,6 +338,9 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             offset=NativePhotoLabNetwork.calls.size
             check(run().getInt("qualityAttempted")==0)
             check(NativePhotoLabNetwork.calls.drop(offset)==listOf("auth"))
+            // Leave only a synthetic cooldown entry to verify persistence after
+            // the runner's force-stop; it does not represent a saved body.
+            check(NativePhotoQualityRetry.defer(app,"d".repeat(64),NativePhotoQualityRetry.MISSING_MS))
         } finally {
             NativePhotoQueueController.cancelAndAwait()
             NativePhotoLabNetwork.enabled=false
@@ -340,8 +360,10 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(checkNotNull(store.openVerified(official.copy(kind="preview"))).use{NativePhotoFiles.sha256(it.readBytes())}==display.sha256)
         check(NativeOfflinePreferences.read(app)?.lastSyncedAt!=null)
         check(NativePhotoSyncJournal.read(app)?.state=="complete")
+        check(!checkNotNull(NativePhotoQualityRetry.read(app)).allows("d".repeat(64),System.currentTimeMillis()))
         NativeOfflineAccess.revoke(app)
         NativePhotoSyncJournal.clear(app)
+        check(checkNotNull(NativePhotoQualityRetry.read(app)).until.isEmpty())
         NativeOfflinePreferences.onClear(app,true)
         check(store.clearPilot()&&count(store)==0&&store.photoUsage().used==0L)
     }

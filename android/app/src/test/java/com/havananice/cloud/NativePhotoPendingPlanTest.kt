@@ -80,11 +80,41 @@ class NativePhotoPendingPlanTest {
         assertEquals(280L,plan.storedBytes)
         assertEquals(14,plan.pending.size)
         assertEquals(previews.drop(2).take(8),plan.upgrades.keys.toList())
+        val deferred=plan.upgrades.entries.associate{(id,upgrade)->
+            NativePhotoQualityRetry.key(rows.single{it.key==id.mediaKey},id,upgrade) to 1000L
+        }
+        val snapshot=NativePhotoQualityRetry.Snapshot(deferred)
+        val next=NativePhotoPendingPlan.select(rows,verified,digests){r,id,upgrade->
+            snapshot.allows(NativePhotoQualityRetry.key(r,id,upgrade),500L)
+        }
+        assertEquals(previews.drop(10),next.upgrades.keys.toList())
+        assertEquals(plan.pending,next.pending)
+        assertEquals(plan.storedBytes,next.storedBytes)
         check(plan.upgrades.keys.none{it in plan.pending})
         assertEquals(0,NativePhotoPendingPlan.select(rows,verified).upgrades.size)
         val overview=NativePhotoQueue.Overview(14,0,14,280L)
         assertEquals(overview.copy(storedBytes=460L),overview.replacePreview(20L,200L))
         assertEquals(null,overview.replacePreview(300L,200L))
+    }
+    @Test fun qualityCooldownIsDescriptorScopedExpiresAndNeverMarksCopiesReady() {
+        val id=id("drime:1","preview","drime:primary")
+        val row=row("drime:1","drime:primary").copy(source=NativePhotoSourcePolicy.Metadata(
+            remoteId="1",remoteHash="original",display=NativePhotoSourcePolicy.Derivative("3","screen",200,"b".repeat(64),800,600)))
+        val upgrade=NativePhotoSourcePolicy.PreviewUpgrade(NativePhotoSourcePolicy.Expected(20,"a".repeat(64)),
+            NativePhotoSourcePolicy.Expected(200,"b".repeat(64)))
+        val key=NativePhotoQualityRetry.key(row,id,upgrade)
+        val revised=NativePhotoQualityRetry.key(row.copy(source=row.source.copy(
+            display=checkNotNull(row.source.display).copy(remoteId="4"))),id,upgrade)
+        val changed=NativePhotoQualityRetry.key(row,id,upgrade.copy(to=upgrade.to.copy(sha="c".repeat(64))))
+        val now=10_000L
+        val snapshot=NativePhotoQualityRetry.Snapshot(mapOf(key to now+1000))
+        check(!snapshot.allows(key,now))
+        check(snapshot.allows(revised,now)&&snapshot.allows(changed,now))
+        check(snapshot.allows(key,now+1000))
+        check(NativePhotoQualityRetry.Snapshot(mapOf(key to now+NativePhotoQualityRetry.MISSING_MS+1)).allows(key,now))
+        val held=NativePhotoQualityRetry.Snapshot(mapOf("provider-hold" to now+1000))
+        check(!held.allows(key,now)&&!held.allows(revised,now))
+        check(held.allows(key,now+1000))
     }
     @Test fun zeroOrOversizeReceiptsCannotBecomeReady() {
         val plan=NativePhotoPendingPlan.select(listOf(row("one")),

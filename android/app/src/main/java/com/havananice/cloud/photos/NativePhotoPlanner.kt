@@ -173,7 +173,12 @@ internal object NativePhotoPlanner {
         check(current() && store.photoCatalog()==catalog)
         return rows
     }
-    fun plan(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):NativePhotoPendingPlan.Plan{
+    fun plan(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):NativePhotoPendingPlan.Plan =
+        plan(store,catalog,{_,_,_->true},current)
+
+    fun plan(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,
+             qualityAllowed:((NativePhotoPendingPlan.Row,NativePhotoIdentity,NativePhotoSourcePolicy.PreviewUpgrade)->Boolean)?,
+             current:()->Boolean):NativePhotoPendingPlan.Plan{
         val rows=catalogRows(store,catalog,current)
         // Enumerate the physical verifier, not receipt-only metadata.
         val verified=HashMap<NativePhotoIdentity,Long>()
@@ -196,6 +201,6 @@ internal object NativePhotoPlanner {
             after=page.after
         }while(true)
         check(current() && store.photoCatalog()==catalog)
-        return NativePhotoPendingPlan.select(rows,verified,previewDigests).copy(catalogSha=catalog.sha)
+        return NativePhotoPendingPlan.select(rows,verified,previewDigests,qualityAllowed).copy(catalogSha=catalog.sha)
     }
 }

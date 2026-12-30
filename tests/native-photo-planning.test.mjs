@@ -33,3 +33,18 @@ test('pure selector uses identity-bound receipts, visible photos and thumbnails-
  assert.match(src,/verified\[identity\]/);
  assert.match(src,/ready !in 1\.\.NativePhotoFiles\.MAX_IMAGE_BYTES/);
 });
+
+test('optional quality cooldown is local and applied before the bounded tranche, never to missing copies',()=>{
+ const base='android/app/src/main/java/com/havananice/cloud/photos/';
+ const retry=read(base+'NativePhotoQualityRetry.kt');
+ const planner=read(base+'NativePhotoPendingPlan.kt');
+ const queue=read(base+'NativePhotoQueue.kt');
+ assert.match(retry,/getSharedPreferences\("hn_native_photo_quality_retry_v1"/);
+ assert.match(retry,/const val MAX_ENTRIES=4096/);
+ assert.doesNotMatch(retry,/SQLiteDatabase|NativePhotoStore|OkHttp|fetch\(/);
+ assert.match(planner,/qualityAllowed\(row,identity,upgrade\)/);
+ assert.match(queue,/retry\.allows\(NativePhotoQualityRetry.key\(row,id,upgrade\),retryNow\)/);
+ assert.match(queue,/for\(identity in plan.pending\)/);
+ assert.match(queue,/providerHold=true/);
+ assert.match(queue,/Outcome.MISSING,NativePhotoTransfer.Outcome.UNVERIFIED_SOURCE->[\s\S]*?NativePhotoQualityRetry.MISSING_MS/);
+});
