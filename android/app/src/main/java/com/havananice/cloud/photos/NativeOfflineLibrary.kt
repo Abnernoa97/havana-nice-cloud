@@ -11,7 +11,8 @@ internal class NativeOfflineLibrary private constructor(
     private val catalog:NativePhotoStore.PhotoCatalog,
     private val proof:NativeOfflineAccess.ReaderProof,
     private val rows:List<NativePhotoIdentity>,
-    private val videos:Map<String,NativeOriginalMedia>
+    private val videos:Map<String,NativeOriginalMedia>,
+    private val hierarchy:NativeOfflineHierarchy?
 ) {
     private val allowedIdentities=rows.toHashSet()
     @Volatile private var ended=false
@@ -34,6 +35,21 @@ internal class NativeOfflineLibrary private constructor(
         val result=rows.subList(offset,minOf(rows.size,offset+limit)).toList()
         return result.takeIf{current()}
     }
+    /** Bounded hierarchy projections only under this same current proof.
+     * Null means unavailable/invalid; flat photo and video access is retained. */
+    fun folderChildren(parent:String?,offset:Int,limit:Int):NativeOfflineHierarchy.Page<NativeOfflineHierarchy.Folder>? {
+        if(!current())return null
+        return hierarchy?.children(parent,offset,limit)?.takeIf{current()}
+    }
+    fun folderMediaKeys(parent:String?,offset:Int,limit:Int):NativeOfflineHierarchy.Page<String>? {
+        if(!current())return null
+        return hierarchy?.media(parent,offset,limit)?.takeIf{current()}
+    }
+    fun unplacedMediaKeys(offset:Int,limit:Int):NativeOfflineHierarchy.Page<String>? {
+        if(!current())return null
+        return hierarchy?.unplaced(offset,limit)?.takeIf{current()}
+    }
+
     data class VideoPage(val rows:List<NativeOriginalMedia>,val more:Boolean)
     /** List only unexpired, same-session receipts matching this exact
      * catalog. A registered receipt is NOT a verified playable body: full
@@ -143,14 +159,19 @@ internal class NativeOfflineLibrary private constructor(
             }
             val keys=HashSet<String>()
             val videos=LinkedHashMap<String,NativeOriginalMedia>()
-            val rows=NativePhotoPlanner.catalogRows(store,catalog,::parseCurrent,includeOfflineVideo=true).mapNotNull{row->
-                check(row.key.isNotBlank()&&keys.add(row.key))
+            val projection=NativePhotoPlanner.catalogRowsWithFolders(store,catalog,::parseCurrent,includeOfflineVideo=true)
+            val placements=ArrayList<NativeOfflineHierarchy.Placement>()
+            val rows=projection.rows.mapNotNull{row->
+                check(row.key.isNotBlank()&&keys.add(row.key)&&parseCurrent())
                 row.offlineVideo?.let{check(videos.put(it.storageId(),it)==null)}
+                if(row.offlineVideo!=null||(!row.trashed&&row.mime.startsWith("image/")))
+                    placements.add(NativeOfflineHierarchy.Placement(row.key,row.offlineFolderKey,row.offlineFolderKnown))
                 if(row.trashed||!row.mime.startsWith("image/"))null else
                     NativePhotoIdentity(row.accountId.orEmpty(),row.key,row.revision,"thumbnail")
                         .also{check(it.valid())}
             }
-            NativeOfflineLibrary(app,store,catalog,proof,rows,videos).takeIf{admitted&&current()}
+            val hierarchy=NativeOfflineHierarchy.build(projection.folders,placements)
+            NativeOfflineLibrary(app,store,catalog,proof,rows,videos,hierarchy).takeIf{admitted&&current()}
         }.getOrNull()
     }
 }

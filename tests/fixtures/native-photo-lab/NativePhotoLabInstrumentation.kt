@@ -55,6 +55,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-video-seed" -> libraryVideoSeed(app)
                 "library-video-ui" -> libraryVideoUi(app)
                 "library-video-reopen" -> libraryVideoReopen(app)
+                "library-folders" -> libraryFolders(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -1202,6 +1203,62 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(NativeOfflineLibrary.open(app)==null&&NativePhotoLabNetwork.calls.isEmpty())
         check(inventory.revokeAll())
         benchOutput="SN07C2_VIDEO_REOPEN: exact verified body, no cookie/HTTP, single use, wrong receipt/expiry/corruption denied, no read-side deletion\n"
+    }
+
+    /** Feed the real streaming parser an exact signed-local snapshot with
+     * manual sibling order, nested media and orphaned references. Verify a
+     * malformed tree cannot change flat-media identity or bypass proof. */
+    private fun libraryFolders(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val before=store.photoUsage()
+        val data=JSONObject(String(checkNotNull(store.photoCatalogPart(0)),Charsets.UTF_8))
+        val items=data.getJSONArray("items")
+        check(items.length()>24)
+        fun folder(key:String,parent:String?,order:Int)=JSONObject().put("key",key)
+            .put("name",key).put("parentKey",parent?:JSONObject.NULL).put("sortOrder",order)
+        val folders=JSONArray().put(folder("a",null,2)).put(folder("b",null,0)).put(folder("child","a",0))
+        data.put("folders",folders)
+        items.getJSONObject(0).put("folderKey","a")
+        items.getJSONObject(1).put("folderKey","child")
+        items.getJSONObject(2).put("folderKey","absent")
+        items.getJSONObject(3).put("folderKey",123)
+        val videoKey=originalRows(app).single{it.first.kind==NativeOfflineFiles.Kind.VIDEO}.first.mediaKey
+        val audioKey=originalRows(app).single{it.first.kind==NativeOfflineFiles.Kind.AUDIO}.first.mediaKey
+        for(i in 0 until items.length()){
+            val item=items.getJSONObject(i)
+            if(item.getString("key") in listOf(videoKey,audioKey))item.put("folderKey","child")
+        }
+        fun admit(revision:String){
+            data.getJSONObject("catalogIntegrity").put("revision",revision).put("folders",folders.length())
+            val bytes=data.toString().toByteArray(Charsets.UTF_8)
+            check(store.savePhotoCatalog(listOf(bytes),"\"hn-catalog-$revision\"",NativePhotoFiles.sha256(bytes)))
+            NativePhotoLabNetwork.enabled=true
+            NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+            NativeOfflineAccess.authorize(app,checkNotNull(store.photoCatalog()))
+            NativePhotoLabNetwork.enabled=false
+        }
+        admit("native-folder-tree")
+        val library=checkNotNull(NativeOfflineLibrary.open(app))
+        check(library.folderChildren(null,0,12)?.rows?.map{it.key}==listOf("b","a"))
+        check(library.folderChildren("a",0,12)?.rows?.single()?.key=="child")
+        check(library.folderMediaKeys("a",0,12)?.rows==listOf("bench-0"))
+        check(library.folderMediaKeys("child",0,12)?.rows==listOf("bench-1",videoKey))
+        check(library.unplacedMediaKeys(0,12)?.rows==listOf("bench-2","bench-3"))
+        check(library.folderMediaKeys(null,0,1)?.rows==listOf("bench-4"))
+        check(library.folderMediaKeys("absent",0,12)==null)
+        check(library.page(0,64)?.size==24)
+        folders.getJSONObject(0).put("parentKey","child") // disconnected a/child cycle
+        admit("invalid-folder-tree")
+        check(library.folderChildren(null,0,12)==null&&library.page(0,1)==null)
+        val flat=checkNotNull(NativeOfflineLibrary.open(app))
+        check(flat.folderChildren(null,0,12)==null&&flat.page(0,64)?.size==24)
+        val first=checkNotNull(flat.page(0,1)).single()
+        check(flat.read(first)!=null)
+        NativeOfflineAccess.revoke(app)
+        check(flat.page(0,1)==null)
+        val after=store.photoUsage()
+        check(after.used==before.used&&after.reserved==before.reserved&&count(store)==24&&NativePhotoLabNetwork.calls.isEmpty())
+        benchOutput="SN07D1_FOLDER_INDEX: exact nested tree, manual order, unplaced separate, audio excluded, cycle disables only hierarchy, no HTTP\n"
     }
 
     private fun reopen(app:Context) {

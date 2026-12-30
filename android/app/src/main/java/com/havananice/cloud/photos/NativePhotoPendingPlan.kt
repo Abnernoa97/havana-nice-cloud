@@ -10,7 +10,8 @@ internal object NativePhotoPendingPlan {
     const val MAX_QUALITY_UPGRADES=8
     data class Row(val accountId:String?, val key:String, val revision:String,
         val mime:String, val trashed:Boolean, val source:NativePhotoSourcePolicy.Metadata=NativePhotoSourcePolicy.Metadata(),
-        val offlineVideo:NativeOriginalMedia?=null)
+        val offlineVideo:NativeOriginalMedia?=null,
+        val offlineFolderKey:String?=null,val offlineFolderKnown:Boolean=true)
     data class Plan(val photos:Int, val thumbnailsReady:Int, val previewsReady:Int,
         val storedBytes:Long, val pending:List<NativePhotoIdentity>, val rows:Map<String,Row>,
         val catalogSha:String?=null,
