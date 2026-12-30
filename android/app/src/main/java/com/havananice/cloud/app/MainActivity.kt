@@ -36,16 +36,7 @@ class MainActivity : ComponentActivity() {
     private var nativeEntryAutoOpen=false
     private var nativeEntryLaunchPending=false
     private var nativeEntryDenied=false
-    private val nativeLibraryLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        nativeEntryLaunchPending=false
-        nativeEntryAutoOpen=false
-        // Cerrar or system Back in the offline library closes this task,
-        // rather than exposing a second home screen or an old web page.
-        if(NativePhotoQueueFeature.ENABLED&&nativeEntryLanding&&!isFinishing){
-            if(isOfflineNow())finish()
-            else showNativeLanding(true)
-        }
-    }
+
 
 
     fun isTrustedNativePage(): Boolean = trustedPage
@@ -73,6 +64,18 @@ class MainActivity : ComponentActivity() {
         nativePageGeneration++
     }
     private val documentPickers = NativeDocumentPickers(this, ::notifyWebStatus)
+
+    // Stable explicit key, independent of the document pickers' registration order.
+    private val nativeLibraryLauncher=activityResultRegistry.register("hn.offline.library",this,ActivityResultContracts.StartActivityForResult()) {
+        nativeEntryLaunchPending=false
+        nativeEntryAutoOpen=false
+        // Cerrar or system Back in the offline library closes this task,
+        // rather than exposing a second home screen or an old web page.
+        if(NativePhotoQueueFeature.ENABLED&&nativeEntryLanding&&!isFinishing){
+            if(isOfflineNow())finish()
+            else showNativeLanding(true)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)

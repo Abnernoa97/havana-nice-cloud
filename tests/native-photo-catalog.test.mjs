@@ -946,6 +946,8 @@ test('native launcher chooses candidate standalone library before constructing a
  assert.match(main,/if\(hasFocus&&nativeEntryResumed\)routeOfflineIfNeeded\(\)/);
  assert.match(main,/if\(isOfflineNow\(\)\)finish\(\)/);
  assert.match(main,/nativeLibraryLauncher\.launch\(Intent/);
+ assert.match(main,/activityResultRegistry\.register\("hn\.offline\.library",this,ActivityResultContracts\.StartActivityForResult\(\)\)/);
+ assert.ok(main.indexOf('NativeDocumentPickers(this, ::notifyWebStatus)')<main.indexOf('activityResultRegistry.register("hn.offline.library"'));
  assert.doesNotMatch(main,/startupMayHaveOfflineProof/);
  assert.match(library,/fun canOffer\(context:Context\):Boolean/);
  assert.match(lab,/SN07B_STARTUP: cold and warm native launcher/);
