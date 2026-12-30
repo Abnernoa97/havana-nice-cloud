@@ -1270,6 +1270,22 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,video.storageId())==null)
         check(corrupt.copy.file.isFile&&inventory.reconcileRows(binding).toSet()==before.toSet())
         corrupt.copy.file.writeBytes(body)
+        // The already verified receipt can stay admitted locally across
+        // network transitions, without consulting the server/browser.
+        library.close()
+        check(NativeOfflineAccess.promoteLegacy(app))
+        NativePhotoLabNetwork.forbidCookie=true
+        library=checkNotNull(NativeOfflineLibrary.open(app))
+        val deviceGrant=grant()
+        NativePhotoLabNetwork.enabled=true
+        check(NativeOriginalPlayback.allowed(app,deviceGrant))
+        NativePhotoLabNetwork.connectionTag="snlab-other-network"
+        check(NativeOriginalPlayback.allowed(app,deviceGrant))
+        check(NativeOriginalPlayback.allowed(app,grant()))
+        NativePhotoLabNetwork.enabled=false
+        check(NativeOriginalPlayback.allowed(app,deviceGrant))
+        NativePhotoLabNetwork.forbidCookie=false
+        NativePhotoLabNetwork.connectionTag="snlab-connection"
         val expired=grant()
         synchronized(store){
             check(store.writableDatabase.update("original_copies",android.content.ContentValues().apply{put("expires_at",0L)},

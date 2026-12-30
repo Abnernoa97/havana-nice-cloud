@@ -118,6 +118,7 @@ internal class NativeOfflineLibrary private constructor(
         private val proof:NativeOfflineAccess.ReaderProof
     ) {
         val binding:String get()=proof.grant.binding
+        val deviceOwned:Boolean get()=proof.deviceOwned
         @Volatile private var ended=false
         fun current():Boolean {
             if(ended)return false
