@@ -61,6 +61,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-web-loss-reopen" -> libraryWebLossReopen(app)
                 "native-catalog-bootstrap" -> nativeCatalogBootstrap(app)
                 "native-device-authority" -> nativeDeviceAuthority(app)
+                "native-video-authority" -> nativeVideoAuthority(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -1764,6 +1765,87 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             NativePhotoLabNetwork.forbidCookie=false
             NativePhotoLabNetwork.enabled=false
             NativeOfflineAccess.revoke(app)
+        }
+    }
+
+    /** The actual authorization/manifest/request and physical receipt path.
+     * WorkManager scheduling is not faked as success: the lab has no INTERNET. */
+    private fun nativeVideoAuthority(app:Context){
+        val store=NativePhotoStore.get(app)
+        val inventory=store.originals
+        val previous=checkNotNull(store.photoCatalog())
+        val (_,hd)=hdRow(app)
+        val row=JSONObject(hd.toString()).put("key","native-worker-video")
+        val media=checkNotNull(NativeOriginalSelection.parse(NativeOfflineFiles.Kind.VIDEO,row))
+        val raw=ByteArrayOutputStream().apply{
+            for(i in 0 until previous.parts)write(checkNotNull(store.photoCatalogPart(i)))
+        }.toByteArray()
+        val catalog=JSONObject(String(raw,Charsets.UTF_8))
+        val items=catalog.getJSONArray("items").put(row)
+        catalog.getJSONObject("catalogIntegrity").put("revision","native-video-authority").put("items",items.length())
+        val bytes=catalog.toString().toByteArray(Charsets.UTF_8)
+        check(store.savePhotoCatalog(listOf(bytes),"\"hn-catalog-native-video-authority\"",NativePhotoFiles.sha256(bytes)))
+        val body=android.util.Base64.decode("GkXfo59ChoEBQveBAULygQRC84EIQoKEd2VibUKHgQJChYECGFOAZwEAAAAAAAJPEU2bdLpNu4tTq4QVSalmU6yBoU27i1OrhBZUrmtTrIHWTbuMU6uEElTDZ1OsggEjTbuMU6uEHFO7a1OsggI57AEAAAAAAABZAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAVSalmsCrXsYMPQkBNgIxMYXZmNjEuNy4xMDNXQYxMYXZmNjEuNy4xMDNEiYhAj0AAAAAAABZUrmvIrgEAAAAAAAA/14EBc8WItXgdE7koH5ucgQAitZyDdW5kiIEAhoVWX1ZQOYOBASPjg4QL68IA4JCwgWC6gUCagQJVsIRVuYEBElTDZ0B/c3OfY8CAZ8iZRaOHRU5DT0RFUkSHjExhdmY2MS43LjEwM3Nz2mPAi2PFiLV4HRO5KB+bZ8ilRaOHRU5DT0RFUkSHmExhdmM2MS4xOS4xMDEgbGlidnB4LXZwOWfIoUWjiERVUkFUSU9ORIeTMDA6MDA6MDEuMDAwMDAwMDAwAB9DtnVAi+eBAKOugQAAgIJJg0IABfAD9gA4JBwYQgAAMGAAAGc///81M3/////sUwf////jp1GKYKOUgQDIAIYAQJKcAElAAAMgAABY9gCjlIEBkACGAECSnABKwAADIAAAWPYAo5SBAlgAhgBAkpwAScAAAyAAAFj2AKOUgQMgAIYAQJKcAEigAAMgAABY9gAcU7trkbuPs4EAt4r3gQHxggGo8IED",android.util.Base64.NO_WRAP)
+        check(body.size<media.bytes)
+        val manifest=JSONObject().put("sourceKey",media.mediaKey)
+            .put("sourceProof",JSONArray().put(media.mediaKey).put(media.accountId).put(media.remoteId)
+                .put(media.revision).put(media.mime).put(media.bytes).put(media.sourceSha?:JSONObject.NULL).toString())
+            .put("remoteId","lab-video-derivative").put("mimeType","video/webm")
+            .put("originalSize",media.bytes).put("compressedSize",body.size)
+            .put("compressedSha256",NativePhotoFiles.sha256(body)).put("storedAt","lab-v1")
+        NativePhotoLabNetwork.enabled=true
+        NativePhotoLabNetwork.protocol=true
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativeOfflineAccess.authorize(app,checkNotNull(store.photoCatalog()))
+        check(NativeOfflineAccess.promoteLegacy(app))
+        val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+        val binding=proof.grant.binding
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.nativeVideoMode=true
+        NativePhotoLabNetwork.nativeVideoManifest=manifest
+        NativePhotoLabNetwork.nativeVideoBytes=body
+        NativePhotoLabNetwork.originalRows=mapOf(media.mediaKey to row)
+        try{
+            val network=NativeOfflineNetwork(app)
+            val device=checkNotNull(NativeOriginalDeviceSession.open(app,network,proof.credentialWitness,binding,true){true})
+            val auth=NativeOriginalAuthorization(network,true,device){true}
+            check(NativeOriginalSelection.fingerprint(auth.currentSession(binding))!=binding)
+            check(runCatching{auth.currentSession("f".repeat(64))}.isFailure)
+            val resolver=NativeCompressedVideoResolver(network,true,auth){true}
+            check(resolver.candidates(binding)==listOf(media))
+            val copy=checkNotNull(resolver.resolve(media,binding))
+            val spec=NativeOriginalInventory.Body.compressed(copy)
+            val receipt=checkNotNull(inventory.reserveOrRecover(media,inventory.generation(),binding,spec))
+            network.client(120,true).newCall(resolver.request(copy,binding)).execute().use{response->
+                check(response.code==200)
+                check(checkNotNull(response.body).byteStream().use{stream->
+                    inventory.writeReserved(receipt,stream,binding,
+                        {device.current()},{resolver.resolve(media,binding)==copy})
+                })
+            }
+            check(inventory.hasVerifiedCopy(media,binding))
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","video/list","original/video/native-worker-video",
+                "video/manifest","video/content","video/manifest"))
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.enabled=false
+            check(!device.current()&&runCatching{auth.currentSession(binding)}.isFailure)
+            val library=checkNotNull(NativeOfflineLibrary.open(app))
+            val playback=checkNotNull(NativeOriginalPlayback.consume(checkNotNull(
+                NativeOriginalPlayback.authorizeOfflineVideo(app,library,media.storageId()))))
+            check(NativeOriginalPlayback.allowed(app,playback)&&playback.copy.file.readBytes().contentEquals(body))
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativeDeviceCredential.revoke(app)
+            check(!NativeOriginalPlayback.allowed(app,playback))
+            library.close()
+            benchOutput="SN09B5_NATIVE_VIDEO_AUTH: one native auth, pinned manifest and exact stored WebM, local playback grant, wrong binding/network/revoke denied, no browser\n"
+        }finally{
+            NativePhotoLabNetwork.forbidCookie=false
+            NativePhotoLabNetwork.nativeVideoMode=false
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.originalRows=emptyMap()
+            NativeOfflineAccess.revoke(app)
+            NativeDeviceCredential.revoke(app)
+            check(inventory.revokeAll())
         }
     }
 

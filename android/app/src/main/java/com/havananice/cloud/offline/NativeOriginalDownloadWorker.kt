@@ -63,7 +63,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
     private class Changed : IOException()
     private class Rejected : IOException()
 
-    private val authorization = NativeOriginalAuthorization(network,true) { !isStopped && network.onWifi() }
+    private lateinit var authorization:NativeOriginalAuthorization
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val binding = inputData.getString("session").orEmpty()
@@ -73,6 +73,18 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
         val store = NativePhotoStore.get(applicationContext).originals
         val generation = inputData.getString("generation").orEmpty()
         if (generation != store.generation()) return@withContext Result.failure()
+        val nativeWitness=inputData.getString("deviceWitness")
+        val current={ !isStopped&&network.onWifi()&&generation==store.generation() }
+        if(nativeWitness!=null){
+            if(!NativePhotoQueueFeature.ENABLED||!inputData.getBoolean("videoSync",false)||
+                !NativeOfflineFiles.validDigest(nativeWitness))return@withContext Result.failure()
+            val native=try{
+                NativeOriginalDeviceSession.open(applicationContext,network,nativeWitness,binding,true,current)
+            }catch(error:CancellationException){throw error}
+            catch(_:Exception){return@withContext Result.retry()}
+            if(native==null)return@withContext Result.failure()
+            authorization=NativeOriginalAuthorization(network,true,native,current)
+        }else authorization=NativeOriginalAuthorization(network,true) { !isStopped&&network.onWifi() }
         if (inputData.getBoolean("videoSync",false)) {
             return@withContext syncVideos(store,generation,binding)
         }
@@ -88,7 +100,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
         return try {
             setForeground(foreground())
             val current={ !isStopped && network.onWifi() && generation==store.generation() }
-            val resolver=NativeCompressedVideoResolver(network,true,current)
+            val resolver=NativeCompressedVideoResolver(network,true,authorization,current)
             val candidates=resolver.candidates(binding)
             setProgress(workDataOf("ready" to 0,"total" to candidates.size,"skipped" to 0))
             var ready=0
@@ -132,7 +144,7 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                 }) return Result.success()
             // Only eligible compressed video is synchronized; no heavy
             // fallback. Audio keeps the existing original body.
-            val resolver=NativeCompressedVideoResolver(network,true) {
+            val resolver=NativeCompressedVideoResolver(network,true,authorization) {
                 !isStopped && network.onWifi() && generation==store.generation()
             }
             val compressed=if(media.kind==NativeOfflineFiles.Kind.VIDEO)
@@ -205,6 +217,12 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
 internal object NativeOriginalScheduler {
     private const val NAME = "hn_native_selected_original"
     private const val VIDEO_SYNC_TAG = "hn_native_video_sync"
+    private const val DEVICE_TAG="hn_device_video_sync"
+    private fun witnessTag(witness:String)="hn_device_video:"+witness
+    private fun deviceProof(context:Context):NativeOfflineAccess.ReaderProof?=runCatching{
+        if(!NativePhotoQueueFeature.ENABLED||NativeOfflinePreferences.read(context)?.enabled!=true)null
+        else NativeOfflineAccess.nativeReaderProof(context)
+    }.getOrNull()
     @Synchronized
     fun enqueue(context: Context, selection: String): String? {
         if (selection.toByteArray(Charsets.UTF_8).size > 4096 ||
@@ -215,19 +233,34 @@ internal object NativeOriginalScheduler {
     @Synchronized
     fun enqueueSync(context:Context):String? = enqueueWork(context,null)
 
+    /** One durable native video batch, using proof metadata rather than
+     * WebView state. The worker authenticates itself when scheduled. */
+    @Synchronized
+    fun enqueueDeviceSync(context:Context):String? {
+        val proof=deviceProof(context)?:return null
+        return enqueueBound(context,null,proof.grant.binding,proof.credentialWitness)
+    }
+
     private fun enqueueWork(context:Context,selection:String?):String? {
         val network = NativeOfflineNetwork(context)
         val session = network.sessionCookie() ?: return null
+        return enqueueBound(context,selection,NativeOriginalSelection.fingerprint(session),null)
+    }
+
+    private fun enqueueBound(context:Context,selection:String?,binding:String,witness:String?):String? {
         val manager = WorkManager.getInstance(context)
         val active=manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS).firstOrNull { !it.state.isFinished }
-        if(active!=null) return if(selection==null && VIDEO_SYNC_TAG in active.tags)
+        if(active!=null) return if(selection==null && VIDEO_SYNC_TAG in active.tags&&
+            (if(witness==null) DEVICE_TAG !in active.tags else witnessTag(witness) in active.tags))
             active.id.toString() else null
         val generation = NativePhotoStore.get(context).originals.generation()
-        NativeOriginalMaintenance.ensure(context)
+        // The device path does not schedule the older cookie-bound maintenance.
+        if(witness==null)NativeOriginalMaintenance.ensure(context)
         val builder = OneTimeWorkRequestBuilder<NativeOriginalDownloadWorker>()
         if(selection==null) builder.addTag(VIDEO_SYNC_TAG)
+        if(witness!=null)builder.addTag(DEVICE_TAG).addTag(witnessTag(witness))
         val work = builder.setInputData(workDataOf("selection" to selection,
-                "session" to NativeOriginalSelection.fingerprint(session), "generation" to generation,
+                "session" to binding, "generation" to generation,"deviceWitness" to witness,
                 "videoSync" to (selection==null)))
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED)
                 .setRequiresStorageNotLow(true).build())
@@ -237,8 +270,14 @@ internal object NativeOriginalScheduler {
     }
 
     data class Status(val id:String?,val state:String,val ready:Int=0,val total:Int=0,val skipped:Int=0)
-    fun status(context: Context, job: String?): Status {
+    fun status(context:Context,job:String?):Status=statusFor(context,job,null)
+    fun deviceStatus(context:Context,job:String?):Status {
+        val proof=deviceProof(context)?:return Status(null,"IDLE")
+        return statusFor(context,job,proof.credentialWitness)
+    }
+    private fun statusFor(context:Context,job:String?,witness:String?):Status {
         val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS)
+            .filter{if(witness==null)DEVICE_TAG !in it.tags else witnessTag(witness) in it.tags}
         val info = if (job == null) jobs.firstOrNull { !it.state.isFinished }
             else jobs.firstOrNull { it.id.toString() == job }
         return info?.let {
@@ -250,10 +289,17 @@ internal object NativeOriginalScheduler {
     /** Pause only the exact running video batch; never cancel an unrelated
      * audio transfer or invalidate a successor from a stale browser reply. */
     @Synchronized
-    fun pauseSync(context:Context,job:String):Boolean {
+    fun pauseSync(context:Context,job:String):Boolean=pauseFor(context,job,null)
+    @Synchronized
+    fun pauseDeviceSync(context:Context,job:String):Boolean {
+        val proof=deviceProof(context)?:return false
+        return pauseFor(context,job,proof.credentialWitness)
+    }
+    private fun pauseFor(context:Context,job:String,witness:String?):Boolean {
         val manager=WorkManager.getInstance(context)
         val info=manager.getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS)
-            .firstOrNull { it.id.toString()==job && VIDEO_SYNC_TAG in it.tags } ?: return false
+            .firstOrNull { it.id.toString()==job && VIDEO_SYNC_TAG in it.tags&&
+                (if(witness==null)DEVICE_TAG !in it.tags else witnessTag(witness) in it.tags) } ?: return false
         if(info.state.isFinished) return true
         NativePhotoStore.get(context).originals.cancelPending()
         manager.cancelWorkById(info.id).result.get(5,TimeUnit.SECONDS)
@@ -266,3 +312,4 @@ internal object NativeOriginalScheduler {
         WorkManager.getInstance(context).cancelUniqueWork(NAME)
     }
 }
+
