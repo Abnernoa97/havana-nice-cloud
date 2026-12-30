@@ -1,0 +1,29 @@
+name: SN-09R online startup validation (NO DEPLOY)
+on:
+  push:
+    branches: [candidate/sn09-startup-web-check]
+    paths: ['.github/workflows/sn09-startup-web-check.yml']
+permissions:
+  contents: read
+jobs:
+  web-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Enforce exact candidate source
+        run: |
+          test "$(git rev-parse HEAD^)" = "eaefbcee83ee1b237a41a7043190d1af76f09e9b"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/sn09-startup-web-check.yml"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit -p tsconfig.app.json
+      - run: node --test tests/native-photo-catalog.test.mjs
+      - run: node scripts/production-separation-audit.mjs
+      - run: npm run build
