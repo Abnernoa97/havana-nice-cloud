@@ -32,6 +32,9 @@ internal object NativePhotoLabNetwork {
     @Volatile var connectionTag="snlab-connection"
     @Volatile var originalRows:Map<String,JSONObject> = emptyMap()
     @Volatile var originalStatus=200
+    @Volatile var nativeVideoMode=false
+    @Volatile var nativeVideoManifest:JSONObject?=null
+    @Volatile var nativeVideoBytes=ByteArray(0)
     @Volatile var protocol=false
     @Volatile var googleLimited=false
     @Volatile var jpeg=ByteArray(0)
@@ -78,7 +81,8 @@ internal object NativePhotoLabNetwork {
                 .body((if(catalogStatus==304)ByteArray(0) else catalogBody).toResponseBody("application/json".toMediaType())).build()
         }
         if(path=="/api/catalog/item"){
-            check(req.method=="GET"&&req.header("Cookie")==cookie()&&req.header("Accept-Encoding")=="identity")
+            check(req.method=="GET"&&req.header("Cookie")== (if(nativeVideoMode)nativeSession else cookie()))
+            check(req.header("Accept-Encoding")=="identity")
             val key=checkNotNull(req.url.queryParameter("key"))
             val kind=req.url.queryParameter("kind")
             check(kind=="video"||kind=="audio")
@@ -87,6 +91,31 @@ internal object NativePhotoLabNetwork {
             val item=originalRows[key]
             return response.code(200).body(JSONObject().put("item",item?:JSONObject.NULL).toString()
                 .toResponseBody("application/json".toMediaType())).build()
+        }
+        if(path.startsWith("/api/opfs/video/")){
+            check(nativeVideoMode&&protocol&&req.method=="GET"&&req.header("Cookie")==nativeSession&&
+                req.header("Accept-Encoding")=="identity")
+            val manifest=checkNotNull(nativeVideoManifest)
+            val key=manifest.getString("sourceKey")
+            return when(path){
+                "/api/opfs/video/list"->{
+                    calls.add("video/list")
+                    response.code(200).body(JSONObject().put("videos",org.json.JSONArray().put(manifest))
+                        .toString().toResponseBody("application/json".toMediaType())).build()
+                }
+                "/api/opfs/video/$key/manifest"->{
+                    calls.add("video/manifest")
+                    response.code(200).body(manifest.toString().toResponseBody("application/json".toMediaType())).build()
+                }
+                "/api/opfs/video/$key/content"->{
+                    calls.add("video/content")
+                    check(req.header("x-hn-native-copy")=="1"&&
+                        req.header("x-hn-compressed-sha256")==manifest.getString("compressedSha256"))
+                    response.code(200).header("Content-Type","video/webm")
+                        .body(nativeVideoBytes.toResponseBody("video/webm".toMediaType())).build()
+                }
+                else->error("unexpected native video route")
+            }
         }
         check(protocol && req.method=="GET" && req.header("Cookie")==nativeSession &&
             req.header("x-hn-offline-sync")=="1" && req.header("Accept-Encoding")=="identity")

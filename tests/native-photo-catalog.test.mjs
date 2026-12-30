@@ -1098,3 +1098,18 @@ test('native sync controls use device queue and replace only a same-device galle
  assert.match(controller,/fun deviceTicketFor\(witness:String\)/);
  assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(/);
 });
+
+test('device video work adopts one native authorization and durable local receipt binding',()=>{
+ const worker=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalDownloadWorker.kt','utf8');
+ const auth=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalAuthorization.kt','utf8');
+ const resolver=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeCompressedVideo.kt','utf8');
+ assert.match(worker,/NativeOriginalDeviceSession.open/);
+ assert.match(worker,/NativeCompressedVideoResolver\(network,true,authorization/);
+ const enqueue=worker.slice(worker.indexOf('fun enqueueDeviceSync'),worker.indexOf('private fun enqueueWork'));
+ assert.match(enqueue,/proof.grant.binding,proof.credentialWitness/);
+ assert.doesNotMatch(enqueue,/sessionCookie|WebView/);
+ assert.match(auth,/if\(nativeSession!=null\)return nativeSession.cookie\(binding\)/);
+ assert.match(auth,/NativePhotoRunSession.authenticateDevice/);
+ assert.match(auth,/proof.grant.binding==binding/);
+ assert.match(resolver,/private val authorization:NativeOriginalAuthorization/);
+});

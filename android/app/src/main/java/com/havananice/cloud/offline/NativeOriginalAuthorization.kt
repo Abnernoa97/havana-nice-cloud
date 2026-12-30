@@ -1,5 +1,6 @@
 package com.havananice.cloud
 
+import android.content.Context
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -10,14 +11,58 @@ import org.json.JSONObject
 
 internal class NativeOriginalUnauthorized : IOException()
 
+/** A worker-scoped server session, with a persistent LOCAL receipt binding.
+ * The remote cookie is never persisted nor used as the local receipt identity.
+ * Same-device catalog revisions can advance while a video job is running. */
+internal class NativeOriginalDeviceSession private constructor(
+    private val app:Context,private val network:NativeOfflineNetwork,
+    private val witness:String,private val binding:String,
+    private val session:NativePhotoRunSession.Companion.DeviceSession,
+    private val wifiOnly:Boolean,private val keepRunning:()->Boolean
+) {
+    fun current():Boolean=runCatching {
+        val proof=NativeOfflineAccess.nativeReaderProof(app)
+        keepRunning()&&NativePhotoQueueFeature.ENABLED&&
+            NativeOfflinePreferences.read(app)?.enabled==true&&
+            proof?.deviceOwned==true&&proof.credentialWitness==witness&&proof.grant.binding==binding&&
+            session.current(app,network)&&(!wifiOnly||network.onWifi())
+    }.getOrDefault(false)
+    fun cookie(expectedBinding:String):String {
+        if(expectedBinding!=binding||!current())throw NativeOriginalUnauthorized()
+        return session.cookie
+    }
+    companion object {
+        fun open(context:Context,network:NativeOfflineNetwork,witness:String,binding:String,
+                 wifiOnly:Boolean,current:()->Boolean):NativeOriginalDeviceSession? {
+            val app=context.applicationContext
+            fun admitted():Boolean=runCatching {
+                val proof=NativeOfflineAccess.nativeReaderProof(app)
+                NativePhotoQueueFeature.ENABLED&&current()&&
+                    NativeOfflinePreferences.read(app)?.enabled==true&&
+                    proof?.deviceOwned==true&&proof.credentialWitness==witness&&proof.grant.binding==binding&&
+                    network.connectionIdentity()!=null&&(!wifiOnly||network.onWifi())
+            }.getOrDefault(false)
+            if(!admitted())return null
+            val session=NativePhotoRunSession.authenticateDevice(app,network,wifiOnly,NativePhotoCancellation(),::admitted)
+                ?:return null
+            return NativeOriginalDeviceSession(app,network,witness,binding,session,wifiOnly,current)
+                .takeIf{it.current()}
+        }
+    }
+}
+
 /** Canonical authenticated catalog matcher for download and local open.
  * No stale cached response or client-supplied catalog can authorize playback. */
 internal class NativeOriginalAuthorization(
     private val network: NativeOfflineNetwork,
     private val wifiOnly: Boolean,
+    private val nativeSession:NativeOriginalDeviceSession?,
     private val shouldContinue: () -> Boolean
 ) {
+    constructor(network:NativeOfflineNetwork,wifiOnly:Boolean,shouldContinue:()->Boolean):
+        this(network,wifiOnly,null,shouldContinue)
     fun currentSession(binding: String): String {
+        if(nativeSession!=null)return nativeSession.cookie(binding)
         val cookie = network.sessionCookie() ?: throw NativeOriginalUnauthorized()
         if (NativeOriginalSelection.fingerprint(cookie) != binding) throw NativeOriginalUnauthorized()
         return cookie
@@ -159,3 +204,4 @@ internal class NativeOriginalAuthorization(
     }
 
 }
+

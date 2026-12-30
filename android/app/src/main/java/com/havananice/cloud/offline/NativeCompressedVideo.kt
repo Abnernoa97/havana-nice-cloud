@@ -62,13 +62,16 @@ internal data class NativeCompressedVideo private constructor(
 internal class NativeCompressedVideoResolver(
     private val network:NativeOfflineNetwork,
     private val wifiOnly:Boolean,
+    private val authorization:NativeOriginalAuthorization,
     private val shouldContinue:()->Boolean
 ) {
+    constructor(network:NativeOfflineNetwork,wifiOnly:Boolean,shouldContinue:()->Boolean):
+        this(network,wifiOnly,NativeOriginalAuthorization(network,wifiOnly,shouldContinue),shouldContinue)
     private fun endpoint(key:String,operation:String)=AppConfig.BASE_URL.toHttpUrl().newBuilder()
         .addPathSegments("api/opfs/video").addPathSegment(key).addPathSegment(operation).build().toString()
     fun resolve(primary:NativeOriginalMedia,binding:String):NativeCompressedVideo? {
         if (primary.kind!=NativeOfflineFiles.Kind.VIDEO) return null
-        val auth=NativeOriginalAuthorization(network,wifiOnly,shouldContinue)
+        val auth=authorization
         val cookie=auth.currentSession(binding)
         return network.client(40,wifiOnly).newCall(network.request(endpoint(primary.mediaKey,"manifest"),cookie).build())
             .execute().use { response ->
@@ -96,7 +99,7 @@ internal class NativeCompressedVideoResolver(
      * candidate against primary identity. The per-file manifest remains the
      * final gate before a transfer; legacy records are not promoted here. */
     fun candidates(binding:String):List<NativeOriginalMedia> {
-        val auth=NativeOriginalAuthorization(network,wifiOnly,shouldContinue)
+        val auth=authorization
         val cookie=auth.currentSession(binding)
         val url=AppConfig.BASE_URL+"/api/opfs/video/list"
         return network.client(40,wifiOnly).newCall(network.request(url,cookie).build())
@@ -140,8 +143,9 @@ internal class NativeCompressedVideoResolver(
     }
 
     fun request(copy:NativeCompressedVideo,binding:String):okhttp3.Request {
-        val auth=NativeOriginalAuthorization(network,wifiOnly,shouldContinue)
+        val auth=authorization
         return network.request(endpoint(copy.primary.mediaKey,"content"),auth.currentSession(binding))
             .header("x-hn-native-copy","1").header("x-hn-compressed-sha256",copy.sha256).build()
     }
 }
+
