@@ -84,7 +84,7 @@ console.log('PASS: verified neighbor preview and thumbnail read from existing ph
  const start=source.indexOf('    if (!canReadLocal || sessionCandidateUrl) return;');
  const end=source.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed]);',start);
  assert.ok(start>=0&&end>start);
- const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline');
+ const code=source.slice(start,end).replace('let objectUrl: string | null','let objectUrl').replace('let observer: IntersectionObserver | null','let observer').replace('let deadline: number | undefined','let deadline').replace('let visibleObserver:IntersectionObserver|null','let visibleObserver');
  const memory=readFileSync('src/services/drime-thumbnail-memory.ts','utf8');
  const boundary=memory.indexOf('export function acceptLateDrimeThumbnail(');
  assert.ok(boundary>=0);

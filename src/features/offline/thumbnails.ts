@@ -20,6 +20,7 @@ import {
   type LocalPhotoRecord,
 } from './cache';
 import { readBoundedImageBlob } from './photo-source-validation';
+import type { NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoReadEpoch, resetNativePhotoReader } from './native-photo-reader-state';
 
 export type ThumbnailObjectUrlResult =
@@ -110,15 +111,18 @@ export async function readLocalPhotoObjectUrl(
   options: {
     ports?: LocalCacheReadPorts;
     createObjectUrl?: (blob: Blob) => string;
+    nativeRead?:NativePhotoReadOptions;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
+  const cancelled=()=>options.nativeRead?.signal?.aborted===true;
+  if(cancelled())return {status:'miss',reason:'cancelled'};
   const nativeOnly=!options.ports&&typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
   if (!options.ports && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
     const current = nativePhotoReadEpoch();
     const port = await import('./native-photo-port').catch(() => null);
-    if (current !== nativePhotoReadEpoch()) return {status:'miss',reason:'catalog-changed'};
-    const native = await port?.readNativePhotoBlob(item,kind,access);
-    if (current !== nativePhotoReadEpoch() || native?.status === 'invalidated') return {status:'miss',reason:'catalog-changed'};
+    if (cancelled()||current !== nativePhotoReadEpoch()) return {status:'miss',reason:'catalog-changed'};
+    const native = await port?.readNativePhotoBlob(item,kind,access,options.nativeRead);
+    if (cancelled()||current !== nativePhotoReadEpoch() || native?.status === 'invalidated') return {status:'miss',reason:'catalog-changed'};
     if (native?.status === 'hit') {
       const create = options.createObjectUrl ?? (value => URL.createObjectURL(value));
       return { status: 'hit', url: create(native.blob) };

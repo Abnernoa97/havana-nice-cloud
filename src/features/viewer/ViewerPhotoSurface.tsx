@@ -47,6 +47,8 @@ export default function ViewerPhotoSurface({
   const [localPreview, setLocalPreview] = useState<{ identity: string; url: string | null } | null>(null);
   const [localThumbnail, setLocalThumbnail] = useState<{ identity: string; url: string | null } | null>(null);
   const originalRequestedRef = useRef(false);
+  const activeReadPriority=useRef(isActive);
+  useLayoutEffect(()=>{activeReadPriority.current=isActive;},[isActive]);
   const [isZoomed, setIsZoomed] = useState(false);
   // Visual-only transition state. Never updated for each finger movement.
   const [isTapAnimating, setIsTapAnimating] = useState(false);
@@ -89,6 +91,10 @@ export default function ViewerPhotoSurface({
     // Do not open two redundant local receipt/bridge reads in this case.
     if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;
     let cancelled = false;
+    const controller=window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true?new AbortController():null;
+    const nativeOptions=controller?{signal:controller.signal,priority:()=>activeReadPriority.current?3:0.5}:undefined;
+    const readPreview=()=>nativeOptions?readLocalPhoto('preview',nativeOptions):readLocalPhoto('preview');
+    const readThumbnail=()=>nativeOptions?readLocalPhoto('thumbnail',nativeOptions):readLocalPhoto('thumbnail');
     let previewObjectUrl: string | null = null;
     let thumbnailObjectUrl: string | null = null;
     let previewExpired=false;
@@ -101,8 +107,8 @@ export default function ViewerPhotoSurface({
     // Offline and Google retain their existing two independent local layers.
     const sameDrimeDerivative=Boolean(isDrime&&localMode==='online'&&verifiedDerivative);
     const previewRead=sameDrimeDerivative
-      ? readLocalPhoto('thumbnail').then(result=>result.status!=='hit'&&!cancelled&&!previewExpired?readLocalPhoto('preview'):result)
-      : readLocalPhoto('preview');
+      ? readThumbnail().then(result=>result.status!=='hit'&&!cancelled&&!previewExpired?readPreview():result)
+      : readPreview();
     void previewRead.then(result => {
       window.clearTimeout(deadline);
       if (cancelled || previewExpired) {
@@ -124,7 +130,7 @@ export default function ViewerPhotoSurface({
     // A cached thumbnail is a genuine photo immediately available while the
     // larger cached preview finishes reading/decoding. It MUST NOT trigger a
     // remote thumbnail request merely because a neighbor is being prepared.
-    if (!sameDrimeDerivative) void readLocalPhoto('thumbnail').then(result => {
+    if (!sameDrimeDerivative) void readThumbnail().then(result => {
       if (cancelled) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
         return;
@@ -140,6 +146,7 @@ export default function ViewerPhotoSurface({
     });
     return () => {
       cancelled = true;
+      controller?.abort();
       window.clearTimeout(deadline);
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);

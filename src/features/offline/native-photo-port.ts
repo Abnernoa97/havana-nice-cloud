@@ -1,4 +1,4 @@
-import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord } from './receipt-policy';
+import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
@@ -19,7 +19,8 @@ let repairsPaused = false;
 let serial = 0;
 let epoch = 0;
 const pending = new Map<string, (reply: Reply | null) => void>();
-let readTail: Promise<void> = Promise.resolve();
+let readLocked=false;
+const readWaiters: {priority:()=>number; signal?:AbortSignal; grant:()=>void}[]=[];
 function bridge(): Bridge | undefined {
   return typeof window === 'undefined' ? undefined :
     (window as Window & { HavanaNativePhotos?: Bridge }).HavanaNativePhotos;
@@ -245,24 +246,24 @@ export async function loadNativePhotoInventory(): Promise<Map<string,number> | n
   }
   throw Error('native_inventory_incomplete');
 }
-async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number): Promise<Response | undefined> {
+async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number, options:NativePhotoReadOptions={}): Promise<Response | undefined> {
   const streaming = streamingSupported();
-  if (!bridge() || blocked || bytes > (streaming ? maxImage : limit) || (bytes !== -1 && bytes < 1)) return;
+  if (!bridge() || blocked || options.signal?.aborted || bytes > (streaming ? maxImage : limit) || (bytes !== -1 && bytes < 1)) return;
   const version = epoch;
-  const previous = readTail;
-  let release!: () => void;
-  readTail = new Promise<void>(resolve => { release = resolve; });
-  await previous;
-  for (let wait = 0; active && !blocked && wait < 15; wait++)
+  const release=await acquireNativePhotoRead(options);
+  if(!release)return;
+  const cancelled=()=>options.signal?.aborted===true;
+  for (let wait = 0; active && !blocked && !cancelled() && wait < 15; wait++)
     await new Promise<void>(resolve => setTimeout(resolve, 100));
-  if (blocked || active || version !== epoch) { release(); return; }
+  if (blocked || active || cancelled() || version !== epoch) { release(); return; }
   active = true;
   let readToken: string | undefined;
   let readDone = false;
   try {
     if (streaming) {
       const info = await send({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
-      if (!info?.ok || !info.mime?.startsWith('image/') || blocked || version!==epoch ||
+      if(info?.ok && typeof info.token==='string' && info.token && !info.inline)readToken=info.token;
+      if (!info?.ok || !info.mime?.startsWith('image/') || blocked || cancelled() || version!==epoch ||
           !Number.isSafeInteger(info.bytes) || !info.bytes || info.bytes < 1 || info.bytes > maxImage ||
           (bytes > 0 && info.bytes !== bytes)) return;
       if(info.inline===true){
@@ -280,21 +281,21 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
       readToken = info.token;
       const parts: Uint8Array[] = [];
       let offset = 0;
-      while (offset < info.bytes && !blocked && version === epoch) {
+      while (offset < info.bytes && !blocked && !cancelled() && version === epoch) {
         const part = await send({op:'photo-read-next',token:info.token,offset},5000);
-        if (!part?.ok || !part.data) return;
+        if (cancelled() || !part?.ok || !part.data) return;
         const raw = atob(part.data);
         if (raw.length < 1 || raw.length > partSize || offset + raw.length > info.bytes) return;
         parts.push(Uint8Array.from(raw, value=>value.charCodeAt(0)));
         offset += raw.length;
         if (part.done !== (offset === info.bytes)) return;
       }
-      if (offset !== info.bytes || blocked || version !== epoch) return;
+      if (offset !== info.bytes || blocked || cancelled() || version !== epoch) return;
       readDone = true;
       return new Response(new Blob(parts as BlobPart[],{type:info.mime}),{headers:{'content-type':info.mime,'content-length':String(offset)}});
     }
     const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 1500);
-    if (blocked || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
+    if (blocked || cancelled() || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
     const raw = atob(reply.data);
     if (raw.length < 1 || raw.length > limit || (bytes > 0 && raw.length !== bytes) ||
         (reply.bytes != null && reply.bytes !== raw.length)) return;
@@ -304,6 +305,45 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     if (readToken && !readDone && !blocked && version === epoch) await send({op:'photo-read-close'},1500);
     active = false; release();
   }
+}
+// Single native stream owner. Visible jobs can overtake nearby work, but
+// cannot preempt a started native request or break its close/cleanup barrier.
+function grantNextNativePhotoRead():void {
+  if(readLocked||!readWaiters.length)return;
+  let index=0, best=-Infinity;
+  for(let i=0;i<readWaiters.length;i++){
+    let rank=0;
+    try { rank=readWaiters[i].priority(); } catch { /* non-critical preference */ }
+    if(!Number.isFinite(rank))rank=0;
+    if(rank>best){best=rank;index=i;}
+  }
+  const [next]=readWaiters.splice(index,1);
+  readLocked=true;
+  next.grant();
+}
+function acquireNativePhotoRead(options:NativePhotoReadOptions):Promise<(() => void)|null> {
+  if(options.signal?.aborted)return Promise.resolve(null);
+  return new Promise(resolve=>{
+    const signal=options.signal;
+    const abort=()=>{
+      const at=readWaiters.indexOf(waiter);
+      if(at<0)return;
+      readWaiters.splice(at,1);
+      signal?.removeEventListener('abort',abort);
+      resolve(null);
+    };
+    const waiter={priority:options.priority??(()=>2),signal,grant:()=>{
+      signal?.removeEventListener('abort',abort);
+      let released=false;
+      resolve(()=>{
+        if(released)return;
+        released=true;readLocked=false;grantNextNativePhotoRead();
+      });
+    }};
+    readWaiters.push(waiter);
+    signal?.addEventListener('abort',abort,{once:true});
+    grantNextNativePhotoRead();
+  });
 }
 async function importPhotoChunks(item:LocalPhotoRecord,kind:LocalPhotoKind,blob:Blob,version:number,signal?:AbortSignal):Promise<boolean>{
   const started = await catalogMessage({op:'photo-start',...identity(item,kind,blob.size),mime:blob.type.toLowerCase()},15000,version);
@@ -340,12 +380,12 @@ async function importPhotoBlob(item: LocalPhotoRecord, kind: LocalPhotoKind, blo
   return reply?.ok === true;
 }
 
-export async function readConfirmedNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind): Promise<Response | undefined> {
-  return item.accountId ? readNativePhoto({...item,accountId:item.accountId}, kind, -1) : undefined;
+export async function readConfirmedNativePhoto(item: Omit<LocalPhotoRecord,'accountId'> & {accountId?:string}, kind: LocalPhotoKind, options?:NativePhotoReadOptions): Promise<Response | undefined> {
+  return item.accountId ? readNativePhoto({...item,accountId:item.accountId}, kind, -1,options) : undefined;
 }
 
-export function readNativePhotoBlob(item:LocalPhotoRecord,kind:LocalPhotoKind,access:LocalPhotoAccess) {
-  return verifiedNativePhotoBlob(item,kind,access,{loadNativePhotoCatalog:loadAuthorizedNativePhotoCatalog,readConfirmedNativePhoto});
+export function readNativePhotoBlob(item:LocalPhotoRecord,kind:LocalPhotoKind,access:LocalPhotoAccess,options?:NativePhotoReadOptions) {
+  return verifiedNativePhotoBlob(item,kind,access,{loadNativePhotoCatalog:loadAuthorizedNativePhotoCatalog,readConfirmedNativePhoto},options);
 }
 
 export async function retainNativeThumbnail(item: LocalPhotoRecord, blob: Blob,

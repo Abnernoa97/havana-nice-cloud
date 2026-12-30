@@ -101,7 +101,7 @@ test('simultaneous gallery tiles queue native reads instead of losing all but on
   let inFlight = 0;
   let peak = 0;
   const readNative = new Function('bridge','identity','send','Response','Uint8Array',
-    'let blocked=false,active=false,epoch=0,readTail=Promise.resolve();const limit=1024*1024;function streamingSupported(){return false}'+
+    'let blocked=false,active=false,epoch=0,readLocked=false,readWaiters=[];const limit=1024*1024;function streamingSupported(){return false}'+
       readSource+';return readNativePhoto;')(
     () => true, (item,kind,bytes) => ({key:item.key,kind,bytes}),
     async request => {
@@ -144,7 +144,7 @@ test('large native photo crosses the bridge in bounded ordered parts and reads b
     assert.fail('unexpected '+request.op);
   };
   const factory = new Function('send','Blob','Response','Uint8Array','DOMException',
-    'const partSize=65536,maxImage=15*1024*1024,limit=1024*1024;let blocked=false,active=false,epoch=0,readTail=Promise.resolve();'+
+    'const partSize=65536,maxImage=15*1024*1024,limit=1024*1024;let blocked=false,active=false,epoch=0,readLocked=false,readWaiters=[];'+
     'function bridge(){return true}function streamingSupported(){return true}'+
     'function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+
     'async function catalogMessage(request){return send(request)}'+code+';return {importPhotoChunks,readNativePhoto};');
@@ -188,7 +188,7 @@ function nativeReaderLab(port, readBlob = async response => response.blob()) {
   const code = stripTypeScriptTypes(policy+'\n'+identity+'\n'+state.replace(/^import .*$/gm,'')+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
     .replaceAll('export function','function').replaceAll('export async function','async function').replaceAll('export const','const');
   return new Function('nativePort','window','readBoundedImageBlob',
-    code+';return {readNativePhotoBlob:(item,kind,access)=>readNativePhotoBlob(item,kind,access,nativePort),resetNativePhotoReader};')(
+    code+';return {readNativePhotoBlob:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,nativePort,options),resetNativePhotoReader};')(
     port,{HavanaNativePhotos:{}},readBlob);
 }
 
@@ -702,7 +702,7 @@ test('native thumbnail inline opt-in uses one exchange and rejects invalidated o
    if(req.op==='photo-read-next')return {ok:true,done:true,data};
    assert.fail(req.op);
   };
-  const lab=new Function('send','let epoch=0,blocked=false,active=false,readTail=Promise.resolve(); const maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return {}} function identity(item,kind,bytes){return {kind,bytes}}'+code+';return {readNativePhoto,invalidate:()=>epoch++};')(send);
+  const lab=new Function('send','let epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[]; const maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return {}} function identity(item,kind,bytes){return {kind,bytes}}'+code+';return {readNativePhoto,invalidate:()=>epoch++};')(send);
   invalidate=lab.invalidate;
   const response=await lab.readNativePhoto(item,scenario==='preview'?'preview':'thumbnail',-1);
   assert.equal(calls[0].inlineThumbnail,scenario!=='preview');
@@ -728,7 +728,7 @@ test('native thumbnail inline opt-in uses one exchange and rejects invalidated o
 test('binary thumbnail bridge accepts exact bounded frames only for opted-in reads',async()=>{
  const sendCode=stripTypeScriptTypes(source.slice(source.indexOf('function decodeBinaryThumbnail('),source.indexOf('function identity(')),{mode:'strip'});
  const readCode=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
- const makeLab=new Function('target','let serial=0,epoch=0,blocked=false,active=false,readTail=Promise.resolve(); const pending=new Map(),maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return target} function identity(item,kind,bytes){return {kind,bytes}}'+sendCode+readCode+';return {send,decodeBinaryThumbnail,readNativePhoto,invalidate:()=>epoch++};');
+ const makeLab=new Function('target','let serial=0,epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[]; const pending=new Map(),maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return target} function identity(item,kind,bytes){return {kind,bytes}}'+sendCode+readCode+';return {send,decodeBinaryThumbnail,readNativePhoto,invalidate:()=>epoch++};');
  const item={accountId:'a',key:'photo',uploadedAt:'v1'};
  const data=new Uint8Array([1,2,253,4]);
  function frame(meta,body=data){
@@ -782,4 +782,104 @@ test('binary thumbnail bridge accepts exact bounded frames only for opted-in rea
  assert.match(bridge,/if\(binaryRequested\) \{ binaryFrame=data; metadata \}/);
  assert.match(bridge,/if \(epoch == generation && !blocked && readCurrent\(\)\)/);
  assert.match(bridge,/reply\.postMessage\(frame\)/);
+});
+
+// SN-05B.2: real serialized native bridge admission with mutable visibility,
+// FIFO ties, immediate pending cancellation and active read cleanup.
+test('visible and active viewer reads overtake nearby reads; cancelled jobs never open disk',async()=>{
+ const code=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
+ const create=new Function('send','let epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[];const maxImage=15*1024*1024,limit=1024*1024,partSize=65536;function streamingSupported(){return true}function bridge(){return {}}function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+code+';return {readNativePhoto,waiting:()=>readWaiters.length};');
+ const calls=[], data=btoa('abcd'), gate=Promise.withResolvers();
+ const cancelled=new AbortController(), afterStart=new AbortController(), closed=Promise.withResolvers();
+ let promoted=0;
+ const lab=create(async req=>{
+  calls.push([req.op,req.key??req.token??'']);
+  if(req.op==='photo-read-start'){
+   if(req.key==='first')await gate.promise;
+   if(req.key==='active-cancel'){
+    afterStart.abort();
+    return {ok:true,mime:'image/jpeg',bytes:4,token:'must-close'};
+   }
+   return {ok:true,mime:'image/jpeg',bytes:4,inline:true,data};
+  }
+  if(req.op==='photo-read-close'){await closed.promise;return {ok:true};}
+  assert.fail(req.op);
+ });
+ const read=(key,rank,signal)=>lab.readNativePhoto({key},'thumbnail',-1,{priority:typeof rank==='function'?rank:()=>rank,signal});
+ const first=read('first',0);
+ const obsolete=read('old-folder',0,cancelled.signal);
+ const nearby=read('nearby',0);
+ const promotedRead=read('became-visible',()=>promoted);
+ const view=read('active-viewer',3);
+ const visible=read('visible',1);
+ await Promise.resolve();
+ assert.equal(lab.waiting(),5);
+ cancelled.abort();
+ assert.equal(await obsolete,undefined);assert.equal(lab.waiting(),4);
+ promoted=1;gate.resolve();
+ const results=await Promise.all([first,nearby,promotedRead,view,visible]);
+ assert(results.every(Boolean));
+ assert.deepEqual(calls.map(x=>x[1]),['first','active-viewer','became-visible','visible','nearby']);
+ assert.equal(lab.waiting(),0);
+ const active=read('active-cancel',3,afterStart.signal);
+ const next=read('next-folder',1);
+ for(let i=0;i<10;i++)await Promise.resolve();
+ assert.deepEqual(calls.slice(-2),[['photo-read-start','active-cancel'],['photo-read-close','']]);
+ // The next caller may not take ownership until the aborted stream closes.
+ closed.resolve();
+ assert.equal(await active,undefined);assert.ok(await next);
+ assert.deepEqual(calls.at(-1),['photo-read-start','next-folder']);
+});
+
+test('native read cancellation between chunks stops further reads and closes stream',async()=>{
+ const code=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
+ const create=new Function('send','let epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[];const maxImage=15*1024*1024,limit=1024*1024,partSize=65536;function streamingSupported(){return true}function bridge(){return {}}function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+code+';return readNativePhoto;');
+ const controller=new AbortController(),calls=[];
+ const read=create(async req=>{
+  calls.push(req.op);
+  if(req.op==='photo-read-start')return {ok:true,mime:'image/jpeg',bytes:8,token:'ticket'};
+  if(req.op==='photo-read-next'){controller.abort();return {ok:true,data:btoa('abcd'),done:false};}
+  if(req.op==='photo-read-close')return {ok:true};
+  assert.fail(req.op);
+ });
+ assert.equal(await read({key:'photo'},'preview',-1,{signal:controller.signal}),undefined);
+ assert.deepEqual(calls,['photo-read-start','photo-read-next','photo-read-close']);
+ const result=await read({key:'already-aborted'},'thumbnail',-1,{signal:controller.signal});
+ assert.equal(result,undefined);assert.equal(calls.length,3);
+});
+
+test('cancelled gallery read awaiting offline manifest never opens native file or derived fallback',async()=>{
+ const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const catalogue=Promise.withResolvers(),controller=new AbortController();
+ let reads=0;
+ const lab=nativeReaderLab({loadNativePhotoCatalog:()=>catalogue.promise,readConfirmedNativePhoto:async()=>{reads++;return new Response('x');}});
+ const pending=lab.readNativePhotoBlob(item,'thumbnail',{mode:'offline',offlineOptIn:true},{signal:controller.signal});
+ controller.abort();catalogue.resolve({data:{items:[item]},etag:'"hn-catalog-test"'});
+ assert.deepEqual(await pending,{status:'invalidated'});
+ assert.equal(reads,0);
+});
+
+test('activated gallery tracks exact viewport priority, measures Google local wait and aborts on disposal',async()=>{
+ const file=readFileSync(new URL('../src/features/gallery/GalleryThumbnail.tsx',import.meta.url),'utf8');
+ const start=file.indexOf('    if (!canReadLocal || sessionCandidateUrl) return;');
+ const end=file.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed]);',start);
+ const code=stripTypeScriptTypes('function effect(){\n'+file.slice(start,end)+'\n}',{mode:'strip'})+';return effect();';
+ const observers=[],metrics=[],urls=[],requests=[],reading=Promise.withResolvers();
+ class Observer{
+  constructor(fn,options){this.fn=fn;this.options=options;observers.push(this);}
+  observe(){}
+  disconnect(){this.disconnected=true;}
+ }
+ const run=new Function('canReadLocal','sessionCandidateUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect','fileSessionConfirmed','navigator','performance','recordParity','acceptLateDrimeThumbnail',code);
+ const cleanup=run(true,undefined,false,'offline','v1',(kind,opts)=>{requests.push([kind,opts]);return reading.promise;},()=>{},()=>{},{current:{}},{HavanaNativeUploads:{supportsNativePhotoQueue:()=>true},clearTimeout(){}},Observer,{revokeObjectURL:url=>urls.push(url)},250,false,true,{onLine:false},{now:()=>10},(...args)=>metrics.push(args),()=>false);
+ assert.equal(observers.length,1);assert.equal(observers[0].options.rootMargin,'500px');
+ observers[0].fn([{isIntersecting:true}]);assert.equal(observers.length,2);
+ assert.equal(requests[0][0],'thumbnail');const opts=requests[0][1];assert.equal(opts.priority(),0);
+ observers[1].fn([{isIntersecting:true}]);assert.equal(opts.priority(),1);
+ observers[1].fn([{isIntersecting:false}]);assert.equal(opts.priority(),0);
+ reading.resolve({status:'hit',url:'blob:verified'});
+ for(let i=0;i<8;i++)await Promise.resolve();
+ assert.deepEqual(metrics,[['google','thumbnail-local-wait','local',0]]);
+ assert.equal(observers[1].disconnected,true);
+ cleanup();assert.equal(opts.signal.aborted,true);assert.deepEqual(urls,['blob:verified']);
 });
