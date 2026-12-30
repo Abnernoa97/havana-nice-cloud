@@ -180,6 +180,22 @@ internal object NativePhotoPlanner {
 
     private fun readCatalog(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean,
                             includeOfflineVideo:Boolean,includeFolders:Boolean):CatalogProjection {
+        val projection=readCatalogParts(catalog,current,includeOfflineVideo,includeFolders,store::photoCatalogPart)
+        check(current() && store.photoCatalog()==catalog)
+        return projection
+    }
+
+    /** Use the exact production parser and attestation on staged bytes, before
+     * changing the sole committed native catalog. */
+    internal fun validateIncoming(catalog:NativePhotoStore.PhotoCatalog,parts:List<ByteArray>,
+                                  current:()->Boolean):Boolean=runCatching {
+        check(parts.size==catalog.parts)
+        readCatalogParts(catalog,current,includeOfflineVideo=false,includeFolders=false){parts.getOrNull(it)}
+        current()
+    }.getOrDefault(false)
+
+    private fun readCatalogParts(catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean,
+                            includeOfflineVideo:Boolean,includeFolders:Boolean,part:(Int)->ByteArray?):CatalogProjection {
         require(catalog.parts in 1..512)
         val digest=MessageDigest.getInstance("SHA-256")
         val source=SequenceInputStream(object:Enumeration<InputStream>{
@@ -187,7 +203,7 @@ internal object NativePhotoPlanner {
             override fun hasMoreElements()=index<catalog.parts
             override fun nextElement():InputStream {
                 check(current())
-                val bytes=checkNotNull(store.photoCatalogPart(index++))
+                val bytes=checkNotNull(part(index++))
                 require(bytes.size in 1..65536)
                 return ByteArrayInputStream(bytes)
             }
@@ -237,7 +253,7 @@ internal object NativePhotoPlanner {
             attestation.revision?.let { "\"hn-catalog-$it\"" }==catalog.etag &&
             attestation.accounts==accounts && attestation.folders==folders && attestation.items==rows.size)
         check(digest.digest().joinToString(""){"%02x".format(it)}==catalog.sha)
-        check(current() && store.photoCatalog()==catalog)
+        check(current())
         return CatalogProjection(rows,folderRows)
     }
     fun plan(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):NativePhotoPendingPlan.Plan =
@@ -271,3 +287,4 @@ internal object NativePhotoPlanner {
         return NativePhotoPendingPlan.select(rows,verified,previewDigests,qualityAllowed).copy(catalogSha=catalog.sha)
     }
 }
+

@@ -11,11 +11,11 @@ import org.json.JSONObject
  * the returned cookie, install it in WebView, or return it through the bridge. */
 internal class NativePhotoRunSession private constructor(
     val cookie:String, private val grant:NativeOfflineAccess.Grant,
-    private val connection:String, private val expires:Long
+    private val connection:String, private val expires:Long,private val device:Companion.DeviceSession
 ) {
     fun isCurrent(app:Context, catalog:NativePhotoStore.PhotoCatalog, network:NativeOfflineNetwork):Boolean =
         expires > System.currentTimeMillis()/1000 &&
-            network.connectionIdentity()==connection &&
+            network.connectionIdentity()==connection && device.current(app,network) &&
             NativeOfflineAccess.read(app)==grant && grant.allows(catalog,grant.binding)
 
     companion object {
@@ -36,12 +36,21 @@ internal class NativePhotoRunSession private constructor(
             return "$COOKIE=$value" to expiry
         }
 
-        fun open(app:Context,catalog:NativePhotoStore.PhotoCatalog,grant:NativeOfflineAccess.Grant,
-                 network:NativeOfflineNetwork,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
-                 current:()->Boolean):NativePhotoRunSession? {
+        /** A short-lived process-only session obtained from the device token.
+         * Never use a WebView cookie or expose this object through a bridge. */
+        internal class DeviceSession internal constructor(internal val cookie:String,
+            private val connection:String,private val expires:Long,private val witness:String) {
+            internal fun current(app:Context,network:NativeOfflineNetwork):Boolean =
+                expires>System.currentTimeMillis()/1000&&network.connectionIdentity()==connection&&
+                    NativeDeviceCredential.recordWitness(app)==witness
+        }
+
+        internal fun authenticateDevice(app:Context,network:NativeOfflineNetwork,wifiOnly:Boolean,
+            cancellation:NativePhotoCancellation,current:()->Boolean):DeviceSession? {
             val connection=network.connectionIdentity()?:return null
+            val witness=NativeDeviceCredential.recordWitness(app)?:return null
             fun admitted()=cancellation.running()&&current()&&network.connectionIdentity()==connection&&
-                (!wifiOnly||network.onWifi())&&NativeOfflineAccess.read(app)==grant&&grant.allows(catalog,grant.binding)
+                NativeDeviceCredential.recordWitness(app)==witness&&(!wifiOnly||network.onWifi())
             if(!admitted())return null
             val token=NativeDeviceCredential.read(app).token?:return null
             if(!admitted())return null
@@ -55,14 +64,25 @@ internal class NativePhotoRunSession private constructor(
             try {
                 return call.execute().use { response ->
                     if(response.code!=200||!admitted())return@use null
-                    // An old Worker will return a valid session but cannot
-                    // attest the native media protocol. Never start its queue.
                     if(!acceptsProtocol(response.headers(PROTOCOL_HEADER)))return@use null
                     val parsed=parseCookie(response.headers("Set-Cookie"),System.currentTimeMillis()/1000)
                         ?:return@use null
-                    NativePhotoRunSession(parsed.first,grant,connection,parsed.second)
+                    DeviceSession(parsed.first,connection,parsed.second,witness).takeIf{admitted()}
                 }
             } finally { cancellation.detach(call) }
+        }
+
+        fun open(app:Context,catalog:NativePhotoStore.PhotoCatalog,grant:NativeOfflineAccess.Grant,
+                 network:NativeOfflineNetwork,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+                 current:()->Boolean):NativePhotoRunSession? {
+            val connection=network.connectionIdentity()?:return null
+            fun admitted()=cancellation.running()&&current()&&network.connectionIdentity()==connection&&
+                (!wifiOnly||network.onWifi())&&NativeOfflineAccess.read(app)==grant&&grant.allows(catalog,grant.binding)
+            if(!admitted())return null
+            val session=authenticateDevice(app,network,wifiOnly,cancellation,::admitted)?:return null
+            if(!admitted()||!session.current(app,network))return null
+            val parsed=parseCookie(listOf(session.cookie),System.currentTimeMillis()/1000)?:return null
+            return NativePhotoRunSession(parsed.first,grant,connection,parsed.second,session)
         }
     }
 }

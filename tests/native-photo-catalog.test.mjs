@@ -1041,3 +1041,20 @@ test('WebView loss laboratory never clears package data or native copies',()=>{
  assert.doesNotMatch(workflow,/pm clear/);
  assert.match(lab,/SN07D3_WEB_LOSS_REOPEN: removed WebView data, same native proof, 24 exact JPEGs/);
 });
+
+test('native device bootstrap is independent of browser session and stages a verified conditional catalog',()=>{
+ const session=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt','utf8');
+ const bootstrap=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeCatalogBootstrap.kt','utf8');
+ const planner=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(session,/fun authenticateDevice\(/);
+ assert.match(session,/NativeDeviceCredential\.recordWitness\(app\)==witness/);
+ assert.match(bootstrap,/NativePhotoRunSession\.authenticateDevice/);
+ assert.match(bootstrap,/header\("If-None-Match",base.etag\)/);
+ assert.match(bootstrap,/if\(base==null\|\|tag!=base.etag\|\|!valid\(\)\)return null/);
+ assert.match(bootstrap,/MAX_PARTS=512/);
+ assert.match(bootstrap,/NativePhotoPlanner\.validateIncoming\(candidate,parts,::batchedValid\)/);
+ assert.match(planner,/readCatalogParts\(catalog,current,includeOfflineVideo=false,includeFolders=false\)/);
+ assert.doesNotMatch(bootstrap,/CookieManager|\.cookie\(\)|WebView\(|savePhotoCatalog\(|\.delete\(/);
+ assert.match(lab,/SN09B_NATIVE_BOOTSTRAP: device only, one ETag request/);
+});
