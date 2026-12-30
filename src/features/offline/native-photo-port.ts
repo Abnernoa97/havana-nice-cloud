@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
-type Reply = { attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -238,9 +238,17 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   let readDone = false;
   try {
     if (streaming) {
-      const info = await send({op:'photo-read-start',...identity(item,kind,bytes)},15000);
-      if (!info?.ok || !info.token || !info.mime?.startsWith('image/') ||
-          !info.bytes || info.bytes > maxImage || (bytes > 0 && info.bytes !== bytes)) return;
+      const info = await send({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail'},15000);
+      if (!info?.ok || !info.mime?.startsWith('image/') || blocked || version!==epoch ||
+          !Number.isSafeInteger(info.bytes) || !info.bytes || info.bytes < 1 || info.bytes > maxImage ||
+          (bytes > 0 && info.bytes !== bytes)) return;
+      if(info.inline===true){
+        if(kind!=='thumbnail'||info.token||info.bytes>131072||typeof info.data!=='string'||info.data.length>174764)return;
+        const raw=atob(info.data);
+        if(raw.length!==info.bytes)return;
+        return new Response(Uint8Array.from(raw,value=>value.charCodeAt(0)),{headers:{'content-type':info.mime,'content-length':String(info.bytes)}});
+      }
+      if(!info.token)return;
       readToken = info.token;
       const parts: Uint8Array[] = [];
       let offset = 0;

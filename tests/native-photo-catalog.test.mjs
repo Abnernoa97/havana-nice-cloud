@@ -680,3 +680,46 @@ test('online grid recovery uses authorized native reader only and discards stale
   assert.equal(reads,['hit','miss','invalidated','cancelled','superseded'].includes(scenario)?1:0,scenario);
  }
 });
+
+
+// SN-05A: actual bridge client, bounded one-reply thumbnail + old streaming compatibility.
+test('native thumbnail inline opt-in uses one exchange and rejects invalidated or malformed bodies', async()=>{
+ const start=source.indexOf('async function readNativePhoto('),end=source.indexOf('async function importPhotoChunks(',start);
+ const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const item={accountId:'a',key:'photo',uploadedAt:'v1'};
+ const data=btoa(String.fromCharCode(1,2,3,4));
+ for(const scenario of ['inline','old','truncated','oversize','token','preview','invalidated']){
+  const calls=[];
+  let invalidate=()=>{};
+  const send=async req=>{
+   calls.push(req);
+   if(req.op==='photo-read-start'){
+    if(scenario==='invalidated')invalidate();
+    if(scenario==='old')return {ok:true,mime:'image/jpeg',bytes:4,token:'ticket'};
+    return {ok:true,mime:'image/jpeg',bytes:scenario==='oversize'?131073:scenario==='truncated'?5:4,
+      inline:true,data,...(scenario==='token'?{token:'unexpected'}:{})};
+   }
+   if(req.op==='photo-read-next')return {ok:true,done:true,data};
+   assert.fail(req.op);
+  };
+  const lab=new Function('send','let epoch=0,blocked=false,active=false,readTail=Promise.resolve(); const maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return {}} function identity(item,kind,bytes){return {kind,bytes}}'+code+';return {readNativePhoto,invalidate:()=>epoch++};')(send);
+  invalidate=lab.invalidate;
+  const response=await lab.readNativePhoto(item,scenario==='preview'?'preview':'thumbnail',-1);
+  assert.equal(calls[0].inlineThumbnail,scenario!=='preview');
+  if(['inline','old'].includes(scenario)){
+   assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[1,2,3,4]);
+   assert.equal(response.headers.get('content-length'),'4');
+   assert.equal(calls.length,scenario==='inline'?1:2);
+  }else {assert.equal(response,undefined);assert.equal(calls.length,1);}
+ }
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt',import.meta.url),'utf8');
+ assert.match(bridge,/inlineRequested && identity.kind == "thumbnail"/);
+ assert.match(bridge,/opened.second in 1L\.\.131072L/);
+ assert.match(bridge,/check\(stream.read\(\) == -1\)/);
+ assert.match(bridge,/readGrant==accessGeneration && readCredential==credentialGeneration/);
+ const store=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt',import.meta.url),'utf8');
+ const read=store.slice(store.indexOf('fun openChunkRead('),store.indexOf('fun needsRepair('));
+ assert.equal((read.match(/receipt\(identity\)/g)||[]).length,1);
+ assert.match(read,/verifiedFile\(saved\)/);
+ assert.doesNotMatch(read,/openVerified\(identity\)/);
+});

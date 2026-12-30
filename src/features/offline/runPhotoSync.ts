@@ -169,8 +169,9 @@ export async function runPhotoSync(
         phase='cola Android';
         const result=await (await import('./native-photo-queue-port')).runNativePhotoQueue(
           revision,automatic,controller.signal,isCurrentSyncCatalog,p=>{
-            setOfflineSyncDetail(previous=>previous?{...previous,kind:'Preparando copias Android',done:p.confirmed,total:p.total,
-              errorCount:p.missing+p.unverified}:previous);
+            setOfflineSyncDetail(previous=>previous?{...previous,kind:'Preparando copias Android',done:p.attempted,total:p.total,
+              errorCount:p.missing+p.unverified,
+              ...(p.overview&&isCurrentSyncCatalog()?{...p.overview,nativeOverviewConfirmed:true}:{} )}:previous);
           });
         // An exhausted photo plan may have legacy derivatives without proof.
         // Its independent video queue must not be starved by those photos.

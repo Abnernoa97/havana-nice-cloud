@@ -33,13 +33,14 @@ test('confirmed native Profile uses only native evidence, and keeps PWA diagnost
   const runtime=read('src/features/offline/useOfflineRuntimeState.ts');
   const panel=read('src/features/offline/NativeRetentionAuditPanel.tsx');
   assert.match(profile,/nativeWriter \? <NativeRetentionAuditPanel[\s\S]*?:\s*<OfflineRetentionAuditPanel/);
-  assert.match(profile,/\[enabled, nativeWriter, syncing, offlineStats, offlinePrefs\?\.maxBytes, mediaItems\]/);
+  assert.match(profile,/\[enabled, nativeWriter, nativeQueue, syncing, offlineStats, offlinePrefs\?\.maxBytes, mediaItems\]/);
   assert.match(runtime,/hasConfirmedPhotoWriter\(\)[\s\S]*?loadNativePhotoInventory\(\)[\s\S]*?: readOfflineCopyInventory\(\)/);
   assert.match(runtime,/forcePhysicalRead \|\| hasConfirmedPhotoWriter\(\) \? Promise.resolve\(null\)/);
   assert.match(panel,/revision.current === id[\s\S]*?onUsageConfirmed\(result.usage\)/);
   assert.match(panel,/\[mediaItems, overview, busy, quotaScope, onUsageConfirmed\]/);
   assert.match(profile,/usageEpoch.current\+\+;\s*setNativeUsage\(usage\)/);
-  assert.match(profile,/id === usageEpoch.current\) setNativeUsage\(usage\)/);
+  assert.match(profile,/id === usageEpoch.current\) \{\s*if \(usage \|\| !nativeQueue\) setNativeUsage\(usage\)/);
+  assert.match(profile,/setNativeUsageCurrent\(usage!==null\)/);
   assert.match(profile,/onUsageConfirmed=\{confirmDiagnosticUsage\}/);
   assert.doesNotMatch(source+panel,/caches\.|indexedDB|navigator\.storage|fetch\(/);
 });

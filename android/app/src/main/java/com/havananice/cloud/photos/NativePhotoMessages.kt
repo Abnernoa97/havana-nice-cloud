@@ -536,15 +536,20 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
             }
             if (op in setOf("photo-start", "photo-append", "photo-commit", "photo-abort",
                     "photo-read-start", "photo-read-next", "photo-read-close")) {
-                if (blocked || busy) {
+                val inlineRequested=NativePhotoQueueFeature.ENABLED && op=="photo-read-start" &&
+                    request.optBoolean("inlineThumbnail", false)
+                if (blocked || busy || (inlineRequested && accessDenied)) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
                     return@addWebMessageListener
                 }
                 busy = true
                 val epoch = generation
+                val readGrant=accessGeneration
+                val readCredential=credentialGeneration
+                fun readCurrent()=!inlineRequested || (!accessDenied && readGrant==accessGeneration && readCredential==credentialGeneration)
                 executor.execute {
                     val result = runCatching {
-                        check(!closed && !blocked && generation == epoch)
+                        check(!closed && !blocked && generation == epoch && readCurrent())
                         val store = NativePhotoStore.get(activity)
                         when (op) {
                             "photo-start" -> {
@@ -579,7 +584,24 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 val identity = NativePhotoIdentity(request.optString("accountId"), request.optString("key"),
                                     request.optString("revision"), request.optString("kind"))
                                 val opened = store.openChunkRead(identity)
-                                if (opened == null) JSONObject().put("ok", false) else {
+                                if (opened == null) JSONObject().put("ok", false)
+                                else if (inlineRequested && identity.kind == "thumbnail" && opened.second in 1L..131072L) {
+                                    // Opt-in only. Old JS still receives the existing token/chunk protocol.
+                                    // Exact finite read; the stored receipt and digest were verified at open.
+                                    val data = opened.third.use { stream ->
+                                        val bytes = ByteArray(opened.second.toInt())
+                                        var offset = 0
+                                        while (offset < bytes.size) {
+                                            val count = stream.read(bytes, offset, bytes.size - offset)
+                                            check(count > 0)
+                                            offset += count
+                                        }
+                                        check(stream.read() == -1)
+                                        bytes
+                                    }
+                                    JSONObject().put("ok", true).put("inline", true).put("mime", opened.first)
+                                        .put("bytes", opened.second).put("data", Base64.encodeToString(data, Base64.NO_WRAP))
+                                } else {
                                     val token = java.util.UUID.randomUUID().toString()
                                     photoRead = PhotoRead(token, opened.first, opened.second, opened.third)
                                     JSONObject().put("ok", true).put("token", token).put("mime", opened.first).put("bytes", opened.second)
@@ -603,7 +625,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     }.getOrElse { JSONObject().put("ok", false) }
                     activity.runOnUiThread {
                         busy = false
-                        if (epoch == generation && !blocked) respond(result)
+                        if (epoch == generation && !blocked && readCurrent()) respond(result)
                     }
                 }
                 return@addWebMessageListener

@@ -10,7 +10,18 @@ import java.util.concurrent.atomic.AtomicReference
  * completed from progress. No scheduler, bridge or UI calls this yet. */
 internal object NativePhotoQueue {
     private val active=AtomicReference<NativePhotoCancellation?>(null)
-    data class Progress(val total:Int,val attempted:Int,val confirmed:Int,val missing:Int,val unverified:Int)
+    data class Overview(val photoCount:Int,val thumbnailsReady:Int,val previewsReady:Int,val storedBytes:Long) {
+        fun include(kind:String,bytes:Long?):Overview? {
+            if(bytes==null||bytes !in 1..NativePhotoFiles.MAX_IMAGE_BYTES)return null
+            return when(kind) {
+                "thumbnail" -> if(thumbnailsReady<photoCount)copy(thumbnailsReady=thumbnailsReady+1,storedBytes=storedBytes+bytes) else null
+                "preview" -> if(previewsReady<photoCount)copy(previewsReady=previewsReady+1,storedBytes=storedBytes+bytes) else null
+                else -> null
+            }
+        }
+    }
+    data class Progress(val total:Int,val attempted:Int,val confirmed:Int,val missing:Int,val unverified:Int,
+                        val overview:Overview?=null)
     data class Result(val state:String,val progress:Progress,val reason:String?)
     private val empty=Progress(0,0,0,0,0)
 
@@ -57,7 +68,7 @@ internal object NativePhotoQueue {
             if(store.photoUsage().quota!=settings.maxBytes)return Result("paused",empty,"quota_unconfirmed")
             if(!authorized())return Result("paused",empty,"authorization")
             run=NativePhotoSyncJournal.start(app,catalog,owner).first
-            progress=Progress(plan.pending.size,0,0,0,0)
+            progress=Progress(plan.pending.size,0,0,0,0,Overview(plan.photos,plan.thumbnailsReady,plan.previewsReady,plan.storedBytes))
             runCatching{emit(progress)}
             var lastEmit=SystemClock.elapsedRealtime()
             val transfer=NativePhotoTransfer(app)
@@ -70,7 +81,10 @@ internal object NativePhotoQueue {
                 progress=progress.copy(attempted=progress.attempted+1)
                 when(outcome){
                     NativePhotoTransfer.Outcome.READY,NativePhotoTransfer.Outcome.STORED->{
-                        progress=progress.copy(confirmed=progress.confirmed+1);failures=0
+                        // Each pending identity occurs once. GRID outcomes intentionally do
+                        // not count as an official photo. Physical scan reconciles on finish.
+                        val overview=progress.overview?.include(identity.kind,store.confirmedTransferBytes(identity))
+                        progress=progress.copy(confirmed=progress.confirmed+1,overview=overview);failures=0
                     }
                     NativePhotoTransfer.Outcome.GRID_READY,NativePhotoTransfer.Outcome.GRID_STORED,
                     NativePhotoTransfer.Outcome.GRID_UNAVAILABLE->{

@@ -37,4 +37,17 @@ class NativePhotoPendingPlanTest {
     @Test fun emptyCatalogIsReadOnlyEmptyPlan() {
         assertEquals(emptyList<NativePhotoIdentity>(),NativePhotoPendingPlan.select(emptyList(),emptyMap()).pending)
     }
+    @Test fun liveOverviewCountsOnlyExactConfirmedCopiesAndRejectsInvalidSizes() {
+        val start=NativePhotoQueue.Overview(2,1,0,42L)
+        val after=checkNotNull(start.include("thumbnail",123L))
+        assertEquals(2,after.thumbnailsReady)
+        assertEquals(165L,after.storedBytes)
+        assertEquals(null,after.include("thumbnail",55L))
+        assertEquals(null,after.include("preview",null))
+        assertEquals(null,after.include("preview",0L))
+        assertEquals(null,after.include("grid",7L))
+        val full=checkNotNull(after.include("preview",400L))
+        assertEquals(1,full.previewsReady)
+        assertEquals(565L,full.storedBytes)
+    }
 }

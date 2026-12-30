@@ -1,5 +1,6 @@
 import { nativePhotoQueueMessage } from './native-photo-port';
-type QueueProgress={state:string;total:number;attempted:number;confirmed:number;missing:number;unverified:number;reason?:string|null};
+export type NativeQueueOverview={photoCount:number;thumbnailsReady:number;previewsReady:number;storedBytes:number};
+type QueueProgress={overview?:NativeQueueOverview;state:string;total:number;attempted:number;confirmed:number;missing:number;unverified:number;reason?:string|null};
 type Message=typeof nativePhotoQueueMessage;
 const delay=()=>new Promise<void>(resolve=>setTimeout(resolve,800));
 /** A client ticket is known before start. Missing ACK never authorizes another
@@ -27,7 +28,13 @@ export async function runNativePhotoQueue(revision:string,automatic:boolean,sign
         if(!counts.every(n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0)||
           attempted!>total!||confirmed!+missing!+unverified!>attempted!||
           !['running','complete','partial','paused','superseded','busy'].includes(state??''))throw Error('native_queue_status_invalid');
-        const progress={state:state!,total:total!,attempted:attempted!,confirmed:confirmed!,missing:missing!,unverified:unverified!,reason};
+        // Older native clients do not provide a cumulative inventory. Never
+        // manufacture it from this session's confirmed task count.
+        const o=reply.overview as Partial<NativeQueueOverview>|null|undefined;
+        const overview=o&&[o.photoCount,o.thumbnailsReady,o.previewsReady,o.storedBytes].every(n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0)&&
+          o.photoCount!<=200000&&o.thumbnailsReady!<=o.photoCount!&&o.previewsReady!<=o.photoCount!&&
+          o.storedBytes!<=(o.thumbnailsReady!+o.previewsReady!)*15*1024*1024 ? o as NativeQueueOverview : undefined;
+        const progress={state:state!,total:total!,attempted:attempted!,confirmed:confirmed!,missing:missing!,unverified:unverified!,reason,...(overview?{overview}: {})};
         onProgress(progress);misses=0;
         if(state!=='running'){finished=true;return progress;}
       }else if(++misses>=3)throw Error('native_queue_status_unconfirmed');

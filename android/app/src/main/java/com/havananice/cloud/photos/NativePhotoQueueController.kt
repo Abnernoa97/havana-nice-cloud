@@ -84,6 +84,9 @@ internal object NativePhotoQueueController {
             .put("reason",result?.reason?:JSONObject.NULL).put("total",p.total)
             .put("attempted",p.attempted).put("confirmed",p.confirmed)
             .put("missing",p.missing).put("unverified",p.unverified)
+            .put("overview",p.overview?.let { JSONObject().put("photoCount",it.photoCount)
+                .put("thumbnailsReady",it.thumbnailsReady).put("previewsReady",it.previewsReady)
+                .put("storedBytes",it.storedBytes) }?:JSONObject.NULL)
     }
     @Synchronized fun pause(owner:String,ticket:String):Boolean {
         val session=active?.takeIf{it.owner==owner&&it.ticket==ticket}?:return false

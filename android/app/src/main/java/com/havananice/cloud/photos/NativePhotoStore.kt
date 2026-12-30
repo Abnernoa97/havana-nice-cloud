@@ -192,7 +192,7 @@ internal class NativePhotoStore private constructor(context: Context) :
     fun openChunkRead(identity: NativePhotoIdentity): Triple<String, Long, InputStream>? {
         val saved = receipt(identity) ?: return null
         if (saved.bytes !in 1..NativePhotoFiles.MAX_IMAGE_BYTES) return null
-        return Triple(saved.mime, saved.bytes, openVerified(identity) ?: return null)
+        return Triple(saved.mime, saved.bytes, runCatching { verifiedFile(saved)?.inputStream() }.getOrNull() ?: return null)
     }
 
     /** Both queue admission and worker preflight use the same exact receipt.
@@ -292,9 +292,16 @@ internal class NativePhotoStore private constructor(context: Context) :
         val saved = receipt(identity) ?: return null
         if (saved.bytes !in 1L..NativePhotoFiles.MAX_BRIDGE_BYTES ||
             (expectedBytes > 0 && saved.bytes != expectedBytes)) return null
-        return openVerified(identity)?.use { stream -> saved.mime to stream.readBytes() }
+        return runCatching { verifiedFile(saved)?.inputStream() }.getOrNull()?.use { stream -> saved.mime to stream.readBytes() }
             ?.takeIf { it.second.size.toLong() == saved.bytes }
     }
+
+    /** Called only after a READY/STORED transfer outcome. The transfer has
+     * already physically verified or committed this exact identity. Do not
+     * re-hash the body or scan the directory merely to report its byte count. */
+    @Synchronized
+    fun confirmedTransferBytes(identity: NativePhotoIdentity): Long? =
+        receipt(identity)?.takeIf { NativePhotoFiles.validMetadata(it.mime,it.bytes,it.sha) }?.bytes
 
     /** Same physical capacity gate for imports and network repair preflight. */
     @Synchronized

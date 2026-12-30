@@ -141,3 +141,24 @@ for(const [name,result,expectedVideo] of [
   if(name==='video-only catalog')assert.match(note,/No hay fotografías/);
  });
 }
+
+
+// Cumulative inventory is optional for older APKs and cannot be inferred
+// from per-session tasks. Only a bounded, coherent native overview is shown.
+test('native queue reports cumulative verified inventory independently of session counters',async()=>{
+ const snapshots=[];
+ const initial={photoCount:564,thumbnailsReady:348,previewsReady:0,storedBytes:9000000};
+ const final={...initial,thumbnailsReady:564,storedBytes:13300000};
+ const replies=[{state:'running',total:216,attempted:0,confirmed:0,missing:0,unverified:0,overview:initial},
+   {state:'running',total:216,attempted:215,confirmed:215,missing:0,unverified:0,overview:{...final,thumbnailsReady:565}},
+   {state:'partial',total:216,attempted:216,confirmed:216,missing:0,unverified:0,overview:final}];
+ await run('rev',false,new AbortController().signal,()=>true,p=>snapshots.push(p),async req=>
+  req.op==='photo-queue-start'?{ok:true,runId:req.runId}:{ok:true,runId:req.runId,...replies.shift()},async()=>{});
+ assert.deepEqual(snapshots[0].overview,initial);
+ assert.equal(snapshots[0].confirmed,0);
+ assert.equal(snapshots[1].overview,undefined);
+ assert.deepEqual(snapshots[2].overview,final);
+ const result=await run('rev',false,new AbortController().signal,()=>true,()=>{},async req=>
+  req.op==='photo-queue-start'?{ok:true,runId:req.runId}:status(req),async()=>{});
+ assert.equal(result.overview,undefined);
+});

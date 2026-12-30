@@ -13,8 +13,9 @@ export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G =
   accounts: A[];
   google: G;
 }
-/** Live verified counts from the active offline download. */
+/** Active download. */
 export interface OfflineSyncProgress {
+  nativeOverviewConfirmed?: boolean;
   done: number;
   total: number;
   kind: string;
@@ -344,8 +345,9 @@ export function offlineProgressFromInventory(
   settings: OfflineSettings & {lastSyncedAt: string | null},
   inventory: OfflineCopyInventory,
 ): OfflineProgress {
-  const photos = items.filter(x => x.mimeType.startsWith('image/'));
   const nativeWriter = hasConfirmedPhotoWriter();
+  const nativeQueue=typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.();
+  const photos=items.filter(x=>x.mimeType.startsWith('image/')&&(!nativeQueue||!x.trashedAt&&!x.driveTrashed));
   const expected = new Map<string, { item: OfflineMedia; kind: 'thumbnail' | 'preview' }>();
   for (const item of photos) {
     for (const kind of ['thumbnail', 'preview'] as const) {
@@ -372,7 +374,7 @@ export function offlineProgressFromInventory(
   };
 }
 
-/** Backward-compatible one-shot verified overview, with concurrent reads. */
+/** One-shot verified overview. */
 export async function offlineProgress(
   items: OfflineMedia[],
   knownSettings?: OfflineSettings & {lastSyncedAt: string | null},

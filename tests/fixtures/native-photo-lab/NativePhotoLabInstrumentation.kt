@@ -186,6 +186,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             val limited=run()
             check(limited.getString("state")=="paused"&&limited.getString("reason")=="limited")
             check(limited.getInt("confirmed")==1&&count(store)==1)
+            val limitedOverview=limited.getJSONObject("overview")
+            val physicalLimited=NativePhotoPlanner.plan(store,catalog){true}
+            check(limitedOverview.getInt("thumbnailsReady")==physicalLimited.thumbnailsReady&&
+                limitedOverview.getInt("previewsReady")==physicalLimited.previewsReady&&
+                limitedOverview.getLong("storedBytes")==physicalLimited.storedBytes)
             check(NativePhotoLabNetwork.calls.toList()==listOf("auth","auth","drime:1/thumbnail","g-lab/thumbnail"))
             check(NativeOfflinePreferences.read(app)?.lastSyncedAt==null)
             // Replan from physical receipts. Drime thumbnail must not be
@@ -193,6 +198,12 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             NativePhotoLabNetwork.googleLimited=false
             val completed=run()
             check(completed.getString("state")=="complete"&&completed.getInt("confirmed")==3)
+            val completeOverview=completed.getJSONObject("overview")
+            val physicalComplete=NativePhotoPlanner.plan(store,catalog){true}
+            check(completeOverview.getInt("photoCount")==physicalComplete.photos&&
+                completeOverview.getInt("thumbnailsReady")==physicalComplete.thumbnailsReady&&
+                completeOverview.getInt("previewsReady")==physicalComplete.previewsReady&&
+                completeOverview.getLong("storedBytes")==physicalComplete.storedBytes)
             check(NativePhotoLabNetwork.calls.toList()==listOf("auth","auth","drime:1/thumbnail","g-lab/thumbnail",
                 "auth","g-lab/thumbnail","g-lab/preview"))
             check(count(store)==4&&store.photoUsage().reserved==0L)
