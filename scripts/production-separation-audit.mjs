@@ -186,10 +186,10 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPendingPlan.kt": "e0158085f5c7a4b6e5b33d6db1d11c054024e2c5",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPendingPlanTest.kt": "843a5f881950e7bf0e796887531a977bdb260b25",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "658dacd6ad9aef11b5958f37e512bdb8400ee9a7",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSourcePolicy.kt": "f9c794778e78fdfc301d11bd3cd3f637d038b033",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "fa84285fc17d9104095d97cabafcd7585f808157",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSourcePolicy.kt": "536a495ae3a9d6b98f5b2c66649313f475a7d7d7",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoTransfer.kt": "f8f26481be27bf1fe7587db9f44d31d1faac83ad",
-  "android/app/src/test/java/com/havananice/cloud/NativePhotoTransferTest.kt": "878bb4d495ed594f69fc8ba894397c475f7a256c",
+  "android/app/src/test/java/com/havananice/cloud/NativePhotoTransferTest.kt": "30921d447c2e8a0fb0d1207c823a14d3e450a58e",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoLoopbackTransferTest.kt": "a64fe5213c77c769137c4fbfe10daffebc3025f6",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueue.kt": "c29f0a8ab858818fc34ed6784ac8c137ea164549",
   // SN-04E2: run-scoped native credential exchange; no production activation.

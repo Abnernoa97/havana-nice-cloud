@@ -213,7 +213,26 @@ internal class NativePhotoStore private constructor(context: Context) :
     @Synchronized
     fun importVerified(identity: NativePhotoIdentity, mime: String, bytes: Long, sha: String,
                        source: InputStream, repair: Repair? = null, stillAuthorized: (() -> Boolean)? = null,
-                       onCapacityDenied: () -> Unit = {}): Boolean {
+                       onCapacityDenied: () -> Unit = {}): Boolean =
+        importVerifiedBody(identity,mime,bytes,sha,source,repair,stillAuthorized,onCapacityDenied,null)
+
+    /** Internal queue-only upgrade. The previous exact small body remains
+     * readable until the independently verified display receipt commits.
+     * Caller must hold the existing authenticated run/catalog lease. */
+    @Synchronized
+    fun upgradeVerifiedPreview(plan:NativePhotoPendingPlan.Plan,catalog:PhotoCatalog,
+                               identity:NativePhotoIdentity,source:InputStream,
+                               stillAuthorized:()->Boolean,onCapacityDenied:()->Unit={}):Boolean {
+        if(plan.catalogSha!=catalog.sha||photoCatalog()!=catalog||!stillAuthorized())return false
+        val row=plan.rows[identity.mediaKey]?:return false
+        val upgrade=NativePhotoSourcePolicy.previewUpgrade(row,identity)?:return false
+        return importVerifiedBody(identity,"image/jpeg",upgrade.to.bytes,upgrade.to.sha,source,null,
+            { stillAuthorized() && photoCatalog()==catalog },onCapacityDenied,upgrade)
+    }
+
+    private fun importVerifiedBody(identity:NativePhotoIdentity,mime:String,bytes:Long,sha:String,
+                                   source:InputStream,repair:Repair?,stillAuthorized:(()->Boolean)?,
+                                   onCapacityDenied:()->Unit,upgrade:NativePhotoSourcePolicy.PreviewUpgrade?):Boolean {
         if (stillAuthorized?.invoke() == false) return false
         if (!identity.valid() || !NativePhotoFiles.validMetadata(mime, bytes, sha)) return false
         val prior = runCatching { receipt(identity) }.getOrElse { return false }
@@ -225,8 +244,14 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
         // A verified web import can satisfy its own queued repair. Credit
         // only an exact identity/size match, never another job's reservation.
-        val reservation = repair ?: matchingRepair(identity, bytes)
-        if (prior != null) {
+        val reservation = if(upgrade!=null)null else repair ?: matchingRepair(identity, bytes)
+        if(upgrade!=null) {
+            // No repair reservation is credited or consumed for upgrades.
+            // Compare-and-swap under the same monitor, not a receipt-only test.
+            if(identity.kind!="preview"||repair!=null||prior==null||prior.mime!="image/jpeg"||
+                prior.sha!=upgrade.from.sha||prior.bytes!=upgrade.from.bytes||
+                sha!=upgrade.to.sha||bytes!=upgrade.to.bytes||verifiedFile(prior)==null)return false
+        } else if (prior != null) {
             if (verifiedFile(prior) != null) {
                 val matches = prior.sha == sha && prior.bytes == bytes && prior.mime == mime
                 if (matches && reservation != null) discardRepair(reservation)
@@ -279,7 +304,7 @@ internal class NativePhotoStore private constructor(context: Context) :
             committed.sha != sha || committed.mime != mime || verifiedFile(committed) == null) return false
         prior?.let {
             if (it.fileName != file.name) {
-                // Replacing a corrupt receipt may remove an unknown length.
+                // Retiring a replaced receipt may remove an unknown length.
                 physicalBudget.invalidate()
                 NativePhotoFiles.resolve(root, it.fileName)?.delete()
             }

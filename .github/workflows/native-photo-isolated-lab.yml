@@ -54,6 +54,9 @@ jobs:
           planner = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoPendingPlanTest.xml").getroot()
           assert planner.attrib["tests"] == "9" and planner.attrib["failures"] == "0" and planner.attrib["errors"] == "0" and planner.attrib["skipped"] == "0", planner.attrib
           print("SN06A_PLANNER_OK: 9 planner/accounting tests, no skipped tests")
+          transfer = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoTransferTest.xml").getroot()
+          assert transfer.attrib["tests"] == "7" and transfer.attrib["failures"] == "0" and transfer.attrib["errors"] == "0" and transfer.attrib["skipped"] == "0", transfer.attrib
+          print("SN06C1_UPGRADE_POLICY_OK: 7 transfer/source tests, no skipped tests")
           PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"

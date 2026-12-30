@@ -56,10 +56,10 @@ class NativePhotoLabInstrumentation : Instrumentation() {
     private val cover=NativePhotoIdentity("drime:primary","drime:5","r1","thumbnail")
     private val quota=2L*1024*1024*1024
 
-    private fun jpeg():ByteArray {
-        val bitmap=Bitmap.createBitmap(16,16,Bitmap.Config.ARGB_8888)
+    private fun jpeg(edge:Int=16,color:Int=android.graphics.Color.BLUE):ByteArray {
+        val bitmap=Bitmap.createBitmap(edge,edge,Bitmap.Config.ARGB_8888)
         try {
-            bitmap.eraseColor(android.graphics.Color.BLUE)
+            bitmap.eraseColor(color)
             return ByteArrayOutputStream().use{
                 check(bitmap.compress(Bitmap.CompressFormat.JPEG,90,it))
                 it.toByteArray()
@@ -96,7 +96,12 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         NativeOfflinePreferences.initialize(app,null){NativeOfflinePreferences.State(true,false,quota,null)}
         check(store.setPhotoQuota(quota)==quota)
         val jpeg=jpeg()
-        val rows=JSONArray().put(row(official,"image/jpeg",jpeg,"2"))
+        val display=jpeg(128,android.graphics.Color.RED)
+        val displaySha=NativePhotoFiles.sha256(display)
+        val rows=JSONArray().put(row(official,"image/jpeg",jpeg,"2")
+            .put("sha256Checksum","a".repeat(64))
+            .put("drimeDisplayPreview",JSONObject().put("remoteId","7").put("remoteHash","screen_7")
+                .put("size",display.size).put("sha256",displaySha).put("width",128).put("height",128)))
             .put(row(legacy,"image/jpeg",null,null)).put(row(cover,"video/mp4",jpeg,"6"))
         val catalogBytes=JSONObject().put("accounts",JSONArray().put(JSONObject().put("id","drime:primary")))
             .put("folders",JSONArray()).put("items",rows)
@@ -138,6 +143,34 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         val plan=NativePhotoPlanner.plan(store,catalog){true}
         check(plan.photos==2&&plan.thumbnailsReady==1&&plan.previewsReady==1&&plan.pending.size==2)
         check(plan.pending.all{it.mediaKey==legacy.mediaKey})
+        // Exact upgrade is a compare-and-swap: wrong input, revoked lease,
+        // stale catalog and generic import all preserve the prior small view.
+        val preview=official.copy(kind="preview")
+        fun currentSha()=checkNotNull(store.openVerified(preview)).use{NativePhotoFiles.sha256(it.readBytes())}
+        val smallSha=NativePhotoFiles.sha256(jpeg)
+        val beforeUsage=store.photoUsage().used
+        fun attempt(body:ByteArray=display,active:()->Boolean={true},p:NativePhotoPendingPlan.Plan=plan)=
+            ByteArrayInputStream(body).use{store.upgradeVerifiedPreview(p,catalog,preview,it,active)}
+        check(!attempt(jpeg)&&currentSha()==smallSha)
+        check(!attempt(active={false})&&currentSha()==smallSha)
+        check(!attempt(p=plan.copy(catalogSha="f".repeat(64)))&&currentSha()==smallSha)
+        check(!ByteArrayInputStream(display).use{store.importVerified(preview,"image/jpeg",display.size.toLong(),displaySha,it)})
+        check(currentSha()==smallSha&&store.photoUsage().used==beforeUsage)
+        // Revoke after the new body has been read, before receipt commit.
+        var readBody=false
+        val revoked=object:ByteArrayInputStream(display){
+            override fun read(b:ByteArray,off:Int,len:Int):Int {
+                val n=super.read(b,off,len)
+                if(n>0)readBody=true
+                return n
+            }
+        }
+        check(!revoked.use{store.upgradeVerifiedPreview(plan,catalog,preview,it,{!readBody})})
+        check(readBody&&currentSha()==smallSha&&store.photoUsage().used==beforeUsage)
+        check(attempt()&&currentSha()==displaySha&&count(store)==4)
+        check(store.photoUsage().used==beforeUsage-jpeg.size+display.size)
+        check(!attempt()&&currentSha()==displaySha)
+        check(checkNotNull(store.openVerified(official)).use{NativePhotoFiles.sha256(it.readBytes())}==smallSha)
         // Flag-on controller admission is exercised; missing grant/credential
         // and disabled network must pause, never contact any backend.
         NativeDeviceCredential.revoke(app)
@@ -344,6 +377,10 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         val grid=checkNotNull(NativeThumbnailRetentionPolicy.gridIdentity(gridRow))
         for(id in listOf(official,official.copy(kind="preview"),grid,cover))
             check(store.openVerified(id)?.use{it.read()>=0}==true)
+        val sourceRow=NativePhotoPlanner.catalogRows(store,catalog){true}.single{it.key==official.mediaKey}
+        val upgrade=checkNotNull(NativePhotoSourcePolicy.previewUpgrade(sourceRow,official.copy(kind="preview")))
+        check(checkNotNull(store.openVerified(official.copy(kind="preview"))).use{NativePhotoFiles.sha256(it.readBytes())}==upgrade.to.sha)
+        check(checkNotNull(store.openVerified(official)).use{NativePhotoFiles.sha256(it.readBytes())}==upgrade.from.sha)
         val journal=checkNotNull(NativePhotoSyncJournal.read(app))
         check(journal.status(catalog,"native-photo-queue:lab-after-stop")=="interrupted")
         val plan=NativePhotoPlanner.plan(store,catalog){true}

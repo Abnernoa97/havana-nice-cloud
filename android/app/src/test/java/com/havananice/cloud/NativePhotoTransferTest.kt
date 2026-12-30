@@ -25,6 +25,21 @@ class NativePhotoTransferTest {
         assertEquals("preview",source.fallback!!.url.toHttpUrl().pathSegments.last())
         assertTrue(source.hint!!.contains("%22display%22"))
     }
+    @Test fun previewUpgradeRequiresExactDistinctAttestedDrimeDerivatives() {
+        val base=row()
+        val display=checkNotNull(base.source.display).copy(sha256="b".repeat(64))
+        val valid=base.copy(source=base.source.copy(display=display))
+        val upgrade=checkNotNull(NativePhotoSourcePolicy.previewUpgrade(valid,id("preview")))
+        assertEquals(NativePhotoSourcePolicy.Expected(4,sha),upgrade.from)
+        assertEquals(NativePhotoSourcePolicy.Expected(8,"b".repeat(64)),upgrade.to)
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(base,id("preview")))
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(valid,id("thumbnail")))
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(valid,id("preview").copy(revision="wrong")))
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(valid.copy(source=valid.source.copy(originalSha=null)),id("preview")))
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(valid.copy(source=valid.source.copy(thumbnail=null)),id("preview")))
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(valid.copy(source=valid.source.copy(display=display.copy(width=1601))),id("preview")))
+        assertNull(NativePhotoSourcePolicy.previewUpgrade(valid.copy(trashed=true),id("preview")))
+    }
     @Test fun googleCannotReceiveDrimeHintOrLocator() {
         val other=row().copy(accountId="google:one")
         val source=NativePhotoSourcePolicy.resolve(other,id("preview").copy(accountId="google:one"))

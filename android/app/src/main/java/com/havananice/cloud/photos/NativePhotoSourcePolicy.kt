@@ -21,6 +21,19 @@ internal object NativePhotoSourcePolicy {
         fun acceptsGoogle(actual:String?):Boolean=google?.let{actual==it.value}==true
     }
 
+    data class PreviewUpgrade(val from:Expected,val to:Expected)
+
+    /** Only a catalog-attested small derivative may be upgraded to its
+     * independent screen derivative. Never infer quality from size alone. */
+    fun previewUpgrade(row:NativePhotoPendingPlan.Row,identity:NativePhotoIdentity):PreviewUpgrade? {
+        if(identity.kind!="preview")return null
+        val source=runCatching{resolve(row,identity)}.getOrNull()?:return null
+        val before=source.fallback?.expected?:return null
+        val after=source.expected?:return null
+        if(before.sha==after.sha)return null
+        return PreviewUpgrade(before,after)
+    }
+
     private fun locator(metadata:Metadata):Boolean =
         metadata.remoteId?.matches(Regex("[1-9][0-9]{0,15}"))==true &&
             (metadata.remoteId?.toLongOrNull()?:0) in 1..MAX_SAFE &&
