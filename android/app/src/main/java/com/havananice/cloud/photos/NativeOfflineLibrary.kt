@@ -54,6 +54,18 @@ internal class NativeOfflineLibrary private constructor(
         }.getOrNull()
     }
     companion object {
+        /** Cheap startup admission only: never reads a full catalog or body.
+         * The Activity must still open/revalidate the exact catalog itself. */
+        fun canOffer(context:Context):Boolean=runCatching {
+            if(!NativePhotoQueueFeature.ENABLED)return false
+            val app=context.applicationContext
+            val proof=NativeOfflineAccess.readerProof(app)?:return false
+            proof.allows(NativePhotoStore.get(app).photoCatalog(),
+                NativeOfflineAccess.readerBinding(app),NativeDeviceCredential.recordWitness(app),
+                NativeOfflineNetwork(app).connectionIdentity()==null,
+                NativeOfflinePreferences.read(app)?.enabled==true)
+        }.getOrDefault(false)
+
         /** Open only when no validated network exists. A matching/absent cookie
          * is not itself a grant; an opaque current credential record and exact
          * opt-in catalog proof must already have been admitted online. */

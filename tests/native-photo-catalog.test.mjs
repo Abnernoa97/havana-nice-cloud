@@ -932,3 +932,15 @@ test('standalone offline photo UI remains private, bounded, inactive in producti
  assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(|File\(/);
  assert.match(lab,/SN07B_NATIVE_UI:24 tiles/);
 });
+
+test('native launcher chooses candidate standalone library before constructing a WebView', () => {
+ const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(main,/if\(NativePhotoQueueFeature\.ENABLED&&startupMayHaveOfflineProof\(\)\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
+ assert.match(main,/NativeOfflineLibrary\.canOffer\(applicationContext\)/);
+ assert.match(main,/Intent\(this,NativeOfflineLibraryActivity::class\.java\)/);
+ assert.match(main,/if\(connected\)\{nativeEntryLanding=false;createCloudWebView\(\)\}/);
+ assert.match(library,/fun canOffer\(context:Context\):Boolean/);
+ assert.match(lab,/SN07B_STARTUP: native launcher before WebView/);
+});

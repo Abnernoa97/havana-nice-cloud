@@ -51,6 +51,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-seed" -> librarySeed(app)
                 "library-reopen" -> libraryReopen(app)
                 "library-ui" -> libraryUi(app)
+                "library-startup" -> libraryStartup(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -927,6 +928,69 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         val after=store.photoUsage()
         check(NativePhotoLabNetwork.calls.isEmpty()&&count(store)==24&&after.used==before.used&&after.reserved==before.reserved)
         benchOutput="SN07B_NATIVE_UI:24 tiles, local preview fallback, page/return, visible revocation, no HTTP\n"
+    }
+
+    /** The installed app's real launcher chooses the private native
+     * surface before allocating a WebView. Explicit return online creates
+     * the unchanged cloud surface; the no-INTERNET lab never calls providers. */
+    private fun libraryStartup(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        check(!NativeOfflineLibrary.canOffer(app))
+        NativePhotoLabNetwork.enabled=true
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativeOfflineAccess.authorize(app,catalog)
+        NativePhotoLabNetwork.enabled=false
+        check(NativeOfflineLibrary.canOffer(app)&&NativePhotoLabNetwork.cookie()==null)
+        val monitor=addMonitor(NativeOfflineLibraryActivity::class.java.name,null,false)
+        val launcher=startActivitySync(Intent(app,MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        var offline:NativeOfflineLibraryActivity?=null
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence {
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all(activity:Activity)=views(activity.window.decorView).toList()
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+20000
+            do{
+                var done=false
+                runOnMainSync{done=condition()}
+                if(done)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+        try {
+            offline=checkNotNull(waitForMonitorWithTimeout(monitor,20000)) as NativeOfflineLibraryActivity
+            val actual=checkNotNull(offline)
+            waitUntil("native launcher did not show verified thumbnails"){
+                all(actual).filterIsInstance<android.widget.ImageView>().count{it.drawable!=null}==12
+            }
+            runOnMainSync {
+                check(all(launcher).none{it is WebView}&&all(actual).none{it is WebView})
+            }
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.enabled=true
+            waitUntil("offline pixels remained on reconnect"){
+                all(actual).filterIsInstance<android.widget.ImageView>().none{it.drawable!=null}&&
+                    all(actual).filterIsInstance<android.widget.TextView>().any{it.text.toString().contains("Biblioteca no disponible")}
+            }
+            runOnMainSync{actual.finish()}
+            waitUntil("native Activity not closed"){actual.isDestroyed&&launcher.hasWindowFocus()}
+            runOnMainSync {
+                check(all(launcher).none{it is WebView})
+                check(all(launcher).filterIsInstance<android.widget.Button>().single{it.text.toString()=="Volver a la nube"}.performClick())
+            }
+            waitUntil("cloud WebView not started after explicit return"){all(launcher).any{it is WebView}}
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            benchOutput="SN07B_STARTUP: native launcher before WebView, offline display, reconnect clears, explicit return to cloud\n"
+        } finally {
+            removeMonitor(monitor)
+            runOnMainSync{offline?.let{if(!it.isDestroyed)it.finish()};launcher.finish()}
+            NativePhotoLabNetwork.enabled=false
+            NativeOfflineAccess.revoke(app)
+        }
     }
 
     private fun reopen(app:Context) {
