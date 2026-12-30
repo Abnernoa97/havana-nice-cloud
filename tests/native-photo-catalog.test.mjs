@@ -944,3 +944,16 @@ test('native launcher chooses candidate standalone library before constructing a
  assert.match(library,/fun canOffer\(context:Context\):Boolean/);
  assert.match(lab,/SN07B_STARTUP: native launcher before WebView/);
 });
+
+test('standalone video metadata has exact attested identity, no audio or playback admission', () => {
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const planner=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt','utf8');
+ const media=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMedia.kt','utf8');
+ assert.match(planner,/includeOfflineVideo:Boolean=false/);
+ assert.match(planner,/if\(includeOfflineVideo\)NativeOriginalMedia\.fromOfflineVideoCatalog/);
+ assert.match(library,/includeOfflineVideo=true/);
+ assert.match(library,/videos\[id\]\?\.takeIf\{current\(\)\}/);
+ assert.match(media,/val revision=field\(modified\)\?:field\(uploaded\)\?:return null/);
+ assert.match(media,/return fromCatalog\(NativeOfflineFiles\.Kind\.VIDEO/);
+ assert.doesNotMatch(library,/NativeOriginalPlayback|\.playback\(|\.request\(|\.client\(/);
+});

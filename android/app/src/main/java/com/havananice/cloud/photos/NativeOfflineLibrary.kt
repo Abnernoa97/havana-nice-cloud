@@ -10,7 +10,8 @@ internal class NativeOfflineLibrary private constructor(
     private val store:NativePhotoStore,
     private val catalog:NativePhotoStore.PhotoCatalog,
     private val proof:NativeOfflineAccess.ReaderProof,
-    private val rows:List<NativePhotoIdentity>
+    private val rows:List<NativePhotoIdentity>,
+    private val videos:Map<String,NativeOriginalMedia>
 ) {
     private val allowedIdentities=rows.toHashSet()
     @Volatile private var ended=false
@@ -32,6 +33,12 @@ internal class NativeOfflineLibrary private constructor(
         if(offset<0||limit !in 1..64||offset>rows.size||!current())return null
         val result=rows.subList(offset,minOf(rows.size,offset+limit)).toList()
         return result.takeIf{current()}
+    }
+    /** Exact attested video metadata only. Not a receipt or playback grant.
+     * No audio admission from the photo/video bootstrap. */
+    fun videoIdentity(id:String):NativeOriginalMedia? {
+        if(!current()||!NativeOfflineFiles.validDigest(id))return null
+        return videos[id]?.takeIf{current()}
     }
     /** Return only exact, physically verified, catalog-matched photo bytes.
      * Bounded by the existing image admission ceiling; no raw file escapes. */
@@ -91,13 +98,15 @@ internal class NativeOfflineLibrary private constructor(
                 return admitted
             }
             val keys=HashSet<String>()
-            val rows=NativePhotoPlanner.catalogRows(store,catalog,::parseCurrent).mapNotNull{row->
+            val videos=LinkedHashMap<String,NativeOriginalMedia>()
+            val rows=NativePhotoPlanner.catalogRows(store,catalog,::parseCurrent,includeOfflineVideo=true).mapNotNull{row->
                 check(row.key.isNotBlank()&&keys.add(row.key))
+                row.offlineVideo?.let{check(videos.put(it.storageId(),it)==null)}
                 if(row.trashed||!row.mime.startsWith("image/"))null else
                     NativePhotoIdentity(row.accountId.orEmpty(),row.key,row.revision,"thumbnail")
                         .also{check(it.valid())}
             }
-            NativeOfflineLibrary(app,store,catalog,proof,rows).takeIf{admitted&&current()}
+            NativeOfflineLibrary(app,store,catalog,proof,rows,videos).takeIf{admitted&&current()}
         }.getOrNull()
     }
 }
