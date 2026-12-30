@@ -37,10 +37,19 @@ internal object NativePhotoLabNetwork {
     @Volatile var jpeg=ByteArray(0)
     @Volatile var display=ByteArray(0)
     @Volatile var displayStatus=200
+    @Volatile var forbidCookie=false
+    @Volatile var catalogStatus=200
+    @Volatile var catalogTag=""
+    @Volatile var catalogExpectedTag:String?=null
+    @Volatile var catalogBody=ByteArray(0)
+    @Volatile var catalogChangeConnection=false
     val calls=CopyOnWriteArrayList<String>()
 
-    fun cookie()=(if(changedSession)session.replace("a".repeat(43),"c".repeat(43)) else session)
+    fun cookie():String? {
+        check(!forbidCookie){"WebView cookie must not be read"}
+        return (if(changedSession)session.replace("a".repeat(43),"c".repeat(43)) else session)
         .takeIf{enabled||offlineSession}
+    }
     fun respond(req:Request):Response {
         check(enabled && req.url.host=="native-photo-lab.invalid" && req.url.isHttps)
         val path=req.url.encodedPath
@@ -54,6 +63,15 @@ internal object NativePhotoLabNetwork {
             response.code(200).header("Set-Cookie",nativeSession+"; Secure; HttpOnly")
             if(protocol)response.header("x-hn-native-photo-queue","v1")
             return response.body("{}".toResponseBody("application/json".toMediaType())).build()
+        }
+        if(path=="/api/bootstrap"){
+            check(protocol&&req.method=="GET"&&req.header("Cookie")==nativeSession&&
+                req.header("Accept-Encoding")=="identity"&&req.header("If-None-Match")==catalogExpectedTag)
+            check(req.header("x-hn-catalog-delta")==null)
+            calls.add("bootstrap")
+            if(catalogChangeConnection)connectionTag="snlab-replaced-connection"
+            return response.code(catalogStatus).header("ETag",catalogTag)
+                .body((if(catalogStatus==304)ByteArray(0) else catalogBody).toResponseBody("application/json".toMediaType())).build()
         }
         if(path=="/api/catalog/item"){
             check(req.method=="GET"&&req.header("Cookie")==cookie()&&req.header("Accept-Encoding")=="identity")

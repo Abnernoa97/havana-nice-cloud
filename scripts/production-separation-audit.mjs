@@ -186,7 +186,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativeOfflineAccessTest.kt": "d0e96b6ce79574b1f8e3cba8318bccf46f72815d",
   "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt": "726c3b46ee983177619c1121fac2fc5ec5113c47",
   "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt": "cf47afa884cf8769e013bedc440bfce80f321cc2",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt": "c9adcc637fffc5cd425e2152083dddf0fff15552",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt": "72824651513fce78018a68ded31efb1807ff64b3",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPendingPlan.kt": "f7a9b08030192429f746b38aac3567451c2680e8",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPendingPlanTest.kt": "066b96ab35e99fbc371801d8cb31e8d755e89e33",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
@@ -198,7 +198,8 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQualityRetry.kt": "4b32ac045506b5ec953f3f99759f1a0b142d972e",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueue.kt": "a61c4a0754ea7c4bf8d93d4a1142c2256062b74b",
   // SN-04E2: run-scoped native credential exchange; no production activation.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt": "37bf830be164936c166fa48dc0a7407a46b48547",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeCatalogBootstrap.kt": "e61e0abb2dc19b5929b7688794a1a64fd3a15e8c",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt": "2e1ce4fafb36bfcebdec0fdab609e1dc9c17dd62",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoRunSessionTest.kt": "fb62d7a8caa239c89375f44ab9b25b113471ea21",
   // SN-04E3: bounded native thumbnail intake; queue still disabled.
   "android/app/src/main/java/com/havananice/cloud/photos/NativeThumbnailRetention.kt": "c8aa0e65d67d36d68f5a056f9e578a955c8dba0b",

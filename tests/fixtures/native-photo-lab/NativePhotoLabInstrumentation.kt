@@ -58,6 +58,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-folders" -> libraryFolders(app)
                 "library-web-loss-seed" -> libraryWebLossSeed(app)
                 "library-web-loss-reopen" -> libraryWebLossReopen(app)
+                "native-catalog-bootstrap" -> nativeCatalogBootstrap(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -1455,6 +1456,69 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         NativeOfflineAccess.revoke(app)
         check(!lib.current()&&!NativeOriginalPlayback.allowed(app,grant)&&NativeOfflineLibrary.open(app)==null)
         benchOutput="SN07D3_WEB_LOSS_REOPEN: removed WebView data, same native proof, 24 exact JPEGs, folders, verified video, revocation, no HTTP\n"
+    }
+
+    /** Direct device authentication and a conditional catalog request. No
+     * WebView cookie access or bridge, no mutation of committed bytes/grants. */
+    private fun nativeCatalogBootstrap(app:Context){
+        val store=NativePhotoStore.get(app)
+        val previous=checkNotNull(store.photoCatalog())
+        val before=store.photoUsage()
+        val grant=NativeOfflineAccess.read(app)
+        val raw=ByteArrayOutputStream().apply{
+            for(i in 0 until previous.parts)write(checkNotNull(store.photoCatalogPart(i)))
+        }.toByteArray()
+        val newer=JSONObject(String(raw,Charsets.UTF_8))
+        newer.getJSONObject("catalogIntegrity").put("revision","native-direct")
+        val bytes=newer.toString().toByteArray(Charsets.UTF_8)
+        val tag="\"hn-catalog-native-direct\""
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativePhotoLabNetwork.enabled=true
+        NativePhotoLabNetwork.protocol=true
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.catalogExpectedTag=previous.etag
+        try{
+            fun fetch()=NativeCatalogBootstrap.fetch(app,false,NativePhotoCancellation()){true}
+            NativePhotoLabNetwork.catalogStatus=304
+            NativePhotoLabNetwork.catalogTag=previous.etag
+            check((fetch() as? NativeCatalogBootstrap.Result.Unchanged)?.catalog==previous)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap"))
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.catalogStatus=200
+            NativePhotoLabNetwork.catalogTag=tag
+            NativePhotoLabNetwork.catalogBody=bytes
+            val staged=checkNotNull(fetch() as? NativeCatalogBootstrap.Result.Staged)
+            check(staged.catalog.etag==tag&&staged.catalog.sha==NativePhotoFiles.sha256(bytes))
+            check(staged.parts.size==staged.catalog.parts&&NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap"))
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.catalogBody=JSONObject(String(bytes,Charsets.UTF_8)).apply{
+                getJSONObject("catalogIntegrity").put("items",-1)
+            }.toString().toByteArray(Charsets.UTF_8)
+            check(fetch()==null)
+            NativePhotoLabNetwork.catalogBody=bytes
+            NativePhotoLabNetwork.catalogStatus=304
+            check(fetch()==null) // wrong 304 ETag
+            NativePhotoLabNetwork.catalogStatus=200
+            NativePhotoLabNetwork.catalogChangeConnection=true
+            check(fetch()==null)
+            NativePhotoLabNetwork.catalogChangeConnection=false
+            NativePhotoLabNetwork.connectionTag="snlab-connection"
+            NativePhotoLabNetwork.protocol=false
+            check(fetch()==null)
+            NativePhotoLabNetwork.protocol=true
+            val canceled=NativePhotoCancellation().apply{cancel()}
+            check(NativeCatalogBootstrap.fetch(app,false,canceled){true}==null)
+            NativeDeviceCredential.revoke(app)
+            check(fetch()==null)
+            check(store.photoCatalog()==previous&&NativeOfflineAccess.read(app)==grant&&
+                store.photoUsage().used==before.used&&store.photoUsage().reserved==before.reserved)
+            for(i in 0 until previous.parts)check(store.photoCatalogPart(i)!=null)
+            benchOutput="SN09B_NATIVE_BOOTSTRAP: device only, one ETag request, 304/200, invalid integrity, wrong ETag, network change, cancellation and revoked device denied, catalog retained\n"
+        }finally{
+            NativePhotoLabNetwork.forbidCookie=false
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.catalogChangeConnection=false
+        }
     }
 
     private fun reopen(app:Context) {
