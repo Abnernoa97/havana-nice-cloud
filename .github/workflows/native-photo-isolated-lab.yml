@@ -145,13 +145,20 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders; do
+          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders library-web-loss-seed library-web-loss-reopen; do
             timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
             ! grep -q SN04E4B_LAB_FAIL "$RUNNER_TEMP/snlab-$phase.log"
             "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
+            if [[ "$phase" == library-web-loss-seed ]]; then
+              # Only the verified disposable package, after process death.
+              [[ "$PKG" == com.havananice.cloud.snlab ]]
+              "$ADB" -s "$SERIAL" shell "run-as $PKG sh -c 'test -f app_webview/snlab-loss-marker && rm -rf app_webview cache/WebView && test ! -e app_webview'"
+            fi
           done
+          grep -F 'SN07D3_WEB_LOSS_SEED:' "$RUNNER_TEMP/snlab-library-web-loss-seed.log"
+          grep -F 'SN07D3_WEB_LOSS_REOPEN:' "$RUNNER_TEMP/snlab-library-web-loss-reopen.log"
           grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
           grep -F 'SN07D2_FOLDER_UI:' "$RUNNER_TEMP/snlab-library-folders.log"
           grep -F 'SN07D1_FOLDER_INDEX:' "$RUNNER_TEMP/snlab-library-folders.log"

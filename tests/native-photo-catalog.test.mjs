@@ -1020,3 +1020,12 @@ test('native folder navigation uses the same attested read-only catalog and boun
  assert.match(ui,/Sin copia local/);
  assert.match(lab,/SN07D2_FOLDER_UI: manual order/);
 });
+
+test('WebView loss laboratory never clears package data or native copies',()=>{
+ const workflow=readFileSync('.github/workflows/native-photo-isolated-lab.yml','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(workflow,/library-web-loss-seed library-web-loss-reopen/);
+ assert.match(workflow,/run-as \$PKG sh -c 'test -f app_webview\/snlab-loss-marker && rm -rf app_webview cache\/WebView && test ! -e app_webview'/);
+ assert.doesNotMatch(workflow,/pm clear/);
+ assert.match(lab,/SN07D3_WEB_LOSS_REOPEN: removed WebView data, same native proof, 24 exact JPEGs/);
+});

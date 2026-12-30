@@ -56,6 +56,8 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-video-ui" -> libraryVideoUi(app)
                 "library-video-reopen" -> libraryVideoReopen(app)
                 "library-folders" -> libraryFolders(app)
+                "library-web-loss-seed" -> libraryWebLossSeed(app)
+                "library-web-loss-reopen" -> libraryWebLossReopen(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -1325,6 +1327,78 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             waitForIdleSync()
         }
         benchOutput+="SN07D2_FOLDER_UI: manual order, nested navigation, local photo, return, missing video, unplaced separate, no WebView\n"
+    }
+
+    /** The lab previously ran a real WebView. Seed the native catalog,
+     * receipts and proof, then the runner (after force-stop) wipes ONLY
+     * the disposable package's WebView directory, NOT app data. */
+    private fun libraryWebLossSeed(app:Context){
+        val store=NativePhotoStore.get(app)
+        val web=File(app.applicationInfo.dataDir,"app_webview")
+        check(web.isDirectory&&web.walkTopDown().any{it.isFile}){"No real WebView storage to remove"}
+        val data=JSONObject(String(checkNotNull(store.photoCatalogPart(0)),Charsets.UTF_8))
+        data.getJSONArray("folders").getJSONObject(0).put("parentKey",JSONObject.NULL)
+        data.getJSONObject("catalogIntegrity").put("revision","web-loss")
+        val bytes=data.toString().toByteArray(Charsets.UTF_8)
+        check(store.savePhotoCatalog(listOf(bytes),"\"hn-catalog-web-loss\"",NativePhotoFiles.sha256(bytes)))
+        val (video,row)=originalRows(app).single{it.first.kind==NativeOfflineFiles.Kind.VIDEO}
+        NativePhotoLabNetwork.enabled=true
+        try{
+            NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+            val grant=NativeOfflineAccess.authorize(app,checkNotNull(store.photoCatalog()))
+            val body=app.assets.open(row.getString("name")).use{it.readBytes()}
+            val inventory=store.originals
+            val lease=checkNotNull(inventory.reserveOrRecover(video,inventory.generation(),grant.binding))
+            check(ByteArrayInputStream(body).use{inventory.writeReserved(lease,it,grant.binding,{true},{true})})
+        } finally{NativePhotoLabNetwork.enabled=false}
+        val proof=checkNotNull(NativeOfflineAccess.readerProof(app))
+        val lib=checkNotNull(NativeOfflineLibrary.open(app))
+        check(lib.folderChildren(null,0,12)?.rows?.map{it.key}==listOf("b","a"))
+        check(lib.videoPage(0,12)?.rows?.single()?.storageId()==video.storageId())
+        val usage=store.photoUsage()
+        File(app.filesDir,"snlab-web-loss.json").writeText(JSONObject()
+            .put("sha",proof.grant.sha).put("issuance",proof.issuance)
+            .put("used",usage.used).put("reserved",usage.reserved)
+            .put("video",video.storageId()).toString())
+        File(web,"snlab-loss-marker").writeText("disposable WebView data")
+        lib.close()
+        check(NativePhotoLabNetwork.calls.isEmpty())
+        benchOutput="SN07D3_WEB_LOSS_SEED: existing WebView files, native proof, photos and video receipt\n"
+    }
+
+    private fun libraryWebLossReopen(app:Context){
+        // Before any Activity is created, prove the real WebView directory
+        // was removed by the isolated runner, with no native data clear.
+        val web=File(app.applicationInfo.dataDir,"app_webview")
+        check(!web.exists()){"WebView directory was not removed"}
+        val saved=JSONObject(File(app.filesDir,"snlab-web-loss.json").readText())
+        val store=NativePhotoStore.get(app)
+        val proof=checkNotNull(NativeOfflineAccess.readerProof(app))
+        check(proof.grant.sha==saved.getString("sha")&&proof.issuance==saved.getString("issuance"))
+        check(NativeDeviceCredential.read(app).token==NativePhotoLabNetwork.token)
+        check(NativePhotoLabNetwork.cookie()==null&&NativeOfflineLibrary.canOffer(app))
+        val lib=checkNotNull(NativeOfflineLibrary.open(app))
+        val rows=checkNotNull(lib.page(0,64))
+        check(rows.size==24)
+        val data=JSONObject(String(checkNotNull(store.photoCatalogPart(0)),Charsets.UTF_8)).getJSONArray("items")
+        val hashes=(0 until data.length()).map{data.getJSONObject(it)}
+            .filter{it.has("labSha")}.associate{it.getString("key") to it.getString("labSha")}
+        for(id in rows)check(NativePhotoFiles.sha256(checkNotNull(lib.read(id)).second)==hashes[id.mediaKey])
+        check(lib.folderChildren(null,0,12)?.rows?.map{it.key}==listOf("b","a"))
+        val child=checkNotNull(lib.folderViewPage("child",false,0,12))
+        check(child.rows.filterIsInstance<NativeOfflineLibrary.FolderItem.Photo>().single().id.mediaKey=="bench-1")
+        val video=child.rows.filterIsInstance<NativeOfflineLibrary.FolderItem.Video>().single()
+        check(video.registered&&video.media.storageId()==saved.getString("video"))
+        val token=checkNotNull(NativeOriginalPlayback.authorizeOfflineVideo(app,lib,video.media.storageId()))
+        val grant=checkNotNull(NativeOriginalPlayback.consume(token))
+        check(NativeOriginalPlayback.allowed(app,grant))
+        check(NativePhotoFiles.sha256(grant.copy.file.readBytes())==video.media.sourceSha)
+        val usage=store.photoUsage()
+        check(usage.used==saved.getLong("used")&&usage.reserved==saved.getLong("reserved")&&count(store)==24)
+        check(!web.exists()&&NativePhotoLabNetwork.calls.isEmpty())
+        NativeOfflineAccess.revoke(app)
+        check(!lib.current()&&!NativeOriginalPlayback.allowed(app,grant)&&NativeOfflineLibrary.open(app)==null)
+        benchOutput="SN07D3_WEB_LOSS_REOPEN: removed WebView data, same native proof, 24 exact JPEGs, folders, verified video, revocation, no HTTP\n"
     }
 
     private fun reopen(app:Context) {
