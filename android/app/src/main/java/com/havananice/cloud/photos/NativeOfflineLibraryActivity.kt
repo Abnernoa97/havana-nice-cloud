@@ -75,7 +75,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         val header=LinearLayout(this).apply{gravity=Gravity.CENTER_VERTICAL;setPadding(dp(8),dp(8),dp(12),dp(4))}
         back=Button(this).apply{text="‹";contentDescription="Volver";setOnClickListener{goBack()};styleButton(this)}
         header.addView(back,LinearLayout.LayoutParams(dp(48),dp(48)))
-        title=TextView(this).apply{text="HAVANA NICE";textSize=24f;setTextColor(INK);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
+        title=TextView(this).apply{text="HAVANA NICE";textSize=24f;gravity=Gravity.CENTER_VERTICAL;setTextColor(INK);maxLines=1;ellipsize=android.text.TextUtils.TruncateAt.END}
         header.addView(title,LinearLayout.LayoutParams(0,dp(48),1f).apply{gravity=Gravity.CENTER_VERTICAL})
         root.addView(header)
         status=TextView(this).apply{textSize=13f;setTextColor(MUTED);setPadding(dp(16),dp(4),dp(16),dp(8))}
@@ -155,6 +155,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         previewing=false;preview.setImageDrawable(null);preview.visibility=View.GONE;tabs.visibility=View.VISIBLE
         grid.visibility=View.VISIBLE;adapter.notifyDataSetChanged()
         status.text=message
+        for(i in 0 until tabs.childCount)tabs.getChildAt(i).isEnabled=library!=null
     }
     private fun deny(){
         library?.close();library=null;generation++;checking=false;main.removeCallbacks(poll)

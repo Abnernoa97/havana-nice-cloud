@@ -926,9 +926,10 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         }
         val activity=start()
         try {
+            waitUntil("native photo tab enabled"){all(activity).filterIsInstance<android.widget.Button>().any{it.text.toString()=="Fotos"&&it.isEnabled}}
             click(activity,"Fotos")
             waitUntil("native photo grid absent"){
-                all(activity).filterIsInstance<android.widget.GridView>().singleOrNull()?.count==24&&images(activity)>0
+                all(activity).filterIsInstance<android.widget.GridView>().singleOrNull()?.count==24&&all(activity).any{v->v.contentDescription=="Abrir fotografía 1"&&v is ViewGroup&&(v.getChildAt(0) as? android.widget.ImageView)?.drawable!=null}
             }
             runOnMainSync {
                 check(all(activity).none{it is WebView})
