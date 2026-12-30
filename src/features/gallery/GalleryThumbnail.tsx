@@ -108,29 +108,42 @@ export default function GalleryThumbnail({
     let observer: IntersectionObserver | null = null;
     let deadline: number | undefined;
     let expired = false;
+    const nativeScheduled=window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
+    const controller=nativeScheduled?new AbortController():null;
+    let visibleObserver:IntersectionObserver|null=null;
+    let visible=false;
+    const nativeOptions=controller?{signal:controller.signal,priority:()=>visible?1:0}:undefined;
     const start = () => {
       observer?.disconnect();
       observer = null;
       const started=performance.now();
+      const node=imageRef.current;
+      if(controller){
+        if(node&&typeof IntersectionObserver!=='undefined'){
+          visibleObserver=new IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);});
+          visibleObserver.observe(node);
+        } else visible=true;
+      }
       // Drime online: a stalled local receipt/bridge must not hold a visible
       // tile indefinitely. No timeout fallback while offline or unverified.
       if ((localMode === 'online'&&(isDrime||fileSessionConfirmed&&navigator.onLine!==false))||canRecoverDirect) deadline = window.setTimeout(() => {
         expired = true;
         if (!cancelled) {
-          if(isDrime)recordParity('drime','thumbnail-local-wait','unknown',performance.now()-started);
+          if(isDrime||nativeScheduled)recordParity(isDrime?'drime':'google','thumbnail-local-wait','unknown',performance.now()-started);
           setLocalResult({ identity, url: null });
         }
       }, DRIME_LOCAL_READ_GRACE_MS);
-      void readLocalPhoto('thumbnail').then(result =>
+      void (nativeOptions?readLocalPhoto('thumbnail',nativeOptions):readLocalPhoto('thumbnail')).then(result =>
         result.status !== 'hit' && !cancelled && !expired && localMode === 'offline'
-          ? readLocalPhoto('preview') : result
+          ? (nativeOptions?readLocalPhoto('preview',nativeOptions):readLocalPhoto('preview')) : result
       ).then(result => {
         window.clearTimeout(deadline);
+        visibleObserver?.disconnect();
         if (cancelled || expired && !acceptLateDrimeThumbnail(isDrime||fileSessionConfirmed,localMode,fileSessionConfirmed,navigator.onLine!==false,result.status==='hit',!!imageRef.current?.naturalWidth)) {
           if (result.status === 'hit') URL.revokeObjectURL(result.url);
           return;
         }
-        if(isDrime&&!expired)recordParity('drime','thumbnail-local-wait',result.status==='hit'?'local':'unknown',performance.now()-started);
+        if((isDrime||nativeScheduled)&&!expired)recordParity(isDrime?'drime':'google','thumbnail-local-wait',result.status==='hit'?'local':'unknown',performance.now()-started);
         if (result.status === 'hit') {
           objectUrl = result.url;
           setLocalResult({ identity, url: result.url });
@@ -139,6 +152,7 @@ export default function GalleryThumbnail({
           setLocalResult({ identity, url: null });
         }
       }).catch(() => {
+        visibleObserver?.disconnect();
         window.clearTimeout(deadline);
         if (!cancelled && !expired) setLocalResult({ identity, url: null });
       });
@@ -158,6 +172,8 @@ export default function GalleryThumbnail({
 
     return () => {
       cancelled = true;
+      controller?.abort();
+      visibleObserver?.disconnect();
       window.clearTimeout(deadline);
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);

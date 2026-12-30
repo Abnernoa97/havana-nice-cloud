@@ -47,4 +47,49 @@ class NativePhotoPressureTest {
             assertFalse(stale.exists())
         } finally { root.deleteRecursively() }
     }
+
+    @Test fun nativeRunPhysicalBudgetReconcilesAndCountsUncommittedBodies() {
+        var actual:Long?=120L
+        var scans=0
+        val budget=NativePhotoPhysicalBudget{scans++;actual}
+        assertEquals(120L,budget.used()!!)
+        assertEquals(120L,budget.used()!!)
+        assertEquals(2,scans) // legacy path always reads disk
+        budget.begin()
+        assertEquals(120L,budget.used()!!)
+        for(i in 1..400){
+            // Normal successful physical write: update the private inventory
+            // even before SQLite confirms its corresponding receipt.
+            actual=actual!!+10
+            budget.added(10)
+            assertEquals(actual,budget.used())
+        }
+        assertTrue("bounded full scans during 400 admissions",scans<=7)
+        // An uncertain write or deletion requires a fresh scan, including orphans.
+        actual=9999L
+        budget.invalidate()
+        assertEquals(actual,budget.used())
+        actual=null
+        budget.invalidate()
+        assertNull(budget.used()) // unknown is never reported as zero
+        actual=42L
+        assertEquals(actual,budget.used())
+        budget.end()
+        actual=43L
+        assertEquals(actual,budget.used())
+    }
+
+    @Test fun nativeBudgetOverflowAndUnexpectedCountForceReconciliation() {
+        var actual=Long.MAX_VALUE-1
+        val budget=NativePhotoPhysicalBudget{actual}
+        budget.begin()
+        assertEquals(actual,budget.used())
+        actual=33L
+        budget.added(5)
+        assertEquals(actual,budget.used())
+        actual=44L
+        budget.added(0)
+        assertEquals(actual,budget.used())
+        budget.end()
+    }
 }

@@ -1,3 +1,11 @@
+import "./native-photo-queue-handoff.test.mjs";
+import "./native-photo-transfer.test.mjs";
+import './native-photo-planning.test.mjs';
+import './native-offline-access.test.mjs';
+import './native-photo-sync-journal.test.mjs';
+import './native-device-credential.test.mjs';
+import './native-offline-preferences.test.mjs';
+import './native-catalog-authority.test.mjs';
 import './native-retention-report.test.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -66,6 +74,25 @@ test('native inventory pages retain account and revision identity and reject inv
   await assert.rejects(lab.loadNativePhotoInventory(),/native_inventory_invalid/);
 });
 
+test('opt-in preview receipt digests are preserved across pages and legacy replies stay unknown',async()=>{
+  const lab=catalogLab();
+  await lab.saveNativePhotoCatalog({items:[]},'"hn-catalog-inventory"');
+  const rows=Array.from({length:34},(_,i)=>({accountId:'a',key:'photo-'+i,revision:'v1',kind:'preview',bytes:100,
+    sha256:'a'.repeat(64)}));
+  rows[1].sha256='invalid';
+  delete rows[2].sha256;
+  rows[3].kind='thumbnail';
+  lab.setRows(rows);
+  const digests=new Map();
+  const inventory=await lab.loadNativePhotoInventory(digests);
+  assert.equal(inventory.size,34);
+  assert.equal(digests.size,31);
+  assert.equal(digests.get(JSON.stringify(['a','photo-33','v1','preview'])),'a'.repeat(64));
+  lab.setRows([rows[2]]);
+  await lab.loadNativePhotoInventory(digests);
+  assert.equal(digests.size,0);
+});
+
 test('a multi-part native catalog survives a failed replacement and rejects corrupted bytes', async () => {
   const lab = catalogLab();
   const catalog = {items:Array.from({length:9000},(_,index)=>({
@@ -93,7 +120,7 @@ test('simultaneous gallery tiles queue native reads instead of losing all but on
   let inFlight = 0;
   let peak = 0;
   const readNative = new Function('bridge','identity','send','Response','Uint8Array',
-    'let blocked=false,active=false,epoch=0,readTail=Promise.resolve();const limit=1024*1024;function streamingSupported(){return false}'+
+    'let blocked=false,active=false,epoch=0,readLocked=false,readWaiters=[];const limit=1024*1024;function streamingSupported(){return false}'+
       readSource+';return readNativePhoto;')(
     () => true, (item,kind,bytes) => ({key:item.key,kind,bytes}),
     async request => {
@@ -136,7 +163,7 @@ test('large native photo crosses the bridge in bounded ordered parts and reads b
     assert.fail('unexpected '+request.op);
   };
   const factory = new Function('send','Blob','Response','Uint8Array','DOMException',
-    'const partSize=65536,maxImage=15*1024*1024,limit=1024*1024;let blocked=false,active=false,epoch=0,readTail=Promise.resolve();'+
+    'const partSize=65536,maxImage=15*1024*1024,limit=1024*1024;let blocked=false,active=false,epoch=0,readLocked=false,readWaiters=[];'+
     'function bridge(){return true}function streamingSupported(){return true}'+
     'function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+
     'async function catalogMessage(request){return send(request)}'+code+';return {importPhotoChunks,readNativePhoto};');
@@ -180,7 +207,7 @@ function nativeReaderLab(port, readBlob = async response => response.blob()) {
   const code = stripTypeScriptTypes(policy+'\n'+identity+'\n'+state.replace(/^import .*$/gm,'')+'\n'+source.replace(/^import .*$/gm,''),{mode:'strip'})
     .replaceAll('export function','function').replaceAll('export async function','async function').replaceAll('export const','const');
   return new Function('nativePort','window','readBoundedImageBlob',
-    code+';return {readNativePhotoBlob:(item,kind,access)=>readNativePhotoBlob(item,kind,access,nativePort),resetNativePhotoReader};')(
+    code+';return {readNativePhotoBlob:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,nativePort,options),resetNativePhotoReader};')(
     port,{HavanaNativePhotos:{}},readBlob);
 }
 
@@ -429,7 +456,7 @@ test('physical capacity denial at start, append or commit is surfaced and never 
 
 // SN-01: run the entire actual TypeScript port with a simulated Android
 // dispatcher. These are ACK/lifecycle tests, not physical-device evidence.
-function clearLifecycleLab() {
+function clearLifecycleLab(activated = false) {
   const raw = source.replace(/^import .*;$/gm, '');
   const js = stripTypeScriptTypes(raw,{mode:'strip'})
     .replace(/export (async function|function|const)/g,'$1');
@@ -454,6 +481,7 @@ function clearLifecycleLab() {
         ack({ok});return;
       }
       if(nativeBlocked){ack({ok:false});return;}
+      if(req.op==='photo-retain-thumbnail'){ack({ok:true,state:'stored'});return;}
       if(req.op==='quota-read'){ack({ok:true,quota:32*1024*1024,used:saved?3:0,reserved:0});return;}
       if(req.op==='catalog-info'){ack({ok:saved,etag:'"hn-catalog-test"'});return;}
       if(req.op==='photo-commit')saved=true;
@@ -462,8 +490,8 @@ function clearLifecycleLab() {
   };
   const old=globalThis.HavanaNativeUploads;
   globalThis.HavanaNativeUploads={supportsNativePhotoStreaming:()=>true};
-  const port=new Function('window',js+';return {clearNativePhotoCopies,readNativePhotoQuota,hasNativePhotoCatalog,saveNewNativePhoto};')(
-    {HavanaNativePhotos:bridge,HavanaNativeUploads:{supportsNativePhotoRepair:()=>true}});
+  const port=new Function('window',js+';return {clearNativePhotoCopies,readNativePhotoQuota,hasNativePhotoCatalog,saveNewNativePhoto,retainNativeThumbnail};')(
+    {HavanaNativePhotos:bridge,HavanaNativeUploads:{supportsNativePhotoRepair:()=>!activated,supportsNativePhotoQueue:()=>activated}});
   const save=()=>port.saveNewNativePhoto({accountId:'acct',key:'photo',uploadedAt:'1'},'thumbnail',
     new Blob(['abc'],{type:'image/jpeg'}),new AbortController().signal);
   return {port,save,calls,deferred,failClear(){rejectClear=true;},dispose(){globalThis.HavanaNativeUploads=old;}};
@@ -549,4 +577,455 @@ test('SN-01 native release receipt is never consumed when browser cleanup fails'
   await clear(async()=>{});
   assert.equal(clearMode,false);
   assert.equal(resumed,1);
+});
+
+test('native queue builds can read authoritative quota even with the legacy repair scheduler disabled',async()=>{
+  const l=clearLifecycleLab(true);
+  try{
+    assert.equal((await l.port.readNativePhotoQuota()).used,0);
+    assert.deepEqual(l.calls,['quota-read']);
+  }finally{l.dispose();}
+});
+
+test('activated retention uses one bounded thumbnail-only message, never the legacy importer',async()=>{
+  const l=clearLifecycleLab(true);
+  const item={accountId:'acct',key:'photo',uploadedAt:'1',mimeType:'image/jpeg'};
+  const jpeg=new Blob([Uint8Array.of(255,216,255,217)],{type:'image/jpeg'});
+  try{
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'grid','proof',()=>true),'stored');
+    assert.deepEqual(l.calls,['photo-retain-thumbnail']);
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'drime',undefined,()=>false),'denied');
+    assert.equal(await l.port.retainNativeThumbnail(item,new Blob([new Uint8Array(131073)],{type:'image/jpeg'}),'drime',undefined,()=>true),'denied');
+    l.deferred.set('photo-retain-thumbnail',ack=>ack({ok:false,state:'retry'}));
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'google','proof',()=>true),'retry');
+    l.deferred.set('photo-retain-thumbnail',ack=>ack({ok:false,state:'capacity'}));
+    assert.equal(await l.port.retainNativeThumbnail(item,jpeg,'google','proof',()=>true),'capacity');
+    assert.equal(l.calls.every(c=>c==='photo-retain-thumbnail'),true);
+  }finally{l.dispose();}
+});
+test('candidate retention has exclusive local writer admission and never falls back to browser persistence',()=>{
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt',import.meta.url),'utf8');
+ const controller=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt',import.meta.url),'utf8');
+ const native=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativeThumbnailRetention.kt',import.meta.url),'utf8');
+ const engine=readFileSync(new URL('../src/features/offline/engine.ts',import.meta.url),'utf8');
+ const start=engine.indexOf('supportsNativePhotoQueue?.()===true',engine.indexOf('export async function retainVerifiedDrimeThumbnails'));
+ const branch=engine.slice(start,engine.indexOf('const settings = await offlineSettings();',start));
+ assert.match(branch,/return retainNativeBatch/);
+ assert.match(branch,/retainNativeThumbnail/);
+ assert.doesNotMatch(branch,/saveNewNativePhoto|caches\.|loadOfflineCatalogVersion|loadNativePhotoInventory|fetch\(/);
+ assert.match(controller,/retentionActive \|\| old!=null/);
+ assert.match(controller,/beginRetention\(\)[\s\S]*?run.done.count!=0L&&!run.handoffComplete/);
+ assert.match(controller,/clearStaging\(app\)\)\s*session.handoffComplete=true/);
+ assert.match(bridge,/NativePhotoQueueController.beginRetention\(\)/);
+ assert.match(bridge,/finally \{ NativePhotoQueueController.endRetention\(\) \}/);
+ assert.match(native,/cachedCatalog!=catalog/);
+ assert.match(native,/catalogRows\(store,catalog,scanning\)/);
+ assert.match(native,/stillAuthorized=current/);
+ assert.match(native,/BitmapFactory.Options\(\).apply\{inJustDecodeBounds=true\}/);
+ assert.doesNotMatch(native,/newCall\(|fetch\(|CookieManager|clearPilot/);
+});
+
+test('native batch retries only transient failures, never writes after generation changes or counts an existing receipt',async()=>{
+ const code=readFileSync(new URL('../src/features/offline/thumbnail-retention-queue.ts',import.meta.url),'utf8');
+ const stripped=stripTypeScriptTypes(code,{mode:'strip'}).replaceAll('export ','');
+ const run=new Function(stripped+';return retainNativeBatch;')();
+ const blob=new Blob([Uint8Array.of(255,216,255,217)],{type:'image/jpeg'});
+ let epoch=1,saved=0;const retry=[],calls=[];
+ const batch=['stored','present','retry','capacity','denied','revoked','late'].map(item=>({item,blob,epoch:1,current:()=>true}));
+ const count=await run(batch,()=>epoch,async item=>{
+   calls.push(item);if(item==='revoked'){epoch++;return 'retry';}return item;
+ },()=>saved++,candidate=>retry.push(candidate.item));
+ assert.equal(count,1);assert.equal(saved,1);
+ assert.deepEqual(retry,['retry']);
+ assert.deepEqual(calls,['stored','present','retry','capacity','denied','revoked']);
+});
+
+test('activated Android photo reader never substitutes WebView receipts for missing native copies',async()=>{
+ const source=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+ const js=stripTypeScriptTypes(source.slice(source.indexOf('export async function readLocalPhotoObjectUrl('),
+   source.indexOf('/** Backwards-compatible thumbnail entry point.')),{mode:'strip'})
+   .replace('export async function','async function').replaceAll("import('./native-photo-port')",'loadPort()');
+ const item={key:'drime:1',accountId:'drime:primary',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const access={mode:'offline',offlineOptIn:true};
+ const blob=new Blob(['native-body'],{type:'image/jpeg'});
+ for(const scenario of ['native-hit','native-miss','native-denied','bridge-missing','port-error','legacy','pwa']){
+  let browserReads=0,gridReads=0,nativeReads=0;
+  const activated=!['legacy','pwa'].includes(scenario);
+  const host=scenario==='pwa'?{}:{HavanaNativeUploads:{supportsNativePhotoQueue:()=>activated}};
+  if(!['bridge-missing','pwa'].includes(scenario))host.HavanaNativePhotos={};
+  const load=async()=>{
+   if(scenario==='port-error')throw Error('module unavailable');
+   return {readNativePhotoBlob:async()=>{nativeReads++;return scenario==='native-hit'?{status:'hit',blob}:
+     scenario==='native-denied'?{status:'invalidated'}:{status:'miss'}}};
+  };
+  const fn=new Function('window','nativePhotoReadEpoch','loadPort','readVerifiedLocalPhoto','normalPorts','readGeneratedDrimePreview','browserLocalCachePorts',
+   js+';return readLocalPhotoObjectUrl;')(host,()=>0,load,async()=>{browserReads++;return {status:'missing'};},{},
+     async()=>{gridReads++;return blob;},{});
+  const result=await fn(item,'thumbnail',access,{createObjectUrl:body=>{assert.equal(body,blob);return 'blob:verified'}});
+  if(activated){
+   assert.equal(browserReads,0,scenario);assert.equal(gridReads,0,scenario);
+   assert.equal(result.status,scenario==='native-hit'?'hit':'miss',scenario);
+  }else{
+   assert.equal(browserReads,1);assert.equal(gridReads,1);assert.equal(result.status,'hit');
+  }
+  assert.equal(nativeReads,['native-hit','native-miss','native-denied','legacy'].includes(scenario)?1:0);
+ }
+});
+
+test('online grid recovery uses authorized native reader only and discards stale responses',async()=>{
+ const source=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+ const js=stripTypeScriptTypes(source.slice(source.indexOf('export async function readLocalGeneratedDrimePreview(')),{mode:'strip'})
+   .replace('export async function','async function').replaceAll("import('./native-photo-port')",'loadPort()');
+ const item={key:'drime:1',accountId:'drime:primary',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const blob=new Blob(['native-grid'],{type:'image/jpeg'});
+ for(const scenario of ['hit','miss','invalidated','cancelled','superseded','port-error','bridge-missing','legacy']){
+  let reads=0,browser=0,epoch=0,valid=true;
+  const host={HavanaNativeUploads:{supportsNativePhotoQueue:()=>scenario!=='legacy'}};
+  if(scenario!=='bridge-missing')host.HavanaNativePhotos={};
+  const load=async()=>{
+   if(scenario==='port-error')throw Error('module unavailable');
+   return {readNativePhotoBlob:async(record,kind,access)=>{
+    reads++;assert.equal(record,item);assert.equal(kind,'thumbnail');
+    assert.deepEqual(access,{mode:'authenticated',sessionConfirmed:true,catalogItem:item});
+    if(scenario==='cancelled')valid=false;
+    if(scenario==='superseded')epoch++;
+    return scenario==='miss'?{status:'miss'}:scenario==='invalidated'?{status:'invalidated'}:{status:'hit',blob};
+   }};
+  };
+  const fn=new Function('window','nativePhotoReadEpoch','loadPort','readGeneratedDrimePreview','normalPorts','browserLocalCachePorts',
+    js+';return readLocalGeneratedDrimePreview;')(host,()=>epoch,load,async()=>{browser++;return blob},{},{});
+  assert.equal(await fn(item,()=>valid),['hit','legacy'].includes(scenario)?blob:null,scenario);
+  assert.equal(browser,scenario==='legacy'?1:0,scenario);
+  assert.equal(reads,['hit','miss','invalidated','cancelled','superseded'].includes(scenario)?1:0,scenario);
+ }
+});
+
+
+// SN-05A: actual bridge client, bounded one-reply thumbnail + old streaming compatibility.
+test('native thumbnail inline opt-in uses one exchange and rejects invalidated or malformed bodies', async()=>{
+ const start=source.indexOf('async function readNativePhoto('),end=source.indexOf('async function importPhotoChunks(',start);
+ const code=stripTypeScriptTypes(source.slice(start,end),{mode:'strip'});
+ const item={accountId:'a',key:'photo',uploadedAt:'v1'};
+ const data=btoa(String.fromCharCode(1,2,3,4));
+ for(const scenario of ['inline','old','truncated','oversize','token','preview','invalidated']){
+  const calls=[];
+  let invalidate=()=>{};
+  const send=async req=>{
+   calls.push(req);
+   if(req.op==='photo-read-start'){
+    if(scenario==='invalidated')invalidate();
+    if(scenario==='old')return {ok:true,mime:'image/jpeg',bytes:4,token:'ticket'};
+    return {ok:true,mime:'image/jpeg',bytes:scenario==='oversize'?131073:scenario==='truncated'?5:4,
+      inline:true,data,...(scenario==='token'?{token:'unexpected'}:{})};
+   }
+   if(req.op==='photo-read-next')return {ok:true,done:true,data};
+   assert.fail(req.op);
+  };
+  const lab=new Function('send','let epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[]; const maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return {}} function identity(item,kind,bytes){return {kind,bytes}}'+code+';return {readNativePhoto,invalidate:()=>epoch++};')(send);
+  invalidate=lab.invalidate;
+  const response=await lab.readNativePhoto(item,scenario==='preview'?'preview':'thumbnail',-1);
+  assert.equal(calls[0].inlineThumbnail,scenario!=='preview');
+  if(['inline','old'].includes(scenario)){
+   assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[1,2,3,4]);
+   assert.equal(response.headers.get('content-length'),'4');
+   assert.equal(calls.length,scenario==='inline'?1:2);
+  }else {assert.equal(response,undefined);assert.equal(calls.length,1);}
+ }
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt',import.meta.url),'utf8');
+ assert.match(bridge,/inlineRequested && identity.kind == "thumbnail"/);
+ assert.match(bridge,/opened.second in 1L\.\.131072L/);
+ assert.match(bridge,/check\(stream.read\(\) == -1\)/);
+ assert.match(bridge,/readGrant==accessGeneration && readCredential==credentialGeneration/);
+ const store=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt',import.meta.url),'utf8');
+ const read=store.slice(store.indexOf('fun openChunkRead('),store.indexOf('fun needsRepair('));
+ assert.equal((read.match(/receipt\(identity\)/g)||[]).length,1);
+ assert.match(read,/verifiedFile\(saved\)/);
+ assert.doesNotMatch(read,/openVerified\(identity\)/);
+});
+
+// SN-05B: exact binary framing and origin-bound bridge client negotiation.
+test('binary thumbnail bridge accepts exact bounded frames only for opted-in reads',async()=>{
+ const sendCode=stripTypeScriptTypes(source.slice(source.indexOf('function decodeBinaryThumbnail('),source.indexOf('function identity(')),{mode:'strip'});
+ const readCode=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
+ const makeLab=new Function('target','let serial=0,epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[]; const pending=new Map(),maxImage=15*1024*1024,limit=1024*1024,partSize=65536; function streamingSupported(){return true} function bridge(){return target} function identity(item,kind,bytes){return {kind,bytes}}'+sendCode+readCode+';return {send,decodeBinaryThumbnail,readNativePhoto,invalidate:()=>epoch++};');
+ const item={accountId:'a',key:'photo',uploadedAt:'v1'};
+ const data=new Uint8Array([1,2,253,4]);
+ function frame(meta,body=data){
+  const header=new TextEncoder().encode(JSON.stringify(meta));
+  const bytes=new Uint8Array(2+header.length+body.length);
+  new DataView(bytes.buffer).setUint16(0,header.length);bytes.set(header,2);bytes.set(body,2+header.length);
+  return bytes.buffer;
+ }
+ const base={id:'photo-1',ok:true,inline:true,mime:'image/jpeg',bytes:data.length};
+ const target={onmessage:null,postMessage(raw){
+  const req=JSON.parse(raw);assert.equal(req.binaryThumbnail,true);
+  queueMicrotask(()=>target.onmessage({data:frame({...base,id:req.id})}));
+ }};
+ const lab=makeLab(target);
+ const decoded=lab.decodeBinaryThumbnail(frame(base));
+ assert.deepEqual([...decoded.binaryBody],[...data]);
+ assert.equal(decoded.binaryBody.buffer.byteLength>decoded.binaryBody.byteLength,true);
+ for(const metadata of [
+  {...base,bytes:3},{...base,bytes:5},{...base,bytes:'4'},{...base,ok:false},
+  {...base,inline:false},{...base,id:'arbitrary'},{...base,mime:'text/html'},
+  {...base,token:'x'},{...base,data:'AQ=='},{...base,binaryBody:[]}
+ ])assert.equal(lab.decodeBinaryThumbnail(frame(metadata)),null);
+ assert.equal(lab.decodeBinaryThumbnail(frame({...base,bytes:131072},new Uint8Array(131072))).binaryBody.byteLength,131072);
+ assert.equal(lab.decodeBinaryThumbnail(frame({...base,bytes:131073},new Uint8Array(131073))),null);
+ assert.equal(lab.decodeBinaryThumbnail(frame(base,new Uint8Array())),null);
+ assert.equal(lab.decodeBinaryThumbnail(new ArrayBuffer(2)),null);
+ const oversizedHeader=frame({...base,padding:'x'.repeat(512)});
+ assert.equal(lab.decodeBinaryThumbnail(oversizedHeader),null);
+ const broken=frame(base);new DataView(broken).setUint16(0,65535);
+ assert.equal(lab.decodeBinaryThumbnail(broken),null);
+ const response=await lab.readNativePhoto(item,'thumbnail',-1);
+ assert.deepEqual([...new Uint8Array(await response.arrayBuffer())],[...data]);
+ assert.equal(response.headers.get('content-type'),'image/jpeg');
+ for(const req of [{op:'catalog-info'},{op:'photo-read-start',kind:'preview',binaryThumbnail:true},{op:'photo-read-start',kind:'thumbnail',binaryThumbnail:false}]){
+  target.postMessage=raw=>{const r=JSON.parse(raw);queueMicrotask(()=>target.onmessage({data:frame({...base,id:r.id})}));};
+  assert.equal(await lab.send(req,30),null);
+ }
+ // A valid but unrelated reply cannot complete another pending operation.
+ target.postMessage=raw=>{const r=JSON.parse(raw);queueMicrotask(()=>{
+  target.onmessage({data:frame({...base,id:'photo-99999'})});
+  target.onmessage({data:JSON.stringify({id:r.id,ok:true})});
+ });};
+ assert.equal((await lab.send({op:'catalog-info'},30)).ok,true);
+ // Revoked generation never yields a body even if bytes arrived intact.
+ target.postMessage=raw=>{const r=JSON.parse(raw);queueMicrotask(()=>{
+  lab.invalidate();target.onmessage({data:frame({...base,id:r.id})});
+ });};
+ assert.equal(await lab.readNativePhoto(item,'thumbnail',-1),undefined);
+ const bridge=readFileSync(new URL('../android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt',import.meta.url),'utf8');
+ assert.match(bridge,/WebViewFeature\.isFeatureSupported\(WebViewFeature\.WEB_MESSAGE_ARRAY_BUFFER\)/);
+ assert.match(bridge,/if\(binaryRequested\) \{ binaryFrame=data; metadata \}/);
+ assert.match(bridge,/if \(epoch == generation && !blocked && readCurrent\(\)\)/);
+ assert.match(bridge,/reply\.postMessage\(frame\)/);
+});
+
+// SN-05B.2: real serialized native bridge admission with mutable visibility,
+// FIFO ties, immediate pending cancellation and active read cleanup.
+test('visible and active viewer reads overtake nearby reads; cancelled jobs never open disk',async()=>{
+ const code=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
+ const create=new Function('send','let epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[];const maxImage=15*1024*1024,limit=1024*1024,partSize=65536;function streamingSupported(){return true}function bridge(){return {}}function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+code+';return {readNativePhoto,waiting:()=>readWaiters.length};');
+ const calls=[], data=btoa('abcd'), gate=Promise.withResolvers();
+ const cancelled=new AbortController(), afterStart=new AbortController(), closed=Promise.withResolvers();
+ let promoted=0;
+ const lab=create(async req=>{
+  calls.push([req.op,req.key??req.token??'']);
+  if(req.op==='photo-read-start'){
+   if(req.key==='first')await gate.promise;
+   if(req.key==='active-cancel'){
+    afterStart.abort();
+    return {ok:true,mime:'image/jpeg',bytes:4,token:'must-close'};
+   }
+   return {ok:true,mime:'image/jpeg',bytes:4,inline:true,data};
+  }
+  if(req.op==='photo-read-close'){await closed.promise;return {ok:true};}
+  assert.fail(req.op);
+ });
+ const read=(key,rank,signal)=>lab.readNativePhoto({key},'thumbnail',-1,{priority:typeof rank==='function'?rank:()=>rank,signal});
+ const first=read('first',0);
+ const obsolete=read('old-folder',0,cancelled.signal);
+ const nearby=read('nearby',0);
+ const promotedRead=read('became-visible',()=>promoted);
+ const view=read('active-viewer',3);
+ const visible=read('visible',1);
+ await Promise.resolve();
+ assert.equal(lab.waiting(),5);
+ cancelled.abort();
+ assert.equal(await obsolete,undefined);assert.equal(lab.waiting(),4);
+ promoted=1;gate.resolve();
+ const results=await Promise.all([first,nearby,promotedRead,view,visible]);
+ assert(results.every(Boolean));
+ assert.deepEqual(calls.map(x=>x[1]),['first','active-viewer','became-visible','visible','nearby']);
+ assert.equal(lab.waiting(),0);
+ const active=read('active-cancel',3,afterStart.signal);
+ const next=read('next-folder',1);
+ for(let i=0;i<10;i++)await Promise.resolve();
+ assert.deepEqual(calls.slice(-2),[['photo-read-start','active-cancel'],['photo-read-close','']]);
+ // The next caller may not take ownership until the aborted stream closes.
+ closed.resolve();
+ assert.equal(await active,undefined);assert.ok(await next);
+ assert.deepEqual(calls.at(-1),['photo-read-start','next-folder']);
+});
+
+test('native read cancellation between chunks stops further reads and closes stream',async()=>{
+ const code=stripTypeScriptTypes(source.slice(source.indexOf('async function readNativePhoto('),source.indexOf('async function importPhotoChunks(')),{mode:'strip'});
+ const create=new Function('send','let epoch=0,blocked=false,active=false,readLocked=false,readWaiters=[];const maxImage=15*1024*1024,limit=1024*1024,partSize=65536;function streamingSupported(){return true}function bridge(){return {}}function identity(item,kind,bytes){return {key:item.key,kind,bytes}}'+code+';return readNativePhoto;');
+ const controller=new AbortController(),calls=[];
+ const read=create(async req=>{
+  calls.push(req.op);
+  if(req.op==='photo-read-start')return {ok:true,mime:'image/jpeg',bytes:8,token:'ticket'};
+  if(req.op==='photo-read-next'){controller.abort();return {ok:true,data:btoa('abcd'),done:false};}
+  if(req.op==='photo-read-close')return {ok:true};
+  assert.fail(req.op);
+ });
+ assert.equal(await read({key:'photo'},'preview',-1,{signal:controller.signal}),undefined);
+ assert.deepEqual(calls,['photo-read-start','photo-read-next','photo-read-close']);
+ const result=await read({key:'already-aborted'},'thumbnail',-1,{signal:controller.signal});
+ assert.equal(result,undefined);assert.equal(calls.length,3);
+});
+
+test('cancelled gallery read awaiting offline manifest never opens native file or derived fallback',async()=>{
+ const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
+ const catalogue=Promise.withResolvers(),controller=new AbortController();
+ let reads=0;
+ const lab=nativeReaderLab({loadNativePhotoCatalog:()=>catalogue.promise,readConfirmedNativePhoto:async()=>{reads++;return new Response('x');}});
+ const pending=lab.readNativePhotoBlob(item,'thumbnail',{mode:'offline',offlineOptIn:true},{signal:controller.signal});
+ controller.abort();catalogue.resolve({data:{items:[item]},etag:'"hn-catalog-test"'});
+ assert.deepEqual(await pending,{status:'invalidated'});
+ assert.equal(reads,0);
+});
+
+test('activated gallery tracks exact viewport priority, measures Google local wait and aborts on disposal',async()=>{
+ const file=readFileSync(new URL('../src/features/gallery/GalleryThumbnail.tsx',import.meta.url),'utf8');
+ const start=file.indexOf('    if (!canReadLocal || sessionCandidateUrl) return;');
+ const end=file.indexOf('  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed]);',start);
+ const code=stripTypeScriptTypes('function effect(){\n'+file.slice(start,end)+'\n}',{mode:'strip'})+';return effect();';
+ const observers=[],metrics=[],urls=[],requests=[],reading=Promise.withResolvers();
+ class Observer{
+  constructor(fn,options){this.fn=fn;this.options=options;observers.push(this);}
+  observe(){}
+  disconnect(){this.disconnected=true;}
+ }
+ const run=new Function('canReadLocal','sessionCandidateUrl','isDrime','localMode','identity','readLocalPhoto','setLocalResult','recordCloudActivity','imageRef','window','IntersectionObserver','URL','DRIME_LOCAL_READ_GRACE_MS','canRecoverDirect','fileSessionConfirmed','navigator','performance','recordParity','acceptLateDrimeThumbnail',code);
+ const cleanup=run(true,undefined,false,'offline','v1',(kind,opts)=>{requests.push([kind,opts]);return reading.promise;},()=>{},()=>{},{current:{}},{HavanaNativeUploads:{supportsNativePhotoQueue:()=>true},clearTimeout(){}},Observer,{revokeObjectURL:url=>urls.push(url)},250,false,true,{onLine:false},{now:()=>10},(...args)=>metrics.push(args),()=>false);
+ assert.equal(observers.length,1);assert.equal(observers[0].options.rootMargin,'500px');
+ observers[0].fn([{isIntersecting:true}]);assert.equal(observers.length,2);
+ assert.equal(requests[0][0],'thumbnail');const opts=requests[0][1];assert.equal(opts.priority(),0);
+ observers[1].fn([{isIntersecting:true}]);assert.equal(opts.priority(),1);
+ observers[1].fn([{isIntersecting:false}]);assert.equal(opts.priority(),0);
+ reading.resolve({status:'hit',url:'blob:verified'});
+ for(let i=0;i<8;i++)await Promise.resolve();
+ assert.deepEqual(metrics,[['google','thumbnail-local-wait','local',0]]);
+ assert.equal(observers[1].disconnected,true);
+ cleanup();assert.equal(opts.signal.aborted,true);assert.deepEqual(urls,['blob:verified']);
+});
+
+test('native standalone library is candidate-only, offline, exact proof and read-only physical receipt', () => {
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const access=readFileSync('android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(library,/if\(!NativePhotoQueueFeature\.ENABLED\)return null/);
+ assert.match(library,/NativeOfflineNetwork\(app\)\.connectionIdentity\(\)==null/);
+ assert.match(library,/NativePhotoPlanner\.catalogRows/);
+ assert.match(library,/store\.openChunkRead\(identity\)/);
+ assert.match(library,/identity\.copy\(kind="thumbnail"\) !in allowedIdentities/);
+ assert.doesNotMatch(library,/CookieManager|WebView\(|\.request\(|\.client\(|\.delete\(|importVerified\(/);
+ assert.match(access,/credentialWitness/);
+ assert.match(access,/entries\.single\(\)/);
+ assert.match(lab,/SN07A_LIBRARY_REOPEN:24 exact verified JPEGs/);
+});
+
+test('standalone offline photo UI remains private, bounded, inactive in production and clears on revocation', () => {
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const manifest=readFileSync('android/app/src/main/AndroidManifest.xml','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(manifest,/android:name="\.NativeOfflineLibraryActivity"\s+android:exported="false"/);
+ assert.match(ui,/if\(!NativePhotoQueueFeature\.ENABLED\)\{finish\(\);return\}/);
+ assert.match(ui,/PAGE_SIZE=12/);
+ assert.match(ui,/FLAG_SECURE/);
+ assert.match(ui,/library\?\.close\(\);library=null/);
+ assert.match(ui,/content\.removeAllViews\(\)/);
+ assert.match(ui,/if\(!allowed\)deny\(\)/);
+ assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(|File\(/);
+ assert.match(lab,/SN07B_NATIVE_UI:24 tiles/);
+});
+
+test('native launcher chooses candidate standalone library before constructing a WebView', () => {
+ const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(main,/if\(NativePhotoQueueFeature\.ENABLED&&startupMayHaveOfflineProof\(\)\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
+ assert.match(main,/NativeOfflineLibrary\.canOffer\(applicationContext\)/);
+ assert.match(main,/Intent\(this,NativeOfflineLibraryActivity::class\.java\)/);
+ assert.match(main,/if\(connected\)\{nativeEntryLanding=false;createCloudWebView\(\)\}/);
+ assert.match(library,/fun canOffer\(context:Context\):Boolean/);
+ assert.match(lab,/SN07B_STARTUP: native launcher before WebView/);
+});
+
+test('standalone video metadata has exact attested identity, no audio or playback admission', () => {
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const planner=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt','utf8');
+ const media=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMedia.kt','utf8');
+ assert.match(planner,/catalogRows\(store,catalog,current,includeOfflineVideo=false\)/);
+ assert.match(planner,/current:\(\)->Boolean\):List<NativePhotoPendingPlan.Row>/);
+ assert.match(planner,/if\(includeOfflineVideo\)NativeOriginalMedia\.fromOfflineVideoCatalog/);
+ assert.match(library,/includeOfflineVideo=true/);
+ assert.match(library,/videos\[id\]\?\.takeIf\{current\(\)\}/);
+ assert.match(media,/val revision=field\(modified\)\?:field\(uploaded\)\?:return null/);
+ assert.match(media,/return fromCatalog\(NativeOfflineFiles\.Kind\.VIDEO/);
+ assert.doesNotMatch(library,/NativeOriginalPlayback|\.playback\(|\.request\(|\.client\(/);
+});
+
+test('standalone video grants require exact current proof and physically verified receipt without read-side mutation',()=>{
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const playback=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt','utf8');
+ const inventory=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalInventory.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ const read=inventory.slice(inventory.indexOf('fun offlinePlayback('),inventory.indexOf('private fun generation('));
+ assert.match(library,/fun videoAdmission\(id:String\)/);
+ assert.match(library,/proof==NativeOfflineAccess.readerProof\(app\)/);
+ assert.match(playback,/library.videoAdmission\(id\)\?:return null/);
+ assert.match(playback,/inventory.offlinePlayback\(admission.media,admission.binding\)/);
+ assert.match(playback,/originals.offlinePlaybackCurrent\(snapshot\)/);
+ assert.match(read,/saved.binding!=binding/);
+ assert.match(read,/NativeOfflineFiles.verify\(snapshot.copy.file,saved.bytes,saved.sha,saved.bytes,::guard\)/);
+ assert.match(read,/receipt\(owner.readableDatabase,copy.media\)==saved/);
+ assert.doesNotMatch(read,/writableDatabase|pruneCopies|\.delete\(|\.update\(/);
+ assert.match(lab,/SN07C2_VIDEO_REOPEN: exact verified body/);
+});
+
+test('native standalone video tab lists matching receipts and hands off only a verified token',()=>{
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const player=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(library,/store.originals.reconcileRows\(proof.grant.binding\)/);
+ assert.match(library,/filter\{it.key in registered\}/);
+ assert.match(ui,/session.videoPage\(start,PAGE_SIZE\)/);
+ assert.match(ui,/NativeOriginalPlayback.authorizeOfflineVideo\(applicationContext,session,id\)/);
+ assert.match(ui,/putExtra\(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token\)/);
+ assert.doesNotMatch(ui,/EXTRA_PAYLOAD|EXTRA_COOKIE|WebView\(/);
+ assert.match(player,/if\(grant.offlineVideo!=null\)window.addFlags\(android.view.WindowManager.LayoutParams.FLAG_SECURE\)/);
+ assert.match(player,/hideStandaloneVideoSurface\(\)/);
+ assert.match(lab,/SN07C3_NATIVE_VIDEO_UI: matching receipt only/);
+});
+
+test('standalone hierarchy is an optional exact catalog projection, never reparenting or a second network catalog',()=>{
+ const hierarchy=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineHierarchy.kt','utf8');
+ const planner=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt','utf8');
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(planner,/readCatalog\(store,catalog,current,includeOfflineVideo,includeFolders=false\).rows/);
+ assert.match(planner,/attestation.folders==folders/);
+ assert.match(planner,/==catalog.sha/);
+ assert.match(library,/NativePhotoPlanner.catalogRowsWithFolders/);
+ assert.match(library,/hierarchy\?\.children\(parent,offset,limit\)\?\.takeIf\{current\(\)\}/);
+ assert.match(hierarchy,/reached.size!=byKey.size/);
+ assert.match(hierarchy,/orphaned.add\(item.mediaKey\)/);
+ assert.doesNotMatch(hierarchy,/android\.|\.client\(|\.request\(|writableDatabase|\.delete\(/);
+ assert.match(lab,/SN07D1_FOLDER_INDEX: exact nested tree/);
+});
+
+test('native folder navigation uses the same attested read-only catalog and bounded pages',()=>{
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(library,/tree.entries\(parent,unplacedOnly,offset,limit\)/);
+ assert.match(library,/FolderPage\(parent\?\.let\(tree::folder\),items,entries.more,tree.hasUnplaced\(\)\).takeIf\{current\(\)\}/);
+ assert.match(ui,/session.folderViewPage\(key,unplaced,start,PAGE_SIZE\)/);
+ assert.match(ui,/enterFolder\(page.folder\?\.parentKey\)/);
+ assert.match(ui,/Sin copia local/);
+ assert.match(lab,/SN07D2_FOLDER_UI: manual order/);
+});
+
+test('WebView loss laboratory never clears package data or native copies',()=>{
+ const workflow=readFileSync('.github/workflows/native-photo-isolated-lab.yml','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(workflow,/library-web-loss-seed library-web-loss-reopen/);
+ assert.match(workflow,/run-as \$PKG sh -c 'test -f app_webview\/snlab-loss-marker && rm -rf app_webview cache\/WebView && test ! -e app_webview'/);
+ assert.doesNotMatch(workflow,/pm clear/);
+ assert.match(lab,/SN07D3_WEB_LOSS_REOPEN: removed WebView data, same native proof, 24 exact JPEGs/);
 });

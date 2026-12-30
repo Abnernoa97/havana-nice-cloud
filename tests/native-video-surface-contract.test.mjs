@@ -125,9 +125,9 @@ test('authenticated video transport denies redirects and validates every upstrea
  assert.doesNotMatch(source,/DefaultHttpDataSource|setAllowCrossProtocolRedirects/);
 });
 
-test('D5 Drime network video retains requested play/pause across buffering and Activity stop, without altering Google or private-file playback',()=>{
+test('D5 Drime network video retains requested play/pause across buffering and Activity stop, without altering Google network playback',()=>{
  assert.match(video,/private fun drimeNetworkVideo\(\): Boolean = originalGrant == null &&\s*playlistItems.getOrNull\(currentIndex\)\?\.key\?\.startsWith\("drime:"\) == true/);
- assert.match(video,/private fun playbackIntent\(\): Boolean = if \(drimeNetworkVideo\(\)\)\s*player.playWhenReady && player.playerError == null && player.playbackState != Player.STATE_ENDED\s*else player.isPlaying/);
+ assert.match(video,/private fun playbackIntent\(\): Boolean = if \(drimeNetworkVideo\(\) \|\| originalGrant != null\)\s*player.playWhenReady && player.playerError == null && player.playbackState != Player.STATE_ENDED\s*else player.isPlaying/);
  assert.match(video,/if \(playbackIntent\(\)\) \{\s*player.pause\(\)/);
  assert.match(video,/resumeOnStart = playbackIntent\(\)\s*player.pause\(\)/);
  assert.match(video,/outState.putBoolean\(STATE_PLAYING, playbackIntent\(\)\)/);
@@ -160,7 +160,7 @@ test('D6 native frame metrics are bounded anonymous process counters, not file o
  const b=readFileSync('android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt','utf8');
  const m=d.slice(d.indexOf('private data class FrameBucket'),d.indexOf('@Volatile'));
  assert.match(m,/bucket.recent.size > 128/);
- assert.match(m,/outcome !in listOf\("first-frame", "error", "aborted"\)/);
+ assert.match(m,/outcome !in listOf\("first-frame", "audio-ready", "error", "aborted"\)/);
  assert.match(m,/provider !in listOf\("google", "drime"\)/);
  assert.doesNotMatch(m,/SharedPreferences|File\(|fetch|mediaId|remoteId|\\.url/);
  assert.match(video,/finishFrameTiming\("aborted"\)\s*val item = playlistItems.getOrNull/);
@@ -168,4 +168,47 @@ test('D6 native frame metrics are bounded anonymous process counters, not file o
  assert.match(video,/if \(player === owner\) finishFrameTiming\("error"\)/);
  assert.match(b,/fun getPlaybackMetrics\(\): String \{\s*val generation = context.trustedNativePageGeneration\(\) \?: return ""/);
  assert.match(b,/return report.takeIf \{ context.isCurrentNativePage\(generation\) \}.orEmpty\(\)/);
+});
+
+test('private multimedia uses local wake mode and requested playback intent, without changing online policy',()=>{
+ assert.match(factory,/setWakeMode\(if \(privateFile\) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK\)/);
+ assert.equal((video.match(/privateFile = originalGrant != null/g)||[]).length,2);
+ assert.match(video,/localPlaybackIntent = \{ if \(originalGrant != null\) playbackIntent\(\) else null \}/);
+ assert.match(events,/override fun onPlayWhenReadyChanged[\s\S]*?localPlaybackIntent\(\)\?\.let/);
+ assert.match(events,/if \(localPlaybackIntent\(\) \?: isPlaying\)/);
+ assert.match(video,/if \(!isLocalAudio\(\)\) handler.postDelayed\(hideControls, 2_500\)/);
+ assert.match(video,/finishFrameTiming\("audio-ready"\)/);
+ assert.match(video,/currentOwner = \{ player === owner && !isFinishing && !isDestroyed \}/);
+ for(const event of ['onRenderedFirstFrame','onPlayerError','onMediaItemTransition','onPlaybackStateChanged','onIsPlayingChanged','onPlayWhenReadyChanged']){
+  assert.match(events,new RegExp(String.raw`override fun ${event}[^
+]*\{\s*if \(!currentOwner\(\)\) return`));
+ }
+});
+
+test('local grant tolerates only loss of connectivity, not a new unvalidated connection or revoked session',()=>{
+ const playback=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt','utf8');
+ assert.match(playback,/if\(offlineSeen\|\|current!=initial\)/);
+ assert.match(playback,/if\(ended\)return false/);
+ assert.match(playback,/if\(current==null\)\{\s*offlineSeen=true\s*return true/);
+ assert.match(playback,/grant.connectionWindow.allows\(network.connectionIdentity\(\)\)/);
+ assert.match(playback,/val cookie = network.sessionCookie\(\) \?: return false/);
+ assert.match(playback,/copy.expires > System.currentTimeMillis\(\)/);
+ assert.match(playback,/NativeOriginalSelection.fingerprint\(cookie\) == copy.binding/);
+ assert.match(playback,/originals.playbackEpoch == copy.epoch/);
+ assert.match(playback,/copy.file.isFile && copy.file.length\(\) == copy.bodyBytes/);
+ assert.match(playback,/auth.matchesCatalog\(copy.media,binding\)/);
+});
+
+test('isolated native lab exercises actual private Activity with HD and AAC receipts and no network', () => {
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ const workflow=readFileSync('.github/workflows/native-photo-isolated-lab.yml','utf8');
+ const prepare=readFileSync('tests/fixtures/native-photo-lab/prepare.py','utf8');
+ assert.match(workflow,/original-grant original-player original-reopen/);
+ assert.match(workflow,/SN06D_PRIVATE_PLAYER:/);
+ assert.match(prepare,/hd-video\.mp4\.b64/);
+ assert.match(lab,/Intent\(app,NativeVideoActivity::class\.java\)[\s\S]*?EXTRA_ORIGINAL_GRANT,token/);
+ assert.match(lab,/f\.width==1280&&f\.height==720&&f\.sampleMimeType=="video\/avc"/);
+ assert.match(lab,/f\.sampleMimeType=="audio\/mp4a-latm"/);
+ assert.match(lab,/inventory\.hasVerifiedCopy\(media,binding\)/);
+ assert.match(lab,/SN06D_GRANT_REOPEN:3 verified/);
 });

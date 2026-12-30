@@ -216,3 +216,39 @@ test('SQL07F2 delivery telemetry labels existing point reads without additional 
  const audit=read('worker/sql-audit.ts');
  assert.doesNotMatch(audit,/\.storage\.|\bfetch\(/);
 });
+
+test('native Google preview witness uses one existing provider metadata request and no extra SQL lookup',async()=>{
+ const route=read('worker/media/delivery-routes.ts');
+ const preview=route.slice(route.indexOf('const mediaPreviewMatch'),route.indexOf('const mediaThumbnailMatch'));
+ const js=stripTypeScriptTypes('async (request,url,env,ctx)=>{'+preview+'}',{mode:'strip'});
+ const revision='2026-12-29T12:00:00Z';
+ async function scenario(native,requested,remoteRevision){
+  let lookups=0,accounts=0;
+  const urls=[];
+  const media={key:'g-key',accountId:'g-account',remoteId:'g-id',mimeType:'image/jpeg',driveModifiedAt:revision,storageProvider:'google-drive'};
+  const store={async getMedia(){lookups++;return media},async getGoogleDeliveryAccount(){accounts++;return {refreshToken:'synthetic'}}};
+  const fetch=async(url)=>{
+   urls.push(url);
+   if(url.startsWith('https://www.googleapis.com/'))return Response.json({thumbnailLink:'https://synthetic.invalid/img=s220',modifiedTime:remoteRevision});
+   return new Response(new Uint8Array([255,216,255,217]),{headers:{'content-type':'image/jpeg','content-length':'4'}});
+  };
+  const handler=new Function('googleStore','refreshGoogleAccessToken','fetch','isDrimeCatalogAccount','json','preferredDrivePreviewUrl','drivePreviewQuality','isImagePreviewContentType','privateMediaPreviewHeaders',
+    'return ('+js+')')( ()=>store,async()=>'synthetic-token',fetch,()=>false,(data,opts)=>Response.json(data,opts),preferredDrivePreviewUrl,drivePreviewQuality,isImagePreviewContentType,privateMediaPreviewHeaders);
+  const url=new URL('https://synthetic.invalid/api/media/g-key/preview');url.searchParams.set('v',requested);
+  const response=await handler(new Request(url,{headers:native?{'x-hn-native-photo':'1'}:{}}),url,{},{});
+  return {response,urls,lookups,accounts};
+ }
+ const pass=await scenario(true,revision,revision);
+ assert.equal(pass.response.status,200);
+ assert.equal(pass.response.headers.get('x-hn-google-preview'),encodeURIComponent(JSON.stringify(['g-key','g-account','g-id',revision])));
+ assert.equal(pass.lookups,1);assert.equal(pass.accounts,1);
+ assert.equal(pass.urls.length,2);assert.match(pass.urls[0],/fields=thumbnailLink,modifiedTime$/);
+ const drift=await scenario(true,revision,'different');
+ assert.equal(drift.response.status,412);assert.equal(drift.urls.length,1);
+ assert.equal(drift.response.headers.get('x-hn-google-preview'),null);
+ const stale=await scenario(true,'older',revision);
+ assert.equal(stale.response.status,412);assert.equal(stale.urls.length,0);
+ const web=await scenario(false,'older','different');
+ assert.equal(web.response.status,200);assert.equal(web.response.headers.get('x-hn-google-preview'),null);
+ assert.match(web.urls[0],/fields=thumbnailLink$/);
+});

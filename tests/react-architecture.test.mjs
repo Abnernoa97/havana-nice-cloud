@@ -677,7 +677,7 @@ test('local-first read cache and thumbnail object-URL ownership relocated into o
   assert.match(main,/from '\.\.\/features\/offline\/thumbnails'/);
   const sharedHook=read('src/hooks/useLocalPhotoReadAccess.ts');
   assert.match(sharedHook,/sameLocalPhotoVersion\(item, authenticatedItem\)/);
-  assert.match(sharedHook,/readLocalPhotoObjectUrl\(item, kind, access\)/);
+  assert.match(sharedHook,/readLocalPhotoObjectUrl\(item, kind, access, options \? \{nativeRead:options\} : undefined\)/);
   assert.match(read('src/features/gallery/GalleryThumbnail.tsx'),/from '\.\.\/\.\.\/hooks\/useLocalPhotoReadAccess'/);
   assert.match(read('src/features/viewer/ViewerPhotoSurface.tsx'),/from '\.\.\/\.\.\/hooks\/useLocalPhotoReadAccess'/);
   assert.doesNotMatch(sharedHook,/setInterval\(|localStorage|new Worker\(/);

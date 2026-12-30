@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NativeOriginalPolicyTest {
+    @Test fun privateGrantMayLoseNetworkButNeverResumeOnUnvalidatedConnection() {
+        val online=NativeOriginalPlayback.ConnectionWindow("wifi")
+        assertTrue(online.allows("wifi"))
+        assertTrue(online.allows(null))
+        assertTrue(online.allows(null))
+        assertFalse(online.allows("wifi"))
+        assertFalse(online.allows(null))
+        val direct=NativeOriginalPlayback.ConnectionWindow("wifi")
+        assertFalse(direct.allows("mobile"))
+        assertFalse(direct.allows("wifi"))
+        val offline=NativeOriginalPlayback.ConnectionWindow(null)
+        assertTrue(offline.allows(null))
+        assertFalse(offline.allows("wifi"))
+        assertFalse(offline.allows(null))
+    }
     @Test fun quotaAndPhysicalReservationsAreIndependentAndOverflowSafe() {
         val mib = NativeOriginalPolicy.MIB
         val quota = 512*mib

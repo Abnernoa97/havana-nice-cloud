@@ -59,6 +59,8 @@ export function useInitialCatalogSession([
           const response = await fetch('/api/auth/status', {
             credentials: 'same-origin', signal: controller.signal,
           });
+          if((response.status===401||response.status===403)&&window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+            return {configured:true,authenticated:false};
           if (!response.ok) throw Error('session_check_failed');
           return await response.json() as AuthStatus;
         } finally { window.clearTimeout(timeout); }
@@ -70,6 +72,8 @@ export function useInitialCatalogSession([
           status => ({ok: true as const, status}),
           error => ({ok: false as const, error}),
         ) : null;
+      const credentialScope=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true
+        ? import('../../features/offline/native-device-credential').then(port=>({port,ticket:port.credentialGeneration()})).catch(()=>null) : Promise.resolve(null);
       // Read the online launch index concurrently with the session request.
       const onlineIndexRead=navigator.onLine?loadOnlineStartupCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null):Promise.resolve(null);
       // Render the already verified phone catalog IMMEDIATELY, whether
@@ -123,6 +127,7 @@ export function useInitialCatalogSession([
         setFolders(index.data.folders);
         setMediaItems(index.data.items);
       };
+      let sessionRefused=false;
       try {
         const sessionCheck = await (onlineSessionCheck ?? requestInitialSession().then(
           status => ({ok: true as const, status}),
@@ -138,11 +143,16 @@ export function useInitialCatalogSession([
           setAuth(status);
           try { await loadPrivateData(); }
           finally { setAwaitingOnlineSession(false); }
+          void credentialScope.then(scope=>scope?.port.migrateDeviceCredential(scope.ticket)).catch(()=>undefined);
           return;
         }
 
+        sessionRefused=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true;
         if (window.HavanaNativeUploads?.isAvailable?.()) {
-          const token = window.localStorage.getItem('hn_trusted_device_token');
+          const scope=await credentialScope;
+          if(sessionRefused&&!scope)throw Error('native_credential_unconfirmed');
+          const nativeCredential=scope?.port;
+          const token = scope?await scope.port.readDeviceCredential(scope.ticket):window.localStorage.getItem('hn_trusted_device_token');
 
           if (token) {
             const trustedResponse = await fetch('/api/auth/device', {
@@ -158,10 +168,14 @@ export function useInitialCatalogSession([
                 deviceToken?: string;
               };
 
+              if(scope&&scope.ticket!==scope.port.credentialGeneration())return;
+              sessionRefused=false;
               if (trusted.deviceToken) {
-                window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
+                if(scope)await scope.port.saveDeviceCredential(trusted.deviceToken,scope.ticket).catch(()=>undefined);
+                else window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
               }
 
+              if(scope&&scope.ticket!==scope.port.credentialGeneration())return;
               await restoreOnlineStartupIndex();
               setOfflineMode(!navigator.onLine);
               setFileSessionConfirmed(true);
@@ -171,10 +185,14 @@ export function useInitialCatalogSession([
               return;
             }
 
-            window.localStorage.removeItem('hn_trusted_device_token');
+            if(nativeCredential){
+              if(scope&&scope.ticket===scope.port.credentialGeneration()&&(trustedResponse.status===401||trustedResponse.status===403))await nativeCredential.revokeDeviceCredential();
+            }else window.localStorage.removeItem('hn_trusted_device_token');
           }
         }
 
+        if(sessionRefused&&window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+          await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
         liveCatalogRef.current = null; catalogProofRef.current = null;
         confirmedOnlineCatalogRef.current=false;
         setOnlineCatalogVerified(null);
@@ -183,12 +201,14 @@ export function useInitialCatalogSession([
         clearStartupIndex();
         setFileSessionConfirmed(false);
         setAwaitingOnlineSession(false);
+        if(sessionRefused){setMediaItems([]);setFolders([]);setGoogleAccounts([]);}
         setAuth(status);
       } catch {
         setAwaitingOnlineSession(false);
         // Offline access is explicit opt-in on this device. Never override an
         // authoritative unauthenticated server response with a local snapshot.
         try {
+          if(sessionRefused)throw Error('session_refused');
           const cached = await loadOfflineCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>();
           if (cached && hasReadableCatalogShape(cached)) {
             setAuth({configured: true, authenticated: true});
@@ -200,6 +220,13 @@ export function useInitialCatalogSession([
             return;
           }
         } catch { /* Offline storage may not be available. */ }
+        if(sessionRefused){
+          if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+            await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
+          liveCatalogRef.current=null;catalogProofRef.current=null;confirmedOnlineCatalogRef.current=false;
+          setOnlineCatalogVerified(null);clearDrimeSessionThumbnails();clearThumbnailManifest();clearStartupIndex();
+          setFileSessionConfirmed(false);setMediaItems([]);setFolders([]);setGoogleAccounts([]);
+        }
         setAuth({ configured: true, authenticated: false });
       }
     })();

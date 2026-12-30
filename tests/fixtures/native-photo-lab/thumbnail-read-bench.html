@@ -1,0 +1,74 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Disconnected thumbnail bench</title>
+<body>
+<script>
+'use strict';
+// Test-only page at the reserved, intercepted HTTPS origin. No remote fetches.
+// Calls the real Android message listener; both paths use the same verified file.
+let sequence=0;
+function check(value,message){if(!value)throw Error(message);}
+function request(row,binary){
+  const id='photo-'+(++sequence),start=performance.now();
+  return new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('native reply timeout')),10000);
+    HavanaNativePhotos.onmessage=event=>{
+      clearTimeout(timer);
+      try{
+        let metadata,bytes;
+        if(binary){
+          check(event.data instanceof ArrayBuffer,'binary channel not available');
+          const frame=event.data,header=new DataView(frame).getUint16(0);
+          check(header>0&&header<=512&&header+2<frame.byteLength,'frame bounds');
+          metadata=JSON.parse(new TextDecoder().decode(new Uint8Array(frame,2,header)));
+          bytes=new Uint8Array(frame,2+header);
+        }else{
+          check(typeof event.data==='string','legacy reply not JSON');
+          metadata=JSON.parse(event.data);
+          bytes=Uint8Array.from(atob(metadata.data),c=>c.charCodeAt(0));
+        }
+        check(metadata.id===id&&metadata.ok===true&&metadata.inline===true&&!metadata.token,'native receipt');
+        check(metadata.mime==='image/jpeg'&&metadata.bytes===row.bytes&&bytes.length===row.bytes,'body bounds');
+        resolve({bytes,bridge:performance.now()-start,start});
+      }catch(e){reject(e);}
+    };
+    HavanaNativePhotos.postMessage(JSON.stringify({id,op:'photo-read-start',accountId:row.accountId,
+      key:row.key,revision:row.revision,kind:'thumbnail',bytes:row.bytes,inlineThumbnail:true,binaryThumbnail:binary}));
+  });
+}
+async function readAndDecode(row,binary){
+  const {bytes,bridge,start}=await request(row,binary);
+  // Measure through local image decode, not network or a physical screen paint.
+  const url=URL.createObjectURL(new Blob([bytes],{type:'image/jpeg'}));
+  try{
+    const image=new Image();image.src=url;
+    await image.decode();
+    check(image.naturalWidth===192&&image.naturalHeight===192,'decoded dimensions');
+    const decoded=performance.now()-start;
+    // Digest validation is separate from measured time; no unchecked samples.
+    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    check(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')===row.sha,'body SHA mismatch');
+    return {bridge,decoded};
+  }finally{URL.revokeObjectURL(url);}
+}
+function stats(samples,key){
+  const sorted=samples.map(x=>x[key]).sort((a,b)=>a-b);
+  const pct=p=>Math.round(sorted[Math.ceil(p*sorted.length)-1]*1000)/1000;
+  return {n:sorted.length,p50:pct(.5),p95:pct(.95)};
+}
+window.runBenchmark=async rows=>{
+  try{
+    check(rows.length===24,'sample size');
+    check(typeof HavanaNativePhotos!=='undefined','native listener missing');
+    // Alternate order over identical file identities, reducing systematic warm-cache bias.
+    const binary=[],legacy=[];
+    for(let i=0;i<rows.length;i++){
+      if(i%2===0){binary.push(await readAndDecode(rows[i],true));legacy.push(await readAndDecode(rows[i],false));}
+      else{legacy.push(await readAndDecode(rows[i],false));binary.push(await readAndDecode(rows[i],true));}
+    }
+    window.benchResult={ok:true,binary:{bridge:stats(binary,'bridge'),decoded:stats(binary,'decoded')},
+      base64:{bridge:stats(legacy,'bridge'),decoded:stats(legacy,'decoded')}};
+  }catch(error){window.benchResult={ok:false,error:String(error)};}
+};
+</script>

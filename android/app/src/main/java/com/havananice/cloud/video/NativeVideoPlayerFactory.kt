@@ -57,6 +57,7 @@ internal object NativeVideoPlayerFactory {
         mediaSourceFactory: DefaultMediaSourceFactory,
         loadControl: DefaultLoadControl,
         preferSoftwareDecoder: Boolean,
+        privateFile: Boolean = false,
     ): ExoPlayer {
         val renderersFactory = DefaultRenderersFactory(context)
             .setEnableDecoderFallback(true)
@@ -79,7 +80,7 @@ internal object NativeVideoPlayerFactory {
             .build()
             .apply {
                 setHandleAudioBecomingNoisy(true)
-                setWakeMode(C.WAKE_MODE_NETWORK)
+                setWakeMode(if (privateFile) C.WAKE_MODE_LOCAL else C.WAKE_MODE_NETWORK)
             }
     }
 

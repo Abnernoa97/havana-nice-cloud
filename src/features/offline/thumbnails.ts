@@ -20,6 +20,7 @@ import {
   type LocalPhotoRecord,
 } from './cache';
 import { readBoundedImageBlob } from './photo-source-validation';
+import type { NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoReadEpoch, resetNativePhotoReader } from './native-photo-reader-state';
 
 export type ThumbnailObjectUrlResult =
@@ -110,19 +111,27 @@ export async function readLocalPhotoObjectUrl(
   options: {
     ports?: LocalCacheReadPorts;
     createObjectUrl?: (blob: Blob) => string;
+    nativeRead?:NativePhotoReadOptions;
   } = {},
 ): Promise<ThumbnailObjectUrlResult> {
+  const cancelled=()=>options.nativeRead?.signal?.aborted===true;
+  if(cancelled())return {status:'miss',reason:'cancelled'};
+  const nativeOnly=!options.ports&&typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
   if (!options.ports && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
     const current = nativePhotoReadEpoch();
     const port = await import('./native-photo-port').catch(() => null);
-    if (current !== nativePhotoReadEpoch()) return {status:'miss',reason:'catalog-changed'};
-    const native = await port?.readNativePhotoBlob(item,kind,access);
-    if (current !== nativePhotoReadEpoch() || native?.status === 'invalidated') return {status:'miss',reason:'catalog-changed'};
+    if (cancelled()||current !== nativePhotoReadEpoch()) return {status:'miss',reason:'catalog-changed'};
+    const native = await port?.readNativePhotoBlob(item,kind,access,options.nativeRead);
+    if (cancelled()||current !== nativePhotoReadEpoch() || native?.status === 'invalidated') return {status:'miss',reason:'catalog-changed'};
     if (native?.status === 'hit') {
       const create = options.createObjectUrl ?? (value => URL.createObjectURL(value));
       return { status: 'hit', url: create(native.blob) };
     }
   }
+  // The activated Android queue has one durable owner. A missing or denied
+  // native receipt may use the existing authenticated online source, but a
+  // stale browser copy must never stand in for verified native persistence.
+  if(nativeOnly)return {status:'miss',reason:'native-copy-not-confirmed'};
   const result = await readVerifiedLocalPhoto(item, kind, access, options.ports ?? normalPorts);
   if (result.status !== 'hit') {
     if(kind==='thumbnail'&&!options.ports&&['not-prepared','missing','stale'].includes(result.status)){
@@ -161,6 +170,17 @@ export function readLocalThumbnailObjectUrl(
 
 /** Coalesce settings and catalog with ordinary gallery reads; do not ask the
  * native photo bridge to treat generated previews as official copies. */
-export function readLocalGeneratedDrimePreview(item:LocalPhotoRecord,current:()=>boolean):Promise<Blob|null>{
+export async function readLocalGeneratedDrimePreview(item:LocalPhotoRecord,current:()=>boolean):Promise<Blob|null>{
+  if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true){
+    // This online recovery caller already supplies the authenticated catalog
+    // item. Recheck the normal native authorization/identity path (including
+    // separate grid receipts); never restore the old browser grid.
+    const epoch=nativePhotoReadEpoch();
+    if(!current()||!('HavanaNativePhotos' in window))return null;
+    const port=await import('./native-photo-port').catch(()=>null);
+    if(!current()||epoch!==nativePhotoReadEpoch())return null;
+    const result=await port?.readNativePhotoBlob(item,'thumbnail',{mode:'authenticated',sessionConfirmed:true,catalogItem:item});
+    return current()&&epoch===nativePhotoReadEpoch()&&result?.status==='hit'?result.blob:null;
+  }
   return readGeneratedDrimePreview(item,current,{...normalPorts,matchPhoto:browserLocalCachePorts.matchPhoto});
 }

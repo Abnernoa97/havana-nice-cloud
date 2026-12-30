@@ -28,6 +28,19 @@ internal data class NativeOriginalMedia private constructor(
         private fun validField(value: String) = value.isNotBlank() &&
             value.length <= 512 && value.none { it.isISOControl() } && value != "null"
 
+        /** Standalone video identity from the exact, locally attested bootstrap.
+         * Reuse canonical original identity; never synthesize a video revision
+         * from the photo planner's fallback. Audio has a separate catalog. */
+        fun fromOfflineVideoCatalog(accountId:String?,mediaKey:String?,remoteId:String?,
+                                    modified:String?,uploaded:String?,name:String?,mime:String?,
+                                    bytes:Long?,sha:String?,trashed:Boolean):NativeOriginalMedia? {
+            fun field(value:String?)=value?.takeUnless{it.isBlank()||it=="null"}
+            val revision=field(modified)?:field(uploaded)?:return null
+            return fromCatalog(NativeOfflineFiles.Kind.VIDEO,field(accountId).orEmpty(),
+                field(mediaKey).orEmpty(),field(remoteId).orEmpty(),revision,
+                field(name).orEmpty(),field(mime).orEmpty(),bytes?:return null,field(sha),trashed)
+        }
+
         /** Video revision = driveModifiedAt or uploadedAt; audio = uploadedAt.
          * No synthetic revision for originals. Audio uses the existing 3 GB
          * admission policy. Missing remote SHA is explicit, never fabricated. */

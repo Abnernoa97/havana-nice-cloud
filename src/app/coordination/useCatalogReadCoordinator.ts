@@ -172,6 +172,7 @@ export function useCatalogReadCoordinator([
       // A superseded 304 is not proof for the *current* offline sync.
       // Ignore it for UI AND for the caller that may start media downloads.
       if (!isLatestRead()) return null;
+      const admitNativeStartup = onlineStartupIndexRef.current && window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true;
       confirmedOnlineCatalogRef.current=true;
       onlineStartupIndexRef.current=false;
       if(verifiedLocalCatalog.etag && onlineStartupSavedEtagRef.current!==verifiedLocalCatalog.etag){
@@ -188,6 +189,9 @@ export function useCatalogReadCoordinator([
       // snapshot, including an empty folder list, is authoritative on recovery.
       // Normal online 304s retain optimistic UI while mutations are in flight.
       liveCatalogRef.current = verifiedLocalCatalog;
+      if (admitNativeStartup || window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true) void import('../../features/offline/native-catalog-admission').then(owner =>
+        owner.admitNativeCatalogAfterOnlineStartup({liveCatalogRef,offlineCatalogSaveRef},verifiedLocalCatalog.data.items,
+          ()=>isLatestRead()&&liveCatalogRef.current===verifiedLocalCatalog)).catch(()=>{});
       if (recoverNativeView) {
         setFolders(current => retainUnchangedCatalogRecords(current, verifiedLocalCatalog.data.folders));
         setMediaItems(current => retainUnchangedCatalogRecords(current, visibleRecords(verifiedLocalCatalog.data.items)));
@@ -215,6 +219,8 @@ export function useCatalogReadCoordinator([
         setFolders([]);
         setGoogleAccounts([]);
         setOfflineConnectionInfo('Catálogo: HTTP ' + bootstrapResponse.status + ' · sesión no autorizada.');
+        if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
+          await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
       }
       return null;
     }
@@ -281,6 +287,13 @@ export function useCatalogReadCoordinator([
           data, bootstrapResponse.headers.get('etag') ?? undefined,
           () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
         ))
+        .then(async()=>{
+          if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()!==true)return;
+          const current=()=>isLatestRead()&&confirmedOnlineCatalogRef.current&&liveCatalogRef.current?.data===data;
+          if(!current())return;
+          const revision=(data as typeof data & {catalogIntegrity?:{revision?:string}}).catalogIntegrity?.revision??'';
+          await (await import('../../features/offline/native-offline-access')).authorizeNativeOfflineAccess(revision,current);
+        })
         .catch(error => {
           if (error instanceof Error && error.message === 'native_catalog_unconfirmed')
             setOfflineConnectionInfo('El catálogo sin conexión de Android quedó pendiente. Reintenta Sincronizar.');

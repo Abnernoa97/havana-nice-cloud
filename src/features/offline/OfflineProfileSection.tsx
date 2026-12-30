@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 // OPFS video compression and transfer code loads only when Profile is opened.
 // Keep the main gallery and photo-first offline engine lightweight.
 const OfflineVideoProfilePilot = lazy(() => import('./OfflineVideoProfilePilot'));
@@ -32,11 +32,13 @@ export default function OfflineProfileSection({
 }) {
   const [nativeUsage, setNativeUsage] = useState<NativePhotoUsage | null>(null);
   const nativeQuota = nativeUsage?.quota ?? null;
+  const [nativeUsageCurrent, setNativeUsageCurrent] = useState(false);
   const [quotaBusy, setQuotaBusy] = useState(false);
   const [quotaNote, setQuotaNote] = useState('');
   const enabled = offlinePrefs?.enabled === true;
   const nativeWriter = hasConfirmedPhotoWriter();
   const syncing = Boolean(offlineSyncDetail);
+  const nativeQueue = typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
   const nativeStreaming = (() => { try { return (window as Window & {HavanaNativeUploads?:{
     supportsNativePhotoStreaming?:()=>boolean}}).HavanaNativeUploads?.supportsNativePhotoStreaming?.()===true;
   } catch { return false; } })();
@@ -50,37 +52,53 @@ export default function OfflineProfileSection({
       return bridge?.supportsNativeCompressedOffline?.()===true;
     } catch { return false; }
   })();
-  useEffect(() => {
+  const usageEpoch = useRef(0);
+  const confirmDiagnosticUsage = useCallback((usage: NativePhotoUsage | null) => {
+    // A completed diagnostic supersedes an earlier in-flight automatic read.
+    usageEpoch.current++;
+    setNativeUsage(usage);
+    setNativeUsageCurrent(usage!==null);
+  }, []);
+  useLayoutEffect(() => {
+    const id = ++usageEpoch.current;
     let current = true;
-    setNativeUsage(null);
+    // Do not erase the last confirmed physical read on sync start. It is
+    // expressly labelled as the previous reading while a writer is active.
+    if (!enabled || !nativeQueue || !offlineStats&&!syncing) setNativeUsage(null);
+    setNativeUsageCurrent(false);
     setQuotaNote('');
     if (enabled && (!nativeWriter || !syncing) && typeof window !== 'undefined' && 'HavanaNativePhotos' in window) {
       void import('./native-photo-port').then(port => port.readNativePhotoQuota())
-        .then(usage => { if (current) setNativeUsage(usage); }).catch(() => {});
+        .then(usage => { if (current && id === usageEpoch.current) {
+          if (usage || !nativeQueue) setNativeUsage(usage);
+          setNativeUsageCurrent(usage!==null);
+        } }).catch(() => {});
     }
     return () => { current = false; };
-  }, [enabled, nativeWriter, syncing, offlineStats, offlinePrefs?.maxBytes]);
+  }, [enabled, nativeWriter, nativeQueue, syncing, offlineStats, offlinePrefs?.maxBytes, mediaItems]);
   async function changeNativeQuota(bytes: number) {
     if (quotaBusy) return;
     setQuotaBusy(true);
     setQuotaNote('');
     try {
       const port = await import('./native-photo-port');
-      setNativeUsage(await port.setNativePhotoQuota(bytes));
+      const usage=await port.setNativePhotoQuota(bytes);
+      setNativeUsage(usage);
+      setNativeUsageCurrent(usage!==null);
     } catch {
       setQuotaNote('No se confirmó el límite. Vuelve a abrir Perfil para verificarlo.');
     } finally {
       setQuotaBusy(false);
     }
   }
-  const photoCount = mediaItems.filter(item => item.mimeType.startsWith('image/')).length;
+  const photoCount = mediaItems.filter(item => item.mimeType.startsWith('image/')&&(!nativeQueue||(!item.trashedAt&&!item.driveTrashed))).length;
   // These are two distinct measurements:
   // - last physically verified copies (persisted checkpoint or fresh scan)
   // - tasks processed during THIS download (done / total, up to 2 per photo).
   // The 0/0 preflight is NOT an inventory and may never erase genuine counts.
   const verifiedOverview = offlineStats?.photoCount === photoCount ? offlineStats : null;
-  const liveCopies = offlineSyncDetail && offlineSyncDetail.total > 0 &&
-    offlineSyncDetail.photoCount === photoCount ? offlineSyncDetail : null;
+  const liveCopies = offlineSyncDetail && (offlineSyncDetail.total > 0 || offlineSyncDetail.nativeOverviewConfirmed) &&
+    offlineSyncDetail.photoCount === photoCount && (!nativeQueue || offlineSyncDetail.nativeOverviewConfirmed===true) ? offlineSyncDetail : null;
   const counts = liveCopies ?? verifiedOverview;
   const thumbnailCount = counts?.thumbnailsReady;
   const previewCount = counts?.previewsReady;
@@ -181,7 +199,7 @@ export default function OfflineProfileSection({
                             </label>}
                             {nativeUsage?.used != null && nativeUsage.reserved != null ? (
                               <div className="hnOfflineMeta">
-                                <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados</span>
+                                <span>{formatFileSize(nativeUsage.used)} ocupados · {formatFileSize(nativeUsage.reserved)} reservados{nativeQueue && !nativeUsageCurrent ? ' · última lectura' : ''}</span>
                                 {nativeUsage.used > nativeUsage.quota && <span>Límite alcanzado · se conservan las copias existentes</span>}
                               </div>
                             ) : nativeWriter && <p className="hnOfflineNote">{syncing ? 'Ocupación física pendiente de confirmación al terminar o pausar.' : 'Ocupación física Android no confirmada.'}</p>}
@@ -193,7 +211,7 @@ export default function OfflineProfileSection({
                           <button type="button" className="secondary" disabled={Boolean(offlineSyncDetail)} onClick={() => onToggleEnabled(false)}>DESACTIVAR Y BORRAR COPIAS</button>
                         </div>
                         <Suspense fallback={null}>
-                          {nativeWriter ? <NativeRetentionAuditPanel mediaItems={mediaItems} overview={offlineStats} busy={syncing} /> :
+                          {nativeWriter ? <NativeRetentionAuditPanel mediaItems={mediaItems} overview={offlineStats} busy={syncing} quotaScope={offlinePrefs?.maxBytes} onUsageConfirmed={confirmDiagnosticUsage} /> :
                             <OfflineRetentionAuditPanel mediaItems={mediaItems} />}
                         </Suspense>
                       </div>
