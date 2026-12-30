@@ -466,3 +466,11 @@ PWA/Worker 1616 `1ac00881-e37f-40d1-8feb-9215fcd09469`, despliegue `cbb60907-6b3
 - Un mismo trabajo periódico persistente, tanto desde cola de videos nativa como antigua; con flag apagada se conserva conducta histórica. Reconexión del candidato no agenda mantenimiento de red.
 - Laboratorio añade recibo temporal vencido y prueba mantenimiento online/offline/revocado, manteniendo WebM verificado, hash, cero requests y cookie prohibida. CI pendiente. Sin cambios en SQL remoto, proveedores, PWA ni motor de subida.
 - Pendiente B.5.3: botones de sincronización de video, progreso y pausa nativos, prueba WorkManager en entorno físico; después primera inscripción local y retirada final de rutas WebView para Smart Offline.
+
+**SN-09B.5.2 CI APROBADA**: 257991a3b2cc9b0a190c5e352c920c85796846dc, Android 52849581134 y emulador 52849581100. Sin publicación.
+
+## SN-09B.5.3 — Control de videos en la galería Android (candidato)
+- Sincronizar/Pausar videos en la misma galería, con ticket persistente WorkManager ligado a credencial, sin WebView; salida y retorno recuperan el estado local. No reinicio ficticio del contador: inventario físico previo y comprobación al cierre; progreso no conocido se expresa como preparación.
+- Un intercambio nativo y bootstrap ETag exclusivo (bloquea escritores y respeta barrera de liberación); sesión reutilizada por manifiestos y cuerpos. La cuadrícula reconsulta el prefijo local sin sustituirlo hasta tener resultado, conserva ancla cuando existe. Solo copias registradas en catálogo exacto; hash completo al abrir.
+- Laboratorio: ETag y exclusión, WorkManager en cola con Wi-Fi/datos apagados, salida/reapertura, pausa por ticket y copia conservada. No simula una descarga completa de WorkManager ni prueba red física. CI pendiente. No cambios en PWA, Worker, SQL remoto ni motor de subida.
+- Pendiente: primera inscripción de dispositivo nativa, operaciones de nube restantes y aceptación física; no declarar toda la aplicación independiente de web.

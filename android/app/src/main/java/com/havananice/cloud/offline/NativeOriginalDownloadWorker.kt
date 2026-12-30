@@ -79,10 +79,10 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             if(!NativePhotoQueueFeature.ENABLED||!inputData.getBoolean("videoSync",false)||
                 !NativeOfflineFiles.validDigest(nativeWitness))return@withContext Result.failure()
             val native=try{
-                NativeOriginalDeviceSession.open(applicationContext,network,nativeWitness,binding,true,current)
+                NativeOriginalDeviceSession.openWithCatalog(applicationContext,network,nativeWitness,binding,true,current)
             }catch(error:CancellationException){throw error}
             catch(_:Exception){return@withContext Result.retry()}
-            if(native==null)return@withContext Result.failure()
+            if(native==null)return@withContext Result.retry()
             authorization=NativeOriginalAuthorization(network,true,native,current)
         }else authorization=NativeOriginalAuthorization(network,true) { !isStopped&&network.onWifi() }
         if (inputData.getBoolean("videoSync",false)) {
@@ -102,8 +102,16 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
             val current={ !isStopped && network.onWifi() && generation==store.generation() }
             val resolver=NativeCompressedVideoResolver(network,true,authorization,current)
             val candidates=resolver.candidates(binding)
-            setProgress(workDataOf("ready" to 0,"total" to candidates.size,"skipped" to 0))
-            var ready=0
+            val deviceJob=inputData.getString("deviceWitness")!=null
+            // A resumed native run publishes the existing physically present
+            // receipts before any download. Do not announce an artificial zero.
+            val alreadySaved=if(deviceJob)candidates.asSequence().filter{
+                if(!current())throw IOException("video_sync_interrupted")
+                store.inspect(it,binding)=="saved"
+            }.map{it.storageId()}.toHashSet() else emptySet()
+            if(deviceJob)authorization.currentSession(binding)
+            var ready=alreadySaved.size
+            setProgress(workDataOf("ready" to ready,"total" to candidates.size,"skipped" to 0,"planned" to true))
             var skipped=0
             val started=android.os.SystemClock.elapsedRealtime()
             for(media in candidates) {
@@ -111,7 +119,12 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                 if(android.os.SystemClock.elapsedRealtime()-started>=45*60_000L)
                     return Result.retry()
                 // Fast physical preflight only; full hash is checked when opened.
-                if(store.inspect(media,binding)=="saved") { ready++; continue }
+                if(media.storageId() in alreadySaved)continue
+                if(store.inspect(media,binding)=="saved") {
+                    ready++
+                    if(deviceJob)setProgress(workDataOf("ready" to ready,"total" to candidates.size,"skipped" to skipped,"planned" to true))
+                    continue
+                }
                 when(syncOne(media,store,generation,binding,primaryValidated=true)) {
                     Result.success() -> ready++
                     Result.retry() -> return Result.retry()
@@ -122,10 +135,16 @@ class NativeOriginalDownloadWorker(context: Context, params: WorkerParameters) :
                         skipped++
                     }
                 }
-                setProgress(workDataOf("ready" to ready,"total" to candidates.size,"skipped" to skipped))
+                setProgress(workDataOf("ready" to ready,"total" to candidates.size,"skipped" to skipped,"planned" to true))
+            }
+            if(deviceJob){
+                authorization.currentSession(binding)
+                ready=candidates.count{store.inspect(it,binding)=="saved"}
+                skipped=candidates.size-ready
+                authorization.currentSession(binding)
             }
             val output=workDataOf("ready" to ready,"total" to candidates.size,"skipped" to skipped,
-                "eligible" to candidates.size)
+                "eligible" to candidates.size,"planned" to true)
             if(skipped==0) Result.success(output) else Result.failure(output)
         } catch(_:NativeOriginalUnauthorized) { Result.failure() }
         catch(error:CancellationException) { throw error }
@@ -238,7 +257,11 @@ internal object NativeOriginalScheduler {
     @Synchronized
     fun enqueueDeviceSync(context:Context):String? {
         val proof=deviceProof(context)?:return null
-        return enqueueBound(context,null,proof.grant.binding,proof.credentialWitness)
+        val id=enqueueBound(context,null,proof.grant.binding,proof.credentialWitness)?:return null
+        // WorkManager owns the durable job; this is only the scoped UI pointer.
+        context.getSharedPreferences("hn_native_video_ui_v1",Context.MODE_PRIVATE).edit()
+            .putString("witness",proof.credentialWitness).putString("job",id).commit()
+        return id
     }
 
     private fun enqueueWork(context:Context,selection:String?):String? {
@@ -270,20 +293,26 @@ internal object NativeOriginalScheduler {
         return work.id.toString()
     }
 
-    data class Status(val id:String?,val state:String,val ready:Int=0,val total:Int=0,val skipped:Int=0)
+    data class Status(val id:String?,val state:String,val ready:Int=0,val total:Int=0,val skipped:Int=0,
+                      val planned:Boolean=false) {
+        fun active():Boolean=state in setOf("ENQUEUED","RUNNING","BLOCKED")
+    }
     fun status(context:Context,job:String?):Status=statusFor(context,job,null)
     fun deviceStatus(context:Context,job:String?):Status {
         val proof=deviceProof(context)?:return Status(null,"IDLE")
-        return statusFor(context,job,proof.credentialWitness)
+        val pointer=context.getSharedPreferences("hn_native_video_ui_v1",Context.MODE_PRIVATE).all
+        val saved=if(pointer["witness"]==proof.credentialWitness)pointer["job"] as? String else null
+        return statusFor(context,job,proof.credentialWitness,saved)
     }
-    private fun statusFor(context:Context,job:String?,witness:String?):Status {
+    private fun statusFor(context:Context,job:String?,witness:String?,fallback:String?=null):Status {
         val jobs = WorkManager.getInstance(context).getWorkInfosForUniqueWork(NAME).get(3,TimeUnit.SECONDS)
             .filter{if(witness==null)DEVICE_TAG !in it.tags else witnessTag(witness) in it.tags}
-        val info = if (job == null) jobs.firstOrNull { !it.state.isFinished }
+        val info = if (job == null) jobs.firstOrNull { !it.state.isFinished }?:jobs.firstOrNull{it.id.toString()==fallback}
             else jobs.firstOrNull { it.id.toString() == job }
         return info?.let {
             val data=if(it.state.isFinished) it.outputData else it.progress
-            Status(it.id.toString(),it.state.name,data.getInt("ready",0),data.getInt("total",0),data.getInt("skipped",0))
+            Status(it.id.toString(),it.state.name,data.getInt("ready",0),data.getInt("total",0),data.getInt("skipped",0),
+                data.getBoolean("planned",false))
         } ?: Status(null,"IDLE")
     }
 
