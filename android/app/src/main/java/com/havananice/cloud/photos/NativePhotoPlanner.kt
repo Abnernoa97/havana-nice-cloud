@@ -177,6 +177,7 @@ internal object NativePhotoPlanner {
         val rows=catalogRows(store,catalog,current)
         // Enumerate the physical verifier, not receipt-only metadata.
         val verified=HashMap<NativePhotoIdentity,Long>()
+        val previewDigests=HashMap<NativePhotoIdentity,String>()
         var after=""
         var pages=0
         do {
@@ -184,7 +185,10 @@ internal object NativePhotoPlanner {
             val page=store.verifiedPhotoPage(after,32)
             page.rows.forEach{
                 val identity=NativePhotoIdentity(it.accountId,it.key,it.revision,it.kind)
-                if(identity.valid()) verified[identity]=it.bytes
+                if(identity.valid()) {
+                    verified[identity]=it.bytes
+                    if(identity.kind=="preview")previewDigests[identity]=it.sha256
+                }
             }
             check(verified.size<=2*NativePhotoPendingPlan.MAX_CATALOG_ITEMS)
             if(page.done)break
@@ -192,6 +196,6 @@ internal object NativePhotoPlanner {
             after=page.after
         }while(true)
         check(current() && store.photoCatalog()==catalog)
-        return NativePhotoPendingPlan.select(rows,verified).copy(catalogSha=catalog.sha)
+        return NativePhotoPendingPlan.select(rows,verified,previewDigests).copy(catalogSha=catalog.sha)
     }
 }

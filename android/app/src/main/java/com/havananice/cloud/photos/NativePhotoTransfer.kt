@@ -36,7 +36,7 @@ internal class NativePhotoTransfer(context:Context) {
     private class Capacity:IllegalStateException()
 
     fun copy(plan:NativePhotoPendingPlan.Plan,catalog:NativePhotoStore.PhotoCatalog,
-             identity:NativePhotoIdentity,wifiOnly:Boolean,cancellation:NativePhotoCancellation,auth:NativePhotoRunSession,current:()->Boolean):Outcome {
+             identity:NativePhotoIdentity,wifiOnly:Boolean,cancellation:NativePhotoCancellation,auth:NativePhotoRunSession,current:()->Boolean,qualityUpgrade:Boolean=false):Outcome {
         if(plan.catalogSha!=catalog.sha)return Outcome.PAUSED
         val row=plan.rows[identity.mediaKey]?:return Outcome.MISSING
         fun authorized():Boolean = runCatching {
@@ -47,9 +47,17 @@ internal class NativePhotoTransfer(context:Context) {
         }.getOrDefault(false)
         if(!authorized())return Outcome.PAUSED
         return try {
-            val source=NativePhotoSourcePolicy.resolve(row,identity)
-            if(store.openVerified(identity)?.use { true }==true) return Outcome.READY
-            if(!plan.isPending(identity))return Outcome.MISSING
+            val resolved=NativePhotoSourcePolicy.resolve(row,identity)
+            val upgrade=if(qualityUpgrade)plan.upgrades[identity]?:return Outcome.UNVERIFIED_SOURCE else null
+            val source=if(upgrade!=null){
+                if(NativePhotoSourcePolicy.previewUpgrade(row,identity)!=upgrade)return Outcome.UNVERIFIED_SOURCE
+                // Optional work must not make a network request if both bodies
+                // plus staging cannot fit. Never follow the small fallback.
+                if(!store.canFit(upgrade.to.bytes,stagingBytes=upgrade.to.bytes))return Outcome.CAPACITY
+                resolved.copy(fallback=null)
+            } else resolved
+            if(upgrade==null&&store.openVerified(identity)?.use { true }==true) return Outcome.READY
+            if(upgrade==null&&!plan.isPending(identity))return Outcome.MISSING
             source.legacyGrid?.let { return copyLegacyGrid(source,row,identity,it,wifiOnly,cancellation,auth,::authorized) }
             if(!source.hasProof())return Outcome.UNVERIFIED_SOURCE
             fun persist(input:InputStream,mime:String,budget:Long,declared:Long,expected:NativePhotoSourcePolicy.Expected?):Outcome {
@@ -66,8 +74,16 @@ internal class NativePhotoTransfer(context:Context) {
                     if(!authorized())return Outcome.PAUSED
                     var capacityDenied=false
                     val saved=temp.inputStream().use { stream->
-                        store.importVerified(identity,mime,receipt.bytes,receipt.sha,stream,
+                        if(upgrade!=null)store.upgradeVerifiedPreview(plan,catalog,identity,stream,
+                            ::authorized,onCapacityDenied={capacityDenied=true})
+                        else store.importVerified(identity,mime,receipt.bytes,receipt.sha,stream,
                             stillAuthorized=::authorized,onCapacityDenied={capacityDenied=true})
+                    }
+                    if(upgrade!=null)return when{
+                        saved->Outcome.STORED
+                        !authorized()->Outcome.PAUSED
+                        capacityDenied->Outcome.CAPACITY
+                        else->Outcome.FAILED
                     }
                     return when {
                         saved->Outcome.STORED
@@ -82,7 +98,7 @@ internal class NativePhotoTransfer(context:Context) {
             }
             fun reuse(candidate:NativePhotoSourcePolicy.Source):Outcome? {
                 val expected=candidate.expected?:return null
-                if(identity.kind!="preview" || candidate.fallback!=null)return null
+                if(upgrade!=null || identity.kind!="preview" || candidate.fallback!=null)return null
                 val small=store.openChunkRead(identity.copy(kind="thumbnail"))?:return null
                 return small.third.use { input ->
                     if(small.first!="image/jpeg"||small.second!=expected.bytes)return@use null
@@ -123,7 +139,7 @@ internal class NativePhotoTransfer(context:Context) {
                         val mime=response.header("Content-Type")?.substringBefore(';')?.trim()?.lowercase()
                             ?:return Outcome.FAILED
                         val body=response.body?:return Outcome.FAILED
-                        if(store.openVerified(identity)?.use { true }==true)return Outcome.READY
+                        if(upgrade==null&&store.openVerified(identity)?.use { true }==true)return Outcome.READY
                         val declared=body.contentLength()
                         val limit=candidate.google?.limit ?: NativePhotoFiles.MAX_IMAGE_BYTES
                         val budget=candidate.expected?.bytes ?: if(declared>=0)declared else limit

@@ -7,16 +7,19 @@ internal object NativePhotoPendingPlan {
     const val MAX_CATALOG_ITEMS = 200_000
     private const val THUMBNAIL_BURST=64
     private const val PREVIEW_BURST=8
+    const val MAX_QUALITY_UPGRADES=8
     data class Row(val accountId:String?, val key:String, val revision:String,
         val mime:String, val trashed:Boolean, val source:NativePhotoSourcePolicy.Metadata=NativePhotoSourcePolicy.Metadata())
     data class Plan(val photos:Int, val thumbnailsReady:Int, val previewsReady:Int,
         val storedBytes:Long, val pending:List<NativePhotoIdentity>, val rows:Map<String,Row>,
-        val catalogSha:String?=null) {
+        val catalogSha:String?=null,
+        val upgrades:Map<NativePhotoIdentity,NativePhotoSourcePolicy.PreviewUpgrade> = emptyMap()) {
         private val pendingSet by lazy { pending.toHashSet() }
         fun isPending(identity:NativePhotoIdentity)=identity in pendingSet
     }
 
-    fun select(rows:List<Row>, verified:Map<NativePhotoIdentity,Long>):Plan {
+    fun select(rows:List<Row>, verified:Map<NativePhotoIdentity,Long>,
+               previewDigests:Map<NativePhotoIdentity,String> = emptyMap()):Plan {
         require(rows.size <= MAX_CATALOG_ITEMS)
         val keys=HashSet<String>()
         val photos=ArrayList<Row>()
@@ -78,6 +81,20 @@ internal object NativePhotoPendingPlan {
             check(waiting.isEmpty())
             while(eligible.isNotEmpty())pending.add(eligible.removeFirst())
         }
-        return Plan(photos.size,thumbs,previews,bytes,pending,photos.associateBy { it.key })
+        // Optional work is not a missing copy. Select only physically verified
+        // small previews with a distinct authenticated display descriptor.
+        val upgrades=LinkedHashMap<NativePhotoIdentity,NativePhotoSourcePolicy.PreviewUpgrade>()
+        for(row in photos) {
+            if(upgrades.size>=MAX_QUALITY_UPGRADES)break
+            val small=row.source.thumbnail?:continue
+            if(row.source.display==null)continue
+            val identity=NativePhotoIdentity(checkNotNull(row.accountId),row.key,row.revision,"preview")
+            if(previewDigests[identity]!=small.sha256||verified[identity]!=small.size||
+                small.sha256==null||small.size==null)continue
+            val upgrade=NativePhotoSourcePolicy.previewUpgrade(row,identity)?:continue
+            if(upgrade.from.sha==previewDigests[identity]&&upgrade.from.bytes==verified[identity])
+                upgrades[identity]=upgrade
+        }
+        return Plan(photos.size,thumbs,previews,bytes,pending,photos.associateBy { it.key },upgrades=upgrades)
     }
 }

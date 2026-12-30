@@ -1,6 +1,6 @@
 import { nativePhotoQueueMessage } from './native-photo-port';
 export type NativeQueueOverview={photoCount:number;thumbnailsReady:number;previewsReady:number;storedBytes:number};
-type QueueProgress={overview?:NativeQueueOverview;state:string;total:number;attempted:number;confirmed:number;missing:number;unverified:number;reason?:string|null};
+type QueueProgress={quality?:{total:number;attempted:number;confirmed:number;active:boolean};overview?:NativeQueueOverview;state:string;total:number;attempted:number;confirmed:number;missing:number;unverified:number;reason?:string|null};
 type Message=typeof nativePhotoQueueMessage;
 const delay=()=>new Promise<void>(resolve=>setTimeout(resolve,800));
 /** A client ticket is known before start. Missing ACK never authorizes another
@@ -34,7 +34,12 @@ export async function runNativePhotoQueue(revision:string,automatic:boolean,sign
         const overview=o&&[o.photoCount,o.thumbnailsReady,o.previewsReady,o.storedBytes].every(n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0)&&
           o.photoCount!<=200000&&o.thumbnailsReady!<=o.photoCount!&&o.previewsReady!<=o.photoCount!&&
           o.storedBytes!<=(o.thumbnailsReady!+o.previewsReady!)*15*1024*1024 ? o as NativeQueueOverview : undefined;
-        const progress={state:state!,total:total!,attempted:attempted!,confirmed:confirmed!,missing:missing!,unverified:unverified!,reason,...(overview?{overview}: {})};
+        const q=[reply.qualityTotal,reply.qualityAttempted,reply.qualityConfirmed];
+        const quality=q.every(n=>typeof n==='number'&&Number.isSafeInteger(n)&&n>=0&&n<=8)&&
+          reply.qualityConfirmed!<=reply.qualityAttempted!&&reply.qualityAttempted!<=reply.qualityTotal!&&
+          typeof reply.qualityActive==='boolean' ? {total:reply.qualityTotal!,attempted:reply.qualityAttempted!,
+            confirmed:reply.qualityConfirmed!,active:reply.qualityActive}:undefined;
+        const progress={state:state!,total:total!,attempted:attempted!,confirmed:confirmed!,missing:missing!,unverified:unverified!,reason,...(overview?{overview}: {}),...(quality?{quality}: {})};
         onProgress(progress);misses=0;
         if(state!=='running'){finished=true;return progress;}
       }else if(++misses>=3)throw Error('native_queue_status_unconfirmed');

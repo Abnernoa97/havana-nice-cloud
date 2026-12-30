@@ -61,6 +61,31 @@ class NativePhotoPendingPlanTest {
         assertEquals(0,plan.previewsReady)
         assertEquals(rows.map{id(it.key,"preview")},plan.pending)
     }
+    @Test fun qualityTrancheUsesExactVerifiedSmallDigestWithoutChangingNormalPlan() {
+        val small="a".repeat(64)
+        val display="b".repeat(64)
+        val rows=(1..14).map { n ->
+            row("drime:$n",account="drime:primary").copy(source=NativePhotoSourcePolicy.Metadata(
+                "drime",n.toString(),"original_$n",1234,"c".repeat(64),
+                NativePhotoSourcePolicy.Derivative((n+100).toString(),"small_$n",20,small),
+                NativePhotoSourcePolicy.Derivative((n+200).toString(),"display_$n",200,display,800,600)))
+        }
+        val previews=rows.map{id(it.key,"preview",account="drime:primary")}
+        val verified=previews.associateWith{20L}
+        val digests=previews.associateWith{small}.toMutableMap()
+        digests[previews[0]]=display
+        digests.remove(previews[1])
+        val plan=NativePhotoPendingPlan.select(rows,verified,digests)
+        assertEquals(14,plan.previewsReady)
+        assertEquals(280L,plan.storedBytes)
+        assertEquals(14,plan.pending.size)
+        assertEquals(previews.drop(2).take(8),plan.upgrades.keys.toList())
+        check(plan.upgrades.keys.none{it in plan.pending})
+        assertEquals(0,NativePhotoPendingPlan.select(rows,verified).upgrades.size)
+        val overview=NativePhotoQueue.Overview(14,0,14,280L)
+        assertEquals(overview.copy(storedBytes=460L),overview.replacePreview(20L,200L))
+        assertEquals(null,overview.replacePreview(300L,200L))
+    }
     @Test fun zeroOrOversizeReceiptsCannotBecomeReady() {
         val plan=NativePhotoPendingPlan.select(listOf(row("one")),
             mapOf(id("one","thumbnail") to 0L,id("one","preview") to NativePhotoFiles.MAX_IMAGE_BYTES+1))

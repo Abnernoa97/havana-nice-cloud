@@ -169,7 +169,8 @@ export async function runPhotoSync(
         phase='cola Android';
         const result=await (await import('./native-photo-queue-port')).runNativePhotoQueue(
           revision,automatic,controller.signal,isCurrentSyncCatalog,p=>{
-            setOfflineSyncDetail(previous=>previous?{...previous,kind:'Preparando copias Android',done:p.attempted,total:p.total,
+            setOfflineSyncDetail(previous=>previous?{...previous,kind:p.quality?.active?'Mejorando calidad Android':'Preparando copias Android',
+              done:p.quality?.active?p.quality.attempted:p.attempted,total:p.quality?.active?p.quality.total:p.total,
               errorCount:p.missing+p.unverified,
               ...(p.overview&&isCurrentSyncCatalog()?{...p.overview,nativeOverviewConfirmed:true}:{} )}:previous);
           });

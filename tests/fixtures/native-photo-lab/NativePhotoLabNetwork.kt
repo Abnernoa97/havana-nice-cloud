@@ -27,6 +27,8 @@ internal object NativePhotoLabNetwork {
     @Volatile var protocol=false
     @Volatile var googleLimited=false
     @Volatile var jpeg=ByteArray(0)
+    @Volatile var display=ByteArray(0)
+    @Volatile var displayStatus=200
     val calls=CopyOnWriteArrayList<String>()
 
     fun cookie()=session.takeIf{enabled}
@@ -49,15 +51,22 @@ internal object NativePhotoLabNetwork {
         val parts=req.url.pathSegments
         check(parts.size==4 && parts[0]=="api" && parts[1]=="media")
         val key=parts[2];val kind=parts[3]
-        check(kind=="thumbnail"||kind=="preview")
+        check(kind=="thumbnail"||kind=="preview"||kind=="display")
         calls.add("$key/$kind")
         when(key){
             "drime:1" -> {
                 check(req.url.queryParameter("drimeId")=="1" && req.url.queryParameter("drimeHash")=="original_1")
                 check(req.url.queryParameter("drimeSize")=="1000" && !req.header("x-hn-drime-snapshot").isNullOrEmpty())
                 check(req.header("x-hn-native-photo")==null)
+                if(kind=="display"){
+                    check(!display.isEmpty()&&req.header("x-hn-drime-snapshot")!!.contains("%22display%22"))
+                    if(displayStatus!=200)return response.code(displayStatus).body(ByteArray(0).toResponseBody()).build()
+                    return response.code(200).header("Content-Type","image/jpeg")
+                        .body(display.toResponseBody("image/jpeg".toMediaType())).build()
+                }
             }
             "g-lab" -> {
+                check(kind!="display")
                 check(req.url.queryParameter("v")=="r2" && req.header("x-hn-native-photo")=="1")
                 check(req.header("x-hn-drime-snapshot")==null)
                 if(googleLimited)return response.code(429).body(ByteArray(0).toResponseBody()).build()

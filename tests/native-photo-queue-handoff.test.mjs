@@ -18,6 +18,20 @@ test('lost start acknowledgement observes the same ticket, no second start',asyn
  assert.equal(result.state,'complete');
  assert.deepEqual(calls.map(x=>x.op),['photo-queue-start','photo-queue-status']);
 });
+test('quality progress is separate from verified copy counters and rejects invalid optional metadata',async()=>{
+ const progress=[];
+ for(const quality of [{qualityTotal:8,qualityAttempted:4,qualityConfirmed:3,qualityActive:true},
+                       {qualityTotal:8,qualityAttempted:9,qualityConfirmed:3,qualityActive:true},{}]){
+  const result=await run('rev',false,new AbortController().signal,()=>true,p=>progress.push(p),async req=>{
+   if(req.op==='photo-queue-start')return {ok:true,runId:req.runId};
+   return {...status(req),...quality};
+  },async()=>{});
+  assert.equal(result.confirmed,2);
+ }
+ assert.deepEqual(progress[0].quality,{total:8,attempted:4,confirmed:3,active:true});
+ assert.equal(progress[1].quality,undefined);
+ assert.equal(progress[2].quality,undefined);
+});
 test('catalog change requests pause and waits for actual terminal status',async()=>{
  let current=true;
  const calls=[];

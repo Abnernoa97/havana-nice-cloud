@@ -210,14 +210,14 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             .put("catalogIntegrity",JSONObject().put("revision","queue-lab").put("consistent",true)
                 .put("accounts",2).put("folders",0).put("items",2)).toString().toByteArray(Charsets.UTF_8)
         check(store.savePhotoCatalog(listOf(data),"\"hn-catalog-queue-lab\"",NativePhotoFiles.sha256(data)))
-        val catalog=checkNotNull(store.photoCatalog())
+        var catalog=checkNotNull(store.photoCatalog())
         NativePhotoLabNetwork.jpeg=body
         NativePhotoLabNetwork.enabled=true
         NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
         NativeOfflineAccess.authorize(app,catalog)
-        fun run():JSONObject {
+        fun run(automatic:Boolean=false):JSONObject {
             val ticket=UUID.randomUUID().toString()
-            check(NativePhotoQueueController.start(app,"queue-lab",ticket,catalog,false){true})
+            check(NativePhotoQueueController.start(app,"queue-lab",ticket,catalog,automatic){true})
             return awaitQueue(ticket)
         }
         try {
@@ -255,6 +255,72 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(count(store)==4&&store.photoUsage().reserved==0L)
             check(NativePhotoPlanner.plan(store,catalog){true}.pending.isEmpty())
             check(NativeOfflinePreferences.read(app)?.lastSyncedAt!=null)
+
+            // Same photo revision later acquires an attested screen derivative.
+            val display=jpeg(128,android.graphics.Color.RED)
+            val displaySha=NativePhotoFiles.sha256(display)
+            rows.getJSONObject(0).put("sha256Checksum","a".repeat(64))
+                .put("drimeDisplayPreview",JSONObject().put("remoteId","7").put("remoteHash","screen_7")
+                    .put("size",display.size).put("sha256",displaySha).put("width",128).put("height",128))
+            val revised=JSONObject(String(data,Charsets.UTF_8)).put("items",rows)
+            revised.getJSONObject("catalogIntegrity").put("revision","queue-quality")
+            val revisedBytes=revised.toString().toByteArray(Charsets.UTF_8)
+            check(store.savePhotoCatalog(listOf(revisedBytes),"\"hn-catalog-queue-quality\"",NativePhotoFiles.sha256(revisedBytes)))
+            catalog=checkNotNull(store.photoCatalog())
+            NativeOfflineAccess.authorize(app,catalog)
+            NativePhotoLabNetwork.display=display
+            val preview=official.copy(kind="preview")
+            fun savedSha()=checkNotNull(store.openVerified(preview)).use{NativePhotoFiles.sha256(it.readBytes())}
+            val oldSha=NativePhotoFiles.sha256(body)
+            val before=store.photoUsage().used
+            check(NativePhotoPlanner.plan(store,catalog){true}.upgrades.keys==setOf(preview))
+            // Automatic Wi-Fi will not repeatedly probe an optional display.
+            val prefs=checkNotNull(NativeOfflinePreferences.read(app))
+            NativeOfflinePreferences.write(app,prefs.copy(autoWifi=true))
+            var autoOffset=NativePhotoLabNetwork.calls.size
+            check(run(automatic=true).getInt("qualityAttempted")==0)
+            check(NativePhotoLabNetwork.calls.drop(autoOffset)==listOf("auth"))
+            NativeOfflinePreferences.write(app,checkNotNull(NativeOfflinePreferences.read(app)).copy(autoWifi=false))
+            // A full quota prevents the optional network request. The sparse
+            // fixture is disposable lab data, never a provider file.
+            val tight=32L*1024*1024
+            val filler=File(app.filesDir,"hn_native_photo_copies_v1/quality-lab-capacity-fixture")
+            try {
+                check(store.setPhotoQuota(tight)==tight)
+                NativeOfflinePreferences.write(app,checkNotNull(NativeOfflinePreferences.read(app)).copy(maxBytes=tight))
+                java.io.RandomAccessFile(filler,"rw").use{it.setLength(tight-before)}
+                autoOffset=NativePhotoLabNetwork.calls.size
+                val full=run()
+                check(full.getString("state")=="complete"&&full.getInt("qualityConfirmed")==0)
+                check(NativePhotoLabNetwork.calls.drop(autoOffset)==listOf("auth"))
+                check(savedSha()==oldSha)
+            } finally {
+                check(filler.delete())
+                check(store.setPhotoQuota(quota)==quota)
+                NativeOfflinePreferences.write(app,checkNotNull(NativeOfflinePreferences.read(app)).copy(maxBytes=quota))
+            }
+            check(store.photoUsage().used==before)
+            // Missing optional display: no fallback request or duplicate count.
+            NativePhotoLabNetwork.displayStatus=404
+            var offset=NativePhotoLabNetwork.calls.size
+            val missing=run()
+            check(missing.getString("state")=="complete"&&missing.getInt("qualityAttempted")==1&&missing.getInt("qualityConfirmed")==0)
+            check(savedSha()==oldSha&&store.photoUsage().used==before)
+            check(NativePhotoLabNetwork.calls.drop(offset)==listOf("auth","drime:1/display"))
+            NativePhotoLabNetwork.displayStatus=429
+            val limitedQuality=run()
+            check(limitedQuality.getString("state")=="paused"&&limitedQuality.getString("reason")=="limited"&&savedSha()==oldSha)
+            NativePhotoLabNetwork.displayStatus=200
+            offset=NativePhotoLabNetwork.calls.size
+            val upgraded=run()
+            check(upgraded.getString("state")=="complete"&&upgraded.getInt("confirmed")==0&&
+                upgraded.getInt("qualityConfirmed")==1&&upgraded.getInt("qualityAttempted")==1)
+            check(upgraded.getJSONObject("overview").getInt("previewsReady")==2)
+            check(upgraded.getJSONObject("overview").getLong("storedBytes")==before-body.size+display.size)
+            check(savedSha()==displaySha&&count(store)==4&&NativePhotoLabNetwork.calls.drop(offset)==listOf("auth","drime:1/display"))
+            offset=NativePhotoLabNetwork.calls.size
+            check(run().getInt("qualityAttempted")==0)
+            check(NativePhotoLabNetwork.calls.drop(offset)==listOf("auth"))
         } finally {
             NativePhotoQueueController.cancelAndAwait()
             NativePhotoLabNetwork.enabled=false
@@ -267,7 +333,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(!NativePhotoLabNetwork.enabled&&count(store)==4)
         for(id in listOf(official,official.copy(kind="preview"),google,google.copy(kind="preview")))
             check(store.openVerified(id)?.use{it.read()>=0}==true)
-        check(NativePhotoPlanner.plan(store,catalog){true}.pending.isEmpty())
+        val renewed=NativePhotoPlanner.plan(store,catalog){true}
+        check(renewed.pending.isEmpty()&&renewed.upgrades.isEmpty())
+        val officialRow=renewed.rows.getValue(official.mediaKey)
+        val display=checkNotNull(officialRow.source.display)
+        check(checkNotNull(store.openVerified(official.copy(kind="preview"))).use{NativePhotoFiles.sha256(it.readBytes())}==display.sha256)
         check(NativeOfflinePreferences.read(app)?.lastSyncedAt!=null)
         check(NativePhotoSyncJournal.read(app)?.state=="complete")
         NativeOfflineAccess.revoke(app)

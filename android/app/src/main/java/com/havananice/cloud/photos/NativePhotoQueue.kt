@@ -11,6 +11,11 @@ import java.util.concurrent.atomic.AtomicReference
 internal object NativePhotoQueue {
     private val active=AtomicReference<NativePhotoCancellation?>(null)
     data class Overview(val photoCount:Int,val thumbnailsReady:Int,val previewsReady:Int,val storedBytes:Long) {
+        fun replacePreview(from:Long,to:Long):Overview? =
+            if(previewsReady>0&&from in 1..NativePhotoFiles.MAX_IMAGE_BYTES&&
+                to in 1..NativePhotoFiles.MAX_IMAGE_BYTES&&storedBytes>=from)
+                copy(storedBytes=storedBytes-from+to) else null
+
         fun include(kind:String,bytes:Long?):Overview? {
             if(bytes==null||bytes !in 1..NativePhotoFiles.MAX_IMAGE_BYTES)return null
             return when(kind) {
@@ -21,7 +26,8 @@ internal object NativePhotoQueue {
         }
     }
     data class Progress(val total:Int,val attempted:Int,val confirmed:Int,val missing:Int,val unverified:Int,
-                        val overview:Overview?=null)
+                        val overview:Overview?=null,val qualityTotal:Int=0,val qualityAttempted:Int=0,
+                        val qualityConfirmed:Int=0,val qualityActive:Boolean=false)
     data class Result(val state:String,val progress:Progress,val reason:String?)
     private val empty=Progress(0,0,0,0,0)
 
@@ -73,6 +79,45 @@ internal object NativePhotoQueue {
             var lastEmit=SystemClock.elapsedRealtime()
             val transfer=NativePhotoTransfer(app)
             var failures=0
+            // Only explicit sync admits quality upgrades. The automatic Wi-Fi
+            // path must not retry optional missing derivatives in a loop.
+            // Give normal missing copies first priority, then one bounded
+            // tranche after 64 reviewed tasks or when ordinary work is done.
+            var qualityRun=false
+            fun improveQuality():String? {
+                if(qualityRun||wifiOnly||plan.upgrades.isEmpty())return null
+                qualityRun=true
+                progress=progress.copy(qualityTotal=plan.upgrades.size,qualityActive=true)
+                runCatching{emit(progress)}
+                try {
+                    for((identity,upgrade) in plan.upgrades){
+                        if(!authorized())return "authorization"
+                        val outcome=transfer.copy(plan,catalog,identity,wifiOnly,cancellation,auth,::authorized,qualityUpgrade=true)
+                        progress=progress.copy(qualityAttempted=progress.qualityAttempted+1)
+                        when(outcome){
+                            NativePhotoTransfer.Outcome.STORED->{
+                                progress=progress.copy(qualityConfirmed=progress.qualityConfirmed+1,
+                                    overview=progress.overview?.replacePreview(upgrade.from.bytes,upgrade.to.bytes))
+                            }
+                            NativePhotoTransfer.Outcome.LIMITED,NativePhotoTransfer.Outcome.UNAUTHORIZED,
+                            NativePhotoTransfer.Outcome.PAUSED->return outcome.name.lowercase()
+                            NativePhotoTransfer.Outcome.CAPACITY->break
+                            NativePhotoTransfer.Outcome.FAILED->{
+                                // A write acknowledgement may be uncertain.
+                                // Never publish a guessed physical byte total.
+                                progress=progress.copy(overview=null)
+                                break
+                            }
+                            else->Unit // Missing/unattested display: keep the small view.
+                        }
+                        runCatching{emit(progress)}
+                    }
+                } finally {
+                    progress=progress.copy(qualityActive=false)
+                    runCatching{emit(progress)}
+                }
+                return null
+            }
             // Empty catalog is a hold, not an instruction to clear files.
             if(plan.photos==0)reason="empty_catalog"
             else for(identity in plan.pending){
@@ -105,8 +150,15 @@ internal object NativePhotoQueue {
                     else->{state="paused";reason=outcome.name.lowercase();break}
                 }
                 if(failures>=3){reason="source_hold";break}
+                if(progress.attempted>=64&&failures==0){
+                    val hold=improveQuality()
+                    if(hold!=null){state="paused";reason=hold;break}
+                }
                 val now=SystemClock.elapsedRealtime()
                 if(now-lastEmit>=800){runCatching{emit(progress)};lastEmit=now}
+            }
+            if(reason==null&&plan.photos>0&&failures==0){
+                improveQuality()?.let{state="paused";reason=it}
             }
             if(reason==null){
                 // Completion is an independent physical plan, not the counter.
@@ -114,8 +166,11 @@ internal object NativePhotoQueue {
                 else if(plan.photos>0&&progress.confirmed==progress.total){
                     val finalPlan=NativePhotoPlanner.plan(store,catalog,::scanning)
                     if(authorized()&&finalPlan.photos==plan.photos&&finalPlan.pending.isEmpty()&&
-                        NativeOfflinePreferences.markPhotoComplete(app,::authorized))state="complete"
-                    else reason="verification_pending"
+                        NativeOfflinePreferences.markPhotoComplete(app,::authorized)){
+                        progress=progress.copy(overview=Overview(finalPlan.photos,finalPlan.thumbnailsReady,
+                            finalPlan.previewsReady,finalPlan.storedBytes))
+                        state="complete"
+                    } else reason="verification_pending"
                 } else reason="pending"
             }
         } catch(_:Exception) {
