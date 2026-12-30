@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-lab:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09b-native-bootstrap' || github.head_ref == 'candidate/sn09b2-local-authority' || github.head_ref == 'candidate/sn09b3-native-sync' || github.head_ref == 'candidate/sn09b4-native-controls' || github.head_ref == 'candidate/sn09b5-native-video-auth' || github.head_ref == 'candidate/sn09b52-local-maintenance' || github.head_ref == 'candidate/sn09b53-native-video-controls')
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09b-native-bootstrap' || github.head_ref == 'candidate/sn09b2-local-authority' || github.head_ref == 'candidate/sn09b3-native-sync' || github.head_ref == 'candidate/sn09b4-native-controls' || github.head_ref == 'candidate/sn09b5-native-video-auth' || github.head_ref == 'candidate/sn09b52-local-maintenance' || github.head_ref == 'candidate/sn09b53-native-video-controls' || github.head_ref == 'candidate/sn09b6-native-enrollment')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -145,7 +145,7 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed reopen queue native-sync-ui queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders library-web-loss-seed library-web-loss-reopen native-catalog-bootstrap native-device-authority native-video-authority; do
+          for phase in seed reopen queue native-sync-ui queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders library-web-loss-seed library-web-loss-reopen native-catalog-bootstrap native-device-authority native-video-authority native-enrollment; do
             timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
@@ -160,6 +160,7 @@ jobs:
           grep -F 'SN07D3_WEB_LOSS_SEED:' "$RUNNER_TEMP/snlab-library-web-loss-seed.log"
           grep -F 'SN09B52_LOCAL_MAINTENANCE:' "$RUNNER_TEMP/snlab-native-video-authority.log"
           grep -F 'SN09B53_NATIVE_VIDEO_UI:' "$RUNNER_TEMP/snlab-native-video-authority.log"
+          grep -F 'SN09B6_NATIVE_ENROLLMENT:' "$RUNNER_TEMP/snlab-native-enrollment.log"
           grep -F 'SN09B5_NATIVE_VIDEO_AUTH:' "$RUNNER_TEMP/snlab-native-video-authority.log"
           grep -F 'SN09B4_NATIVE_SYNC_UI:' "$RUNNER_TEMP/snlab-native-sync-ui.log"
           grep -F 'SN09B3_NATIVE_QUEUE:' "$RUNNER_TEMP/snlab-queue.log"

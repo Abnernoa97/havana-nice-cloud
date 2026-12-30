@@ -62,6 +62,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "native-catalog-bootstrap" -> nativeCatalogBootstrap(app)
                 "native-device-authority" -> nativeDeviceAuthority(app)
                 "native-video-authority" -> nativeVideoAuthority(app)
+                "native-enrollment" -> nativeEnrollment(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -1947,6 +1948,80 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             waitForIdleSync()
             NativePhotoLabNetwork.enabled=wasEnabled
             NativePhotoLabNetwork.routeOnlyOnline=wasRoute
+        }
+    }
+
+    /** Existing password endpoint, then device proof and ETag; no browser.
+     * The final phase uses synthetic credentials and the disposable DB only. */
+    private fun nativeEnrollment(app:Context){
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        val usage=store.photoUsage()
+        NativeOfflineAccess.revoke(app)
+        NativeDeviceCredential.revoke(app)
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.protocol=true
+        NativePhotoLabNetwork.catalogExpectedTag=catalog.etag
+        NativePhotoLabNetwork.catalogTag=catalog.etag
+        fun enroll():NativeDeviceEnrollment.Outcome{
+            val password="lab-password".toCharArray()
+            val result=NativeDeviceEnrollment.enroll(app,password,NativePhotoCancellation()){true}
+            check(password.all{it=='\u0000'})
+            return result
+        }
+        fun recover()=NativeDeviceEnrollment.recover(app,NativePhotoCancellation()){true}
+        try{
+            NativePhotoLabNetwork.enabled=false
+            check(enroll()==NativeDeviceEnrollment.Outcome.OFFLINE)
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.enabled=true
+            check(recover()==NativeDeviceEnrollment.Outcome.NEED_PASSWORD)
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.loginStatus=401
+            check(enroll()==NativeDeviceEnrollment.Outcome.REJECTED)
+            check(NativeDeviceCredential.read(app).token==null)
+            NativePhotoLabNetwork.loginStatus=429
+            check(enroll()==NativeDeviceEnrollment.Outcome.RATE_LIMITED)
+            check(NativeDeviceCredential.read(app).token==null)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("login","login"))
+            NativePhotoLabNetwork.calls.clear()
+            val revision=NativeDeviceCredential.revision(app)
+            NativeDeviceCredential.revoke(app)
+            check(!NativeDeviceCredential.installFirst(app,NativePhotoLabNetwork.token,revision){true})
+            check(NativePhotoQueueController.beginLegacyCatalogMutation())
+            try{check(enroll()==NativeDeviceEnrollment.Outcome.BUSY)}
+            finally{NativePhotoQueueController.endLegacyCatalogMutation()}
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.loginStatus=200
+            NativePhotoLabNetwork.catalogStatus=503
+            check(enroll()==NativeDeviceEnrollment.Outcome.RETRY)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("login","auth","bootstrap"))
+            check(NativeDeviceCredential.read(app).token==NativePhotoLabNetwork.token)
+            check(NativeOfflineAccess.nativeReaderProof(app)==null)
+            check(NativeOfflineLibrary.open(app)==null)
+            val witness=NativeDeviceCredential.recordWitness(app)
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.catalogStatus=304
+            check(recover()==NativeDeviceEnrollment.Outcome.READY)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap"))
+            check(NativeDeviceCredential.recordWitness(app)==witness)
+            check(NativeOfflineAccess.nativeReaderProof(app)?.credentialWitness==witness)
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.enabled=false
+            check(recover()==NativeDeviceEnrollment.Outcome.READY)
+            val library=checkNotNull(NativeOfflineLibrary.open(app))
+            try{check(library.deviceOwned()&&library.current()&&checkNotNull(library.page(0,12)).isNotEmpty())}
+            finally{library.close()}
+            check(NativePhotoLabNetwork.calls.isEmpty()&&store.photoCatalog()==catalog)
+            check(store.photoUsage().used==usage.used)
+            NativeDeviceCredential.revoke(app)
+            check(!NativeOfflineLibrary.canOffer(app)&&NativeOfflineLibrary.open(app)==null)
+            benchOutput="SN09B6_NATIVE_ENROLLMENT: password route, rate limit, canceled credential replacement, exclusive bootstrap, retry without password, offline read, no browser or body deletion\n"
+        }finally{
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.forbidCookie=false
+            NativeOfflineAccess.revoke(app)
+            NativeDeviceCredential.revoke(app)
         }
     }
 

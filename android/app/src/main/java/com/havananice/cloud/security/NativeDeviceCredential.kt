@@ -12,7 +12,7 @@ import javax.crypto.spec.GCMParameterSpec
 
 /** The existing server-issued device credential, never an offline identity proof.
  * A durable empty record is a revocation, distinct from first migration.
- * Called only on the main-frame/origin-scoped photo message executor.
+ * Shared by the origin-scoped bridge and explicit native enrollment.
  */
 internal object NativeDeviceCredential {
     private const val ALIAS = "hn_cloud_device_credential_v1"
@@ -47,15 +47,28 @@ internal object NativeDeviceCredential {
             ?.let{NativeOfflineFiles.sha256(it.toByteArray(Charsets.UTF_8))}
     fun valid(token: String): Boolean = token.length in 1..1024 &&
         token.matches(Regex("d1\\.[0-9]+\\.[a-fA-F0-9-]{36}\\.[A-Za-z0-9_-]+"))
+    /** Changes even when an already empty credential is revoked. An
+     * in-flight first enrollment cannot overwrite a concurrent revocation. */
+    fun revision(context:Context):String=prefs(context).getString("revision",null)
+        ?:recordWitness(context)?:"uninitialized"
+    @Synchronized
+    fun installFirst(context:Context,token:String,expectedRevision:String,current:()->Boolean):Boolean {
+        if(revision(context)!=expectedRevision||!prefs(context).getString("credential",null).isNullOrEmpty()||!current())return false
+        save(context,token)
+        return true
+    }
+    @Synchronized
     fun save(context: Context, token: String) {
         require(valid(token))
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key(true))
         check(cipher.iv.size == 12)
         val value = Base64.encodeToString(cipher.iv + cipher.doFinal(token.toByteArray(Charsets.UTF_8)), Base64.NO_WRAP)
-        check(prefs(context).edit().putString("credential", value).commit())
+        check(prefs(context).edit().putString("credential", value).putString("revision",java.util.UUID.randomUUID().toString()).commit())
     }
+    @Synchronized
     fun revoke(context: Context) {
-        check(prefs(context).edit().putString("credential", "").commit())
+        check(prefs(context).edit().putString("credential", "").putString("revision",java.util.UUID.randomUUID().toString()).commit())
     }
 }
+

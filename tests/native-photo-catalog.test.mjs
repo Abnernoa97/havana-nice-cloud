@@ -1143,3 +1143,16 @@ test('native video controls preserve the durable ticket and refresh only a local
  assert.match(controller,/externalCatalog\?\.stop\?\.cancel\(\)/);
  assert.doesNotMatch(ui,/WebView\(|\.client\(|\.request\(/);
 });
+
+test('explicit native enrollment uses deployed login and device bootstrap without browser credentials',()=>{
+ const enrollment=readFileSync('android/app/src/main/java/com/havananice/cloud/security/NativeDeviceEnrollment.kt','utf8');
+ const credentials=readFileSync('android/app/src/main/java/com/havananice/cloud/security/NativeDeviceCredential.kt','utf8');
+ assert.match(enrollment,/AppConfig.BASE_URL\+"\/api\/auth\/login"/);
+ assert.match(enrollment,/NativeCatalogBootstrap.refreshForQueue/);
+ assert.match(enrollment,/NativeDeviceCredential.installFirst/);
+ assert.match(enrollment,/finally\{password.fill/);
+ assert.match(enrollment,/429->return Outcome.RATE_LIMITED/);
+ assert.match(enrollment,/beginExternalCatalog\(stop\)/);
+ assert.match(credentials,/revision\(context\)!=expectedRevision/);
+ assert.doesNotMatch(enrollment,/CookieManager|sessionCookie\(|\.cookie\(|WebView\(/);
+});
