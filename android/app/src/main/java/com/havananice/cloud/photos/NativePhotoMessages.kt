@@ -318,10 +318,14 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                             val enabled = NativeOfflinePreferences.read(activity)?.enabled == true
                             val grant = if (op == "access-authorize") {
                                 check(enabled && catalog != null && catalog.etag == request.getString("etag"))
-                                NativeOfflineAccess.authorize(activity, catalog).also {
-                                    check(accessEpoch == accessGeneration && generation == epoch)
-                                    accessDenied = false
-                                }
+                                val lease=NativePhotoQueueFeature.ENABLED
+                                if(lease)check(NativePhotoQueueController.beginLegacyCatalogMutation())
+                                try{
+                                    NativeOfflineAccess.authorize(activity, catalog).also {
+                                        check(accessEpoch == accessGeneration && generation == epoch)
+                                        accessDenied = false
+                                    }
+                                }finally{if(lease)NativePhotoQueueController.endLegacyCatalogMutation()}
                             } else if (accessDenied) null else NativeOfflineAccess.read(activity)
                             val allowed = enabled && grant?.allows(catalog, NativeOfflineAccess.currentBinding(activity)) == true
                             JSONObject().put("ok", true).put("allowed", allowed)
@@ -466,7 +470,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 return@addWebMessageListener
             }
             if (op in setOf("catalog-start", "catalog-append", "catalog-commit", "catalog-info", "catalog-part", "catalog-inventory")) {
-                if(op=="catalog-commit") NativePhotoQueueController.cancelAll()
+                if(op=="catalog-commit") NativePhotoQueueController.cancelLegacy()
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
                     return@addWebMessageListener
@@ -499,9 +503,13 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                             "catalog-commit" -> {
                                 val transfer = checkNotNull(catalogTransfer)
                                 catalogTransfer = null
-                                JSONObject().put("ok", transfer.epoch == epoch &&
-                                    transfer.parts.size == transfer.expected &&
-                                    store.savePhotoCatalog(transfer.parts, transfer.etag, transfer.sha))
+                                val lease=NativePhotoQueueFeature.ENABLED
+                                if(lease)check(NativePhotoQueueController.beginLegacyCatalogMutation())
+                                try{
+                                    JSONObject().put("ok", transfer.epoch == epoch &&
+                                        transfer.parts.size == transfer.expected &&
+                                        store.savePhotoCatalog(transfer.parts, transfer.etag, transfer.sha))
+                                }finally{if(lease)NativePhotoQueueController.endLegacyCatalogMutation()}
                             }
                             "catalog-info" -> {
                                 val catalog = store.photoCatalog()
@@ -691,6 +699,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     generation++
                     respond(JSONObject().put("ok", false)); return@addWebMessageListener
                 }
+                val clearLease=NativePhotoQueueFeature.ENABLED
+                if(clearLease&&!NativePhotoQueueController.beginClear()){
+                    respond(JSONObject().put("ok",false).put("busy",true));return@addWebMessageListener
+                }
                 clearing = true
                 // Barrier: prior IO finishes first, later reads/imports are denied.
                 blocked = true
@@ -716,6 +728,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         NativePhotoRepairScheduler.cancel(activity)
                         cleared && originalsCleared && preferencesCleared && journalCleared && accessCleared
                     }.getOrDefault(false)
+                    if(clearLease)NativePhotoQueueController.endClear()
                     activity.runOnUiThread {
                         clearing = false
                         val current = ok && clearEpoch == generation && !closed && activity.isTrustedNativePage()
@@ -805,3 +818,4 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         private const val MAX_WIRE = 1_400_000
     }
 }
+

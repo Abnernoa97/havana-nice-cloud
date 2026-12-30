@@ -1070,3 +1070,17 @@ test('device-owned admission bypasses browser binding and journals an exact nati
  assert.match(bootstrap,/NativeOfflineAccess.commitNative/);
  assert.match(main,/NativeOfflineAccess.promoteLegacy\(app\)/);
 });
+
+test('native device sync reuses authenticated bootstrap and excludes competing catalog writes',()=>{
+ const controller=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt','utf8');
+ const bridge=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt','utf8');
+ const run=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt','utf8');
+ const native=controller.slice(controller.indexOf('fun startDevice('),controller.indexOf('fun status('));
+ assert.match(native,/NativeCatalogBootstrap.refreshForQueue/);
+ assert.match(native,/NativePhotoRunSession.fromDevice/);
+ assert.doesNotMatch(native,/currentBinding|NativeOfflineAccess.read\(|WebView|authenticateDevice/);
+ assert.match(controller,/fun beginLegacyCatalogMutation/);
+ assert.match(controller,/fun beginClear/);
+ assert.match(bridge,/if\(lease\)check\(NativePhotoQueueController.beginLegacyCatalogMutation\(\)\)/);
+ assert.match(run,/NativeOfflineAccess.nativeReaderProof\(app\)==nativeProof/);
+});

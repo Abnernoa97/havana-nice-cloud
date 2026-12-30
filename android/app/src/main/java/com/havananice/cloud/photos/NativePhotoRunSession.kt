@@ -11,12 +11,14 @@ import org.json.JSONObject
  * the returned cookie, install it in WebView, or return it through the bridge. */
 internal class NativePhotoRunSession private constructor(
     val cookie:String, private val grant:NativeOfflineAccess.Grant,
-    private val connection:String, private val expires:Long,private val device:Companion.DeviceSession
+    private val connection:String, private val expires:Long,private val device:Companion.DeviceSession,
+    private val nativeProof:NativeOfflineAccess.ReaderProof?=null
 ) {
     fun isCurrent(app:Context, catalog:NativePhotoStore.PhotoCatalog, network:NativeOfflineNetwork):Boolean =
         expires > System.currentTimeMillis()/1000 &&
             network.connectionIdentity()==connection && device.current(app,network) &&
-            NativeOfflineAccess.read(app)==grant && grant.allows(catalog,grant.binding)
+            (if(nativeProof!=null) NativeOfflineAccess.nativeReaderProof(app)==nativeProof
+             else NativeOfflineAccess.read(app)==grant) && grant.allows(catalog,grant.binding)
 
     companion object {
         private const val COOKIE="hn_cloud_session"
@@ -72,6 +74,19 @@ internal class NativePhotoRunSession private constructor(
             } finally { cancellation.detach(call) }
         }
 
+        /** The exclusive native catalog refresh already authenticated once.
+         * Adopt that exact session and proof without reading the browser. */
+        fun fromDevice(app:Context,catalog:NativePhotoStore.PhotoCatalog,
+                       proof:NativeOfflineAccess.ReaderProof,network:NativeOfflineNetwork,
+                       session:DeviceSession,wifiOnly:Boolean):NativePhotoRunSession? {
+            val connection=network.connectionIdentity()?:return null
+            if(!proof.deviceOwned||NativeOfflineAccess.nativeReaderProof(app)!=proof||
+                !proof.grant.allows(catalog,null)||!session.current(app,network)||
+                (wifiOnly&&!network.onWifi()))return null
+            val parsed=parseCookie(listOf(session.cookie),System.currentTimeMillis()/1000)?:return null
+            return NativePhotoRunSession(session.cookie,proof.grant,connection,parsed.second,session,proof)
+        }
+
         fun open(app:Context,catalog:NativePhotoStore.PhotoCatalog,grant:NativeOfflineAccess.Grant,
                  network:NativeOfflineNetwork,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
                  current:()->Boolean):NativePhotoRunSession? {
@@ -86,3 +101,4 @@ internal class NativePhotoRunSession private constructor(
         }
     }
 }
+

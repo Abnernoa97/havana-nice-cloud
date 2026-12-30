@@ -114,6 +114,9 @@ internal object NativeOfflineAccess {
             if(!admitted()||store.photoCatalog()!=expected)return false
             if(parts==null&&candidate!=expected)return false
             val previousNative=nativeReaderProof(context)
+            // A verified unchanged catalog keeps its exact local admission;
+            // refreshing in place must not interrupt an already open gallery.
+            if(parts==null&&previousNative!=null&&previousNative.grant.allows(candidate,null))return true
             val old=previousNative?:decodeProof(p.getString("grant",null))
             // Keep the receipt binding only for the same admitted device and
             // exact previous catalog. A new credential cannot inherit it.

@@ -18,15 +18,20 @@ internal object NativeCatalogBootstrap {
     }
 
     fun fetch(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
-              current:()->Boolean):Result?=acquire(context,wifiOnly,cancellation,current,false)
+              current:()->Boolean):Result?=acquire(context,wifiOnly,cancellation,current,false)?.result
 
     /** Explicit native sync entry only. Do not invoke alongside the web
      * bootstrap. No network is used later when reading this admitted grant. */
     fun refresh(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
-                current:()->Boolean):Result?=acquire(context,wifiOnly,cancellation,current,true)
+                current:()->Boolean):Result?=acquire(context,wifiOnly,cancellation,current,true)?.result
+
+    // Transfer the same authenticated native session to the queue; no second login.
+    internal data class Acquisition(val result:Result,val session:NativePhotoRunSession.Companion.DeviceSession)
+    fun refreshForQueue(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+                        current:()->Boolean):Acquisition?=acquire(context,wifiOnly,cancellation,current,true)
 
     private fun acquire(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
-              current:()->Boolean,commit:Boolean):Result?=runCatching {
+              current:()->Boolean,commit:Boolean):Acquisition?=runCatching {
         if(!NativePhotoQueueFeature.ENABLED||!current()||!cancellation.running())return null
         val app=context.applicationContext
         val store=NativePhotoStore.get(app)
@@ -72,7 +77,7 @@ internal object NativeCatalogBootstrap {
                 if(response.code==304){
                     if(base==null||tag!=base.etag||!valid())return null
                     if(commit&&!NativeOfflineAccess.commitNative(app,epoch,previous,base,null,session,network,::valid))return null
-                    return Result.Unchanged(base)
+                    return Acquisition(Result.Unchanged(base),session)
                 }
                 if(response.code!=200)return null
                 val body=response.body?:return null
@@ -109,7 +114,7 @@ internal object NativeCatalogBootstrap {
                 val candidate=NativePhotoStore.PhotoCatalog(tag,sha,parts.size)
                 if(!NativePhotoPlanner.validateIncoming(candidate,parts,::batchedValid)||!valid())return null
                 if(commit&&!NativeOfflineAccess.commitNative(app,epoch,previous,candidate,parts,session,network,::valid))return null
-                Result.Staged(candidate,parts.toList())
+                Acquisition(Result.Staged(candidate,parts.toList()),session)
             }
         } finally { cancellation.detach(call) }
     }.getOrNull()

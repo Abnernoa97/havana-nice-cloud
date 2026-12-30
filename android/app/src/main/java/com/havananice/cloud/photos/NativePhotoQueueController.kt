@@ -17,6 +17,7 @@ internal object NativePhotoQueueFeature {
 internal object NativePhotoQueueController {
     private val executor=Executors.newSingleThreadExecutor()
     private class Session(val owner:String,val ticket:String,
+                          val deviceOwned:Boolean=false,
                           val stop:NativePhotoCancellation=NativePhotoCancellation()) {
         val done=CountDownLatch(1)
         @Volatile var progress=NativePhotoQueue.Progress(0,0,0,0,0)
@@ -25,13 +26,39 @@ internal object NativePhotoQueueController {
     }
     private var active:Session?=null
     private var retentionActive=false
+    private var legacyMutation=false
+    private var clearActive=false
+    private const val DEVICE_OWNER="native-device"
+
+    // Exclusive against the actual write (not just a UI precheck).
+    @Synchronized fun beginLegacyCatalogMutation():Boolean {
+        val run=active
+        if(legacyMutation||clearActive||run?.deviceOwned==true&&run.done.count!=0L)return false
+        legacyMutation=true
+        return true
+    }
+    @Synchronized fun endLegacyCatalogMutation(){legacyMutation=false}
+
+    @Synchronized fun beginClear():Boolean {
+        if(clearActive)return false
+        clearActive=true
+        active?.stop?.cancel()
+        return true
+    }
+    @Synchronized fun endClear(){clearActive=false}
+    @Synchronized fun cancelLegacy(){active?.takeIf{!it.deviceOwned}?.stop?.cancel()}
+    @Synchronized fun deviceTicket():String?=active?.takeIf{it.deviceOwned}?.ticket
+    fun deviceStatus(ticket:String):JSONObject?=status(DEVICE_OWNER,ticket)
+    fun pauseDevice(ticket:String):Boolean=pause(DEVICE_OWNER,ticket)
+
 
     // Handoff exclusively owns staging/repair cleanup. Afterwards both flows
     // use the same synchronized NativePhotoStore commit; no competing writer.
     @Synchronized fun beginRetention():Boolean {
         val run=active
         if(!NativePhotoQueueFeature.ENABLED || retentionActive ||
-            run!=null&&run.done.count!=0L&&!run.handoffComplete)return false
+            clearActive || run!=null&&run.done.count!=0L&&!run.handoffComplete ||
+            run?.deviceOwned==true&&run.done.count!=0L)return false
         retentionActive=true
         return true
     }
@@ -41,7 +68,7 @@ internal object NativePhotoQueueController {
                            expected:NativePhotoStore.PhotoCatalog,wifiOnly:Boolean,current:()->Boolean):Boolean {
         if(!NativePhotoQueueFeature.ENABLED || !current() || !ticket.matches(Regex("[a-f0-9-]{36}")))return false
         val old=active
-        if(retentionActive || old!=null&&old.done.count!=0L)return false
+        if(retentionActive || old!=null&&old.done.count!=0L || legacyMutation || clearActive)return false
         val app=context.applicationContext
         val session=Session(owner,ticket)
         active=session
@@ -76,6 +103,44 @@ internal object NativePhotoQueueController {
         }
         return true
     }
+    /** Native screen owns an independent process-local ticket, not a page
+     * generation. Reopening an Activity may observe or pause the same run. */
+    @Synchronized fun startDevice(context:Context,ticket:String,wifiOnly:Boolean):Boolean {
+        if(!NativePhotoQueueFeature.ENABLED||!ticket.matches(Regex("[a-f0-9-]{36}")))return false
+        val old=active
+        if(retentionActive||legacyMutation||clearActive||old!=null&&old.done.count!=0L)return false
+        val app=context.applicationContext
+        val session=Session(DEVICE_OWNER,ticket,deviceOwned=true)
+        active=session
+        executor.execute {
+            try {
+                val store=NativePhotoStore.get(app)
+                val network=NativeOfflineNetwork(app)
+                val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+                val witness=proof.credentialWitness
+                fun current()=session.stop.running()&&NativeDeviceCredential.recordWitness(app)==witness&&
+                    NativeOfflinePreferences.read(app)?.let{it.enabled&&(!wifiOnly||it.autoWifi)}==true
+                check(current()&&network.connectionIdentity()!=null&&(!wifiOnly||network.onWifi()))
+                val refreshed=NativeCatalogBootstrap.refreshForQueue(app,wifiOnly,session.stop,::current)
+                    ?:error("native_catalog_unconfirmed")
+                val catalog=checkNotNull(store.photoCatalog())
+                val admitted=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+                check(admitted.credentialWitness==witness&&current())
+                val auth=NativePhotoRunSession.fromDevice(app,catalog,admitted,network,refreshed.session,wifiOnly)
+                    ?:error("native_session_unconfirmed")
+                check(current()&&auth.isCurrent(app,catalog,network))
+                NativePhotoRepairScheduler.cancel(app)
+                store.pauseRepairs()
+                check(NativePhotoChunkTransfer.clearStaging(app))
+                session.handoffComplete=true
+                session.result=NativePhotoQueue.run(app,catalog,wifiOnly,session.stop,auth,::current){session.progress=it}
+            }catch(_:Exception){
+                session.result=NativePhotoQueue.Result("paused",session.progress,"native_refresh_unconfirmed")
+            }finally{session.done.countDown()}
+        }
+        return true
+    }
+
     @Synchronized fun status(owner:String,ticket:String):JSONObject? {
         val session=active?.takeIf{it.owner==owner&&it.ticket==ticket}?:return null
         val result=session.result.takeIf{session.done.count==0L}
@@ -107,3 +172,4 @@ internal object NativePhotoQueueController {
         return runCatching{session.done.await(45,TimeUnit.SECONDS)}.getOrDefault(false)
     }
 }
+
