@@ -114,7 +114,7 @@ internal object NativeOriginalPlayback {
             val snapshot=standalone.snapshot
             grant.copy==snapshot.copy&&grant.copy.binding==admission.binding&&
                 grant.copy.media.storageId()==admission.media.storageId()&&
-                admission.current()&&grant.connectionWindow.allows(grant.network.connectionIdentity())&&
+                admission.current()&&(admission.deviceOwned||grant.connectionWindow.allows(grant.network.connectionIdentity()))&&
                 NativePhotoStore.get(context).originals.offlinePlaybackCurrent(snapshot)&&admission.current()
         }
         val network = grant.network
@@ -127,3 +127,4 @@ internal object NativeOriginalPlayback {
             copy.file.isFile && copy.file.length() == copy.bodyBytes
     }
 }
+

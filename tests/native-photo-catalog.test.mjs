@@ -932,7 +932,7 @@ test('standalone offline photo UI remains private, bounded, inactive in producti
  assert.match(ui,/FLAG_SECURE/);
  assert.match(ui,/library\?\.close\(\);library=null/);
  assert.match(ui,/rows\.clear\(\);pending\.clear\(\);misses\.clear\(\);cache\.evictAll\(\)/);
- assert.match(ui,/if\(!allowed\)deny\(\)/);
+ assert.match(ui,/if\(!allowed\).*deny\(\)/);
  assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(|File\(/);
  assert.match(lab,/SN07B_NATIVE_UI:24 tiles/);
 });
@@ -941,14 +941,14 @@ test('native launcher chooses candidate standalone library before constructing a
  const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
  const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
  const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
- assert.match(main,/else if\(NativePhotoQueueFeature\.ENABLED&&isOfflineNow\(\)\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
- assert.match(main,/NativeOfflineLibrary\.canOffer\(applicationContext\)/);
+ assert.match(main,/else if\(NativePhotoQueueFeature\.ENABLED\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
+ assert.match(main,/NativeOfflineLibrary\.canOffer\(app\)/);
  assert.match(main,/Intent\(this,NativeOfflineLibraryActivity::class\.java\)/);
- assert.match(main,/if\(!isOfflineNow\(\)\)\{\s*restoreCloudSurface\(\)/);
+ assert.match(main,/if\(!isOfflineNow\(\)&&!deviceOwned\)\{\s*restoreCloudSurface\(\)/);
  assert.match(main,/else showNativeLanding\(false\)/);
  assert.match(main,/if\(!routeOfflineIfNeeded\(\)\)resumeCloudRuntime\(\)/);
  assert.match(main,/if\(hasFocus&&nativeEntryResumed\)routeOfflineIfNeeded\(\)/);
- assert.match(main,/if\(isOfflineNow\(\)\)finish\(\)/);
+ assert.match(main,/else if\(nativeEntryDeviceOwned\|\|isOfflineNow\(\)\)finish\(\)/);
  assert.match(main,/nativeLibraryLauncher\.launch\(Intent/);
  assert.match(main,/activityResultRegistry\.register\("hn\.offline\.library",this,ActivityResultContracts\.StartActivityForResult\(\)\)/);
  assert.ok(main.indexOf('NativeDocumentPickers(this, ::notifyWebStatus)')<main.indexOf('activityResultRegistry.register("hn.offline.library"'));
@@ -1057,4 +1057,16 @@ test('native device bootstrap is independent of browser session and stages a ver
  assert.match(planner,/readCatalogParts\(catalog,current,includeOfflineVideo=false,includeFolders=false\)/);
  assert.doesNotMatch(bootstrap,/CookieManager|\.cookie\(\)|WebView\(|savePhotoCatalog\(|\.delete\(/);
  assert.match(lab,/SN09B_NATIVE_BOOTSTRAP: device only, one ETag request/);
+});
+
+
+test('device-owned admission bypasses browser binding and journals an exact native catalog',()=>{
+ const access=readFileSync('android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt','utf8');
+ const bootstrap=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeCatalogBootstrap.kt','utf8');
+ const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
+ assert.match(access,/if\(proof.deviceOwned\)null else readerBinding\(context\)/);
+ assert.match(access,/journal.putString\("nativePending",encodeProof\(proof\)\).commit\(\)/);
+ assert.match(access,/remove\("nativeGrant"\).remove\("nativePending"\)/);
+ assert.match(bootstrap,/NativeOfflineAccess.commitNative/);
+ assert.match(main,/NativeOfflineAccess.promoteLegacy\(app\)/);
 });

@@ -59,6 +59,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-web-loss-seed" -> libraryWebLossSeed(app)
                 "library-web-loss-reopen" -> libraryWebLossReopen(app)
                 "native-catalog-bootstrap" -> nativeCatalogBootstrap(app)
+                "native-device-authority" -> nativeDeviceAuthority(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -1004,7 +1005,18 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             }
             check(NativePhotoLabNetwork.calls.isEmpty())
             NativePhotoLabNetwork.enabled=true
-            waitUntil("automatic reconnect did not restore cloud"){
+            NativePhotoLabNetwork.forbidCookie=true
+            waitUntil("local library did not survive reconnect"){
+                !actual.isDestroyed&&all(actual).filterIsInstance<android.widget.Button>()
+                    .any{it.text.toString()=="Nube"&&it.visibility==android.view.View.VISIBLE}
+            }
+            check(NativeOfflineAccess.nativeReaderProof(app)!=null)
+            runOnMainSync{check(all(launcher).none{it is WebView})}
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            NativePhotoLabNetwork.forbidCookie=false
+            runOnMainSync{check(all(actual).filterIsInstance<android.widget.Button>()
+                .single{it.text.toString()=="Nube"}.performClick())}
+            waitUntil("explicit cloud action did not restore cloud"){
                 actual.isDestroyed&&all(launcher).any{it is WebView}
             }
             // A launcher already open in the online surface must reevaluate
@@ -1047,8 +1059,9 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 waitUntil("denied launcher not closed"){denied.isDestroyed}
             }
             check(NativePhotoLabNetwork.calls.isEmpty())
-            benchOutput="SN07B_STARTUP: cold and warm native launcher, no-proof offline fail closed, offline close, reconnect clears and restores cloud\n"
+            benchOutput="SN07B_STARTUP: cold and warm native launcher, no-proof offline fail closed, offline close, reconnect stays local; explicit cloud action restores cloud\n"
         } finally {
+            NativePhotoLabNetwork.forbidCookie=false
             removeMonitor(monitor)
             runOnMainSync{offline?.let{if(!it.isDestroyed)it.finish()};launcher.finish()}
             NativePhotoLabNetwork.enabled=false
@@ -1257,6 +1270,22 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,video.storageId())==null)
         check(corrupt.copy.file.isFile&&inventory.reconcileRows(binding).toSet()==before.toSet())
         corrupt.copy.file.writeBytes(body)
+        // The already verified receipt can stay admitted locally across
+        // network transitions, without consulting the server/browser.
+        library.close()
+        check(NativeOfflineAccess.promoteLegacy(app))
+        NativePhotoLabNetwork.forbidCookie=true
+        library=checkNotNull(NativeOfflineLibrary.open(app))
+        val deviceGrant=grant()
+        NativePhotoLabNetwork.enabled=true
+        check(NativeOriginalPlayback.allowed(app,deviceGrant))
+        NativePhotoLabNetwork.connectionTag="snlab-other-network"
+        check(NativeOriginalPlayback.allowed(app,deviceGrant))
+        check(NativeOriginalPlayback.allowed(app,grant()))
+        NativePhotoLabNetwork.enabled=false
+        check(NativeOriginalPlayback.allowed(app,deviceGrant))
+        NativePhotoLabNetwork.forbidCookie=false
+        NativePhotoLabNetwork.connectionTag="snlab-connection"
         val expired=grant()
         synchronized(store){
             check(store.writableDatabase.update("original_copies",android.content.ContentValues().apply{put("expires_at",0L)},
@@ -1521,6 +1550,67 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         }
     }
 
+    private fun nativeDeviceAuthority(app:Context){
+        val store=NativePhotoStore.get(app)
+        val previous=checkNotNull(store.photoCatalog())
+        NativeOfflineAccess.revoke(app)
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativePhotoLabNetwork.enabled=true
+        NativePhotoLabNetwork.protocol=true
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.catalogExpectedTag=previous.etag
+        NativePhotoLabNetwork.catalogTag=previous.etag
+        NativePhotoLabNetwork.catalogStatus=304
+        try{
+            check(NativeCatalogBootstrap.refresh(app,false,NativePhotoCancellation()){true}
+                is NativeCatalogBootstrap.Result.Unchanged)
+            check(NativeOfflineAccess.nativeReaderProof(app)?.deviceOwned==true)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap"))
+            NativePhotoLabNetwork.calls.clear()
+            val oldBinding=checkNotNull(NativeOfflineAccess.nativeReaderProof(app)).grant.binding
+            val raw=ByteArrayOutputStream().apply{
+                for(i in 0 until previous.parts)write(checkNotNull(store.photoCatalogPart(i)))
+            }.toByteArray()
+            NativePhotoLabNetwork.catalogBody=JSONObject(String(raw,Charsets.UTF_8)).apply{
+                getJSONObject("catalogIntegrity").put("revision","native-local-authority")
+            }.toString().toByteArray(Charsets.UTF_8)
+            NativePhotoLabNetwork.catalogStatus=200
+            NativePhotoLabNetwork.catalogTag="\"hn-catalog-native-local-authority\""
+            check(NativeCatalogBootstrap.refresh(app,false,NativePhotoCancellation()){true}
+                is NativeCatalogBootstrap.Result.Staged)
+            val committed=checkNotNull(store.photoCatalog())
+            check(committed!=previous&&committed.etag==NativePhotoLabNetwork.catalogTag)
+            check(NativeOfflineAccess.nativeReaderProof(app)?.grant?.binding==oldBinding)
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap"))
+            NativePhotoLabNetwork.calls.clear()
+            NativePhotoLabNetwork.protocol=false
+            fun verifyLocal(){
+                check(NativeOfflineLibrary.canOffer(app))
+                val lib=checkNotNull(NativeOfflineLibrary.open(app))
+                try{
+                    check(lib.deviceOwned()&&lib.current()&&checkNotNull(lib.page(0,12)).isNotEmpty())
+                }finally{lib.close()}
+                check(NativePhotoLabNetwork.calls.isEmpty())
+            }
+            verifyLocal()
+            NativePhotoLabNetwork.enabled=false
+            verifyLocal()
+            val prefs=app.getSharedPreferences("hn_native_offline_access_v1",Context.MODE_PRIVATE)
+            val saved=checkNotNull(prefs.getString("nativeGrant",null))
+            check(prefs.edit().putString("nativePending",saved).remove("nativeGrant").commit())
+            verifyLocal()
+            NativeDeviceCredential.revoke(app)
+            check(!NativeOfflineLibrary.canOffer(app)&&NativeOfflineLibrary.open(app)==null)
+            NativeOfflineAccess.revoke(app)
+            check(store.photoCatalog()==committed&&NativePhotoLabNetwork.calls.isEmpty())
+            benchOutput="SN09B2_LOCAL_AUTHORITY: native 304/200 grant, online without server, offline, journal recovery and revoke; no browser or read-side network\n"
+        }finally{
+            NativePhotoLabNetwork.forbidCookie=false
+            NativePhotoLabNetwork.enabled=false
+            NativeOfflineAccess.revoke(app)
+        }
+    }
+
     private fun reopen(app:Context) {
         val store=NativePhotoStore.get(app)
         val catalog=checkNotNull(store.photoCatalog())
@@ -1553,3 +1643,4 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(NativeOfflinePreferences.read(app)?.enabled==true)
     }
 }
+
