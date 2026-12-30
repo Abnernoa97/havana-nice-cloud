@@ -50,6 +50,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "original-reopen" -> originalReopen(app)
                 "library-seed" -> librarySeed(app)
                 "library-reopen" -> libraryReopen(app)
+                "library-ui" -> libraryUi(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -851,10 +852,81 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(third.page(0,1)==null)
         val fourth=checkNotNull(NativeOfflineLibrary.open(app))
         NativeOfflineAccess.revoke(app)
-        check(third.page(0,1)==null&&NativeOfflineLibrary.open(app)==null)
+        check(fourth.page(0,1)==null&&NativeOfflineLibrary.open(app)==null)
         val after=store.photoUsage()
         check(NativePhotoLabNetwork.calls.isEmpty()&&count(store)==24&&after.used==before.used&&after.reserved==before.reserved)
         benchOutput="SN07A_LIBRARY_REOPEN:24 exact verified JPEGs, no cookie or HTTP, conflict and revocation denied\n"
+    }
+
+    /** Real native Activity, no WebView. Page, open local image, and revoke
+     * while visible. A subsequent open remains denied until new admission. */
+    private fun libraryUi(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        val before=store.photoUsage()
+        check(NativeOfflineLibrary.open(app)==null)
+        NativePhotoLabNetwork.enabled=true
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativeOfflineAccess.authorize(app,catalog)
+        NativePhotoLabNetwork.enabled=false
+        check(NativePhotoLabNetwork.cookie()==null)
+        fun start()=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence{
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all(activity:Activity)=views(activity.window.decorView).toList()
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+20000
+            do{
+                var ready=false
+                runOnMainSync{ready=condition()}
+                if(ready)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+        fun text(activity:Activity,value:String)=all(activity).filterIsInstance<android.widget.TextView>()
+            .any{it.text.toString().contains(value)}
+        fun images(activity:Activity)=all(activity).filterIsInstance<android.widget.ImageView>()
+            .count{it.drawable!=null}
+        fun click(activity:Activity,label:String){
+            runOnMainSync {
+                val control=all(activity).filterIsInstance<android.widget.Button>().single{it.text.toString()==label}
+                check(control.isEnabled&&control.performClick())
+            }
+        }
+        fun close(activity:Activity){
+            runOnMainSync{if(!activity.isFinishing&&!activity.isDestroyed)activity.finish()}
+            waitUntil("library Activity did not close"){activity.isDestroyed}
+        }
+        val activity=start()
+        try {
+            waitUntil("first native photo page absent"){images(activity)==12&&text(activity,"1–12")}
+            runOnMainSync {
+                check(all(activity).none{it is WebView})
+                check((activity.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0)
+                check(all(activity).single{it.contentDescription=="Abrir fotografía 1"}.performClick())
+            }
+            waitUntil("native thumbnail fallback absent"){images(activity)==1&&text(activity,"Miniatura local")}
+            click(activity,"Volver")
+            waitUntil("return to same page failed"){images(activity)==12&&text(activity,"1–12")}
+            click(activity,"Siguiente")
+            waitUntil("second native photo page absent"){images(activity)==12&&text(activity,"13–24")}
+            runOnMainSync {
+                check(!all(activity).filterIsInstance<android.widget.Button>().single{it.text.toString()=="Siguiente"}.isEnabled)
+            }
+            NativeOfflineAccess.revoke(app)
+            waitUntil("revoked photos remained visible"){images(activity)==0&&text(activity,"Biblioteca no disponible")}
+        } finally {close(activity)}
+        val denied=start()
+        try {
+            waitUntil("revoked library opened"){images(denied)==0&&text(denied,"Biblioteca no disponible")}
+        }finally{close(denied)}
+        val after=store.photoUsage()
+        check(NativePhotoLabNetwork.calls.isEmpty()&&count(store)==24&&after.used==before.used&&after.reserved==before.reserved)
+        benchOutput="SN07B_NATIVE_UI:24 tiles, local preview fallback, page/return, visible revocation, no HTTP\n"
     }
 
     private fun reopen(app:Context) {

@@ -917,3 +917,18 @@ test('native standalone library is candidate-only, offline, exact proof and read
  assert.match(access,/entries\.single\(\)/);
  assert.match(lab,/SN07A_LIBRARY_REOPEN:24 exact verified JPEGs/);
 });
+
+test('standalone offline photo UI remains private, bounded, inactive in production and clears on revocation', () => {
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const manifest=readFileSync('android/app/src/main/AndroidManifest.xml','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(manifest,/android:name="\.NativeOfflineLibraryActivity"\s+android:exported="false"/);
+ assert.match(ui,/if\(!NativePhotoQueueFeature\.ENABLED\)\{finish\(\);return\}/);
+ assert.match(ui,/PAGE_SIZE=12/);
+ assert.match(ui,/FLAG_SECURE/);
+ assert.match(ui,/library\?\.close\(\);library=null/);
+ assert.match(ui,/content\.removeAllViews\(\)/);
+ assert.match(ui,/if\(!allowed\)deny\(\)/);
+ assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(|File\(/);
+ assert.match(lab,/SN07B_NATIVE_UI:24 tiles/);
+});

@@ -182,6 +182,7 @@ const expected={
   "android/app/src/test/java/com/havananice/cloud/NativePhotoSyncJournalTest.kt": "97dc3b3f0264ce5b0cecd82d64f1cbac056c4e45",
   "android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt": "8abc5b531cd654743bdff01d801a4bb4e44ab243",
   "android/app/src/test/java/com/havananice/cloud/NativeOfflineAccessTest.kt": "d0e96b6ce79574b1f8e3cba8318bccf46f72815d",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt": "cf18f8ab77fc0561a1e0b71f5a95effcfd7fa7b2",
   "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt": "6877a4d966bd337224a752da454c62432a1c454b",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt": "47aead6ecde5e0c55405599f6fc10480e462f987",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPendingPlan.kt": "56690ce17b4fd110c9c0f56a512ab430ef17e9ad",
@@ -214,7 +215,7 @@ const expected={
   // 2026-12-10: approved same-signer, non-debug candidate build only; stable version unchanged.
   "android/app/build.gradle": "6283ce5beb1ed2cc3feae00372ae40e001d2ab2d",
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
-  "android/app/src/main/AndroidManifest.xml": "59a30373bc5f75104c0c51289dfe22d82dfce336",
+  "android/app/src/main/AndroidManifest.xml": "5bc04bcc649579d0b078daa63208d2cb430bb9e9",
   "android/app/src/main/java/com/havananice/cloud/app/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
   "android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt": "e3e92a1c334fa692cd0fd5738aa6ce0ee4df81f8",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt": "35f4b523c9aa67b78cfd5febccb45598efd84a79",

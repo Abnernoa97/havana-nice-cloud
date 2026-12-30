@@ -139,7 +139,7 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen; do
+          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui; do
             timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
@@ -147,6 +147,7 @@ jobs:
             "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
           done
           grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
+          grep -F 'SN07B_NATIVE_UI:' "$RUNNER_TEMP/snlab-library-ui.log"
           grep -F 'SN07A_LIBRARY_REOPEN:' "$RUNNER_TEMP/snlab-library-reopen.log"
           grep -F 'SN06D_PRIVATE_PLAYER:' "$RUNNER_TEMP/snlab-original-player.log"
           grep -F 'SN06D_GRANT_REOPEN:' "$RUNNER_TEMP/snlab-original-reopen.log"
