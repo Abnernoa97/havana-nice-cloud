@@ -1,6 +1,6 @@
 {
-  "version": "1.1.57",
-  "versionCode": 59,
+  "version": "1.1.59",
+  "versionCode": 61,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -15,5 +15,15 @@
     "stableAndroidApkSha256": "546ff1cb486c053e58bba3d78c7bd5c1afc9ab53e0acca922b47c2467d193a3f",
     "candidateNativePreviousRun": 48680231737,
     "productionDeploymentAllowed": false
+  },
+  "nativePhotoQueueCandidate": {
+    "approvedSourceCommit": "5d9352a12a6df58d9c1a82ffd610c4130f8e7cfe",
+    "qualityRun": 52705415175,
+    "androidRun": 52705415276,
+    "emulatorRun": 52705415164,
+    "protocol": "v1",
+    "distributionAllowed": false,
+    "activation": "candidate-build-only",
+    "scope": "SN-01 through SN-06; no SN-07"
   }
 }
