@@ -1883,11 +1883,18 @@ class NativePhotoLabInstrumentation : Instrumentation() {
     }
 
     /** Real WorkManager queue/pause with actual emulator Wi-Fi/data off.
-     * The fake transport enables the native control but cannot satisfy the
-     * OS network constraint. Do not report a simulated completed download. */
+     * Simulate a validated but non-Wi-Fi route for the control, then no
+     * connection on reopen. Even if the emulator schedules a worker, the
+     * real worker's Wi-Fi gate must keep it queued/retrying, without HTTP. */
     private fun nativeVideoControlUi(app:Context){
         fun launch()=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
+        // The UI may enqueue over a validated metered route. The worker
+        // must not be allowed to authenticate or finish a synthetic transfer.
+        val wasEnabled=NativePhotoLabNetwork.enabled
+        val wasRoute=NativePhotoLabNetwork.routeOnlyOnline
+        NativePhotoLabNetwork.enabled=false
+        NativePhotoLabNetwork.routeOnlyOnline=true
         var gallery=launch()
         fun views(v:android.view.View):Sequence<android.view.View> = sequence{
             yield(v)
@@ -1902,7 +1909,10 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 if(done)return
                 Thread.sleep(100)
             }while(android.os.SystemClock.elapsedRealtime()<deadline)
-            error(message)
+            var summary=""
+            runOnMainSync{summary=all().filterIsInstance<android.widget.TextView>().joinToString(" | "){it.text.toString()}}
+            val state=NativeOriginalScheduler.deviceStatus(app,null)
+            error("$message: scheduler=$state, UI=$summary, calls=${NativePhotoLabNetwork.calls.toList()}")
         }
         fun button(label:String)=all().filterIsInstance<android.widget.Button>().firstOrNull{it.text.toString()==label}
         fun click(label:String){
@@ -1916,8 +1926,12 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             val job=NativeOriginalScheduler.deviceStatus(app,null)
             check(job.id!=null&&job.active()&&!job.planned)
             check(NativeOriginalScheduler.status(app,null).id==null)
+            NativePhotoLabNetwork.routeOnlyOnline=false
             runOnMainSync{gallery.finish()}
+            waitUntil("previous gallery not destroyed"){gallery.isDestroyed}
             waitForIdleSync()
+            val afterClose=NativeOriginalScheduler.deviceStatus(app,null)
+            check(afterClose.id==job.id&&afterClose.active()){"video ticket changed while closed: $afterClose, original=$job, calls=${NativePhotoLabNetwork.calls.toList()}"}
             gallery=launch()
             click("Videos")
             waitUntil("video ticket lost on reopen"){button("Pausar videos")?.isEnabled==true}
@@ -1931,6 +1945,8 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         }finally{
             runOnMainSync{gallery.finish()}
             waitForIdleSync()
+            NativePhotoLabNetwork.enabled=wasEnabled
+            NativePhotoLabNetwork.routeOnlyOnline=wasRoute
         }
     }
 
