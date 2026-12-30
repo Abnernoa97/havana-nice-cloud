@@ -1048,7 +1048,6 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(page.rows.map{it.storageId()}==listOf(expected.storageId())&&!page.more)
         check(local.videoPage(1,12)?.rows?.isEmpty()==true&&local.videoPage(0,0)==null)
         local.close()
-        val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
         val gallery=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
         var currentPlayer:NativeVideoActivity?=null
@@ -1070,22 +1069,32 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         fun videoButton()=all(gallery).filterIsInstance<android.widget.Button>().singleOrNull{
             it.contentDescription?.toString()=="Abrir video local: "+expected.displayName
         }
+        fun frameCount():Long=VideoDiagnostics.playbackMetrics().lineSequence()
+            .firstOrNull{it.startsWith("google / local / first-frame: ")}
+            ?.substringAfter(": ")?.substringBefore(" observaciones")?.toLongOrNull()?:0L
+
         fun openActual():NativeVideoActivity {
-            waitUntil("matching video receipt not listed"){videoButton()?.isShown==true}
-            runOnMainSync {
-                val buttons=all(gallery).filterIsInstance<android.widget.Button>()
-                    .filter{it.contentDescription?.toString()?.startsWith("Abrir video local:")==true}
-                check(buttons.size==1&&all(gallery).none{it is WebView})
-                check(checkNotNull(videoButton()).performClick())
-            }
-            val player=checkNotNull(waitForMonitorWithTimeout(monitor,20000)) as NativeVideoActivity
+            waitUntil("matching video receipt not listed"){videoButton()?.isShown==true&&gallery.hasWindowFocus()}
+            val priorFrames=frameCount()
+            // Android removes a monitor after waitForMonitorWithTimeout.
+            // Register a fresh one before EACH click, including reopening.
+            val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
+            val player=try {
+                runOnMainSync {
+                    val buttons=all(gallery).filterIsInstance<android.widget.Button>()
+                        .filter{it.contentDescription?.toString()?.startsWith("Abrir video local:")==true}
+                    check(buttons.size==1&&all(gallery).none{it is WebView})
+                    check(checkNotNull(videoButton()).performClick())
+                }
+                checkNotNull(waitForMonitorWithTimeout(monitor,20000)){"new private player Activity not observed"} as NativeVideoActivity
+            } finally {removeMonitor(monitor)}
             currentPlayer=player
             waitUntil("no local video frame rendered"){
                 val view=all(player).filterIsInstance<androidx.media3.ui.PlayerView>().singleOrNull()
                 val p=view?.player
                 check(p?.playerError==null)
                 p!=null&&p.videoSize.width==96&&p.videoSize.height==64&&
-                    VideoDiagnostics.playbackMetrics().contains("google / local / first-frame:")
+                    frameCount()>priorFrames
             }
             runOnMainSync {
                 check((player.window.attributes.flags and android.view.WindowManager.LayoutParams.FLAG_SECURE)!=0)
@@ -1118,7 +1127,6 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(inventory.reconcileRows(proof.grant.binding).toSet()==before&&NativePhotoLabNetwork.calls.isEmpty())
             benchOutput="SN07C3_NATIVE_VIDEO_UI: matching receipt only, actual private frame, return to video tab, reconnect closes, no HTTP\n"
         } finally {
-            removeMonitor(monitor)
             runOnMainSync{currentPlayer?.let{if(!it.isDestroyed)it.finish()};gallery.finish()}
             NativePhotoLabNetwork.enabled=false
         }
