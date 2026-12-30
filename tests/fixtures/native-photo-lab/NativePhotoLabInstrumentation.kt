@@ -258,7 +258,47 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             // Replan from physical receipts. Drime thumbnail must not be
             // downloaded twice; its preview can reuse the exact same digest.
             NativePhotoLabNetwork.googleLimited=false
-            val completed=run()
+            // Native device resumes partial sync, independent of the browser.
+            check(NativeOfflineAccess.promoteLegacy(app))
+            val localProof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+            NativePhotoLabNetwork.forbidCookie=true
+            NativePhotoLabNetwork.catalogStatus=304
+            NativePhotoLabNetwork.catalogTag=catalog.etag
+            NativePhotoLabNetwork.catalogExpectedTag=catalog.etag
+            val nativeTicket=UUID.randomUUID().toString()
+            check(NativePhotoQueueController.beginLegacyCatalogMutation())
+            try{check(!NativePhotoQueueController.startDevice(app,nativeTicket,false))}
+            finally{NativePhotoQueueController.endLegacyCatalogMutation()}
+            val arrived=java.util.concurrent.CountDownLatch(1)
+            val release=java.util.concurrent.CountDownLatch(1)
+            NativePhotoLabNetwork.catalogArrived=arrived
+            NativePhotoLabNetwork.catalogRelease=release
+            val completed=try{
+                check(NativePhotoQueueController.startDevice(app,nativeTicket,false))
+                check(arrived.await(15,java.util.concurrent.TimeUnit.SECONDS))
+                check(NativePhotoQueueController.deviceTicket()==nativeTicket)
+                check(NativePhotoQueueController.deviceStatus(nativeTicket)?.getString("state")=="running")
+                check(NativePhotoQueueController.status("queue-lab",nativeTicket)==null)
+                check(!NativePhotoQueueController.startDevice(app,UUID.randomUUID().toString(),false))
+                check(!NativePhotoQueueController.beginLegacyCatalogMutation())
+                check(!NativePhotoQueueController.beginRetention())
+                NativePhotoQueueController.cancelLegacy()
+                release.countDown()
+                var result=checkNotNull(NativePhotoQueueController.deviceStatus(nativeTicket))
+                repeat(600){
+                    if(result.getString("state")=="running"){
+                        Thread.sleep(50)
+                        result=checkNotNull(NativePhotoQueueController.deviceStatus(nativeTicket))
+                    }
+                }
+                result
+            }finally{
+                release.countDown()
+                NativePhotoLabNetwork.catalogArrived=null
+                NativePhotoLabNetwork.catalogRelease=null
+                NativePhotoLabNetwork.forbidCookie=false
+            }
+            check(NativeOfflineAccess.nativeReaderProof(app)==localProof)
             check(completed.getString("state")=="complete"&&completed.getInt("confirmed")==3)
             val completeOverview=completed.getJSONObject("overview")
             val physicalComplete=NativePhotoPlanner.plan(store,catalog){true}
@@ -267,10 +307,26 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 completeOverview.getInt("previewsReady")==physicalComplete.previewsReady&&
                 completeOverview.getLong("storedBytes")==physicalComplete.storedBytes)
             check(NativePhotoLabNetwork.calls.toList()==listOf("auth","auth","drime:1/thumbnail","g-lab/thumbnail",
-                "auth","g-lab/thumbnail","g-lab/preview"))
+                "auth","bootstrap","g-lab/thumbnail","g-lab/preview"))
             check(count(store)==4&&store.photoUsage().reserved==0L)
             check(NativePhotoPlanner.plan(store,catalog){true}.pending.isEmpty())
             check(NativeOfflinePreferences.read(app)?.lastSyncedAt!=null)
+
+            // No validated network: native sync pauses without touching the
+            // old proof, completed receipts, or server.
+            val beforeOffline=NativePhotoLabNetwork.calls.size
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.forbidCookie=true
+            val offlineTicket=UUID.randomUUID().toString()
+            check(NativePhotoQueueController.startDevice(app,offlineTicket,false))
+            var offlineResult=checkNotNull(NativePhotoQueueController.deviceStatus(offlineTicket))
+            repeat(600){if(offlineResult.getString("state")=="running"){
+                Thread.sleep(50);offlineResult=checkNotNull(NativePhotoQueueController.deviceStatus(offlineTicket))
+            }}
+            check(offlineResult.getString("state")=="paused"&&count(store)==4)
+            check(NativePhotoLabNetwork.calls.size==beforeOffline&&NativeOfflineAccess.nativeReaderProof(app)==localProof)
+            NativePhotoLabNetwork.forbidCookie=false
+            NativePhotoLabNetwork.enabled=true
 
             // Same photo revision later acquires an attested screen derivative.
             val display=jpeg(128,android.graphics.Color.RED)
@@ -357,9 +413,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             // Leave only a synthetic cooldown entry to verify persistence after
             // the runner's force-stop; it does not represent a saved body.
             check(NativePhotoQualityRetry.defer(app,"d".repeat(64),NativePhotoQualityRetry.MISSING_MS))
+            benchOutput="SN09B3_NATIVE_QUEUE: one auth and one conditional catalog, physical resume, competing writers denied, offline hold, same local proof\n"
         } finally {
             NativePhotoQueueController.cancelAndAwait()
             NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.forbidCookie=false
             NativeDeviceCredential.revoke(app)
         }
     }

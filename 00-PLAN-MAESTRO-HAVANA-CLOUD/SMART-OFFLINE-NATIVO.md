@@ -431,3 +431,12 @@ PWA/Worker 1616 `1ac00881-e37f-40d1-8feb-9215fcd09469`, despliegue `cbb60907-6b3
 - Migración local de prueba previamente emitida y ligada a credencial vigente y catálogo exacto; luego no depende de CookieManager. Selección nativa preferente incluso con WiFi; reanudación conserva cuadrícula; conexión no cambia pantalla; botón Nube explícito para controles aún no migrados. Sin una prueba válida sigue la inscripción previa online.
 - Diario durable de prueba y catálogo: 304 exacto o 200 validado, retención del binding de recibos solo con mismo testigo; revocación limpia ambas pruebas. No ejecuta refresh desde la UI, falta coordinador exclusivo para evitar competencia con la sincronización web.
 - Laboratorio: prueba nativa sin cookies, 304 y 200, lectura online/offline sin HTTP, recuperación de diario, revocación; transición de conexión con UI nativa. CI pendiente. No se toca motor de subida, Worker, PWA o consultas SQL. No entregar APK hasta CI y aceptación de los cambios.
+
+**SN-09B.2 CI APROBADA**: commit f46de5e340e5dc2931a25d4a4829222da2447676, Android 52842143395 y emulador 52842143399. Incluye video verificado que permanece admitido en cambios de red para prueba de dispositivo; rutas web históricas mantienen política previa. Sin APK ni publicación de esta rama.
+
+## SN-09B.3 — Coordinador de sincronización exclusivamente nativo (candidato)
+- Un dueño nativo estable de proceso, ticket independiente de WebView, consulta/pausa desde Android y recuperación física en el mismo planificador existente.
+- Una autenticación de dispositivo y un bootstrap ETag por inicio explícito; adopta esa sesión en la cola sin volver a autenticar. Grant 304 conserva emisión exacta cuando ya existe: no invalida galería local. Al cambiar catálogo, adopta únicamente prueba comprometida nueva.
+- Exclusión mutua con la escritura del catálogo/autoridad de WebView, cola anterior y retención; cancelación web antigua no cancela una cola de dispositivo. Liberar copias marca barrera antes de esperar el motor. No cambia motor de subida, SQL, Worker, PWA ni proveedores.
+- Laboratorio usa pausa por proveedor y reanudación con prueba nativa, intercepta bootstrap para verificar exclusión, no permite leer cookie WebView, exige una sola autenticación, 304, sin duplicar cuerpo confirmado, pausa sin internet.
+- Pendiente: controles nativos visibles, relectura atómica de galería cuando catálogo cambia, progreso persistente y prueba física. No activar aún ni publicar; CI exacta pendiente.

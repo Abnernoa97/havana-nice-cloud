@@ -43,6 +43,8 @@ internal object NativePhotoLabNetwork {
     @Volatile var catalogExpectedTag:String?=null
     @Volatile var catalogBody=ByteArray(0)
     @Volatile var catalogChangeConnection=false
+    @Volatile var catalogArrived:java.util.concurrent.CountDownLatch?=null
+    @Volatile var catalogRelease:java.util.concurrent.CountDownLatch?=null
     val calls=CopyOnWriteArrayList<String>()
 
     fun cookie():String? {
@@ -69,6 +71,8 @@ internal object NativePhotoLabNetwork {
                 req.header("Accept-Encoding")=="identity"&&req.header("If-None-Match")==catalogExpectedTag)
             check(req.header("x-hn-catalog-delta")==null)
             calls.add("bootstrap")
+            catalogArrived?.countDown()
+            catalogRelease?.let{check(it.await(15,java.util.concurrent.TimeUnit.SECONDS))}
             if(catalogChangeConnection)connectionTag="snlab-replaced-connection"
             return response.code(catalogStatus).header("ETag",catalogTag)
                 .body((if(catalogStatus==304)ByteArray(0) else catalogBody).toResponseBody("application/json".toMediaType())).build()
@@ -138,3 +142,4 @@ internal class NativeOfflineNetwork(context:Context) {
             .header("Cache-Control","no-cache").header("Accept-Encoding","identity")
     }
 }
+
