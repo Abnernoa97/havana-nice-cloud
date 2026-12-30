@@ -40,6 +40,11 @@ internal object NativeDeviceCredential {
         check(valid(token))
         return State(true, token)
     }
+    /** Opaque revision of the encrypted credential record. No token is
+     * returned, decrypted or persisted by this comparison. */
+    fun recordWitness(context: Context): String? =
+        prefs(context).getString("credential",null)?.takeIf{it.isNotEmpty()}
+            ?.let{NativeOfflineFiles.sha256(it.toByteArray(Charsets.UTF_8))}
     fun valid(token: String): Boolean = token.length in 1..1024 &&
         token.matches(Regex("d1\\.[0-9]+\\.[a-fA-F0-9-]{36}\\.[A-Za-z0-9_-]+"))
     fun save(context: Context, token: String) {

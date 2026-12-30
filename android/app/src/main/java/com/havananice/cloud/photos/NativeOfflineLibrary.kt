@@ -1,0 +1,91 @@
+package com.havananice.cloud
+
+import android.content.Context
+
+/** Candidate native read-only photo library; no WebView renderer, bridge,
+ * remote request, arbitrary filesystem path or photo mutation. A future
+ * native UI must discard displayed data when this session becomes invalid. */
+internal class NativeOfflineLibrary private constructor(
+    private val app:Context,
+    private val store:NativePhotoStore,
+    private val catalog:NativePhotoStore.PhotoCatalog,
+    private val proof:NativeOfflineAccess.ReaderProof,
+    private val rows:List<NativePhotoIdentity>
+) {
+    private val allowedIdentities=rows.toHashSet()
+    @Volatile private var ended=false
+    fun close(){ended=true}
+    fun current():Boolean {
+        if(ended)return false
+        val valid=runCatching {
+            proof==NativeOfflineAccess.readerProof(app)&&store.photoCatalog()==catalog&&
+                proof.allows(catalog,NativeOfflineAccess.readerBinding(app),
+                    NativeDeviceCredential.recordWitness(app),
+                    NativeOfflineNetwork(app).connectionIdentity()==null,
+                    NativeOfflinePreferences.read(app)?.enabled==true)
+        }.getOrDefault(false)
+        if(!valid)ended=true
+        return valid&&!ended
+    }
+    /** Catalog identities, not an assertion that their bodies are saved. */
+    fun page(offset:Int,limit:Int):List<NativePhotoIdentity>? {
+        if(offset<0||limit !in 1..64||offset>rows.size||!current())return null
+        val result=rows.subList(offset,minOf(rows.size,offset+limit)).toList()
+        return result.takeIf{current()}
+    }
+    /** Return only exact, physically verified, catalog-matched photo bytes.
+     * Bounded by the existing image admission ceiling; no raw file escapes. */
+    fun read(identity:NativePhotoIdentity):Pair<String,ByteArray>? {
+        if(!current()||identity.kind !in setOf("thumbnail","preview")||
+            identity.copy(kind="thumbnail") !in allowedIdentities)return null
+        return runCatching {
+            val opened=store.openChunkRead(identity)?:return null
+            opened.third.use { input ->
+                if(!current()||opened.second !in 1..NativePhotoFiles.MAX_IMAGE_BYTES)return null
+                val bytes=ByteArray(opened.second.toInt())
+                var offset=0
+                while(offset<bytes.size){
+                    val count=input.read(bytes,offset,minOf(65536,bytes.size-offset))
+                    if(count<=0)return null
+                    offset+=count
+                }
+                if(input.read()!=-1||!current())null else opened.first to bytes
+            }
+        }.getOrNull()
+    }
+    companion object {
+        /** Open only when no validated network exists. A matching/absent cookie
+         * is not itself a grant; an opaque current credential record and exact
+         * opt-in catalog proof must already have been admitted online. */
+        fun open(context:Context):NativeOfflineLibrary?=runCatching {
+            if(!NativePhotoQueueFeature.ENABLED)return null
+            val app=context.applicationContext
+            val store=NativePhotoStore.get(app)
+            val catalog=store.photoCatalog()?:return null
+            val proof=NativeOfflineAccess.readerProof(app)?:return null
+            fun current()=proof==NativeOfflineAccess.readerProof(app)&&store.photoCatalog()==catalog&&
+                proof.allows(catalog,NativeOfflineAccess.readerBinding(app),
+                    NativeDeviceCredential.recordWitness(app),
+                    NativeOfflineNetwork(app).connectionIdentity()==null,
+                    NativeOfflinePreferences.read(app)?.enabled==true)
+            if(!current()||NativeDeviceCredential.read(app).token==null||!current())return null
+            // The planner calls its guard for every row. Batch the local
+            // proof checks, then recheck before publishing ANY catalog data.
+            var lastCheck=android.os.SystemClock.elapsedRealtime()
+            var admitted=true
+            fun parseCurrent():Boolean {
+                val now=android.os.SystemClock.elapsedRealtime()
+                if(admitted&&now-lastCheck>=100L){admitted=current();lastCheck=now}
+                return admitted
+            }
+            val keys=HashSet<String>()
+            val rows=NativePhotoPlanner.catalogRows(store,catalog,::parseCurrent).mapNotNull{row->
+                check(row.key.isNotBlank()&&keys.add(row.key))
+                if(row.trashed||!row.mime.startsWith("image/"))null else
+                    NativePhotoIdentity(row.accountId.orEmpty(),row.key,row.revision,"thumbnail")
+                        .also{check(it.valid())}
+            }
+            NativeOfflineLibrary(app,store,catalog,proof,rows).takeIf{admitted&&current()}
+        }.getOrNull()
+    }
+}

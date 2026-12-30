@@ -48,6 +48,8 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "original-grant" -> originalGrant(app)
                 "original-player" -> originalPlayer(app)
                 "original-reopen" -> originalReopen(app)
+                "library-seed" -> librarySeed(app)
+                "library-reopen" -> libraryReopen(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -788,6 +790,71 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(rows.all{NativeOriginalPlayback.authorize(app,it.first.storageId())==null})
             benchOutput="SN06D_GRANT_REOPEN:3 verified after force-stop, revoked after explicit lab clear\n"
         } finally { NativePhotoLabNetwork.offlineSession=false }
+    }
+
+    private fun librarySeed(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        check(count(store)==24&&NativeOfflinePreferences.read(app)?.enabled==true)
+        check(NativeOfflineLibrary.open(app)==null)
+        NativePhotoLabNetwork.enabled=true
+        try {
+            NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+            NativeOfflineAccess.authorize(app,catalog)
+            check(NativeOfflineAccess.readerProof(app)!=null)
+            check(NativeOfflineLibrary.open(app)==null) // not a fallback while online
+        } finally { NativePhotoLabNetwork.enabled=false }
+        check(NativePhotoLabNetwork.calls.isEmpty())
+        benchOutput="SN07A_LIBRARY_SEED: exact local proof, no HTTP\n"
+    }
+
+    private fun libraryReopen(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val catalog=checkNotNull(store.photoCatalog())
+        val before=store.photoUsage()
+        check(NativePhotoLabNetwork.cookie()==null&&NativePhotoLabNetwork.calls.isEmpty())
+        val library=checkNotNull(NativeOfflineLibrary.open(app))
+        val rows=checkNotNull(library.page(0,64))
+        check(rows.size==24&&library.page(24,64)?.isEmpty()==true&&library.page(0,65)==null)
+        // No Activity/WebView created in this process: exact native receipt
+        // and physical digest, with no cookie and no synthetic requests.
+        val data=JSONObject(String(checkNotNull(store.photoCatalogPart(0)),Charsets.UTF_8)).getJSONArray("items")
+        val hashes=(0 until data.length()).associate{
+            val row=data.getJSONObject(it);row.getString("key") to row.getString("labSha")
+        }
+        for(id in rows){
+            val image=checkNotNull(library.read(id))
+            check(image.first=="image/jpeg"&&NativePhotoFiles.sha256(image.second)==hashes[id.mediaKey])
+        }
+        val first=rows.first()
+        check(library.read(first.copy(revision="old"))==null)
+        check(library.read(first.copy(accountId="other"))==null)
+        check(library.read(first.copy(kind="preview"))==null)
+        NativePhotoLabNetwork.offlineSession=true
+        NativePhotoLabNetwork.changedSession=true
+        check(library.page(0,1)==null&&NativeOfflineLibrary.open(app)==null)
+        NativePhotoLabNetwork.changedSession=false
+        NativePhotoLabNetwork.offlineSession=false
+        check(library.page(0,1)==null)
+        val second=checkNotNull(NativeOfflineLibrary.open(app))
+        NativeDeviceCredential.revoke(app)
+        check(second.page(0,1)==null&&NativeOfflineLibrary.open(app)==null)
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        check(NativeOfflineLibrary.open(app)==null) // credential reissue alone cannot revive grant
+        NativePhotoLabNetwork.enabled=true
+        NativeOfflineAccess.authorize(app,catalog)
+        NativePhotoLabNetwork.enabled=false
+        val third=checkNotNull(NativeOfflineLibrary.open(app))
+        NativePhotoLabNetwork.enabled=true
+        check(third.page(0,1)==null&&NativeOfflineLibrary.open(app)==null)
+        NativePhotoLabNetwork.enabled=false
+        check(third.page(0,1)==null)
+        val fourth=checkNotNull(NativeOfflineLibrary.open(app))
+        NativeOfflineAccess.revoke(app)
+        check(third.page(0,1)==null&&NativeOfflineLibrary.open(app)==null)
+        val after=store.photoUsage()
+        check(NativePhotoLabNetwork.calls.isEmpty()&&count(store)==24&&after.used==before.used&&after.reserved==before.reserved)
+        benchOutput="SN07A_LIBRARY_REOPEN:24 exact verified JPEGs, no cookie or HTTP, conflict and revocation denied\n"
     }
 
     private fun reopen(app:Context) {

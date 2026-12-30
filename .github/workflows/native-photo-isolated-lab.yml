@@ -60,6 +60,9 @@ jobs:
           original = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOriginalPolicyTest.xml").getroot()
           assert original.attrib["tests"] == "8" and original.attrib["failures"] == "0" and original.attrib["errors"] == "0" and original.attrib["skipped"] == "0", original.attrib
           print("SN06D2_ORIGINAL_POLICY_OK: 8 authorization/policy tests, no skipped tests")
+          access = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOfflineAccessTest.xml").getroot()
+          assert access.attrib["tests"] == "2" and access.attrib["failures"] == "0" and access.attrib["errors"] == "0" and access.attrib["skipped"] == "0", access.attrib
+          print("SN07A_ACCESS_POLICY_OK: 2 local access tests, no skipped tests")
           PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
@@ -136,7 +139,7 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen; do
+          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen; do
             timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
@@ -144,6 +147,7 @@ jobs:
             "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
           done
           grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
+          grep -F 'SN07A_LIBRARY_REOPEN:' "$RUNNER_TEMP/snlab-library-reopen.log"
           grep -F 'SN06D_PRIVATE_PLAYER:' "$RUNNER_TEMP/snlab-original-player.log"
           grep -F 'SN06D_GRANT_REOPEN:' "$RUNNER_TEMP/snlab-original-reopen.log"
           grep -F 'SN06D_LOCAL_MEDIA:' "$RUNNER_TEMP/snlab-media-read.log"

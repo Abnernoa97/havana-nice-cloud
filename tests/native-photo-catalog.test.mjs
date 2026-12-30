@@ -902,3 +902,18 @@ test('activated gallery tracks exact viewport priority, measures Google local wa
  assert.equal(observers[1].disconnected,true);
  cleanup();assert.equal(opts.signal.aborted,true);assert.deepEqual(urls,['blob:verified']);
 });
+
+test('native standalone library is candidate-only, offline, exact proof and read-only physical receipt', () => {
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const access=readFileSync('android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ assert.match(library,/if\(!NativePhotoQueueFeature\.ENABLED\)return null/);
+ assert.match(library,/NativeOfflineNetwork\(app\)\.connectionIdentity\(\)==null/);
+ assert.match(library,/NativePhotoPlanner\.catalogRows/);
+ assert.match(library,/store\.openChunkRead\(identity\)/);
+ assert.match(library,/identity\.copy\(kind="thumbnail"\) !in allowedIdentities/);
+ assert.doesNotMatch(library,/CookieManager|WebView\(|\.request\(|\.client\(|\.delete\(|importVerified\(/);
+ assert.match(access,/credentialWitness/);
+ assert.match(access,/entries\.single\(\)/);
+ assert.match(lab,/SN07A_LIBRARY_REOPEN:24 exact verified JPEGs/);
+});
