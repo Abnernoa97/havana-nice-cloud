@@ -440,3 +440,11 @@ PWA/Worker 1616 `1ac00881-e37f-40d1-8feb-9215fcd09469`, despliegue `cbb60907-6b3
 - Exclusión mutua con la escritura del catálogo/autoridad de WebView, cola anterior y retención; cancelación web antigua no cancela una cola de dispositivo. Liberar copias marca barrera antes de esperar el motor. No cambia motor de subida, SQL, Worker, PWA ni proveedores.
 - Laboratorio usa pausa por proveedor y reanudación con prueba nativa, intercepta bootstrap para verificar exclusión, no permite leer cookie WebView, exige una sola autenticación, 304, sin duplicar cuerpo confirmado, pausa sin internet.
 - Pendiente: controles nativos visibles, relectura atómica de galería cuando catálogo cambia, progreso persistente y prueba física. No activar aún ni publicar; CI exacta pendiente.
+
+**SN-09B.3 CI APROBADA**: d78604d80de81e352b5f11b8ee47147829def0cb, Android 52844338304 y emulador 52844338343. La cola de fotos arranca con token de dispositivo, una autenticación y ETag, conserva recibos y bloquea escritores competidores.
+
+## SN-09B.4 — Controles de sincronización en galería nativa (candidato)
+- Botón Sincronizar fotos/Pausar en la misma galería. Ticket independiente de Activity, restringido al testigo de credencial; consulta local del mismo proceso. Mostrar conteos físicos de miniaturas y vistas únicamente cuando hay overview; preparación sin contador falso de cero.
+- 304 conserva prueba y cuadrícula. 200 cambia catálogo y obliga a ocultar píxeles, invalidar callbacks y reabrir exclusivamente con el mismo testigo; conserva pestaña/carpeta cuando exista. Revocación o cambio de credencial falla cerrado. Archivos nuevos de catálogo no se consideran copias confirmadas.
+- Laboratorio UI real: pausa solicitada mientras bootstrap está interceptado, reintento 200, dos fotos verificadas conservadas en misma pestaña, cierre del tráfico, no WebView y no duplicación de cuerpos. CI pendiente. No cambia Worker, PWA, SQL ni motor de subida.
+- Video: reproducción local aprobada en B.2, pero la adquisición y mantenimiento de originales aún leen cookie WebView (NativeOriginalAuthorization, NativeOriginalDownloadWorker y NativeOriginalMaintenanceWorker). Migrar esos componentes en paquete separado antes de declarar independencia total. Primera inscripción de dispositivo y las otras operaciones cloud todavía usan la ruta anterior; no confundir con lectura local.
