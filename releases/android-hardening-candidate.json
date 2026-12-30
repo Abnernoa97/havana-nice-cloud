@@ -1,6 +1,6 @@
 {
-  "version": "1.1.60",
-  "versionCode": 62,
+  "version": "1.1.61",
+  "versionCode": 63,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,13 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b620e264ae1dac8d971bace4d8db72b6f4e1b105",
-    "qualityRun": 52719654905,
-    "androidRun": 52719655051,
-    "emulatorRun": 52719654876,
+    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
+    "qualityRun": 52812180528,
+    "androidRun": 52812180519,
+    "emulatorRun": 52812180658,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07D.3; physical acceptance pending"
+    "scope": "SN-01 through SN-07E; physical acceptance pending"
   }
 }
