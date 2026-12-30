@@ -19,11 +19,12 @@ internal class NativeOfflineLibrary private constructor(
     private val allowedIdentities=rows.toHashSet()
     @Volatile private var ended=false
     fun close(){ended=true}
+    fun deviceOwned():Boolean=proof.deviceOwned
     fun current():Boolean {
         if(ended)return false
         val valid=runCatching {
             proof==NativeOfflineAccess.readerProof(app)&&store.photoCatalog()==catalog&&
-                proof.allows(catalog,NativeOfflineAccess.readerBinding(app),
+                proof.allows(catalog,NativeOfflineAccess.bindingForReader(app,proof),
                     NativeDeviceCredential.recordWitness(app),
                     NativeOfflineNetwork(app).connectionIdentity()==null,
                     NativeOfflinePreferences.read(app)?.enabled==true)
@@ -123,7 +124,7 @@ internal class NativeOfflineLibrary private constructor(
             val valid=runCatching {
                 NativePhotoQueueFeature.ENABLED&&media.kind==NativeOfflineFiles.Kind.VIDEO&&
                     proof==NativeOfflineAccess.readerProof(app)&&NativePhotoStore.get(app).photoCatalog()==catalog&&
-                    proof.allows(catalog,NativeOfflineAccess.readerBinding(app),
+                    proof.allows(catalog,NativeOfflineAccess.bindingForReader(app,proof),
                         NativeDeviceCredential.recordWitness(app),
                         NativeOfflineNetwork(app).connectionIdentity()==null,
                         NativeOfflinePreferences.read(app)?.enabled==true)
@@ -165,7 +166,7 @@ internal class NativeOfflineLibrary private constructor(
             val app=context.applicationContext
             val proof=NativeOfflineAccess.readerProof(app)?:return false
             proof.allows(NativePhotoStore.get(app).photoCatalog(),
-                NativeOfflineAccess.readerBinding(app),NativeDeviceCredential.recordWitness(app),
+                NativeOfflineAccess.bindingForReader(app,proof),NativeDeviceCredential.recordWitness(app),
                 NativeOfflineNetwork(app).connectionIdentity()==null,
                 NativeOfflinePreferences.read(app)?.enabled==true)
         }.getOrDefault(false)
@@ -180,7 +181,7 @@ internal class NativeOfflineLibrary private constructor(
             val catalog=store.photoCatalog()?:return null
             val proof=NativeOfflineAccess.readerProof(app)?:return null
             fun current()=proof==NativeOfflineAccess.readerProof(app)&&store.photoCatalog()==catalog&&
-                proof.allows(catalog,NativeOfflineAccess.readerBinding(app),
+                proof.allows(catalog,NativeOfflineAccess.bindingForReader(app,proof),
                     NativeDeviceCredential.recordWitness(app),
                     NativeOfflineNetwork(app).connectionIdentity()==null,
                     NativeOfflinePreferences.read(app)?.enabled==true)
@@ -212,3 +213,4 @@ internal class NativeOfflineLibrary private constructor(
         }.getOrNull()
     }
 }
+

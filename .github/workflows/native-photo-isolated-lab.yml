@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-lab:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09b-native-bootstrap')
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09b-native-bootstrap' || github.head_ref == 'candidate/sn09b2-local-authority')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -145,7 +145,7 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders library-web-loss-seed library-web-loss-reopen native-catalog-bootstrap; do
+          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-player original-reopen library-seed library-reopen library-ui library-startup library-video-seed library-video-ui library-video-reopen library-folders library-web-loss-seed library-web-loss-reopen native-catalog-bootstrap native-device-authority; do
             timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
@@ -158,6 +158,7 @@ jobs:
             fi
           done
           grep -F 'SN07D3_WEB_LOSS_SEED:' "$RUNNER_TEMP/snlab-library-web-loss-seed.log"
+          grep -F 'SN09B2_LOCAL_AUTHORITY:' "$RUNNER_TEMP/snlab-native-device-authority.log"
           grep -F 'SN09B_NATIVE_BOOTSTRAP:' "$RUNNER_TEMP/snlab-native-catalog-bootstrap.log"
           grep -F 'SN07D3_WEB_LOSS_REOPEN:' "$RUNNER_TEMP/snlab-library-web-loss-reopen.log"
           grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
@@ -174,4 +175,5 @@ jobs:
           grep -F 'SN05_READ_BENCH:' "$RUNNER_TEMP/snlab-bench-read.log"
           "$ADB" -s "$SERIAL" uninstall "$PKG"
           echo "SN04E4B: native lab, synthetic storage only, no production credentials, no data from cloud"
+
 

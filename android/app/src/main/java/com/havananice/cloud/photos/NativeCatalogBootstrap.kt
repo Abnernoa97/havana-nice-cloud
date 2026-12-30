@@ -5,7 +5,7 @@ import java.security.MessageDigest
 
 /** Candidate Android catalog acquisition. No WebView, JS bridge, browser
  * cache or provider access. The current catalog is immutable here: a later
- * exclusive admission coordinator must commit staged bytes + access grant.
+ * exclusive native refresh commits staged bytes + access grant.
  * Never call in parallel with the existing WebView catalog synchronizer. */
 internal object NativeCatalogBootstrap {
     private const val PART_BYTES=65536
@@ -18,17 +18,27 @@ internal object NativeCatalogBootstrap {
     }
 
     fun fetch(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
-              current:()->Boolean):Result?=runCatching {
+              current:()->Boolean):Result?=acquire(context,wifiOnly,cancellation,current,false)
+
+    /** Explicit native sync entry only. Do not invoke alongside the web
+     * bootstrap. No network is used later when reading this admitted grant. */
+    fun refresh(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+                current:()->Boolean):Result?=acquire(context,wifiOnly,cancellation,current,true)
+
+    private fun acquire(context:Context,wifiOnly:Boolean,cancellation:NativePhotoCancellation,
+              current:()->Boolean,commit:Boolean):Result?=runCatching {
         if(!NativePhotoQueueFeature.ENABLED||!current()||!cancellation.running())return null
         val app=context.applicationContext
         val store=NativePhotoStore.get(app)
         val previous=store.photoCatalog()
+        val epoch=NativeOfflineAccess.admissionEpoch(app)
         val network=NativeOfflineNetwork(app)
         val connection=network.connectionIdentity()?:return null
         val witness=NativeDeviceCredential.recordWitness(app)?:return null
         fun admitted()=current()&&cancellation.running()&&
             network.connectionIdentity()==connection&&(!wifiOnly||network.onWifi())&&
-            NativeDeviceCredential.recordWitness(app)==witness&&store.photoCatalog()==previous
+            NativeDeviceCredential.recordWitness(app)==witness&&store.photoCatalog()==previous&&
+            NativeOfflineAccess.admissionEpoch(app)==epoch
         if(!admitted())return null
         val session=NativePhotoRunSession.authenticateDevice(app,network,wifiOnly,cancellation,::admitted)?:return null
         fun valid()=admitted()&&session.current(app,network)
@@ -61,6 +71,7 @@ internal object NativeCatalogBootstrap {
                 val tag=response.headers("ETag").singleOrNull()?.takeIf{ETAG.matches(it)}?:return null
                 if(response.code==304){
                     if(base==null||tag!=base.etag||!valid())return null
+                    if(commit&&!NativeOfflineAccess.commitNative(app,epoch,previous,base,null,session,network,::valid))return null
                     return Result.Unchanged(base)
                 }
                 if(response.code!=200)return null
@@ -97,8 +108,10 @@ internal object NativeCatalogBootstrap {
                 val sha=digest.digest().joinToString(""){"%02x".format(it)}
                 val candidate=NativePhotoStore.PhotoCatalog(tag,sha,parts.size)
                 if(!NativePhotoPlanner.validateIncoming(candidate,parts,::batchedValid)||!valid())return null
+                if(commit&&!NativeOfflineAccess.commitNative(app,epoch,previous,candidate,parts,session,network,::valid))return null
                 Result.Staged(candidate,parts.toList())
             }
         } finally { cancellation.detach(call) }
     }.getOrNull()
 }
+

@@ -182,10 +182,10 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/security/NativeDeviceCredential.kt": "96868917141d8d63da7348c39764ee671088286a",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSyncJournal.kt": "32cd7cbe47e1fc8cab6d95e28dddf80873f7c2a1",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoSyncJournalTest.kt": "97dc3b3f0264ce5b0cecd82d64f1cbac056c4e45",
-  "android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt": "8abc5b531cd654743bdff01d801a4bb4e44ab243",
+  "android/app/src/main/java/com/havananice/cloud/security/NativeOfflineAccess.kt": "20c4336f03fdbc2e995a2ccd72d5e0e436af5e4a",
   "android/app/src/test/java/com/havananice/cloud/NativeOfflineAccessTest.kt": "d0e96b6ce79574b1f8e3cba8318bccf46f72815d",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt": "726c3b46ee983177619c1121fac2fc5ec5113c47",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt": "cf47afa884cf8769e013bedc440bfce80f321cc2",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt": "92b229a8a77a39bb29c9164114929c945e2b2539",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt": "68af3ca1d6aa481635e1e83e3b04a268287ed426",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt": "72824651513fce78018a68ded31efb1807ff64b3",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPendingPlan.kt": "f7a9b08030192429f746b38aac3567451c2680e8",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPendingPlanTest.kt": "066b96ab35e99fbc371801d8cb31e8d755e89e33",
@@ -198,7 +198,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQualityRetry.kt": "4b32ac045506b5ec953f3f99759f1a0b142d972e",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueue.kt": "a61c4a0754ea7c4bf8d93d4a1142c2256062b74b",
   // SN-04E2: run-scoped native credential exchange; no production activation.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativeCatalogBootstrap.kt": "e61e0abb2dc19b5929b7688794a1a64fd3a15e8c",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativeCatalogBootstrap.kt": "cfd8ade093f8a7e5a8c65d13faa8baa4ab082c27",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRunSession.kt": "2e1ce4fafb36bfcebdec0fdab609e1dc9c17dd62",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoRunSessionTest.kt": "fb62d7a8caa239c89375f44ab9b25b113471ea21",
   // SN-04E3: bounded native thumbnail intake; queue still disabled.
@@ -220,7 +220,7 @@ const expected={
   "android/app/proguard-rules.pro": "b005845ea332ca7a30ac7beac3db4f280abefbe0",
   "android/app/src/main/AndroidManifest.xml": "5bc04bcc649579d0b078daa63208d2cb430bb9e9",
   "android/app/src/main/java/com/havananice/cloud/app/AppConfig.kt": "7628f18b37986943aa475227ce78b231f5885319",
-  "android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt": "4f02085bcd3f10953f87617931841b63236cbd11",
+  "android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt": "d1f545c1ec1e3a8259caf0c3129f25448e0ab756",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDiagnosticsBridge.kt": "35f4b523c9aa67b78cfd5febccb45598efd84a79",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeDownloadBridge.kt": "bd531fd8aaf559b441c16ad48f16ca26b6559853",
   "android/app/src/main/java/com/havananice/cloud/bridges/NativeMediaBridge.kt": "2e91bedfddad8bf5d669560c9be85644a5898643",
@@ -654,3 +654,4 @@ console.log('PRODUCTION SEPARATION AUDIT: ' + JSON.stringify({
   workerIndexApprovedRemoval:true,
   productionDeploymentNotVerifiedBySourceCheck:true,
 }));
+

@@ -36,6 +36,7 @@ class MainActivity : ComponentActivity() {
     private var nativeEntryAutoOpen=false
     private var nativeEntryLaunchPending=false
     private var nativeEntryDenied=false
+    private var nativeEntryDeviceOwned=false
 
 
 
@@ -66,13 +67,14 @@ class MainActivity : ComponentActivity() {
     private val documentPickers = NativeDocumentPickers(this, ::notifyWebStatus)
 
     // Stable explicit key, independent of the document pickers' registration order.
-    private val nativeLibraryLauncher=activityResultRegistry.register("hn.offline.library",this,ActivityResultContracts.StartActivityForResult()) {
+    private val nativeLibraryLauncher=activityResultRegistry.register("hn.offline.library",this,ActivityResultContracts.StartActivityForResult()) { result ->
         nativeEntryLaunchPending=false
         nativeEntryAutoOpen=false
         // Cerrar or system Back in the offline library closes this task,
         // rather than exposing a second home screen or an old web page.
         if(NativePhotoQueueFeature.ENABLED&&nativeEntryLanding&&!isFinishing){
-            if(isOfflineNow())finish()
+            if(!isOfflineNow()&&result.resultCode==RESULT_OK)restoreCloudSurface()
+            else if(nativeEntryDeviceOwned||isOfflineNow())finish()
             else restoreCloudSurface()
         }
     }
@@ -85,14 +87,9 @@ class MainActivity : ComponentActivity() {
         VideoDiagnostics.capturePreviousProcessExit(this)
         VideoDiagnostics.mark(this, "app:main_onCreate")
 
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            flush()
-        }
-
         nativeEntryLaunchPending=savedInstanceState?.getBoolean("nativeLibraryLaunchPending") == true
         if(NativePhotoQueueFeature.ENABLED&&nativeEntryLaunchPending)showNativeChecking()
-        else if(NativePhotoQueueFeature.ENABLED&&isOfflineNow())chooseStartupSurface()
+        else if(NativePhotoQueueFeature.ENABLED)chooseStartupSurface()
         else createCloudWebView()
         UploadScheduler.ensureRunning(this)
 
@@ -105,7 +102,8 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!nativeEntryLanding && rendererAvailable && webView.canGoBack()) webView.goBack() else finish()
+                if (!nativeEntryLanding && rendererAvailable && webView.canGoBack()) webView.goBack()
+                else if (!moveTaskToBack(true)) finish()
             }
         })
     }
@@ -126,11 +124,15 @@ class MainActivity : ComponentActivity() {
         nativeEntryAutoOpen=false
         showNativeChecking()
         entryExecutor.execute {
-            val offer=NativeOfflineLibrary.canOffer(applicationContext)
+            val app=applicationContext
+            NativeOfflineAccess.promoteLegacy(app)
+            val offer=NativeOfflineLibrary.canOffer(app)
+            val deviceOwned=offer&&NativeOfflineAccess.nativeReaderProof(app)!=null
             runOnUiThread {
                 if(ticket!=nativeEntryGeneration||isFinishing||isDestroyed)return@runOnUiThread
                 nativeEntryChecking=false
-                if(!isOfflineNow()){
+                nativeEntryDeviceOwned=deviceOwned
+                if(!isOfflineNow()&&!deviceOwned){
                     restoreCloudSurface()
                 } else {
                     if(offer){
@@ -176,7 +178,7 @@ class MainActivity : ComponentActivity() {
     private fun openNativeLibrary(){
         if(!NativePhotoQueueFeature.ENABLED||!nativeEntryLanding||nativeEntryChecking||
             !nativeEntryResumed||nativeEntryLaunchPending||isFinishing)return
-        if(!isOfflineNow()){restoreCloudSurface();return}
+        if(!isOfflineNow()&&!nativeEntryDeviceOwned){restoreCloudSurface();return}
         nativeEntryLaunchPending=true
         runCatching{nativeLibraryLauncher.launch(Intent(this,NativeOfflineLibraryActivity::class.java))}
             .onFailure{nativeEntryLaunchPending=false;showNativeLanding(true);VideoDiagnostics.recordThrowable(this,"native_library_launch_failure",it)}
@@ -192,6 +194,7 @@ class MainActivity : ComponentActivity() {
      * launch. Do not reload it, clear cookies/storage or interrupt uploads. */
     private fun restoreCloudSurface(){
         nativeEntryLanding=false
+        nativeEntryDeviceOwned=false
         nativeEntryDenied=false
         nativeEntryAutoOpen=false
         if(rendererAvailable){
@@ -216,6 +219,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun createCloudWebView() {
+        // Cookie persistence is handled on pause/close, never on the cold
+        // launch critical path. Offline entry does not initialize a renderer.
+        CookieManager.getInstance().setAcceptCookie(true)
         invalidateNativePage()
         rendererAvailable = false
         photoMessages = NativePhotoMessages(this)
@@ -370,20 +376,18 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         nativeEntryGeneration++
         entryExecutor.shutdownNow()
-        if (rendererAvailable) disposeWebView(webView)
-        CookieManager.getInstance().flush()
+        if (rendererAvailable) {CookieManager.getInstance().flush();disposeWebView(webView)}
         super.onDestroy()
     }
 
     override fun onPause() {
         nativeEntryResumed=false
-        CookieManager.getInstance().flush()
+        if(rendererAvailable)CookieManager.getInstance().flush()
         super.onPause()
     }
 
     override fun onStop() {
         originalReconnect?.stop()
-        CookieManager.getInstance().flush()
         super.onStop()
     }
 
@@ -447,4 +451,5 @@ class MainActivity : ComponentActivity() {
         )
     }
 }
+
 
