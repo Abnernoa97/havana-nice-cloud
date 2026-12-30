@@ -184,3 +184,17 @@ test('private multimedia uses local wake mode and requested playback intent, wit
 ]*\{\s*if \(!currentOwner\(\)\) return`));
  }
 });
+
+test('local grant tolerates only loss of connectivity, not a new unvalidated connection or revoked session',()=>{
+ const playback=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt','utf8');
+ assert.match(playback,/if\(offlineSeen\|\|current!=initial\)/);
+ assert.match(playback,/if\(ended\)return false/);
+ assert.match(playback,/if\(current==null\)\{\s*offlineSeen=true\s*return true/);
+ assert.match(playback,/grant.connectionWindow.allows\(network.connectionIdentity\(\)\)/);
+ assert.match(playback,/val cookie = network.sessionCookie\(\) \?: return false/);
+ assert.match(playback,/copy.expires > System.currentTimeMillis\(\)/);
+ assert.match(playback,/NativeOriginalSelection.fingerprint\(cookie\) == copy.binding/);
+ assert.match(playback,/originals.playbackEpoch == copy.epoch/);
+ assert.match(playback,/copy.file.isFile && copy.file.length\(\) == copy.bodyBytes/);
+ assert.match(playback,/auth.matchesCatalog\(copy.media,binding\)/);
+});

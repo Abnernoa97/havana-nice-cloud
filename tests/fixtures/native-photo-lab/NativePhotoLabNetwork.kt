@@ -24,6 +24,11 @@ internal object NativePhotoLabNetwork {
     private val nativeSession="hn_cloud_session=v1.4102444800."+"b".repeat(43)
     private const val googleProof="%5B%22g-lab%22%2C%22google%3Alab%22%2C%22gremote%22%2C%22r2%22%5D"
     @Volatile var enabled=false
+    @Volatile var offlineSession=false
+    @Volatile var changedSession=false
+    @Volatile var connectionTag="snlab-connection"
+    @Volatile var originalRows:Map<String,JSONObject> = emptyMap()
+    @Volatile var originalStatus=200
     @Volatile var protocol=false
     @Volatile var googleLimited=false
     @Volatile var jpeg=ByteArray(0)
@@ -31,7 +36,8 @@ internal object NativePhotoLabNetwork {
     @Volatile var displayStatus=200
     val calls=CopyOnWriteArrayList<String>()
 
-    fun cookie()=session.takeIf{enabled}
+    fun cookie()=(if(changedSession)session.replace("a".repeat(43),"c".repeat(43)) else session)
+        .takeIf{enabled||offlineSession}
     fun respond(req:Request):Response {
         check(enabled && req.url.host=="native-photo-lab.invalid" && req.url.isHttps)
         val path=req.url.encodedPath
@@ -45,6 +51,17 @@ internal object NativePhotoLabNetwork {
             response.code(200).header("Set-Cookie",nativeSession+"; Secure; HttpOnly")
             if(protocol)response.header("x-hn-native-photo-queue","v1")
             return response.body("{}".toResponseBody("application/json".toMediaType())).build()
+        }
+        if(path=="/api/catalog/item"){
+            check(req.method=="GET"&&req.header("Cookie")==cookie()&&req.header("Accept-Encoding")=="identity")
+            val key=checkNotNull(req.url.queryParameter("key"))
+            val kind=req.url.queryParameter("kind")
+            check(kind=="video"||kind=="audio")
+            calls.add("original/$kind/$key")
+            if(originalStatus!=200)return response.code(originalStatus).body(ByteArray(0).toResponseBody()).build()
+            val item=originalRows[key]
+            return response.code(200).body(JSONObject().put("item",item?:JSONObject.NULL).toString()
+                .toResponseBody("application/json".toMediaType())).build()
         }
         check(protocol && req.method=="GET" && req.header("Cookie")==nativeSession &&
             req.header("x-hn-offline-sync")=="1" && req.header("Accept-Encoding")=="identity")
@@ -84,7 +101,7 @@ internal object NativePhotoLabNetwork {
  * production source. No fallback real transport can execute. */
 internal class NativeOfflineNetwork(context:Context) {
     init { check(context.applicationContext.packageName=="com.havananice.cloud.snlab") }
-    fun connectionIdentity():String?="snlab-connection".takeIf{NativePhotoLabNetwork.enabled}
+    fun connectionIdentity():String?=NativePhotoLabNetwork.connectionTag.takeIf{NativePhotoLabNetwork.enabled}
     fun onWifi()=NativePhotoLabNetwork.enabled
     fun cookie()=NativePhotoLabNetwork.cookie()
     fun sessionCookie()=cookie()

@@ -38,6 +38,9 @@ shutil.copyfile(root / "tests/fixtures/native-photo-lab/thumbnail-read-bench.htm
 # Generated silent 96x64 H.264 test pattern, no sourced media or audio.
 (assets / "sn06d-silent.mp4").write_bytes(base64.b64decode(
     (root / "tests/fixtures/native-photo-lab/silent-video.mp4.b64").read_text()))
+# Generated AAC silence in the supported .m4a container for receipt testing.
+(assets / "sn06d-silent.m4a").write_bytes(base64.b64decode(
+    (root / "tests/fixtures/native-photo-lab/silent-audio.m4a.b64").read_text()))
 
 manifest = base / "AndroidManifest.xml"
 replace(manifest, '<uses-permission android:name="android.permission.INTERNET" />',

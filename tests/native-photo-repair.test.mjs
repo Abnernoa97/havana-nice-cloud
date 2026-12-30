@@ -275,7 +275,7 @@ test('selected original playback is session-bound and never exposes a private fi
  assert.doesNotMatch(play,/inventory\.revokeAll\(\)/);
  assert.match(play,/pending = null/);
  assert.match(play,/copy\.expires > System\.currentTimeMillis\(\)/);
- assert.match(play,/network\.connectionIdentity\(\) == grant\.connection/);
+ assert.match(play,/grant\.connectionWindow\.allows\(network\.connectionIdentity\(\)\)/);
  assert.match(activity,/NativeOriginalPlayback\.consume\(token\)/);
  assert.match(activity,/FileDataSource\.Factory\(\)/);
  assert.match(activity,/NativeOriginalPlayback\.allowed\(this@NativeVideoActivity,grant\)/);

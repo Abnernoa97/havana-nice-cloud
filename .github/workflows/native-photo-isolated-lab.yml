@@ -57,6 +57,9 @@ jobs:
           transfer = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativePhotoTransferTest.xml").getroot()
           assert transfer.attrib["tests"] == "7" and transfer.attrib["failures"] == "0" and transfer.attrib["errors"] == "0" and transfer.attrib["skipped"] == "0", transfer.attrib
           print("SN06C1_UPGRADE_POLICY_OK: 7 transfer/source tests, no skipped tests")
+          original = ET.parse("app/build/test-results/testDebugUnitTest/TEST-com.havananice.cloud.NativeOriginalPolicyTest.xml").getroot()
+          assert original.attrib["tests"] == "8" and original.attrib["failures"] == "0" and original.attrib["errors"] == "0" and original.attrib["skipped"] == "0", original.attrib
+          print("SN06D2_ORIGINAL_POLICY_OK: 8 authorization/policy tests, no skipped tests")
           PYTEST
           SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$PWD/.android-sdk}}"
           APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
@@ -133,13 +136,15 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read; do
+          for phase in seed reopen queue queue-reopen bench-seed bench-read media-read original-grant original-reopen; do
             timeout 180 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "SN04E4B_LAB_OK:$phase" "$RUNNER_TEMP/snlab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/snlab-$phase.log"
             ! grep -q SN04E4B_LAB_FAIL "$RUNNER_TEMP/snlab-$phase.log"
             "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
           done
+          grep -F 'SN06D_GRANTS:' "$RUNNER_TEMP/snlab-original-grant.log"
+          grep -F 'SN06D_GRANT_REOPEN:' "$RUNNER_TEMP/snlab-original-reopen.log"
           grep -F 'SN06D_LOCAL_MEDIA:' "$RUNNER_TEMP/snlab-media-read.log"
           grep -F 'SN05_READ_BENCH:' "$RUNNER_TEMP/snlab-bench-read.log"
           "$ADB" -s "$SERIAL" uninstall "$PKG"

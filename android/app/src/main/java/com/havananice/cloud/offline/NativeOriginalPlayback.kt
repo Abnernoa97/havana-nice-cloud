@@ -7,7 +7,29 @@ import java.util.UUID
  * non-exported player receives a random grant, never a supplied filesystem path.
  * Losing the process requires reopening through the authenticated bridge. */
 internal object NativeOriginalPlayback {
-    data class Grant(val copy: NativeOriginalInventory.Playback, val connection: String?, val issued: Long, val network: NativeOfflineNetwork)
+    /** Losing connectivity cannot invalidate an already authenticated private
+     * body by itself. Re-entering a validated network after observed offline,
+     * or switching networks, requires a fresh remote authorization. */
+    internal class ConnectionWindow(private val initial: String?) {
+        private var offlineSeen=initial==null
+        private var ended=false
+        @Synchronized fun allows(current:String?):Boolean {
+            if(ended)return false
+            if(current==null){
+                offlineSeen=true
+                return true
+            }
+            if(offlineSeen||current!=initial){
+                ended=true
+                return false
+            }
+            return true
+        }
+    }
+
+    data class Grant(val copy: NativeOriginalInventory.Playback, val connection: String?, val issued: Long, val network: NativeOfflineNetwork) {
+        val connectionWindow=ConnectionWindow(connection)
+    }
     private var pending: Pair<String,Grant>? = null
 
     fun authorize(context: Context, id: String): String? {
@@ -48,8 +70,9 @@ internal object NativeOriginalPlayback {
         return entry.second.takeIf { android.os.SystemClock.elapsedRealtime() - it.issued in 0..30_000L }
     }
 
-    /** Expiry, logout and a changed validated network close an active local
-     * player. Reopen performs catalog revalidation on the recovered connection. */
+    /** Expiry, logout, revocation and an unvalidated new network close the
+     * player. An already granted file may continue on loss of connectivity
+     * with the same session, epoch, expiry and body. Reopen revalidates online. */
     fun allowed(context: Context, grant: Grant): Boolean {
         val network = grant.network
         val cookie = network.sessionCookie() ?: return false
@@ -57,7 +80,7 @@ internal object NativeOriginalPlayback {
         return copy.expires > System.currentTimeMillis() &&
             NativeOriginalSelection.fingerprint(cookie) == copy.binding &&
             NativePhotoStore.get(context).originals.playbackEpoch == copy.epoch &&
-            network.connectionIdentity() == grant.connection &&
+            grant.connectionWindow.allows(network.connectionIdentity()) &&
             copy.file.isFile && copy.file.length() == copy.bodyBytes
     }
 }

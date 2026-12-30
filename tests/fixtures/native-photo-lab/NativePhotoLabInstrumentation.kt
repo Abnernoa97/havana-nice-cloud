@@ -45,6 +45,8 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "bench-seed" -> benchSeed(app)
                 "bench-read" -> benchRead(app)
                 "media-read" -> mediaRead(app)
+                "original-grant" -> originalGrant(app)
+                "original-reopen" -> originalReopen(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -564,6 +566,101 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             runOnMainSync { activity.finish() }
             check(video.delete()&&audio.delete())
         }
+    }
+
+    private fun originalRows(app:Context):List<Pair<NativeOriginalMedia,JSONObject>> =
+        listOf(NativeOfflineFiles.Kind.VIDEO to "mp4",NativeOfflineFiles.Kind.AUDIO to "m4a").map{(kind,extension)->
+            val file="sn06d-silent.$extension"
+            val bytes=app.assets.open(file).use{it.readBytes()}
+            val row=JSONObject().put("accountId","google:lab").put("key","original-$extension")
+                .put("remoteId","remote-$extension").put("uploadedAt","lab-r1").put("name",file)
+                .put("mimeType",if(kind==NativeOfflineFiles.Kind.VIDEO)"video/mp4" else "audio/mp4")
+                .put("size",bytes.size).put("sha256Checksum",NativePhotoFiles.sha256(bytes))
+            checkNotNull(NativeOriginalSelection.parse(kind,row)) to row
+        }
+
+    /** Real receipt, real on-disk digest, real single-use authorization with
+     * synthetic catalog only. The emulator itself remains disconnected. */
+    private fun originalGrant(app:Context) {
+        val inventory=NativePhotoStore.get(app).originals
+        val rows=originalRows(app)
+        NativePhotoLabNetwork.offlineSession=true
+        val binding=NativeOriginalSelection.fingerprint(checkNotNull(NativePhotoLabNetwork.cookie()))
+        check(!NativePhotoLabNetwork.enabled)
+        try {
+            for((media,row) in rows){
+                val body=app.assets.open(row.getString("name")).use{it.readBytes()}
+                val lease=checkNotNull(inventory.reserveOrRecover(media,inventory.generation(),binding))
+                check(ByteArrayInputStream(body).use{inventory.writeReserved(lease,it,binding,{true},{true})})
+                check(inventory.hasVerifiedCopy(media,binding))
+            }
+            NativePhotoLabNetwork.originalRows=rows.associate{it.first.mediaKey to it.second}
+            NativePhotoLabNetwork.enabled=true
+            for((media,_) in rows){
+                val offset=NativePhotoLabNetwork.calls.size
+                val token=checkNotNull(NativeOriginalPlayback.authorize(app,media.storageId()))
+                val grant=checkNotNull(NativeOriginalPlayback.consume(token))
+                check(NativeOriginalPlayback.consume(token)==null)
+                check(NativeOriginalPlayback.allowed(app,grant))
+                check(NativePhotoLabNetwork.calls.size==offset+1)
+                // Network loss must not close a verified active private file.
+                NativePhotoLabNetwork.enabled=false
+                check(NativeOriginalPlayback.allowed(app,grant))
+                check(NativeOriginalPlayback.allowed(app,grant))
+                check(NativePhotoLabNetwork.calls.size==offset+1)
+                // Recovery even on the same network needs new authorization.
+                NativePhotoLabNetwork.enabled=true
+                check(!NativeOriginalPlayback.allowed(app,grant))
+                NativePhotoLabNetwork.enabled=false
+                check(!NativeOriginalPlayback.allowed(app,grant))
+                val offline=checkNotNull(NativeOriginalPlayback.consume(
+                    checkNotNull(NativeOriginalPlayback.authorize(app,media.storageId()))))
+                check(NativeOriginalPlayback.allowed(app,offline))
+                NativePhotoLabNetwork.changedSession=true
+                check(!NativeOriginalPlayback.allowed(app,offline))
+                check(NativeOriginalPlayback.authorize(app,media.storageId())==null)
+                NativePhotoLabNetwork.changedSession=false
+                NativePhotoLabNetwork.offlineSession=false
+                check(!NativeOriginalPlayback.allowed(app,offline))
+                NativePhotoLabNetwork.offlineSession=true
+                check(NativePhotoFiles.sha256(offline.copy.file.readBytes())==media.sourceSha)
+                NativePhotoLabNetwork.enabled=true
+            }
+            // A direct transition to a different validated network is denied.
+            val online=checkNotNull(NativeOriginalPlayback.consume(checkNotNull(
+                NativeOriginalPlayback.authorize(app,rows.first().first.storageId()))))
+            NativePhotoLabNetwork.connectionTag="snlab-other"
+            check(!NativeOriginalPlayback.allowed(app,online))
+            NativePhotoLabNetwork.connectionTag="snlab-connection"
+            check(!NativeOriginalPlayback.allowed(app,online))
+            benchOutput="SN06D_GRANTS:2 receipts, single use, offline continuity, reconnect and account denial\n"
+        } finally {
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.offlineSession=false
+            NativePhotoLabNetwork.changedSession=false
+            NativePhotoLabNetwork.originalRows=emptyMap()
+        }
+    }
+
+    private fun originalReopen(app:Context) {
+        check(!NativePhotoLabNetwork.enabled&&NativePhotoLabNetwork.calls.isEmpty())
+        val inventory=NativePhotoStore.get(app).originals
+        val rows=originalRows(app)
+        NativePhotoLabNetwork.offlineSession=true
+        try {
+            val grants=rows.map{(media,_)->
+                val grant=checkNotNull(NativeOriginalPlayback.consume(checkNotNull(
+                    NativeOriginalPlayback.authorize(app,media.storageId()))))
+                check(NativeOriginalPlayback.allowed(app,grant))
+                check(NativePhotoFiles.sha256(grant.copy.file.readBytes())==media.sourceSha)
+                grant
+            }
+            check(NativePhotoLabNetwork.calls.isEmpty())
+            check(inventory.revokeAll())
+            check(grants.none{NativeOriginalPlayback.allowed(app,it)})
+            check(rows.all{NativeOriginalPlayback.authorize(app,it.first.storageId())==null})
+            benchOutput="SN06D_GRANT_REOPEN:2 verified after force-stop, revoked after explicit lab clear\n"
+        } finally { NativePhotoLabNetwork.offlineSession=false }
     }
 
     private fun reopen(app:Context) {
