@@ -42,6 +42,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "reopen" -> reopen(app)
                 "queue" -> queue(app)
                 "queue-reopen" -> queueReopen(app)
+                "native-sync-ui" -> nativeSyncUi(app)
                 "bench-seed" -> benchSeed(app)
                 "bench-read" -> benchRead(app)
                 "media-read" -> mediaRead(app)
@@ -421,6 +422,103 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             NativeDeviceCredential.revoke(app)
         }
     }
+    private fun nativeSyncUi(app:Context){
+        val store=NativePhotoStore.get(app)
+        val before=checkNotNull(store.photoCatalog())
+        check(count(store)==4)
+        NativePhotoLabNetwork.enabled=true
+        NativePhotoLabNetwork.protocol=true
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        NativeOfflineAccess.authorize(app,before)
+        check(NativeOfflineAccess.promoteLegacy(app))
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.catalogStatus=304
+        NativePhotoLabNetwork.catalogTag=before.etag
+        NativePhotoLabNetwork.catalogExpectedTag=before.etag
+        val arrived=java.util.concurrent.CountDownLatch(1)
+        val release=java.util.concurrent.CountDownLatch(1)
+        NativePhotoLabNetwork.catalogArrived=arrived
+        NativePhotoLabNetwork.catalogRelease=release
+        val gallery=startActivitySync(Intent(app,NativeOfflineLibraryActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as NativeOfflineLibraryActivity
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence {
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun all()=views(gallery.window.decorView).toList()
+        fun button(label:String)=all().filterIsInstance<android.widget.Button>()
+            .singleOrNull{it.text.toString()==label&&it.isShown&&it.isEnabled}
+        fun waitUntil(message:String,condition:()->Boolean){
+            val deadline=android.os.SystemClock.elapsedRealtime()+25000
+            do{
+                var ready=false
+                runOnMainSync{ready=condition()}
+                if(ready)return
+                Thread.sleep(100)
+            }while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+        fun click(label:String){
+            waitUntil("native button unavailable: $label"){button(label)!=null}
+            runOnMainSync{check(checkNotNull(button(label)).performClick())}
+        }
+        fun gridReady()=all().filterIsInstance<android.widget.GridView>()
+            .singleOrNull()?.let{it.isShown&&it.count==2}==true
+        try{
+            click("Fotos")
+            waitUntil("native photo grid unavailable"){gridReady()}
+            click("Sincronizar fotos")
+            check(arrived.await(15,java.util.concurrent.TimeUnit.SECONDS))
+            click("Pausar")
+            // Wait for cancellation to be acknowledged by the local control,
+            // then release the intercepted request; no response can commit.
+            waitUntil("pause was not requested"){
+                NativePhotoQueueController.deviceTicket()?.let(NativePhotoQueueController::deviceStatus)
+                    ?.optBoolean("pauseRequested")==true
+            }
+            release.countDown()
+            waitUntil("paused state not rendered"){
+                all().filterIsInstance<android.widget.TextView>()
+                    .any{it.text.toString().startsWith("Sincronización pausada")}
+            }
+            check(store.photoCatalog()==before&&count(store)==4)
+            val raw=ByteArrayOutputStream().apply{
+                for(i in 0 until before.parts)write(checkNotNull(store.photoCatalogPart(i)))
+            }.toByteArray()
+            NativePhotoLabNetwork.catalogBody=JSONObject(String(raw,Charsets.UTF_8)).apply{
+                getJSONObject("catalogIntegrity").put("revision","native-sync-ui")
+            }.toString().toByteArray(Charsets.UTF_8)
+            NativePhotoLabNetwork.catalogTag="\"hn-catalog-native-sync-ui\""
+            NativePhotoLabNetwork.catalogStatus=200
+            NativePhotoLabNetwork.catalogArrived=null
+            NativePhotoLabNetwork.catalogRelease=null
+            click("Sincronizar fotos")
+            waitUntil("new catalog did not reopen in the native photo tab"){
+                gridReady()&&all().filterIsInstance<android.widget.TextView>()
+                    .any{it.text.toString().startsWith("Fotos sincronizadas")}
+            }
+            check(store.photoCatalog()?.etag==NativePhotoLabNetwork.catalogTag&&count(store)==4)
+            NativePhotoLabNetwork.enabled=false
+            waitUntil("local photos did not survive network loss"){gridReady()&&button("Sincronizar fotos")==null}
+            runOnMainSync{
+                check(all().none{it is WebView})
+                check(all().filterIsInstance<android.widget.TextView>().any{it.text.toString()=="Fotos"})
+            }
+            check(NativePhotoLabNetwork.calls.toList()==listOf("auth","bootstrap","auth","bootstrap"))
+            benchOutput="SN09B4_NATIVE_SYNC_UI: native button pause, 200 resume, two physical photos retained, same photo tab, no WebView or duplicate body\n"
+        }finally{
+            release.countDown()
+            NativePhotoLabNetwork.catalogArrived=null
+            NativePhotoLabNetwork.catalogRelease=null
+            NativePhotoQueueController.cancelAndAwait()
+            runOnMainSync{gallery.finish()}
+            NativePhotoLabNetwork.forbidCookie=false
+            NativePhotoLabNetwork.enabled=false
+            NativeOfflineAccess.revoke(app)
+            NativeDeviceCredential.revoke(app)
+        }
+    }
+
     private fun queueReopen(app:Context) {
         val store=NativePhotoStore.get(app)
         val catalog=checkNotNull(store.photoCatalog())

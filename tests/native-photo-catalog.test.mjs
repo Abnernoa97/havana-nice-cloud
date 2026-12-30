@@ -932,7 +932,8 @@ test('standalone offline photo UI remains private, bounded, inactive in producti
  assert.match(ui,/FLAG_SECURE/);
  assert.match(ui,/library\?\.close\(\);library=null/);
  assert.match(ui,/rows\.clear\(\);pending\.clear\(\);misses\.clear\(\);cache\.evictAll\(\)/);
- assert.match(ui,/if\(!allowed\).*deny\(\)/);
+ assert.match(ui,/if\(!allowed\)replaceInvalid\(session\)/);
+ assert.match(ui,/if\(!accepted\|\|opened==null\).*deny\(\)/);
  assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(|File\(/);
  assert.match(lab,/SN07B_NATIVE_UI:24 tiles/);
 });
@@ -1083,4 +1084,17 @@ test('native device sync reuses authenticated bootstrap and excludes competing c
  assert.match(controller,/fun beginClear/);
  assert.match(bridge,/if\(lease\)check\(NativePhotoQueueController.beginLegacyCatalogMutation\(\)\)/);
  assert.match(run,/NativeOfflineAccess.nativeReaderProof\(app\)==nativeProof/);
+});
+
+test('native sync controls use device queue and replace only a same-device gallery',()=>{
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const controller=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt','utf8');
+ assert.match(ui,/NativePhotoQueueController.startDevice/);
+ assert.match(ui,/NativePhotoQueueController.pauseDevice/);
+ assert.match(ui,/optJSONObject\("overview"\)/);
+ assert.match(ui,/root.visibility=View.INVISIBLE[\s\S]*?val accepted=opened\?\.let\(session::acceptsReplacement\)==true/);
+ assert.match(library,/proof.credentialWitness==other.proof.credentialWitness/);
+ assert.match(controller,/fun deviceTicketFor\(witness:String\)/);
+ assert.doesNotMatch(ui,/WebView\(|\.request\(|\.client\(/);
 });

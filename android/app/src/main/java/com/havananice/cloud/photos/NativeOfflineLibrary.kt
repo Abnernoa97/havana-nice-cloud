@@ -20,6 +20,13 @@ internal class NativeOfflineLibrary private constructor(
     @Volatile private var ended=false
     fun close(){ended=true}
     fun deviceOwned():Boolean=proof.deviceOwned
+    // A new committed catalog may replace this session only for the same
+    // device credential. An account change is not an ordinary refresh.
+    fun acceptsReplacement(other:NativeOfflineLibrary):Boolean =
+        proof.deviceOwned&&other.proof.deviceOwned&&
+            proof.credentialWitness==other.proof.credentialWitness&&other.current()
+    fun syncTicket():String? =
+        if(proof.deviceOwned&&current())NativePhotoQueueController.deviceTicketFor(proof.credentialWitness) else null
     fun current():Boolean {
         if(ended)return false
         val valid=runCatching {

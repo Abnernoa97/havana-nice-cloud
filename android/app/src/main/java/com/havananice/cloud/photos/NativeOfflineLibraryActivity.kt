@@ -48,6 +48,11 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     private lateinit var back:Button
     private lateinit var tabs:LinearLayout
     private lateinit var cloud:Button
+    private lateinit var syncPanel:LinearLayout
+    private lateinit var syncButton:Button
+    private lateinit var syncInfo:TextView
+    private var syncAction=false
+    private var progressMarker:String?=null
     private lateinit var adapter:Tiles
     private val rows=ArrayList<Tile>()
     private val cache=object:LruCache<NativePhotoIdentity,Bitmap>(16*1024*1024){
@@ -88,6 +93,18 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         root.addView(header)
         status=TextView(this).apply{textSize=13f;setTextColor(MUTED);setPadding(dp(16),dp(4),dp(16),dp(8))}
         root.addView(status)
+        syncPanel=LinearLayout(this).apply{
+            orientation=LinearLayout.HORIZONTAL;gravity=Gravity.CENTER_VERTICAL
+            visibility=View.GONE;setPadding(dp(12),0,dp(8),0)
+            setBackgroundColor(Color.rgb(245,247,245))
+        }
+        syncInfo=TextView(this).apply{textSize=12f;setTextColor(MUTED);gravity=Gravity.CENTER_VERTICAL}
+        syncPanel.addView(syncInfo,LinearLayout.LayoutParams(0,dp(52),1f))
+        syncButton=Button(this).apply{
+            text="Sincronizar fotos";styleButton(this);setOnClickListener{toggleSync()}
+        }
+        syncPanel.addView(syncButton,LinearLayout.LayoutParams(-2,dp(52)))
+        root.addView(syncPanel)
         adapter=Tiles()
         grid=GridView(this).apply{
             numColumns=3;horizontalSpacing=dp(6);verticalSpacing=dp(10)
@@ -124,7 +141,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     override fun onResume(){
         super.onResume()
         if(!::grid.isInitialized||isFinishing)return
-        active=true;val ticket=++generation
+        active=true;syncAction=false;val ticket=++generation
         val retained=library
         // Hide every private pixel until the original proof is checked again.
         // A warm resume must not parse the entire committed catalog again.
@@ -132,7 +149,10 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         entryWorker.execute{
             val reuse=retained?.current()==true
             val opened=if(reuse)retained else NativeOfflineLibrary.open(applicationContext)
-            val allowed=opened?.current()==true
+            val allowed=opened?.current()==true&&
+                (reuse||retained?.deviceOwned()!=true||opened?.let{retained?.acceptsReplacement(it)}==true)
+            val online=connected()
+            val sync=if(allowed)opened?.syncTicket()?.let(NativePhotoQueueController::deviceStatus)else null
             main.post{
                 if(!valid(ticket)){
                     if(opened!==retained)opened?.close()
@@ -149,7 +169,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                     // remain resident. Interrupted visible loads may resume.
                     if(previewing&&preview.drawable==null){
                         previewing=false;preview.visibility=View.GONE
-                        grid.visibility=View.VISIBLE;tabs.visibility=View.VISIBLE;status.text="Sin conexión"
+                        grid.visibility=View.VISIBLE;tabs.visibility=View.VISIBLE;status.text=localLabel()
                     }
                     root.visibility=View.VISIBLE
                     refreshVisibleTiles()
@@ -160,7 +180,8 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                     openPage()
                     root.visibility=View.VISIBLE
                 }
-                cloud.visibility=if(connected()&&opened.deviceOwned())View.VISIBLE else View.GONE
+                cloud.visibility=if(online&&opened.deviceOwned())View.VISIBLE else View.GONE
+                renderSync(opened,online,sync)
                 main.postDelayed(poll,500)
             }
         }
@@ -176,20 +197,116 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         }
     }
     private fun connected()=runCatching{NativeOfflineNetwork(applicationContext).connectionIdentity()!=null}.getOrDefault(false)
+    private fun localLabel()=if(library?.deviceOwned()==true)"Almacenamiento local" else "Sin conexión"
+    private fun renderSync(session:NativeOfflineLibrary,online:Boolean,state:org.json.JSONObject?){
+        syncPanel.visibility=if(session.deviceOwned())View.VISIBLE else View.GONE
+        if(!session.deviceOwned())return
+        val running=state?.optString("state")=="running"
+        val pausing=running&&state?.optBoolean("pauseRequested")==true
+        syncButton.text=if(pausing)"Pausando…" else if(running)"Pausar" else "Sincronizar fotos"
+        syncButton.isEnabled=!syncAction&&!pausing&&(running||online)
+        val overview=state?.optJSONObject("overview")
+        val total=overview?.optInt("photoCount",0)?:0
+        val thumbnails=overview?.optInt("thumbnailsReady",0)?:0
+        val previews=overview?.optInt("previewsReady",0)?:0
+        val counts=if(total>0)"Miniaturas $thumbnails/$total · Vistas $previews/$total" else null
+        syncInfo.text=when{
+            pausing->"Finalizando operación en curso…"
+            running&&counts==null->"Preparando sincronización…"
+            running->counts.orEmpty()
+            state?.optString("state")=="complete"->"Fotos sincronizadas"+(counts?.let{" · $it"}?:"")
+            state?.optString("state") in setOf("paused","partial","busy")->"Sincronización pausada"+(counts?.let{" · $it"}?:"")
+            !online->"Sin conexión · copias locales"
+            else->"Copias en el dispositivo"
+        }
+        // The overview is physically confirmed, not a guessed download count.
+        // Existing thumbnails stay resident; retry only previously absent or
+        // incomplete visible covers when new receipts have arrived.
+        val marker=state?.let{
+            "${it.optString("runId")}:${it.optString("state")}:${it.optInt("confirmed")}:${it.optInt("qualityConfirmed")}:$thumbnails:$previews"
+        }
+        if(marker!=null&&marker!=progressMarker){
+            progressMarker=marker
+            misses.clear();coverMisses.clear()
+            covers.evictAll()
+            if(!previewing)refreshVisibleTiles()
+        }
+    }
+    private fun toggleSync(){
+        val session=library?:return
+        if(syncAction||!session.deviceOwned())return
+        syncAction=true;syncButton.isEnabled=false
+        val ticket=generation
+        entryWorker.execute{
+            val ok=runCatching{
+                if(!session.current())false else {
+                    val existing=session.syncTicket()
+                    if(existing!=null&&NativePhotoQueueController.deviceStatus(existing)?.optString("state")=="running")
+                        NativePhotoQueueController.pauseDevice(existing)
+                    else if(connected())NativePhotoQueueController.startDevice(applicationContext,java.util.UUID.randomUUID().toString(),false)
+                    else false
+                }
+            }.getOrDefault(false)
+            main.post{
+                if(!valid(ticket))return@post
+                syncAction=false
+                if(!ok)Toast.makeText(this,"Sincronización no disponible. Reintenta cuando termine la operación actual.",Toast.LENGTH_SHORT).show()
+                main.removeCallbacks(poll);main.post(poll)
+            }
+        }
+    }
+    /** A freshly committed snapshot invalidates the old proof. Hide private
+     * pixels, invalidate queued callbacks and parse only the new snapshot,
+     * preserving the current tab. Revocation/account switch stays denied. */
+    private fun replaceInvalid(session:NativeOfflineLibrary){
+        if(library!==session||!active)return
+        if(!session.deviceOwned()){
+            if(connected()){clear("");finish()}else deny()
+            return
+        }
+        root.visibility=View.INVISIBLE
+        val ticket=++generation
+        checking=true
+        main.removeCallbacks(poll)
+        entryWorker.execute{
+            val opened=NativeOfflineLibrary.open(applicationContext)
+            val accepted=opened?.let(session::acceptsReplacement)==true
+            val online=connected()
+            val sync=if(accepted)opened?.syncTicket()?.let(NativePhotoQueueController::deviceStatus)else null
+            main.post{
+                if(!valid(ticket)){opened?.close();return@post}
+                checking=false;syncAction=false
+                if(!accepted||opened==null){opened?.close();deny();root.visibility=View.VISIBLE;return@post}
+                session.close();library=opened
+                // If the selected folder was removed, the normal page logic
+                // falls back to the photo index, never a stale folder.
+                progressMarker=null
+                openPage()
+                cloud.visibility=if(online)View.VISIBLE else View.GONE
+                renderSync(opened,online,sync)
+                root.visibility=View.VISIBLE
+                main.postDelayed(poll,500)
+            }
+        }
+    }
     private val poll=object:Runnable{
         override fun run(){
             if(!active)return
             val session=library?:return
             if(!checking){
                 checking=true;val ticket=generation
-                worker.execute{
+                entryWorker.execute{
                     val online=connected();val allowed=session.current()
+                    val sync=if(allowed)session.syncTicket()?.let(NativePhotoQueueController::deviceStatus)else null
                     main.post{
                         if(!valid(ticket))return@post
                         checking=false
                         if(online&&!session.deviceOwned()){clear("");finish()}
-                        else if(!allowed)deny()
-                        else cloud.visibility=if(online&&session.deviceOwned())View.VISIBLE else View.GONE
+                        else if(!allowed)replaceInvalid(session)
+                        else{
+                            cloud.visibility=if(online&&session.deviceOwned())View.VISIBLE else View.GONE
+                            renderSync(session,online,sync)
+                        }
                     }
                 }
             }
@@ -205,7 +322,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
     }
     private fun deny(){
         library?.close();library=null;generation++;checking=false;main.removeCallbacks(poll)
-        cloud.visibility=View.GONE
+        cloud.visibility=View.GONE;syncPanel.visibility=View.GONE;syncAction=false;progressMarker=null
         clear("Biblioteca no disponible. Conecta Internet para verificar tu sesión.")
     }
     private fun select(m:Mode){
@@ -220,7 +337,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         openPage()
     }
     private fun openPage(){
-        clear("Sin conexión")
+        clear(localLabel())
         title.text=if(mode==Mode.FOLDERS)folderName else if(mode==Mode.PHOTOS)"Fotos" else "Videos"
         more=true
         loadNext()
@@ -258,7 +375,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             main.post{
                 if(!valid(ticket)||pageScreen!=screen||library!==session)return@post
                 loading=false
-                if(!allowed){if(connected()&&!session.deviceOwned()){clear("");finish()}else deny();return@post}
+                if(!allowed){replaceInvalid(session);return@post}
                 if(page==null){
                     more=false
                     // A legacy snapshot may have no attested folder tree.
@@ -268,7 +385,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
                 }
                 if(page.folder!=null){folderParent=page.folder.parentKey;folderName=page.folder.name;title.text=folderName}
                 rows.addAll(page.rows);offset=page.nextOffset;more=page.more
-                status.text=if(rows.isEmpty())"Sin archivos disponibles sin conexión" else "Sin conexión"
+                status.text=if(rows.isEmpty())"Sin archivos disponibles localmente" else localLabel()
                 adapter.notifyDataSetChanged()
             }
         }
@@ -285,7 +402,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
         }
     }
     private fun goBack(){
-        if(previewing){previewSerial++;previewing=false;preview.setImageDrawable(null);preview.visibility=View.GONE;grid.visibility=View.VISIBLE;tabs.visibility=View.VISIBLE;status.text="Sin conexión";return}
+        if(previewing){previewSerial++;previewing=false;preview.setImageDrawable(null);preview.visibility=View.GONE;grid.visibility=View.VISIBLE;tabs.visibility=View.VISIBLE;status.text=localLabel();return}
         if(mode==Mode.FOLDERS&&(folderKey!=null||unplacedOnly)){
             enter(if(unplacedOnly)null else folderParent,"HAVANA NICE");return
         }
@@ -407,7 +524,7 @@ class NativeOfflineLibraryActivity : ComponentActivity() {
             main.post{
                 if(!valid(ticket)||viewScreen!=screen||serial!=previewSerial||!previewing||library!==session||!allowed){image?.recycle();return@post}
                 preview.setImageBitmap(image)
-                status.text=if(image==null)"Fotografía sin copia local" else if(full==null)"Miniatura local" else "Sin conexión"
+                status.text=if(image==null)"Fotografía sin copia local" else if(full==null)"Miniatura local" else localLabel()
             }
         }
     }

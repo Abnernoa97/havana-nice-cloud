@@ -17,7 +17,7 @@ internal object NativePhotoQueueFeature {
 internal object NativePhotoQueueController {
     private val executor=Executors.newSingleThreadExecutor()
     private class Session(val owner:String,val ticket:String,
-                          val deviceOwned:Boolean=false,
+                          val deviceOwned:Boolean=false,val deviceWitness:String?=null,
                           val stop:NativePhotoCancellation=NativePhotoCancellation()) {
         val done=CountDownLatch(1)
         @Volatile var progress=NativePhotoQueue.Progress(0,0,0,0,0)
@@ -48,6 +48,7 @@ internal object NativePhotoQueueController {
     @Synchronized fun endClear(){clearActive=false}
     @Synchronized fun cancelLegacy(){active?.takeIf{!it.deviceOwned}?.stop?.cancel()}
     @Synchronized fun deviceTicket():String?=active?.takeIf{it.deviceOwned}?.ticket
+    @Synchronized fun deviceTicketFor(witness:String):String?=active?.takeIf{it.deviceOwned&&it.deviceWitness==witness}?.ticket
     fun deviceStatus(ticket:String):JSONObject?=status(DEVICE_OWNER,ticket)
     fun pauseDevice(ticket:String):Boolean=pause(DEVICE_OWNER,ticket)
 
@@ -110,14 +111,15 @@ internal object NativePhotoQueueController {
         val old=active
         if(retentionActive||legacyMutation||clearActive||old!=null&&old.done.count!=0L)return false
         val app=context.applicationContext
-        val session=Session(DEVICE_OWNER,ticket,deviceOwned=true)
+        val witness=NativeDeviceCredential.recordWitness(app)?:return false
+        val session=Session(DEVICE_OWNER,ticket,deviceOwned=true,deviceWitness=witness)
         active=session
         executor.execute {
             try {
                 val store=NativePhotoStore.get(app)
                 val network=NativeOfflineNetwork(app)
                 val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
-                val witness=proof.credentialWitness
+                check(proof.credentialWitness==witness)
                 fun current()=session.stop.running()&&NativeDeviceCredential.recordWitness(app)==witness&&
                     NativeOfflinePreferences.read(app)?.let{it.enabled&&(!wifiOnly||it.autoWifi)}==true
                 check(current()&&network.connectionIdentity()!=null&&(!wifiOnly||network.onWifi()))
@@ -146,7 +148,7 @@ internal object NativePhotoQueueController {
         val result=session.result.takeIf{session.done.count==0L}
         val p=result?.progress?:session.progress
         return JSONObject().put("ok",true).put("runId",ticket).put("state",result?.state?:"running")
-            .put("reason",result?.reason?:JSONObject.NULL).put("total",p.total)
+            .put("reason",result?.reason?:JSONObject.NULL).put("pauseRequested",result==null&&!session.stop.running()).put("total",p.total)
             .put("attempted",p.attempted).put("confirmed",p.confirmed)
             .put("missing",p.missing).put("unverified",p.unverified)
             .put("qualityTotal",p.qualityTotal).put("qualityAttempted",p.qualityAttempted)
