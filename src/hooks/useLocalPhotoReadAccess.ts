@@ -49,7 +49,7 @@ export function useLocalPhotoReadAccess({
       readLocalPhoto: (kind: LocalPhotoKind, options?:NativePhotoReadOptions): Promise<ThumbnailObjectUrlResult> => {
         // Never convert a revoked online session into an offline permission.
         if (!access) return Promise.resolve({ status: 'miss', reason: 'unauthorized' });
-        return options ? readLocalPhotoObjectUrl(item, kind, access,{nativeRead:options}) : readLocalPhotoObjectUrl(item, kind, access);
+        return readLocalPhotoObjectUrl(item, kind, access, options ? {nativeRead:options} : undefined);
       },
     };
   }, [identity, localMode, rejectVideo]);

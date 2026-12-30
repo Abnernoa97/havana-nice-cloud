@@ -111,7 +111,7 @@ const sw=readFileSync('public/sw.js','utf8');
 const offlineCode=readFileSync('src/features/offline/engine.ts','utf8');
 const native=readFileSync('android/app/src/main/java/com/havananice/cloud/video/NativeVideoActivity.kt','utf8');
 assert(viewer.includes("readLocalPhoto('preview')"));
-assert(readFileSync('src/hooks/useLocalPhotoReadAccess.ts','utf8').includes("readLocalPhotoObjectUrl(item, kind, access)"));
+assert(readFileSync('src/hooks/useLocalPhotoReadAccess.ts','utf8').includes("readLocalPhotoObjectUrl(item, kind, access, options ? {nativeRead:options} : undefined)"));
 assert(viewer.includes('src={previewSrc}'));
 assert(viewer.includes("localMode === 'pending' ? undefined"));
 assert(gestures.includes("scale >= 2.25 && !originalRequestedRef.current"));
