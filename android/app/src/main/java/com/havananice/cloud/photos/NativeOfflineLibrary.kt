@@ -47,6 +47,13 @@ internal class NativeOfflineLibrary private constructor(
         if(!current())return null
         return hierarchy?.media(parent,offset,limit)?.takeIf{current()}
     }
+    /** First four directly assigned, attested photo identities for a folder
+     * cover. Bounded metadata only; each actual image still goes through read. */
+    fun folderCoverIds(key:String):List<NativePhotoIdentity> {
+        if(!current())return emptyList()
+        val keys=hierarchy?.media(key,0,64)?.rows.orEmpty()
+        return keys.mapNotNull(photosByKey::get).take(4).takeIf{current()}.orEmpty()
+    }
     fun unplacedMediaKeys(offset:Int,limit:Int):NativeOfflineHierarchy.Page<String>? {
         if(!current())return null
         return hierarchy?.unplaced(offset,limit)?.takeIf{current()}

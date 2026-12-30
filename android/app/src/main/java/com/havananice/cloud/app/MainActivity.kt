@@ -73,7 +73,7 @@ class MainActivity : ComponentActivity() {
         // rather than exposing a second home screen or an old web page.
         if(NativePhotoQueueFeature.ENABLED&&nativeEntryLanding&&!isFinishing){
             if(isOfflineNow())finish()
-            else showNativeLanding(true)
+            else restoreCloudSurface()
         }
     }
 
@@ -447,3 +447,4 @@ class MainActivity : ComponentActivity() {
         )
     }
 }
+
