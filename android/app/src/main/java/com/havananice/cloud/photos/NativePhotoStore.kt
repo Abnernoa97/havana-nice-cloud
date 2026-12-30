@@ -22,7 +22,7 @@ internal class NativePhotoStore private constructor(context: Context) :
 
     data class PhotoCatalog(val etag: String, val sha: String, val parts: Int)
     data class VerifiedPhoto(val accountId: String, val key: String, val revision: String,
-        val kind: String, val bytes: Long)
+        val kind: String, val bytes: Long, val sha256: String)
     data class VerifiedPhotoPage(val rows: List<VerifiedPhoto>, val after: String, val done: Boolean)
 
     /** Page by stable receipt ID; a damaged body is never reported as ready. */
@@ -44,7 +44,7 @@ internal class NativePhotoStore private constructor(context: Context) :
                 val receipt = NativePhotoQueries.Receipt(cursor.getString(5), cursor.getString(6),
                     cursor.getLong(7), cursor.getString(8))
                 if (verifiedFile(receipt) != null) rows.add(VerifiedPhoto(cursor.getString(1),
-                    cursor.getString(2), cursor.getString(3), cursor.getString(4), receipt.bytes))
+                    cursor.getString(2), cursor.getString(3), cursor.getString(4), receipt.bytes, receipt.sha))
             }
             return VerifiedPhotoPage(rows, last, !hasMore)
         }

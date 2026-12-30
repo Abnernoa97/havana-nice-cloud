@@ -1,7 +1,7 @@
 import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
-type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number};
+type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number;sha256?:string};
 type Reply = { binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string | ArrayBuffer>) => void) | null };
 const limit = 1024 * 1024;
@@ -222,25 +222,37 @@ export async function hasNativePhotoCatalog(etag?:string): Promise<boolean> {
   const info = await catalogMessage({op:'catalog-info'});
   return info?.ok === true && info.etag?.startsWith('"hn-catalog-') === true && (!etag||info.etag===etag);
 }
-export async function loadNativePhotoInventory(): Promise<Map<string,number> | null> {
+export async function loadNativePhotoInventory(previewDigests?: Map<string,string>): Promise<Map<string,number> | null> {
   if (!bridge() || blocked) return null;
   const version = epoch;
   const catalog = await catalogMessage({op:'catalog-info'},5000,version);
   if (!catalog) throw Error('native_inventory_unconfirmed');
   if (!catalog.ok) return null;
   const rows = new Map<string,number>();
+  const digests = new Map<string,string>();
   let after = '';
   for (let page = 0; page < 2048; page++) {
-    const reply = await catalogMessage({op:'catalog-inventory',after}, 15000,version);
+    const reply = await catalogMessage({op:'catalog-inventory',after,...(previewDigests ? {previewDigests:true} : {})}, 15000,version);
     if (!reply?.ok || !Array.isArray(reply.rows) || reply.rows.length > 32 ||
         typeof reply.after !== 'string' || typeof reply.done !== 'boolean') throw Error('native_inventory_unconfirmed');
     for (const row of reply.rows) {
       if (!row || ![row.accountId,row.key,row.revision].every(value=>typeof value==='string'&&value.length>0&&value.length<=512) ||
           !['thumbnail','preview'].includes(row.kind) || !Number.isSafeInteger(row.bytes) || row.bytes!<1 || row.bytes!>(streamingSupported()?maxImage:limit))
         throw Error('native_inventory_invalid');
-      rows.set(JSON.stringify([row.accountId,row.key,row.revision,row.kind]),row.bytes);
+      const key = JSON.stringify([row.accountId,row.key,row.revision,row.kind]);
+      rows.set(key,row.bytes);
+      if (previewDigests && row.kind==='preview') {
+        digests.delete(key);
+        if (typeof row.sha256==='string' && /^[a-f0-9]{64}$/.test(row.sha256)) digests.set(key,row.sha256);
+      }
     }
-    if (reply.done) return rows;
+    if (reply.done) {
+      if (previewDigests) {
+        previewDigests.clear();
+        for (const [key,sha] of digests) previewDigests.set(key,sha);
+      }
+      return rows;
+    }
     if (!/^[a-f0-9]{64}$/.test(reply.after) || reply.after <= after) throw Error('native_inventory_cursor');
     after = reply.after;
   }

@@ -49,7 +49,18 @@ export default function NativeRetentionAuditPanel({mediaItems, overview, busy, q
       <strong>Almacenamiento privado Android · fotos y miniaturas</strong>
       {inventory ? <>
         <div><small>Archivos verificados: {inventory.verifiedFiles}</small></div>
-        <div><small>Catálogo actual: {inventory.thumbnails} miniaturas · {inventory.photos} fotos · {size(inventory.bytes)}</small></div>
+        <div><small>Catálogo actual: {inventory.thumbnails} miniaturas · {inventory.photos} vistas de foto · {size(inventory.bytes)}</small></div>
+        {inventory.photos > 0 && <details>
+          <summary>Calidad de vistas de foto</summary>
+          {([
+            ['Coinciden con versión de pantalla Drime', inventory.quality.display],
+            ['Coinciden con miniatura Drime', inventory.quality.small],
+            ['Coinciden con original por SHA-256 y tamaño', inventory.quality.originalMatch],
+            ['Calidad no confirmada (Google u otras vistas)', inventory.quality.unknown],
+          ] as const).filter(([,count]) => count > 0).map(([label,count]) =>
+            <div key={label}><small>{label}: {count}</small></div>)}
+          <div><small>Una vista guardada no garantiza resolución original.</small></div>
+        </details>}
         <div><small>Otras copias verificadas: {inventory.otherVerified}</small></div>
         {inventory.otherVerified > 0 && <details>
           <summary>Desglose de otras copias</summary>

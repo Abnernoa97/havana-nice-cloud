@@ -174,7 +174,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/offline/NativeOfflineFiles.kt": "52528b995f0e909cb623359d0e2529d02a5cbc87",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoRepairWorker.kt": "09b7c7d7502fca01a9be4d38763966743a82a1e2",
   // SN-01 release receipt/generation gate; SN-02 candidate adds read-only free-space field only.
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "57a6226beeaedf0733635fb1aae85e91088a9510",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoMessages.kt": "b2bd8201a57886fed17cfeed1f8656bcb910cb8c",
   "android/app/src/main/java/com/havananice/cloud/photos/NativeOfflinePreferences.kt": "6e61c4499748ecdc0e99f7a872a4ac344f2ca061",
   "android/app/src/test/java/com/havananice/cloud/NativeOfflinePreferencesTest.kt": "940140c1bdd93ae88611a5f4f64597c3d9949988",
   "android/app/src/main/java/com/havananice/cloud/security/NativeDeviceCredential.kt": "7a7ca312ab8b060f039d764873282b6b8ffaa39d",
@@ -186,7 +186,7 @@ const expected={
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPendingPlan.kt": "e0158085f5c7a4b6e5b33d6db1d11c054024e2c5",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoPendingPlanTest.kt": "843a5f881950e7bf0e796887531a977bdb260b25",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoFilesTest.kt": "dfed12358405ddfad0e398f88a47ad163a944abb",
-  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "d1c2dade5f36ad7f7563f2b362bf5637452fb7a7",
+  "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoStore.kt": "658dacd6ad9aef11b5958f37e512bdb8400ee9a7",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoSourcePolicy.kt": "f9c794778e78fdfc301d11bd3cd3f637d038b033",
   "android/app/src/main/java/com/havananice/cloud/photos/NativePhotoTransfer.kt": "f8f26481be27bf1fe7587db9f44d31d1faac83ad",
   "android/app/src/test/java/com/havananice/cloud/NativePhotoTransferTest.kt": "878bb4d495ed594f69fc8ba894397c475f7a256c",

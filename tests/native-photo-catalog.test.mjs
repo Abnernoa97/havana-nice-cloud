@@ -74,6 +74,25 @@ test('native inventory pages retain account and revision identity and reject inv
   await assert.rejects(lab.loadNativePhotoInventory(),/native_inventory_invalid/);
 });
 
+test('opt-in preview receipt digests are preserved across pages and legacy replies stay unknown',async()=>{
+  const lab=catalogLab();
+  await lab.saveNativePhotoCatalog({items:[]},'"hn-catalog-inventory"');
+  const rows=Array.from({length:34},(_,i)=>({accountId:'a',key:'photo-'+i,revision:'v1',kind:'preview',bytes:100,
+    sha256:'a'.repeat(64)}));
+  rows[1].sha256='invalid';
+  delete rows[2].sha256;
+  rows[3].kind='thumbnail';
+  lab.setRows(rows);
+  const digests=new Map();
+  const inventory=await lab.loadNativePhotoInventory(digests);
+  assert.equal(inventory.size,34);
+  assert.equal(digests.size,31);
+  assert.equal(digests.get(JSON.stringify(['a','photo-33','v1','preview'])),'a'.repeat(64));
+  lab.setRows([rows[2]]);
+  await lab.loadNativePhotoInventory(digests);
+  assert.equal(digests.size,0);
+});
+
 test('a multi-part native catalog survives a failed replacement and rejects corrupted bytes', async () => {
   const lab = catalogLab();
   const catalog = {items:Array.from({length:9000},(_,index)=>({

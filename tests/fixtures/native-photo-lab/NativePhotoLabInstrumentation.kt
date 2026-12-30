@@ -82,6 +82,11 @@ class NativePhotoLabInstrumentation : Instrumentation() {
     private fun count(store:NativePhotoStore):Int {
         val page=store.verifiedPhotoPage("",32)
         check(page.done)
+        for (row in page.rows.filter { it.kind == "preview" }) {
+            val identity=NativePhotoIdentity(row.accountId,row.key,row.revision,row.kind)
+            val body=checkNotNull(store.openVerified(identity)).use { it.readBytes() }
+            check(row.bytes==body.size.toLong()&&row.sha256==NativePhotoFiles.sha256(body))
+        }
         return page.rows.size
     }
 

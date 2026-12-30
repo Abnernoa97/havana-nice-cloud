@@ -515,7 +515,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 val rows = org.json.JSONArray()
                                 page.rows.forEach { row -> rows.put(JSONObject().put("accountId", row.accountId)
                                     .put("key", row.key).put("revision", row.revision)
-                                    .put("kind", row.kind).put("bytes", row.bytes)) }
+                                    .put("kind", row.kind).put("bytes", row.bytes).apply {
+                                        if (request.optBoolean("previewDigests", false) && row.kind == "preview")
+                                            put("sha256", row.sha256)
+                                    }) }
                                 JSONObject().put("ok", true).put("rows", rows)
                                     .put("after", page.after).put("done", page.done)
                             }
