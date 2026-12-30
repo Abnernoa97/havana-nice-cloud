@@ -949,6 +949,22 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             waitUntil("continuous scroll did not reach later photos"){
                 all(activity).any{it.contentDescription=="Abrir fotografía 24"}
             }
+            // A warm lifecycle pause must never expose private pixels, but
+            // returning with the same proof must retain the grid and position.
+            var firstVisible=-1
+            runOnMainSync{
+                val grid=all(activity).filterIsInstance<android.widget.GridView>().single()
+                firstVisible=grid.firstVisiblePosition
+                check(firstVisible>0)
+                callActivityOnPause(activity)
+                check(!grid.isShown)
+                callActivityOnResume(activity)
+            }
+            waitUntil("warm resume lost grid or scroll position"){
+                all(activity).filterIsInstance<android.widget.GridView>().single().let{
+                    it.isShown&&it.count==24&&it.firstVisiblePosition==firstVisible
+                }
+            }
             NativeOfflineAccess.revoke(app)
             waitUntil("revoked photos remained visible"){images(activity)==0&&text(activity,"Biblioteca no disponible")}
         } finally {close(activity)}
@@ -1489,3 +1505,4 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         check(NativeOfflinePreferences.read(app)?.enabled==true)
     }
 }
+

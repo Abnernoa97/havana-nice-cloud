@@ -1041,3 +1041,25 @@ test('WebView loss laboratory never clears package data or native copies',()=>{
  assert.doesNotMatch(workflow,/pm clear/);
  assert.match(lab,/SN07D3_WEB_LOSS_REOPEN: removed WebView data, same native proof, 24 exact JPEGs/);
 });
+
+
+test('warm Android gallery keeps its scroll state behind a fresh proof and root back backgrounds the task',()=>{
+ const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
+ const ui=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibraryActivity.kt','utf8');
+ const cold=main.slice(main.indexOf('override fun onCreate'),main.indexOf('private fun isOfflineNow'));
+ const paused=ui.slice(ui.indexOf('override fun onPause'),ui.indexOf('override fun onDestroy'));
+ assert.doesNotMatch(cold,/CookieManager\.getInstance\(\).*flush\(/s);
+ assert.match(main,/else if \(!moveTaskToBack\(true\)\) finish\(\)/);
+ assert.match(ui,/val reuse=retained\?\.current\(\)==true/);
+ assert.match(ui,/val opened=if\(reuse\)retained else NativeOfflineLibrary\.open/);
+ assert.match(ui,/if\(reuse&&library===retained\)/);
+ assert.match(paused,/root\.visibility=View\.INVISIBLE/);
+ assert.doesNotMatch(paused,/library\?\.close\(|\bclear\("/);
+});
+test('online startup prefers the already verified local index before the heavyweight offline catalog',()=>{
+ const startup=readFileSync('src/app/coordination/useInitialCatalogSession.ts','utf8');
+ assert.match(startup,/const fastOnlineIndex = navigator\.onLine && startupIndex &&\s*hasVerifiedBootstrapCatalog/);
+ assert.match(startup,/const previous = fastOnlineIndex \? null : await loadOfflineCatalogVersion/);
+ assert.match(startup,/if \(status\.authenticated\) \{\s*await restoreOnlineStartupIndex\(\)/);
+ assert.match(startup,/if\(sessionRefused\)throw Error\('session_refused'\)/);
+});

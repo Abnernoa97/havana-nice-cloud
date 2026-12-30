@@ -417,3 +417,11 @@ PWA/Worker 1616 `1ac00881-e37f-40d1-8feb-9215fcd09469`, despliegue `cbb60907-6b3
 - Los controles de escritura online no se simulan offline. Se conserva la denegación segura y verificación de cada cuerpo. Pruebas de laboratorio adaptadas para scroll, revocación y reconexión; compilación/CI aún pendientes. No entregar APK hasta verificarlas.
 - Pendientes SN-09B/C/D: sesión y autorización nativa inicial con contrato de servidor y revocación; bootstrap autenticado mediante cliente Android con catálogo firmado/atestación y ETag sin repetir SQL; control nativo de sincronización con dueño estable, progreso y cancelación verificables; integración de paridad completa y pruebas de persistencia SN-08 en ambos teléfonos. No afirmar independencia web completa antes de esas pruebas.
 
+
+
+## SN-09R — Reapertura directa (incidencia física 30 dic)
+- Foto del propietario: pantalla React «Cargando nube privada…» repetida. En onCreate Android siempre construye WebView si no entra al modo local y Atrás en raíz llama finish; la galería nativa también descartaba su índice, celdas y caché de memoria en cada pausa. No hay medición física que permita atribuir todo el retraso a una sola causa.
+- Candidato Android: Atrás en raíz manda la tarea a segundo plano, no destruye la actividad. El lector nativo conserva el catálogo, posición y caché acotada en memoria, oculta toda vista privada al pausar y enseña únicamente tras comprobar de nuevo la misma prueba. Si cambia red, credencial o catálogo, cierra o reconstruye; conserva FLAG_SECURE y revocación. Se elimina flush de arranque y el duplicado de onStop; se mantienen las barreras de persistencia de pausa/cierre.
+- Candidato PWA: si el índice de arranque verificado llega dentro de 100 ms, evita reconstruir todo el catálogo offline en el arranque online (requiere la sesión HTTP existente antes de exponer el índice). De otro modo continúa la ruta original. Sin llamadas remotas nuevas ni cambios SQL, proveedores o subida.
+- SN-09A CI 52815991393 y 52815991433 success. APK privada 1.1.62 build 52817059244 success; excluye SN-09R. SN-09B.1 independiente tiene CI Android 52816906282 y laboratorio 52816906228 success; no activado aún.
+- SN-09R prueba de contrato local 2/2; CI y tiempo físico pendientes. No publicar cambios PWA ni incorporar SN-09B.1 a esta candidata.

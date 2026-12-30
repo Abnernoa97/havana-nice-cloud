@@ -85,11 +85,6 @@ class MainActivity : ComponentActivity() {
         VideoDiagnostics.capturePreviousProcessExit(this)
         VideoDiagnostics.mark(this, "app:main_onCreate")
 
-        CookieManager.getInstance().apply {
-            setAcceptCookie(true)
-            flush()
-        }
-
         nativeEntryLaunchPending=savedInstanceState?.getBoolean("nativeLibraryLaunchPending") == true
         if(NativePhotoQueueFeature.ENABLED&&nativeEntryLaunchPending)showNativeChecking()
         else if(NativePhotoQueueFeature.ENABLED&&isOfflineNow())chooseStartupSurface()
@@ -105,7 +100,8 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!nativeEntryLanding && rendererAvailable && webView.canGoBack()) webView.goBack() else finish()
+                if (!nativeEntryLanding && rendererAvailable && webView.canGoBack()) webView.goBack()
+                else if (!moveTaskToBack(true)) finish()
             }
         })
     }
@@ -216,6 +212,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun createCloudWebView() {
+        // Cookie persistence is handled on pause/close, never on the cold
+        // launch critical path. Offline entry does not initialize a renderer.
+        CookieManager.getInstance().setAcceptCookie(true)
         invalidateNativePage()
         rendererAvailable = false
         photoMessages = NativePhotoMessages(this)
@@ -383,7 +382,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         originalReconnect?.stop()
-        CookieManager.getInstance().flush()
         super.onStop()
     }
 
@@ -447,4 +445,5 @@ class MainActivity : ComponentActivity() {
         )
     }
 }
+
 

@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   native-lab:
-    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity')
+    if: github.event_name == 'workflow_dispatch' || (github.head_ref == 'sn-03a/native-catalog-authority' || github.head_ref == 'candidate/sn07e-startup-hold' || github.head_ref == 'candidate/sn09-native-parity' || github.head_ref == 'candidate/sn09-startup-resume')
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -173,3 +173,4 @@ jobs:
           grep -F 'SN05_READ_BENCH:' "$RUNNER_TEMP/snlab-bench-read.log"
           "$ADB" -s "$SERIAL" uninstall "$PKG"
           echo "SN04E4B: native lab, synthetic storage only, no production credentials, no data from cloud"
+
