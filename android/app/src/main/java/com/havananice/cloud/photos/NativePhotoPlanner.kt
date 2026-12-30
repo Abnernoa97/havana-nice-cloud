@@ -127,8 +127,12 @@ internal object NativePhotoPlanner {
         reader.endObject()
         return Integrity(revision,consistent,accounts,folders,items)
     }
+    // Preserve the original overload, including existing trailing-lambda calls.
+    internal fun catalogRows(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean):List<NativePhotoPendingPlan.Row> =
+        catalogRows(store,catalog,current,includeOfflineVideo=false)
+
     internal fun catalogRows(store:NativePhotoStore,catalog:NativePhotoStore.PhotoCatalog,current:()->Boolean,
-                             includeOfflineVideo:Boolean=false):List<NativePhotoPendingPlan.Row>{
+                             includeOfflineVideo:Boolean):List<NativePhotoPendingPlan.Row>{
         require(catalog.parts in 1..512)
         val digest=MessageDigest.getInstance("SHA-256")
         val source=SequenceInputStream(object:Enumeration<InputStream>{

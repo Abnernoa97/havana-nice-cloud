@@ -949,7 +949,8 @@ test('standalone video metadata has exact attested identity, no audio or playbac
  const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
  const planner=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativePhotoPlanner.kt','utf8');
  const media=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalMedia.kt','utf8');
- assert.match(planner,/includeOfflineVideo:Boolean=false/);
+ assert.match(planner,/catalogRows\(store,catalog,current,includeOfflineVideo=false\)/);
+ assert.match(planner,/current:\(\)->Boolean\):List<NativePhotoPendingPlan.Row>/);
  assert.match(planner,/if\(includeOfflineVideo\)NativeOriginalMedia\.fromOfflineVideoCatalog/);
  assert.match(library,/includeOfflineVideo=true/);
  assert.match(library,/videos\[id\]\?\.takeIf\{current\(\)\}/);
