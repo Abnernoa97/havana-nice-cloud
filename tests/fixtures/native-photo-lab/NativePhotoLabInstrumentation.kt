@@ -1008,8 +1008,14 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             // A launcher already open in the online surface must reevaluate
             // when focus returns from airplane-mode controls (no new process).
             NativePhotoLabNetwork.enabled=false
-            runOnMainSync{launcher.onWindowFocusChanged(true)}
-            val warm=checkNotNull(waitForMonitorWithTimeout(monitor,20000)) as NativeOfflineLibraryActivity
+            check(NativeOfflineLibrary.canOffer(app)){"warm start lost the admitted proof"}
+            // Instrumentation consumes/removes a monitor after the first hit.
+            // Register a separate observer before the second real launch.
+            val warmMonitor=addMonitor(NativeOfflineLibraryActivity::class.java.name,null,false)
+            val warm=try {
+                runOnMainSync{launcher.onWindowFocusChanged(true)}
+                checkNotNull(waitForMonitorWithTimeout(warmMonitor,20000)){"warm native library did not launch"} as NativeOfflineLibraryActivity
+            }finally{removeMonitor(warmMonitor)}
             offline=warm
             waitUntil("warm offline launch did not display tiles"){
                 all(warm).filterIsInstance<android.widget.ImageView>().count{it.drawable!=null}==12
