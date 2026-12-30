@@ -52,6 +52,8 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "library-reopen" -> libraryReopen(app)
                 "library-ui" -> libraryUi(app)
                 "library-startup" -> libraryStartup(app)
+                "library-video-seed" -> libraryVideoSeed(app)
+                "library-video-reopen" -> libraryVideoReopen(app)
                 else -> error("unknown phase")
             }
             finish(Activity.RESULT_OK,Bundle().apply{putString("stream","SN04E4B_LAB_OK:$phase\n"+benchOutput)})
@@ -991,6 +993,123 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             NativePhotoLabNetwork.enabled=false
             NativeOfflineAccess.revoke(app)
         }
+    }
+
+    /** The private catalog can prove a video ID, but only a matching verified
+     * receipt under the same local session can become a single-use grant. */
+    private fun libraryVideoSeed(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val inventory=store.originals
+        NativePhotoLabNetwork.enabled=true
+        try {
+            val binding=NativeOriginalSelection.fingerprint(checkNotNull(NativePhotoLabNetwork.cookie()))
+            val rows=originalRows(app)
+            val (hd,hdJson)=hdRow(app)
+            val foreignJson=JSONObject(hdJson.toString()).put("key","foreign-video")
+            val foreign=checkNotNull(NativeOriginalSelection.parse(NativeOfflineFiles.Kind.VIDEO,foreignJson))
+            fun save(media:NativeOriginalMedia,row:JSONObject,ownerBinding:String) {
+                val body=app.assets.open(row.getString("name")).use{it.readBytes()}
+                val lease=checkNotNull(inventory.reserveOrRecover(media,inventory.generation(),ownerBinding))
+                check(ByteArrayInputStream(body).use{inventory.writeReserved(lease,it,ownerBinding,{true},{true})})
+            }
+            for((media,row) in rows)save(media,row,binding)
+            save(hd,hdJson,binding)
+            save(foreign,foreignJson,"f".repeat(64))
+            val stale=JSONObject(hdJson.toString()).put("uploadedAt","lab-r2")
+            val missing=JSONObject(hdJson.toString()).put("key","missing-video")
+            val old=JSONObject(String(checkNotNull(store.photoCatalogPart(0)),Charsets.UTF_8))
+            val items=old.getJSONArray("items")
+            rows.forEach{items.put(it.second)}
+            items.put(stale).put(foreignJson).put(missing)
+            old.getJSONObject("catalogIntegrity").put("revision","standalone-video").put("items",items.length())
+            val data=old.toString().toByteArray(Charsets.UTF_8)
+            check(store.savePhotoCatalog(listOf(data),"\"hn-catalog-standalone-video\"",NativePhotoFiles.sha256(data)))
+            NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+            NativeOfflineAccess.authorize(app,checkNotNull(store.photoCatalog()))
+            check(NativeOfflineLibrary.open(app)==null)
+        } finally {NativePhotoLabNetwork.enabled=false}
+        check(NativePhotoLabNetwork.calls.isEmpty())
+        benchOutput="SN07C2_VIDEO_SEED:4 receipts, attested catalog, no HTTP\n"
+    }
+
+    private fun libraryVideoReopen(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val inventory=store.originals
+        val catalog=checkNotNull(store.photoCatalog())
+        val rows=originalRows(app)
+        val video=rows.single{it.first.kind==NativeOfflineFiles.Kind.VIDEO}.first
+        val audio=rows.single{it.first.kind==NativeOfflineFiles.Kind.AUDIO}.first
+        val (old,hdJson)=hdRow(app)
+        fun changed(key:String,revision:String="lab-r1")=checkNotNull(NativeOriginalSelection.parse(
+            NativeOfflineFiles.Kind.VIDEO,JSONObject(hdJson.toString()).put("key",key).put("uploadedAt",revision)))
+        val stale=changed(old.mediaKey,"lab-r2")
+        val foreign=changed("foreign-video")
+        val missing=changed("missing-video")
+        check(NativePhotoLabNetwork.cookie()==null&&NativePhotoLabNetwork.calls.isEmpty())
+        var library=checkNotNull(NativeOfflineLibrary.open(app))
+        val binding=checkNotNull(NativeOfflineAccess.readerProof(app)).grant.binding
+        val before=inventory.reconcileRows(binding)
+        check(before.size==3)
+        check(library.videoIdentity(video.storageId())?.storageId()==video.storageId())
+        check(library.videoIdentity(audio.storageId())==null&&library.videoIdentity(old.storageId())==null)
+        for(media in listOf(stale,foreign,missing)){
+            check(library.videoIdentity(media.storageId())!=null)
+            check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,media.storageId())==null)
+        }
+        check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,audio.storageId())==null)
+        check(NativeOriginalPlayback.authorize(app,video.storageId())==null)
+        fun grant():NativeOriginalPlayback.Grant {
+            val token=checkNotNull(NativeOriginalPlayback.authorizeOfflineVideo(app,library,video.storageId()))
+            val g=checkNotNull(NativeOriginalPlayback.consume(token))
+            check(NativeOriginalPlayback.consume(token)==null&&NativeOriginalPlayback.allowed(app,g))
+            return g
+        }
+        val first=grant()
+        check(NativePhotoFiles.sha256(first.copy.file.readBytes())==video.sourceSha)
+        library.close()
+        check(NativeOriginalPlayback.allowed(app,first)) // gallery pause/handoff does not revoke proof
+        NativePhotoLabNetwork.enabled=true
+        check(!NativeOriginalPlayback.allowed(app,first))
+        NativePhotoLabNetwork.enabled=false
+        check(!NativeOriginalPlayback.allowed(app,first))
+        library=checkNotNull(NativeOfflineLibrary.open(app))
+        val conflict=grant()
+        NativePhotoLabNetwork.offlineSession=true
+        NativePhotoLabNetwork.changedSession=true
+        check(!NativeOriginalPlayback.allowed(app,conflict))
+        check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,video.storageId())==null)
+        NativePhotoLabNetwork.changedSession=false
+        NativePhotoLabNetwork.offlineSession=false
+        library=checkNotNull(NativeOfflineLibrary.open(app))
+        val revoked=grant()
+        NativeDeviceCredential.revoke(app)
+        check(!NativeOriginalPlayback.allowed(app,revoked))
+        NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
+        check(NativeOfflineLibrary.open(app)==null)
+        NativePhotoLabNetwork.enabled=true
+        NativeOfflineAccess.authorize(app,catalog)
+        NativePhotoLabNetwork.enabled=false
+        library=checkNotNull(NativeOfflineLibrary.open(app))
+        val corrupt=grant()
+        val body=corrupt.copy.file.readBytes()
+        val bad=body.copyOf().also{it[0]=(it[0].toInt() xor 1).toByte()}
+        corrupt.copy.file.writeBytes(bad)
+        check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,video.storageId())==null)
+        check(corrupt.copy.file.isFile&&inventory.reconcileRows(binding).toSet()==before.toSet())
+        corrupt.copy.file.writeBytes(body)
+        val expired=grant()
+        synchronized(store){
+            check(store.writableDatabase.update("original_copies",android.content.ContentValues().apply{put("expires_at",0L)},
+                "id=?",arrayOf(video.storageId()))==1)
+        }
+        check(!NativeOriginalPlayback.allowed(app,expired))
+        check(NativeOriginalPlayback.authorizeOfflineVideo(app,library,video.storageId())==null)
+        check(expired.copy.file.isFile)
+        check(store.readableDatabase.query("original_copies",arrayOf("id"),"id=?",arrayOf(video.storageId()),null,null,null).use{it.moveToFirst()})
+        NativeOfflineAccess.revoke(app)
+        check(NativeOfflineLibrary.open(app)==null&&NativePhotoLabNetwork.calls.isEmpty())
+        check(inventory.revokeAll())
+        benchOutput="SN07C2_VIDEO_REOPEN: exact verified body, no cookie/HTTP, single use, wrong receipt/expiry/corruption denied, no read-side deletion\n"
     }
 
     private fun reopen(app:Context) {

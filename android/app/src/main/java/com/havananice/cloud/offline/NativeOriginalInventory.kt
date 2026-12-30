@@ -317,6 +317,53 @@ internal class NativeOriginalInventory(private val owner: NativePhotoStore, file
         }
     }
 
+    /** Standalone read-only admission. The catalog-proven media identity and
+     * original receipt MUST agree. Never prune, repair or revoke any record
+     * here, including a corrupt or expired copy. Keep the old bridge behavior
+     * separate. Hash outside the shared inventory monitor. */
+    data class OfflinePlayback(val copy:Playback,val receipt:NativeOriginalQueries.Receipt)
+
+    fun offlinePlayback(media:NativeOriginalMedia,binding:String,current:()->Boolean):OfflinePlayback? {
+        if(media.kind!=NativeOfflineFiles.Kind.VIDEO||!NativeOfflineFiles.validDigest(binding)||!current())return null
+        val snapshot=synchronized(owner) {
+            val db=owner.readableDatabase
+            val saved=receipt(db,media)?:return null
+            if(saved.binding!=binding||saved.expires<=System.currentTimeMillis()||!saved.matches(media))return null
+            val copy=queries.playbackCandidate(db,media.storageId(),binding,System.currentTimeMillis(),playbackEpoch)?:return null
+            if(copy.media.storageId()!=media.storageId()||copy.file.name!=saved.name||
+                copy.expires!=saved.expires||copy.bodyBytes!=saved.bytes)return null
+            OfflinePlayback(copy,saved)
+        }
+        // File verification calls the guard for every chunk; bound expensive
+        // proof checks to 100ms, with an unconditional check before release.
+        var lastCheck=android.os.SystemClock.elapsedRealtime()
+        var permitted=true
+        fun guard():Boolean {
+            val now=android.os.SystemClock.elapsedRealtime()
+            if(permitted&&now-lastCheck>=100L){
+                permitted=current()&&playbackEpoch==snapshot.copy.epoch
+                lastCheck=now
+            }
+            return permitted
+        }
+        val saved=snapshot.receipt
+        if(!NativeOfflineFiles.verify(snapshot.copy.file,saved.bytes,saved.sha,saved.bytes,::guard))return null
+        if(!permitted||!current()||!offlinePlaybackCurrent(snapshot)||!current())return null
+        return snapshot
+    }
+
+    /** Live check of exact committed receipt + physical path/size. No digest
+     * re-scan in the player's periodic authorization check. */
+    fun offlinePlaybackCurrent(snapshot:OfflinePlayback):Boolean=synchronized(owner) {
+        val copy=snapshot.copy
+        val saved=snapshot.receipt
+        copy.media.kind==NativeOfflineFiles.Kind.VIDEO&&copy.expires>System.currentTimeMillis()&&
+            copy.binding==saved.binding&&copy.expires==saved.expires&&copy.bodyBytes==saved.bytes&&
+            playbackEpoch==copy.epoch&&receipt(owner.readableDatabase,copy.media)==saved&&
+            originalPaths.resolve(copy.media.kind,saved.name)==copy.file&&
+            copy.file.isFile&&copy.file.length()==saved.bytes
+    }
+
     private fun generation(db: SQLiteDatabase): String = queries.generation(db)
 
     fun generation(): String = synchronized(owner) { generation(owner.readableDatabase) }

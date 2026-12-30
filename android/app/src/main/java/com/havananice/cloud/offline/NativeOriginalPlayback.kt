@@ -27,7 +27,18 @@ internal object NativeOriginalPlayback {
         }
     }
 
-    data class Grant(val copy: NativeOriginalInventory.Playback, val connection: String?, val issued: Long, val network: NativeOfflineNetwork) {
+    class OfflineVideo(val admission:NativeOfflineLibrary.VideoAdmission,val snapshot:NativeOriginalInventory.OfflinePlayback) {
+        @Volatile private var ended=false
+        fun allows(check:()->Boolean):Boolean {
+            if(ended)return false
+            val valid=runCatching(check).getOrDefault(false)
+            if(!valid)ended=true
+            return valid&&!ended
+        }
+    }
+
+    data class Grant(val copy: NativeOriginalInventory.Playback, val connection: String?, val issued: Long, val network: NativeOfflineNetwork,
+                     val offlineVideo:OfflineVideo?=null) {
         val connectionWindow=ConnectionWindow(connection)
     }
     private var pending: Pair<String,Grant>? = null
@@ -62,6 +73,23 @@ internal object NativeOriginalPlayback {
         }
     }
 
+    /** Native-only path; never reachable by the WebView bridge.
+     * No cookie alone, no HTTP, no arbitrary ID outside the attested catalog. */
+    fun authorizeOfflineVideo(context:Context,library:NativeOfflineLibrary,id:String):String?=runCatching {
+        if(!NativePhotoQueueFeature.ENABLED)return null
+        val admission=library.videoAdmission(id)?:return null
+        val inventory=NativePhotoStore.get(context).originals
+        val snapshot=inventory.offlinePlayback(admission.media,admission.binding){library.current()&&admission.current()}?:return null
+        val grant=Grant(snapshot.copy,null,android.os.SystemClock.elapsedRealtime(),NativeOfflineNetwork(context),
+            OfflineVideo(admission,snapshot))
+        if(!library.current()||!allowed(context,grant))return null
+        synchronized(this) {
+            val token=UUID.randomUUID().toString()
+            pending=token to grant
+            token
+        }
+    }.getOrNull()
+
     @Synchronized
     fun consume(token: String): Grant? {
         val entry = pending ?: return null
@@ -74,6 +102,15 @@ internal object NativeOriginalPlayback {
      * player. An already granted file may continue on loss of connectivity
      * with the same session, epoch, expiry and body. Reopen revalidates online. */
     fun allowed(context: Context, grant: Grant): Boolean {
+        val standalone=grant.offlineVideo
+        if(standalone!=null)return standalone.allows {
+            val admission=standalone.admission
+            val snapshot=standalone.snapshot
+            grant.copy==snapshot.copy&&grant.copy.binding==admission.binding&&
+                grant.copy.media.storageId()==admission.media.storageId()&&
+                admission.current()&&grant.connectionWindow.allows(grant.network.connectionIdentity())&&
+                NativePhotoStore.get(context).originals.offlinePlaybackCurrent(snapshot)&&admission.current()
+        }
         val network = grant.network
         val cookie = network.sessionCookie() ?: return false
         val copy = grant.copy

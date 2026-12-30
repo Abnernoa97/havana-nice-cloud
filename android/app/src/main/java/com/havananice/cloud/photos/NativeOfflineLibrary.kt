@@ -40,6 +40,36 @@ internal class NativeOfflineLibrary private constructor(
         if(!current()||!NativeOfflineFiles.validDigest(id))return null
         return videos[id]?.takeIf{current()}
     }
+    /** A video handoff keeps its exact proof independently from the gallery
+     * Activity lifecycle. It never outlives observed proof invalidation. A
+     * gallery close on player launch is not a logout. Trusted native only. */
+    internal class VideoAdmission(
+        val media:NativeOriginalMedia,
+        private val app:Context,
+        private val catalog:NativePhotoStore.PhotoCatalog,
+        private val proof:NativeOfflineAccess.ReaderProof
+    ) {
+        val binding:String get()=proof.grant.binding
+        @Volatile private var ended=false
+        fun current():Boolean {
+            if(ended)return false
+            val valid=runCatching {
+                NativePhotoQueueFeature.ENABLED&&media.kind==NativeOfflineFiles.Kind.VIDEO&&
+                    proof==NativeOfflineAccess.readerProof(app)&&NativePhotoStore.get(app).photoCatalog()==catalog&&
+                    proof.allows(catalog,NativeOfflineAccess.readerBinding(app),
+                        NativeDeviceCredential.recordWitness(app),
+                        NativeOfflineNetwork(app).connectionIdentity()==null,
+                        NativeOfflinePreferences.read(app)?.enabled==true)
+            }.getOrDefault(false)
+            if(!valid)ended=true
+            return valid&&!ended
+        }
+    }
+    fun videoAdmission(id:String):VideoAdmission? {
+        val media=videoIdentity(id)?:return null
+        val admission=VideoAdmission(media,app,catalog,proof)
+        return admission.takeIf{current()&&it.current()}
+    }
     /** Return only exact, physically verified, catalog-matched photo bytes.
      * Bounded by the existing image admission ceiling; no raw file escapes. */
     fun read(identity:NativePhotoIdentity):Pair<String,ByteArray>? {

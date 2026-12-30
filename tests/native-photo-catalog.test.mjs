@@ -958,3 +958,21 @@ test('standalone video metadata has exact attested identity, no audio or playbac
  assert.match(media,/return fromCatalog\(NativeOfflineFiles\.Kind\.VIDEO/);
  assert.doesNotMatch(library,/NativeOriginalPlayback|\.playback\(|\.request\(|\.client\(/);
 });
+
+test('standalone video grants require exact current proof and physically verified receipt without read-side mutation',()=>{
+ const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
+ const playback=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalPlayback.kt','utf8');
+ const inventory=readFileSync('android/app/src/main/java/com/havananice/cloud/offline/NativeOriginalInventory.kt','utf8');
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ const read=inventory.slice(inventory.indexOf('fun offlinePlayback('),inventory.indexOf('private fun generation('));
+ assert.match(library,/fun videoAdmission\(id:String\)/);
+ assert.match(library,/proof==NativeOfflineAccess.readerProof\(app\)/);
+ assert.match(playback,/library.videoAdmission\(id\)\?:return null/);
+ assert.match(playback,/inventory.offlinePlayback\(admission.media,admission.binding\)/);
+ assert.match(playback,/originals.offlinePlaybackCurrent\(snapshot\)/);
+ assert.match(read,/saved.binding!=binding/);
+ assert.match(read,/NativeOfflineFiles.verify\(snapshot.copy.file,saved.bytes,saved.sha,saved.bytes,::guard\)/);
+ assert.match(read,/receipt\(owner.readableDatabase,copy.media\)==saved/);
+ assert.doesNotMatch(read,/writableDatabase|pruneCopies|\.delete\(|\.update\(/);
+ assert.match(lab,/SN07C2_VIDEO_REOPEN: exact verified body/);
+});
