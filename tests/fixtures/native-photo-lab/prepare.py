@@ -42,6 +42,10 @@ shutil.copyfile(root / "tests/fixtures/native-photo-lab/thumbnail-read-bench.htm
 (assets / "sn06d-silent.m4a").write_bytes(base64.b64decode(
     (root / "tests/fixtures/native-photo-lab/silent-audio.m4a.b64").read_text()))
 
+# Synthetic 720p SDR color pattern, no audio, source copied byte for byte.
+(assets / "sn06d-hd.mp4").write_bytes(base64.b64decode(
+    (root / "tests/fixtures/native-photo-lab/hd-video.mp4.b64").read_text()))
+
 manifest = base / "AndroidManifest.xml"
 replace(manifest, '<uses-permission android:name="android.permission.INTERNET" />',
         '<uses-permission android:name="android.permission.INTERNET" tools:node="remove" />')

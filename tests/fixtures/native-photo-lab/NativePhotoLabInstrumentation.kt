@@ -46,6 +46,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 "bench-read" -> benchRead(app)
                 "media-read" -> mediaRead(app)
                 "original-grant" -> originalGrant(app)
+                "original-player" -> originalPlayer(app)
                 "original-reopen" -> originalReopen(app)
                 else -> error("unknown phase")
             }
@@ -642,10 +643,136 @@ class NativePhotoLabInstrumentation : Instrumentation() {
         }
     }
 
+    private fun hdRow(app:Context):Pair<NativeOriginalMedia,JSONObject> {
+        val bytes=app.assets.open("sn06d-hd.mp4").use{it.readBytes()}
+        val row=JSONObject().put("accountId","google:lab").put("key","original-hd")
+            .put("remoteId","remote-hd").put("uploadedAt","lab-r1").put("name","sn06d-hd.mp4")
+            .put("mimeType","video/mp4").put("size",bytes.size)
+            .put("sha256Checksum",NativePhotoFiles.sha256(bytes))
+        return checkNotNull(NativeOriginalSelection.parse(NativeOfflineFiles.Kind.VIDEO,row)) to row
+    }
+
+    /** Exercise the actual non-exported Activity using only single-use
+     * capabilities, including UI controls and observed connectivity loss.
+     * No reflection, production test hook, or arbitrary path extra. */
+    @androidx.media3.common.util.UnstableApi
+    private fun originalPlayer(app:Context) {
+        check(!NativePhotoLabNetwork.enabled&&NativePhotoLabNetwork.calls.isEmpty())
+        val inventory=NativePhotoStore.get(app).originals
+        NativePhotoLabNetwork.offlineSession=true
+        val binding=NativeOriginalSelection.fingerprint(checkNotNull(NativePhotoLabNetwork.cookie()))
+        val (hd,row)=hdRow(app)
+        val bytes=app.assets.open(row.getString("name")).use{it.readBytes()}
+        val audio=originalRows(app).single{it.first.kind==NativeOfflineFiles.Kind.AUDIO}.first
+        val lease=checkNotNull(inventory.reserveOrRecover(hd,inventory.generation(),binding))
+        check(ByteArrayInputStream(bytes).use{inventory.writeReserved(lease,it,binding,{true},{true})})
+        val result=JSONObject()
+
+        fun views(v:android.view.View):Sequence<android.view.View> = sequence {
+            yield(v)
+            if(v is ViewGroup)for(i in 0 until v.childCount)yieldAll(views(v.getChildAt(i)))
+        }
+        fun until(message:String,timeoutMs:Long=20000,condition:()->Boolean) {
+            val deadline=android.os.SystemClock.elapsedRealtime()+timeoutMs
+            do {
+                var done=false
+                runOnMainSync { done=condition() }
+                if(done)return
+                Thread.sleep(100)
+            } while(android.os.SystemClock.elapsedRealtime()<deadline)
+            error(message)
+        }
+
+        try {
+            for(media in listOf(hd,audio)){
+                val video=media.kind==NativeOfflineFiles.Kind.VIDEO
+                NativePhotoLabNetwork.originalRows=mapOf(hd.mediaKey to row)
+                NativePhotoLabNetwork.enabled=video
+                val offset=NativePhotoLabNetwork.calls.size
+                val token=checkNotNull(NativeOriginalPlayback.authorize(app,media.storageId()))
+                val activity=startActivitySync(Intent(app,NativeVideoActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,token)) as NativeVideoActivity
+                try {
+                    lateinit var player:androidx.media3.exoplayer.ExoPlayer
+                    lateinit var toggle:android.widget.TextView
+                    runOnMainSync {
+                        val all=views(activity.window.decorView).toList()
+                        player=checkNotNull(all.filterIsInstance<androidx.media3.ui.PlayerView>().single().player)
+                            as androidx.media3.exoplayer.ExoPlayer
+                        toggle=all.filterIsInstance<android.widget.TextView>().single{
+                            it.isClickable&&it.text.toString() in setOf("Ⅱ","▶","↻")
+                        }
+                    }
+                    val metric=if(video)"google / local / first-frame:" else "google / local / audio-ready:"
+                    until("actual Activity did not render/prepare"){
+                        check(player.playerError==null)
+                        player.playbackState==androidx.media3.common.Player.STATE_READY&&
+                            VideoDiagnostics.playbackMetrics().contains(metric)
+                    }
+                    val format=JSONObject()
+                    runOnMainSync {
+                        check(player.isCurrentMediaItemSeekable)
+                        if(video){
+                            val f=checkNotNull(player.videoFormat)
+                            check(f.width==1280&&f.height==720&&f.sampleMimeType=="video/avc")
+                            check(player.videoSize.width==1280&&player.videoSize.height==720)
+                            format.put("width",f.width).put("height",f.height).put("codec",f.sampleMimeType)
+                        } else {
+                            val f=checkNotNull(player.audioFormat)
+                            check(f.sampleMimeType=="audio/mp4a-latm"&&f.channelCount==1)
+                            check(player.videoFormat==null)
+                            format.put("codec",f.sampleMimeType).put("channels",f.channelCount)
+                        }
+                        check(player.playWhenReady&&toggle.performClick())
+                        check(!player.playWhenReady)
+                        player.seekTo(1000L)
+                    }
+                    until("actual Activity seek failed"){
+                        player.playbackState==androidx.media3.common.Player.STATE_READY&&
+                            player.currentPosition in 750L..1250L&&!player.playWhenReady
+                    }
+                    if(video)NativePhotoLabNetwork.enabled=false
+                    runOnMainSync { check(toggle.performClick()&&player.playWhenReady) }
+                    // Longer than the Activity's 1 s authorization poll;
+                    // audio controls also remain visible past the 2.5 s hide delay.
+                    Thread.sleep(if(video)1700L else 2800L)
+                    runOnMainSync {
+                        check(!activity.isFinishing&&!activity.isDestroyed&&player.playerError==null)
+                        check(player.currentPosition>1800L)
+                        if(!video)check(toggle.isShown)
+                        player.pause()
+                    }
+                    check(NativePhotoLabNetwork.calls.size==offset+(if(video)1 else 0))
+                    check(inventory.hasVerifiedCopy(media,binding))
+                    check(NativeOriginalPlayback.consume(token)==null)
+                    if(video)NativePhotoLabNetwork.enabled=true
+                    else NativePhotoLabNetwork.changedSession=true
+                    until("actual Activity did not enforce reauthorization",8000){
+                        activity.isFinishing||activity.isDestroyed
+                    }
+                    result.put(if(video)"video" else "audio",format.put("seek",true)
+                        .put("offline",true).put("closedOnInvalidation",true))
+                } finally {
+                    runOnMainSync { if(!activity.isFinishing&&!activity.isDestroyed)activity.finish() }
+                    until("Activity not destroyed",10000){activity.isDestroyed}
+                    NativePhotoLabNetwork.enabled=false
+                    NativePhotoLabNetwork.changedSession=false
+                }
+            }
+            benchOutput="SN06D_PRIVATE_PLAYER:"+result.toString()+"\n"
+        } finally {
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.offlineSession=false
+            NativePhotoLabNetwork.changedSession=false
+            NativePhotoLabNetwork.originalRows=emptyMap()
+        }
+    }
+
     private fun originalReopen(app:Context) {
         check(!NativePhotoLabNetwork.enabled&&NativePhotoLabNetwork.calls.isEmpty())
         val inventory=NativePhotoStore.get(app).originals
-        val rows=originalRows(app)
+        val rows=originalRows(app)+hdRow(app)
         NativePhotoLabNetwork.offlineSession=true
         try {
             val grants=rows.map{(media,_)->
@@ -659,7 +786,7 @@ class NativePhotoLabInstrumentation : Instrumentation() {
             check(inventory.revokeAll())
             check(grants.none{NativeOriginalPlayback.allowed(app,it)})
             check(rows.all{NativeOriginalPlayback.authorize(app,it.first.storageId())==null})
-            benchOutput="SN06D_GRANT_REOPEN:2 verified after force-stop, revoked after explicit lab clear\n"
+            benchOutput="SN06D_GRANT_REOPEN:3 verified after force-stop, revoked after explicit lab clear\n"
         } finally { NativePhotoLabNetwork.offlineSession=false }
     }
 

@@ -198,3 +198,17 @@ test('local grant tolerates only loss of connectivity, not a new unvalidated con
  assert.match(playback,/copy.file.isFile && copy.file.length\(\) == copy.bodyBytes/);
  assert.match(playback,/auth.matchesCatalog\(copy.media,binding\)/);
 });
+
+test('isolated native lab exercises actual private Activity with HD and AAC receipts and no network', () => {
+ const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
+ const workflow=readFileSync('.github/workflows/native-photo-isolated-lab.yml','utf8');
+ const prepare=readFileSync('tests/fixtures/native-photo-lab/prepare.py','utf8');
+ assert.match(workflow,/original-grant original-player original-reopen/);
+ assert.match(workflow,/SN06D_PRIVATE_PLAYER:/);
+ assert.match(prepare,/hd-video\.mp4\.b64/);
+ assert.match(lab,/Intent\(app,NativeVideoActivity::class\.java\)[\s\S]*?EXTRA_ORIGINAL_GRANT,token/);
+ assert.match(lab,/f\.width==1280&&f\.height==720&&f\.sampleMimeType=="video\/avc"/);
+ assert.match(lab,/f\.sampleMimeType=="audio\/mp4a-latm"/);
+ assert.match(lab,/inventory\.hasVerifiedCopy\(media,binding\)/);
+ assert.match(lab,/SN06D_GRANT_REOPEN:3 verified/);
+});
