@@ -989,8 +989,41 @@ class NativePhotoLabInstrumentation : Instrumentation() {
                 check(all(launcher).filterIsInstance<android.widget.Button>().single{it.text.toString()=="Volver a la nube"}.performClick())
             }
             waitUntil("cloud WebView not started after explicit return"){all(launcher).any{it is WebView}}
+            // A launcher already open in the online surface must reevaluate
+            // when focus returns from airplane-mode controls (no new process).
+            NativePhotoLabNetwork.enabled=false
+            runOnMainSync{launcher.onWindowFocusChanged(true)}
+            val warm=checkNotNull(waitForMonitorWithTimeout(monitor,20000)) as NativeOfflineLibraryActivity
+            offline=warm
+            waitUntil("warm offline launch did not display tiles"){
+                all(warm).filterIsInstance<android.widget.ImageView>().count{it.drawable!=null}==12
+            }
+            runOnMainSync{check(all(launcher).none{it is WebView});warm.finish()}
+            waitUntil("offline close exposed launcher again"){warm.isDestroyed&&launcher.isDestroyed}
+            // Without any valid proof, offline startup must stay native and
+            // fail closed, not navigate to the web shell or a login screen.
+            NativeOfflineAccess.revoke(app)
+            val denied=startActivitySync(Intent(app,MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+            try {
+                waitUntil("missing-proof offline launcher fell back to WebView"){
+                    all(denied).none{it is WebView}&&all(denied).filterIsInstance<android.widget.TextView>()
+                        .any{it.text.toString().contains("Biblioteca local no autorizada")}
+                }
+                runOnMainSync {
+                    check(all(denied).filterIsInstance<android.widget.Button>()
+                        .single{it.text.toString()=="Volver a la nube"}.performClick())
+                    check(all(denied).none{it is WebView})
+                }
+                NativePhotoLabNetwork.enabled=true
+                runOnMainSync{denied.onWindowFocusChanged(true)}
+                waitUntil("missing-proof launcher did not recover on reconnect"){all(denied).any{it is WebView}}
+            }finally{
+                runOnMainSync{denied.finish()}
+                waitUntil("denied launcher not closed"){denied.isDestroyed}
+            }
             check(NativePhotoLabNetwork.calls.isEmpty())
-            benchOutput="SN07B_STARTUP: native launcher before WebView, offline display, reconnect clears, explicit return to cloud\n"
+            benchOutput="SN07B_STARTUP: cold and warm native launcher, no-proof offline fail closed, offline close, reconnect clears and restores cloud\n"
         } finally {
             removeMonitor(monitor)
             runOnMainSync{offline?.let{if(!it.isDestroyed)it.finish()};launcher.finish()}

@@ -937,12 +937,18 @@ test('native launcher chooses candidate standalone library before constructing a
  const main=readFileSync('android/app/src/main/java/com/havananice/cloud/app/MainActivity.kt','utf8');
  const library=readFileSync('android/app/src/main/java/com/havananice/cloud/photos/NativeOfflineLibrary.kt','utf8');
  const lab=readFileSync('tests/fixtures/native-photo-lab/NativePhotoLabInstrumentation.kt','utf8');
- assert.match(main,/if\(NativePhotoQueueFeature\.ENABLED&&startupMayHaveOfflineProof\(\)\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
+ assert.match(main,/else if\(NativePhotoQueueFeature\.ENABLED&&isOfflineNow\(\)\)chooseStartupSurface\(\)\s*else createCloudWebView\(\)/);
  assert.match(main,/NativeOfflineLibrary\.canOffer\(applicationContext\)/);
  assert.match(main,/Intent\(this,NativeOfflineLibraryActivity::class\.java\)/);
- assert.match(main,/if\(connected\)\{nativeEntryLanding=false;createCloudWebView\(\)\}/);
+ assert.match(main,/if\(!isOfflineNow\(\)\)\{\s*restoreCloudSurface\(\)/);
+ assert.match(main,/else showNativeLanding\(false\)/);
+ assert.match(main,/if\(!routeOfflineIfNeeded\(\)\)resumeCloudRuntime\(\)/);
+ assert.match(main,/if\(hasFocus&&nativeEntryResumed\)routeOfflineIfNeeded\(\)/);
+ assert.match(main,/if\(isOfflineNow\(\)\)finish\(\)/);
+ assert.match(main,/nativeLibraryLauncher\.launch\(Intent/);
+ assert.doesNotMatch(main,/startupMayHaveOfflineProof/);
  assert.match(library,/fun canOffer\(context:Context\):Boolean/);
- assert.match(lab,/SN07B_STARTUP: native launcher before WebView/);
+ assert.match(lab,/SN07B_STARTUP: cold and warm native launcher/);
 });
 
 test('standalone video metadata has exact attested identity, no audio or playback admission', () => {

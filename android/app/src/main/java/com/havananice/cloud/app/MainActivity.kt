@@ -17,6 +17,7 @@ import android.widget.Button
 import android.webkit.ValueCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 
 class MainActivity : ComponentActivity() {
@@ -34,6 +35,17 @@ class MainActivity : ComponentActivity() {
     private var nativeEntryResumed=false
     private var nativeEntryAutoOpen=false
     private var nativeEntryLaunchPending=false
+    private var nativeEntryDenied=false
+    private val nativeLibraryLauncher=registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        nativeEntryLaunchPending=false
+        nativeEntryAutoOpen=false
+        // Cerrar or system Back in the offline library closes this task,
+        // rather than exposing a second home screen or an old web page.
+        if(NativePhotoQueueFeature.ENABLED&&nativeEntryLanding&&!isFinishing){
+            if(isOfflineNow())finish()
+            else showNativeLanding(true)
+        }
+    }
 
 
     fun isTrustedNativePage(): Boolean = trustedPage
@@ -75,7 +87,9 @@ class MainActivity : ComponentActivity() {
             flush()
         }
 
-        if(NativePhotoQueueFeature.ENABLED&&startupMayHaveOfflineProof())chooseStartupSurface()
+        nativeEntryLaunchPending=savedInstanceState?.getBoolean("nativeLibraryLaunchPending") == true
+        if(NativePhotoQueueFeature.ENABLED&&nativeEntryLaunchPending)showNativeChecking()
+        else if(NativePhotoQueueFeature.ENABLED&&isOfflineNow())chooseStartupSurface()
         else createCloudWebView()
         UploadScheduler.ensureRunning(this)
 
@@ -88,53 +102,67 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (rendererAvailable && webView.canGoBack()) webView.goBack() else finish()
+                if (!nativeEntryLanding && rendererAvailable && webView.canGoBack()) webView.goBack() else finish()
             }
         })
     }
 
-    /** Keep the established synchronous online/no-proof startup path.
-     * No catalog, body, credential decryption or HTTP on the UI thread. */
-    private fun startupMayHaveOfflineProof():Boolean=runCatching {
-        NativeOfflineNetwork(this).connectionIdentity()==null&&NativeOfflineAccess.readerProof(this)!=null
-    }.getOrDefault(false)
+    /** No validated network means local mode. A failed connectivity probe
+     * also fails closed; it must not force an offline user into web login. */
+    private fun isOfflineNow():Boolean=runCatching {
+        NativeOfflineNetwork(this).connectionIdentity()==null
+    }.getOrDefault(true)
 
-    /** Candidate-only startup choice. The lightweight local proof is
-     * checked off the UI thread before constructing any WebView renderer.
-     * Missing proof retains the existing startup path. Native Activity
-     * performs its own independent admission before returning pixels. */
+    /** One entry for cold start and returning from the foreground/background.
+     * The proof check stays off the main thread; the library independently
+     * revalidates the proof before displaying any catalog data or pixels. */
     private fun chooseStartupSurface() {
+        if(nativeEntryChecking||nativeEntryLaunchPending||isFinishing||isDestroyed)return
         val ticket=++nativeEntryGeneration
         nativeEntryChecking=true
-        setContentView(android.widget.TextView(this).apply{
-            text="Verificando biblioteca local…";gravity=android.view.Gravity.CENTER;textSize=18f
-        })
+        nativeEntryAutoOpen=false
+        showNativeChecking()
         entryExecutor.execute {
             val offer=NativeOfflineLibrary.canOffer(applicationContext)
             runOnUiThread {
                 if(ticket!=nativeEntryGeneration||isFinishing||isDestroyed)return@runOnUiThread
                 nativeEntryChecking=false
-                if(offer){
-                    showNativeLanding()
-                    if(nativeEntryResumed)openNativeLibrary() else nativeEntryAutoOpen=true
-                } else createCloudWebView()
+                if(!isOfflineNow()){
+                    restoreCloudSurface()
+                } else {
+                    if(offer){
+                        if(nativeEntryResumed)openNativeLibrary() else nativeEntryAutoOpen=true
+                    }else showNativeLanding(false)
+                }
             }
         }
     }
 
-    private fun showNativeLanding(){
+    private fun showNativeChecking(){
         nativeEntryLanding=true
+        nativeEntryDenied=false
+        setContentView(android.widget.TextView(this).apply{
+            text="Verificando biblioteca local…";gravity=android.view.Gravity.CENTER;textSize=18f
+        })
+    }
+
+    private fun showNativeLanding(offer:Boolean){
+        nativeEntryLanding=true
+        nativeEntryDenied=!offer
         setContentView(android.widget.LinearLayout(this).apply{
             orientation=android.widget.LinearLayout.VERTICAL
             gravity=android.view.Gravity.CENTER
             val pad=(24*resources.displayMetrics.density).toInt()
             setPadding(pad,pad,pad,pad)
             addView(android.widget.TextView(this@MainActivity).apply{
-                text="HAVANA CLOUD · Biblioteca sin conexión";textSize=20f
+                text=if(offer)"HAVANA CLOUD · Biblioteca sin conexión"
+                    else "Biblioteca local no autorizada. Conecta Internet para verificar tu sesión. No se borrarán las copias guardadas."
+                textSize=20f
                 gravity=android.view.Gravity.CENTER
             })
             addView(Button(this@MainActivity).apply{
-                text="Abrir biblioteca local";setOnClickListener{openNativeLibrary()}
+                text=if(offer)"Abrir biblioteca local" else "Reintentar"
+                setOnClickListener{if(offer)openNativeLibrary() else chooseStartupSurface()}
             })
             addView(Button(this@MainActivity).apply{
                 text="Volver a la nube";setOnClickListener{resumeCloudFromLanding()}
@@ -145,24 +173,43 @@ class MainActivity : ComponentActivity() {
     private fun openNativeLibrary(){
         if(!NativePhotoQueueFeature.ENABLED||!nativeEntryLanding||nativeEntryChecking||
             !nativeEntryResumed||nativeEntryLaunchPending||isFinishing)return
+        if(!isOfflineNow()){restoreCloudSurface();return}
         nativeEntryLaunchPending=true
-        runCatching{startActivity(Intent(this,NativeOfflineLibraryActivity::class.java))}
-            .onFailure{nativeEntryLaunchPending=false;VideoDiagnostics.recordThrowable(this,"native_library_launch_failure",it)}
+        runCatching{nativeLibraryLauncher.launch(Intent(this,NativeOfflineLibraryActivity::class.java))}
+            .onFailure{nativeEntryLaunchPending=false;showNativeLanding(true);VideoDiagnostics.recordThrowable(this,"native_library_launch_failure",it)}
     }
 
     private fun resumeCloudFromLanding(){
-        if(!nativeEntryLanding||nativeEntryChecking||isFinishing)return
-        val ticket=++nativeEntryGeneration
-        nativeEntryChecking=true
-        entryExecutor.execute {
-            val connected=runCatching{NativeOfflineNetwork(applicationContext).connectionIdentity()!=null}.getOrDefault(false)
-            runOnUiThread {
-                if(ticket!=nativeEntryGeneration||isFinishing||isDestroyed)return@runOnUiThread
-                nativeEntryChecking=false
-                if(connected){nativeEntryLanding=false;createCloudWebView()}
-                else android.widget.Toast.makeText(this,"Recupera la conexión para volver a la nube.",android.widget.Toast.LENGTH_SHORT).show()
-            }
+        if(!nativeEntryLanding||nativeEntryChecking||nativeEntryLaunchPending||isFinishing)return
+        if(!isOfflineNow())restoreCloudSurface()
+        else android.widget.Toast.makeText(this,"Recupera la conexión para volver a la nube.",android.widget.Toast.LENGTH_SHORT).show()
+    }
+
+    /** Preserve the existing online renderer when transitioning from a warm
+     * launch. Do not reload it, clear cookies/storage or interrupt uploads. */
+    private fun restoreCloudSurface(){
+        nativeEntryLanding=false
+        nativeEntryDenied=false
+        nativeEntryAutoOpen=false
+        if(rendererAvailable){
+            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
+            setContentView(webView)
+            resumeCloudRuntime()
+        } else createCloudWebView()
+    }
+
+    /** A retained cloud Activity may become offline while in Recents or when
+     * airplane mode is toggled from quick settings. Reevaluate on resume/focus. */
+    private fun routeOfflineIfNeeded():Boolean {
+        if(!NativePhotoQueueFeature.ENABLED)return false
+        if(nativeEntryChecking||nativeEntryLaunchPending)return true
+        if(nativeEntryLanding){
+            if(nativeEntryDenied&&!isOfflineNow())restoreCloudSurface()
+            return true
         }
+        if(!isOfflineNow())return false
+        chooseStartupSurface()
+        return true
     }
 
     private fun createCloudWebView() {
@@ -256,7 +303,7 @@ class MainActivity : ComponentActivity() {
         disposeWebView(view)
         val now = SystemClock.elapsedRealtime()
         VideoDiagnostics.mark(this, "app:webview_renderer_gone")
-        if (isFinishing || isDestroyed) return
+        if (isFinishing || isDestroyed || nativeEntryLanding || routeOfflineIfNeeded()) return
         if (now - lastRendererRecovery >= 60_000L) {
             lastRendererRecovery = now
             createCloudWebView()
@@ -274,6 +321,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         documentPickers.save(outState)
+        outState.putBoolean("nativeLibraryLaunchPending",nativeEntryLaunchPending)
         super.onSaveInstanceState(outState)
     }
 
@@ -292,9 +340,17 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         nativeEntryResumed=true
-        nativeEntryLaunchPending=false
         if(nativeEntryAutoOpen){nativeEntryAutoOpen=false;openNativeLibrary()}
-        if (rendererAvailable) {
+        if(!routeOfflineIfNeeded())resumeCloudRuntime()
+    }
+
+    override fun onWindowFocusChanged(hasFocus:Boolean){
+        super.onWindowFocusChanged(hasFocus)
+        if(hasFocus&&nativeEntryResumed)routeOfflineIfNeeded()
+    }
+
+    private fun resumeCloudRuntime(){
+        if (rendererAvailable&&!nativeEntryLanding) {
             UploadScheduler.resumeVisible(this)
             photoMessages?.ensureRepairs()
             notifyWebStatus()
