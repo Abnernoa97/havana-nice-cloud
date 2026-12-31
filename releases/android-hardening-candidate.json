@@ -1,6 +1,6 @@
 {
-  "version": "1.1.61",
-  "versionCode": 63,
+  "version": "1.1.69",
+  "versionCode": 71,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,14 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
-    "qualityRun": 52812180528,
-    "androidRun": 52812180519,
-    "emulatorRun": 52812180658,
+    "approvedSourceCommit": "789cd9fc95b11cd8cd0855bec5421d8faae7c4df",
+    "qualityRun": 53031074622,
+    "androidRun": 53031074627,
+    "emulatorRun": 53031074627,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07E; physical acceptance pending"
+    "scope": "SN10P: independent native provider/kind/proof lanes and bounded retry; Drime stored derivative 404 direct authenticated grid-only fallback. 46 tests and six emulator phases passed; physical device acceptance pending.",
+    "baselineQualityRun": 52812180528
   }
 }
