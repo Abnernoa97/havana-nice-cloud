@@ -1,5 +1,5 @@
 import { cp, mkdir, readFile, writeFile, stat, rm } from 'node:fs/promises';
-import { resolve, join } from 'node:path';
+import { resolve, join, basename } from 'node:path';
 
 // Only a completed frontend build can be packaged. Do not embed worker code,
 // secrets, node_modules or an unverified network-fetched shell.
@@ -16,6 +16,8 @@ for (const path of refs) {
 if (!/<html\b/.test(html)) throw Error('missing html element');
 await mkdir(target, { recursive: true });
 await rm(target, { recursive: true, force: true });
-await cp(source, target, { recursive: true, errorOnExist: true, force: false });
+// Cloudflare's deployment-only dotfile is not an Android asset.
+await cp(source, target, { recursive: true, errorOnExist: true, force: false,
+  filter: path => basename(path) !== '.assetsignore' });
 await writeFile(join(target, 'index.html'), html.replace(/<html\b/, '<html data-hn-android-shell="1"'));
 console.log('Original Cloud UI packaged, entry asset count:', refs.length);
