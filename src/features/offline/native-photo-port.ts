@@ -258,10 +258,36 @@ export async function loadNativePhotoInventory(previewDigests?: Map<string,strin
   }
   throw Error('native_inventory_incomplete');
 }
+/** Small photos (and definite misses) do not queue behind streamed
+ * previews, catalog work or the shared writer. Older hosts retain the
+ * previous protocol; errors/large bodies are never classified as misses. */
+async function readFastNativePhoto(item:LocalPhotoRecord,kind:LocalPhotoKind,bytes:number,options:NativePhotoReadOptions,version:number):Promise<{settled:boolean;response?:Response}> {
+  const host=(window as Window & {HavanaNativeUploads?:{supportsFastNativePhotoRead?:()=>boolean}}).HavanaNativeUploads;
+  try{if(host?.supportsFastNativePhotoRead?.()!==true)return {settled:false};}
+  catch{return {settled:false};}
+  if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
+  const reply=await send({op:'photo-small-fast',...identity(item,kind,bytes)},1500);
+  if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
+  if(!reply?.ok)return {settled:false};
+  if(reply.state==='miss')return {settled:true};
+  if(reply.state!=='hit'||typeof reply.data!=='string'||reply.data.length>174764||
+      !reply.mime?.startsWith('image/')||!Number.isSafeInteger(reply.bytes)||!reply.bytes||
+      reply.bytes<1||reply.bytes>131072||(bytes>0&&reply.bytes!==bytes))return {settled:false};
+  try{
+    const raw=atob(reply.data);
+    if(raw.length!==reply.bytes)return {settled:false};
+    return {settled:true,response:new Response(Uint8Array.from(raw,v=>v.charCodeAt(0)),
+      {headers:{'content-type':reply.mime,'content-length':String(raw.length)}})};
+  }catch{return {settled:false};}
+}
 async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, bytes: number, options:NativePhotoReadOptions={}): Promise<Response | undefined> {
   const streaming = streamingSupported();
   if (!bridge() || blocked || options.signal?.aborted || bytes > (streaming ? maxImage : limit) || (bytes !== -1 && bytes < 1)) return;
   const version = epoch;
+  if(streaming){
+    const fast=await readFastNativePhoto(item,kind,bytes,options,version);
+    if(fast.settled)return fast.response;
+  }
   const release=await acquireNativePhotoRead(options);
   if(!release)return;
   const cancelled=()=>options.signal?.aborted===true;

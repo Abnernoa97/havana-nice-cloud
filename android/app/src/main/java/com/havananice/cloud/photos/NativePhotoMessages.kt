@@ -61,6 +61,47 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
+            if (op == "photo-small-fast") {
+                // Independent, bounded read-only lane: never acquire the shared
+                // streaming/catalog busy flag, never close a photo session.
+                if (!NativePhotoQueueFeature.ENABLED || blocked || clearing || accessDenied) {
+                    respond(JSONObject().put("ok",false).put("state","fallback"));return@addWebMessageListener
+                }
+                val readEpoch=generation
+                val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
+                fun current()=!closed&&!blocked&&!accessDenied&&generation==readEpoch&&
+                    accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch
+                try {
+                    thumbnailExecutor.execute {
+                        val result=runCatching {
+                            check(current())
+                            val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(activity))
+                            val kind=request.optString("kind")
+                            check(kind=="thumbnail"||kind=="preview")
+                            val identity=NativePhotoIdentity(request.optString("accountId"),request.optString("key"),
+                                request.optString("revision"),kind)
+                            val read=NativePhotoStore.get(activity).readSmallPhoto(identity)
+                            val response=JSONObject().put("ok",true).put("state",read.state)
+                            read.data?.let { bytes ->
+                                response.put("mime",read.mime).put("bytes",bytes.size)
+                                    .put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
+                            }
+                            check(current()&&NativeOfflineAccess.nativeReaderProof(activity)==proof)
+                            response
+                        }.getOrElse{JSONObject().put("ok",false).put("state","fallback")}
+                        activity.runOnUiThread {
+                            if(current()&&!clearing){
+                                if(request.optString("kind")=="thumbnail"&&result.optString("state")=="hit")fastThumbnailHits.incrementAndGet()
+                                respond(result)
+                            }
+                        }
+                    }
+                }catch(_:java.util.concurrent.RejectedExecutionException){
+                    respond(JSONObject().put("ok",false).put("state","fallback"))
+                }
+                return@addWebMessageListener
+            }
             if (op == "original-play-local") {
                 // Exact native catalog selection; no URL, path, cookie or HTTP.
                 if (!NativePhotoQueueFeature.ENABLED || blocked || clearing || accessDenied) {
@@ -966,6 +1007,9 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     companion object {
         // Serialize old and replacement WebViews so clear cannot race old IO.
         private val executor = Executors.newSingleThreadExecutor()
+        internal val fastThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
+        private val thumbnailExecutor=java.util.concurrent.ThreadPoolExecutor(2,2,0L,
+            java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(32))
         // Keep each bridge message bounded to avoid large base64 copies in WebView.
         private const val MAX_WIRE = 1_400_000
     }
