@@ -142,7 +142,10 @@ export async function runPhotoSync(
           exhausted&&result.reason==='empty_catalog'?'No hay fotografías en el catálogo.':
           exhausted?'Fotos: quedan copias pendientes de verificación. Las preparadas se conservan.':
           result.reason==='capacity'?'Se alcanzó el límite offline configurado.':
-          'Sincronización Android parcial o pausada. Las copias preparadas se conservan.';
+          result.reason==='source_hold'?'Algunas fuentes no respondieron o no se pudieron verificar. Reanuda para continuar con los demás archivos. Las copias se conservan.':
+          result.reason==='limited'?'El proveedor limitó temporalmente la descarga. Reintenta más tarde; tus copias se conservan.':
+          result.reason==='unauthorized'?'No se pudo verificar el acceso al proveedor. Las copias se conservan.':
+          'Sincronización Android parcial o pausada ('+(result.reason??'sin motivo confirmado')+'). Las copias preparadas se conservan.';
         setOfflineNote(photoNote);
         catalogForSync=await context.reloadNativeCatalog?.(controller.signal)??catalogForSync;
         if(!controller.signal.aborted&&(result.state==='complete'||exhausted)){
@@ -226,7 +229,10 @@ export async function runPhotoSync(
           exhausted&&result.reason==='empty_catalog'?'No hay fotografías en el catálogo.':
           exhausted?'Fotos: quedan copias pendientes de verificación. Las preparadas se conservan.':
           result.reason==='capacity'?'Se alcanzó el límite offline configurado.':
-          'Sincronización Android parcial o pausada. Las copias preparadas se conservan.';
+          result.reason==='source_hold'?'Algunas fuentes no respondieron o no se pudieron verificar. Reanuda para continuar con los demás archivos. Las copias se conservan.':
+          result.reason==='limited'?'El proveedor limitó temporalmente la descarga. Reintenta más tarde; tus copias se conservan.':
+          result.reason==='unauthorized'?'No se pudo verificar el acceso al proveedor. Las copias se conservan.':
+          'Sincronización Android parcial o pausada ('+(result.reason??'sin motivo confirmado')+'). Las copias preparadas se conservan.';
         setOfflineNote(photoNote);
         if(isCurrentSyncCatalog()&&syncVideoCopies&&(result.state==='complete'||exhausted)){
           phase='videos Android';

@@ -147,12 +147,16 @@ internal object NativePhotoLabNetwork {
                         .body(display.toResponseBody("image/jpeg".toMediaType())).build()
                 }
             }
-            "g-lab" -> {
+            "g-missing-0","g-missing-1","g-missing-2","g-missing-3" -> {
+                check(kind!="display"&&req.header("x-hn-native-photo")=="1")
+                return response.code(404).body(ByteArray(0).toResponseBody()).build()
+            }
+            "g-lab","g-next" -> {
                 check(kind!="display")
                 check(req.url.queryParameter("v")=="r2" && req.header("x-hn-native-photo")=="1")
                 check(req.header("x-hn-drime-snapshot")==null)
                 if(googleLimited)return response.code(429).body(ByteArray(0).toResponseBody()).build()
-                response.header(if(kind=="thumbnail")"x-hn-google-thumb" else "x-hn-google-preview",googleProof)
+                response.header(if(kind=="thumbnail")"x-hn-google-thumb" else "x-hn-google-preview",if(key=="g-next")googleProof.replace("g-lab","g-next").replace("gremote","gnext") else googleProof)
             }
             else -> error("unexpected lab media")
         }

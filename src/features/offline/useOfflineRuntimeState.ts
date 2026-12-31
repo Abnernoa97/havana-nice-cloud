@@ -112,14 +112,14 @@ export default function useOfflineRuntimeState<F, M extends MediaRecord, A, G>(a
       if (readId !== offlineOverviewReadRef.current) return;
       const verifiedAt = new Date().toISOString();
       setOfflineStats(state);
-      setOfflineNote(current => current==='Inventario offline no confirmado.' ? '' : current);
+      setOfflineNote(current => current.replace(/(?:^| )Inventario offline no confirmado\.$/, ''));
       // The only checkpoint writer follows the canonical physical verifier.
       // It is read-only display metadata, not a second offline sync engine.
       if (state.enabled && !hasConfirmedPhotoWriter()) void saveLastVerifiedOfflineOverview(items, state, verifiedAt);
     } catch {
       if (readId === offlineOverviewReadRef.current) {
         setOfflineStats(null);
-        setOfflineNote('Inventario offline no confirmado.');
+        setOfflineNote(current => current ? (current.includes('Inventario offline no confirmado.') ? current : current + ' Inventario offline no confirmado.') : 'Inventario offline no confirmado.');
       }
     }
   }, [prewarmOfflineCopyInventory]);

@@ -717,7 +717,51 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 }
                 return@addWebMessageListener
             }
-            if (op in setOf("catalog-start", "catalog-append", "catalog-commit", "catalog-info", "catalog-part", "catalog-inventory")) {
+            if(op=="catalog-info"||op=="catalog-inventory") {
+                // Read-only inventory is independent of streamed media and catalog writes.
+                if(blocked||clearing){
+                    respond(JSONObject().put("ok",false));return@addWebMessageListener
+                }
+                val epoch=generation
+                val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
+                fun current()=!closed&&!blocked&&generation==epoch&&
+                    accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch
+                try {
+                    inventoryExecutor.execute {
+                        val result=runCatching {
+                            check(current())
+                            val store=NativePhotoStore.get(activity)
+                            val catalog=store.photoCatalog()
+                            if(op=="catalog-info"){
+                                if(catalog==null)JSONObject().put("ok",false)
+                                else JSONObject().put("ok",true).put("etag",catalog.etag)
+                                    .put("sha",catalog.sha).put("parts",catalog.parts)
+                            } else {
+                                checkNotNull(catalog)
+                                if(request.has("etag")||request.has("sha")){
+                                    check(catalog.etag==request.getString("etag")&&catalog.sha==request.getString("sha"))
+                                }
+                                val page=store.verifiedPhotoPage(request.optString("after"),32)
+                                val rows=org.json.JSONArray()
+                                page.rows.forEach { row -> rows.put(JSONObject().put("accountId",row.accountId)
+                                    .put("key",row.key).put("revision",row.revision)
+                                    .put("kind",row.kind).put("bytes",row.bytes).apply {
+                                        if(request.optBoolean("previewDigests",false)&&row.kind=="preview")
+                                            put("sha256",row.sha256)
+                                    }) }
+                                check(current()&&store.photoCatalog()==catalog)
+                                JSONObject().put("ok",true).put("rows",rows).put("after",page.after).put("done",page.done)
+                            }
+                        }.getOrElse{JSONObject().put("ok",false)}
+                        activity.runOnUiThread { if(current()&&!clearing)respond(result) }
+                    }
+                }catch(_:java.util.concurrent.RejectedExecutionException){
+                    respond(JSONObject().put("ok",false).put("busy",true))
+                }
+                return@addWebMessageListener
+            }
+            if (op in setOf("catalog-start", "catalog-append", "catalog-commit", "catalog-part")) {
                 if(op=="catalog-commit") NativePhotoQueueController.cancelLegacy()
                 if (blocked || busy) {
                     respond(JSONObject().put("ok", false).put("busy", busy && !blocked))
@@ -758,25 +802,6 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                         transfer.parts.size == transfer.expected &&
                                         store.savePhotoCatalog(transfer.parts, transfer.etag, transfer.sha))
                                 }finally{if(lease)NativePhotoQueueController.endLegacyCatalogMutation()}
-                            }
-                            "catalog-info" -> {
-                                val catalog = store.photoCatalog()
-                                if (catalog == null) JSONObject().put("ok", false)
-                                else JSONObject().put("ok", true).put("etag", catalog.etag)
-                                    .put("sha", catalog.sha).put("parts", catalog.parts)
-                            }
-                            "catalog-inventory" -> {
-                                check(store.photoCatalog() != null)
-                                val page = store.verifiedPhotoPage(request.optString("after"), 32)
-                                val rows = org.json.JSONArray()
-                                page.rows.forEach { row -> rows.put(JSONObject().put("accountId", row.accountId)
-                                    .put("key", row.key).put("revision", row.revision)
-                                    .put("kind", row.kind).put("bytes", row.bytes).apply {
-                                        if (request.optBoolean("previewDigests", false) && row.kind == "preview")
-                                            put("sha256", row.sha256)
-                                    }) }
-                                JSONObject().put("ok", true).put("rows", rows)
-                                    .put("after", page.after).put("done", page.done)
                             }
                             else -> {
                                 val data = store.photoCatalogPart(request.optInt("part", -1))
@@ -1066,6 +1091,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         private val executor = Executors.newSingleThreadExecutor()
         internal val catalogBatchReads=java.util.concurrent.atomic.AtomicInteger()
         internal val fastThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
+        private val inventoryExecutor=java.util.concurrent.ThreadPoolExecutor(1,1,0L,
+            java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(4))
         private val thumbnailExecutor=java.util.concurrent.ThreadPoolExecutor(2,2,0L,
             java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(32))
         // Keep each bridge message bounded to avoid large base64 copies in WebView.
