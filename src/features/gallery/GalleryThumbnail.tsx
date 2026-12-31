@@ -102,7 +102,7 @@ export default function GalleryThumbnail({
 
   // Native receipt ownership is tied to media identity and access, not the
   // transient session/catalog request. A successful read survives refreshes.
-  const nativeKey = nativeGalleryMediaKey(item);
+  const nativeKey = nativeLocalHost ? nativeGalleryMediaKey(item) : '';
   const resultIdentity = nativeLocalHost ? nativeKey : identity;
   const localAccess = canReadLocal && (!nativeLocalHost || (!item.driveTrashed && (localMode !== 'online' || !authenticatedItem?.driveTrashed)));
   const nativeLease = useRef<{identity:string;url:string}|null>(null);
@@ -113,7 +113,7 @@ export default function GalleryThumbnail({
   };
   useEffect(() => {
     if (!nativeLocalHost || !localAccess) return;
-    const clear = () => { revokeNativeLease(); setLocalResult(null); };
+    const clear = () => { revokeNativeLease(); setLocalResult({identity:nativeKey,url:null}); };
     window.addEventListener(NATIVE_GALLERY_COPIES_CLEARED, clear);
     return () => {
       window.removeEventListener(NATIVE_GALLERY_COPIES_CLEARED, clear);

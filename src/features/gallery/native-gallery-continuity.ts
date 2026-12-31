@@ -12,6 +12,15 @@ export function nativeGalleryMediaKey(item:MediaRecord):string {
 // online permission. Never retain a borrowed blob URL or cross a permission loss.
 export function retainNativeGalleryNetworkSource(next:string|undefined,paintedKey:string,key:string,
   decoded:string|null,authorized:boolean):string|undefined {
-  if(next)return next;
-  return authorized&&paintedKey===key&&decoded?.startsWith('/api/media/')?decoded:undefined;
+  if(!authorized||paintedKey!==key||!decoded?.startsWith('/api/media/'))return next;
+  if(!next)return decoded;
+  // Handoff hints can appear/disappear when the catalog becomes authenticated.
+  // They don't change the requested image revision; don't reload its pixels.
+  const route=(src:string)=>{
+    const url=new URL(src,'https://local.invalid');
+    url.searchParams.delete('hnRetain');
+    url.searchParams.delete('drimeImage');
+    return url.pathname+'?'+url.searchParams.toString();
+  };
+  return next.startsWith('/api/media/')&&route(next)===route(decoded)?decoded:next;
 }

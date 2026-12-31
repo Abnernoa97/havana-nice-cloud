@@ -12,6 +12,8 @@ test('account, revision, deletion, original and derivative changes invalidate th
 test('a pending source cannot blank an authorized decoded direct frame',()=>{
   const url='/api/media/drime%3A1/thumbnail?v=v1';
   assert.equal(retainNativeGalleryNetworkSource(undefined,'same','same',url,true),url);
+  assert.equal(retainNativeGalleryNetworkSource(url+'&hnRetain=1&drimeImage=hint','same','same',url,true),url);
+  assert.equal(retainNativeGalleryNetworkSource(url+'&retry=1','same','same',url,true),url+'&retry=1');
   assert.equal(retainNativeGalleryNetworkSource('blob:local','same','same',url,true),'blob:local');
   assert.equal(retainNativeGalleryNetworkSource(undefined,'same','different',url,true),undefined);
   assert.equal(retainNativeGalleryNetworkSource(undefined,'same','same',url,false),undefined);
