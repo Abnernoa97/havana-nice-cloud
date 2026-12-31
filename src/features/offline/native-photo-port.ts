@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number;sha256?:string};
-type Reply = { qualityTotal?:number; qualityAttempted?:number; qualityConfirmed?:number; qualityActive?:boolean; binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { part?:number; count?:number; qualityTotal?:number; qualityAttempted?:number; qualityConfirmed?:number; qualityActive?:boolean; binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string | ArrayBuffer>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -55,6 +55,19 @@ function decodeBinaryThumbnail(frame:ArrayBuffer):Reply|null {
       !Number.isSafeInteger(metadata.bytes)||metadata.bytes!==body.byteLength||body.byteLength>131072)return null;
   return {...metadata,binaryBody:body};
 }
+function decodeBinaryCatalog(frame:ArrayBuffer):Reply|null {
+  if(frame.byteLength<4||frame.byteLength>8*65536+1026)return null;
+  const headerBytes=new DataView(frame).getUint16(0);
+  if(headerBytes<1||headerBytes>1024||2+headerBytes>=frame.byteLength)return null;
+  const body=new Uint8Array(frame,2+headerBytes);
+  const metadata=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(new Uint8Array(frame,2,headerBytes))) as Reply;
+  if(!metadata||metadata.ok!==true||metadata.state!=='catalog-batch'||!/^photo-[0-9]+$/.test(metadata.id)||
+      !Number.isSafeInteger(metadata.count)||metadata.count!<1||metadata.count!>8||
+      !Number.isSafeInteger(metadata.part)||metadata.part!<0||!Number.isSafeInteger(metadata.bytes)||
+      metadata.bytes!==body.byteLength||body.byteLength<metadata.count!||body.byteLength>metadata.count!*65536||
+      metadata.data!==undefined||metadata.binaryBody!==undefined)return null;
+  return {...metadata,binaryBody:body};
+}
 function send(request: Record<string, unknown>, timeout: number): Promise<Reply | null> {
   const target = bridge();
   if (!target) return Promise.resolve(null);
@@ -63,15 +76,17 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
     const finish = (reply: Reply | null) => { clearTimeout(timer); pending.delete(id); resolve(reply); };
     const timer = setTimeout(() => finish(null), timeout);
     pending.set(id, reply => {
-      if(reply?.binaryBody && (request.op!=='photo-read-start'||request.kind!=='thumbnail'||request.binaryThumbnail!==true)) {
-        finish(null); return;
+      if(reply?.binaryBody){
+        const image=request.op==='photo-read-start'&&request.kind==='thumbnail'&&request.binaryThumbnail===true&&reply.inline===true;
+        const catalog=request.op==='catalog-read-batch'&&request.binaryCatalog===true&&reply.state==='catalog-batch';
+        if(!image&&!catalog){finish(null);return;}
       }
       finish(reply);
     });
     target.onmessage = event => {
       try {
         const reply = typeof event.data==='string' ? JSON.parse(event.data) as Reply :
-          event.data instanceof ArrayBuffer ? decodeBinaryThumbnail(event.data) : null;
+          event.data instanceof ArrayBuffer ? (decodeBinaryThumbnail(event.data)??decodeBinaryCatalog(event.data)) : null;
         if(reply)pending.get(reply.id)?.(reply);
       } catch { /* miss */ }
     };
@@ -179,12 +194,37 @@ export async function loadNativePhotoCatalog<T>(expected?:{etag:string;sha:strin
       !Number.isSafeInteger(info.parts) || info.parts! < 1 || info.parts! > 512) return null;
   if(expected&&(info.etag!==expected.etag||info.sha!==expected.sha))return null;
   const chunks: Uint8Array[] = [];
-  for (let part = 0; part < info.parts!; part++) {
-    const reply = await catalogMessage({op:'catalog-part', part},5000,version);
-    if (!reply?.ok || !reply.data) return null;
-    const raw = atob(reply.data);
-    if (raw.length < 1 || raw.length > 65536) return null;
-    chunks.push(Uint8Array.from(raw, char => char.charCodeAt(0)));
+  // New installed hosts batch the independently admitted revision. Older
+  // hosts and legacy grants retain the single-part protocol.
+  let batch=false;
+  try{
+    batch=!!expected&&(window as Window & {HavanaNativeUploads?:{supportsNativeCatalogBatchRead?:()=>boolean}})
+      .HavanaNativeUploads?.supportsNativeCatalogBatchRead?.()===true;
+  }catch{/* old host */}
+  for(let part=0;part<info.parts!;){
+    if(batch){
+      const count=Math.min(8,info.parts!-part);
+      const reply=await catalogMessage({op:'catalog-read-batch',part,count,etag:info.etag,sha:info.sha,binaryCatalog:true},5000,version);
+      if(part===0&&reply?.state==='legacy'&&!reply.ok){batch=false;continue;}
+      if(!reply?.ok||reply.state!=='catalog-batch'||reply.etag!==info.etag||reply.sha!==info.sha||
+          reply.part!==part||reply.count!==count||!Number.isSafeInteger(reply.bytes)||reply.bytes!<count||
+          reply.bytes!>count*65536)return null;
+      let bytes:Uint8Array;
+      if(reply.binaryBody!==undefined)bytes=reply.binaryBody;
+      else{
+        if(typeof reply.data!=='string'||reply.data.length>Math.ceil(count*65536/3)*4)return null;
+        const raw=atob(reply.data);
+        bytes=Uint8Array.from(raw,char=>char.charCodeAt(0));
+      }
+      if(bytes.byteLength!==reply.bytes)return null;
+      chunks.push(bytes);part+=count;
+    }else{
+      const reply=await catalogMessage({op:'catalog-part',part},5000,version);
+      if(!reply?.ok||!reply.data)return null;
+      const raw=atob(reply.data);
+      if(raw.length<1||raw.length>65536)return null;
+      chunks.push(Uint8Array.from(raw,char=>char.charCodeAt(0)));part++;
+    }
   }
   const bytes = new Uint8Array(chunks.reduce((sum, part) => sum + part.length, 0));
   let offset = 0;

@@ -61,6 +61,63 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
+            if(op=="catalog-read-batch"){
+                if(!NativePhotoQueueFeature.ENABLED||blocked||clearing||accessDenied||busy){
+                    respond(JSONObject().put("ok",false).put("busy",busy&&!blocked&&!clearing&&!accessDenied))
+                    return@addWebMessageListener
+                }
+                busy=true
+                val readEpoch=generation
+                val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
+                val binary=request.optBoolean("binaryCatalog",false)&&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
+                fun current()=!closed&&!blocked&&!accessDenied&&generation==readEpoch&&
+                    accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch
+                executor.execute{
+                    var frame:ByteArray?=null
+                    val result=runCatching {
+                        check(current())
+                        val proof=NativeOfflineAccess.nativeReaderProof(activity)
+                        if(proof==null)JSONObject().put("ok",false).put("state","legacy")
+                        else {
+                            val store=NativePhotoStore.get(activity)
+                            val catalog=checkNotNull(store.photoCatalog())
+                            check(proof.grant.allows(catalog,null)&&catalog.etag==request.getString("etag")&&
+                                catalog.sha==request.getString("sha"))
+                            val start=request.getInt("part")
+                            val count=request.getInt("count")
+                            val bytes=checkNotNull(store.photoCatalogBatch(catalog,start,count))
+                            check(bytes.size in count..(count*65536)&&current()&&NativeOfflineAccess.nativeReaderProof(activity)==proof)
+                            val metadata=JSONObject().put("ok",true).put("state","catalog-batch").put("etag",catalog.etag)
+                                .put("sha",catalog.sha).put("part",start).put("count",count).put("bytes",bytes.size)
+                            if(binary){
+                                val header=metadata.put("id",id).toString().toByteArray(Charsets.UTF_8)
+                                check(header.size in 1..1024)
+                                frame=ByteArray(2+header.size+bytes.size).also{
+                                    it[0]=(header.size ushr 8).toByte();it[1]=header.size.toByte()
+                                    header.copyInto(it,2);bytes.copyInto(it,2+header.size)
+                                }
+                            }else metadata.put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
+                            metadata
+                        }
+                    }.getOrElse{JSONObject().put("ok",false)}
+                    activity.runOnUiThread{
+                        busy=false
+                        if(current()&&!clearing&&activity.isTrustedNativePage()){
+                            val body=frame
+                            if(body!=null&&result.optBoolean("ok")){
+                                catalogBatchReads.incrementAndGet()
+                                runCatching{reply.postMessage(body)}.onFailure{respond(JSONObject().put("ok",false))}
+                            }else{
+                                if(result.optBoolean("ok"))catalogBatchReads.incrementAndGet()
+                                respond(result)
+                            }
+                        }
+                    }
+                }
+                return@addWebMessageListener
+            }
             if (op == "photo-small-fast") {
                 // Independent, bounded read-only lane: never acquire the shared
                 // streaming/catalog busy flag, never close a photo session.
@@ -1007,6 +1064,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     companion object {
         // Serialize old and replacement WebViews so clear cannot race old IO.
         private val executor = Executors.newSingleThreadExecutor()
+        internal val catalogBatchReads=java.util.concurrent.atomic.AtomicInteger()
         internal val fastThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
         private val thumbnailExecutor=java.util.concurrent.ThreadPoolExecutor(2,2,0L,
             java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(32))

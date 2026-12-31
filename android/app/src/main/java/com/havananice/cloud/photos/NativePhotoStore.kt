@@ -70,6 +70,28 @@ internal class NativePhotoStore private constructor(context: Context) :
         }
     }
 
+    /** Up to eight contiguous parts of one exact committed revision.
+     * No network, second catalog or mutation. Hold the store monitor only
+     * during the bounded SQLite projection. */
+    @Synchronized
+    fun photoCatalogBatch(expected:PhotoCatalog,start:Int,count:Int):ByteArray? {
+        if(photoCatalog()!=expected||count !in 1..8||start<0||start>=expected.parts||count>expected.parts-start)return null
+        val result=java.io.ByteArrayOutputStream(count*65536)
+        var next=start
+        readableDatabase.query("photo_catalog_parts",arrayOf("part","payload"),
+            "part>=? AND part<?",arrayOf(start.toString(),(start+count).toString()),
+            null,null,"part ASC").use{cursor->
+            while(cursor.moveToNext()){
+                if(cursor.getInt(0)!=next++)return null
+                val bytes=cursor.getBlob(1)
+                if(bytes.size !in 1..65536)return null
+                result.write(bytes)
+            }
+        }
+        if(next!=start+count||photoCatalog()!=expected)return null
+        return result.toByteArray()
+    }
+
     /** A failed transaction retains the previous complete catalog and its parts. */
     @Synchronized
     fun savePhotoCatalog(parts: List<ByteArray>, etag: String, sha: String): Boolean {
