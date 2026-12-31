@@ -27,6 +27,8 @@ export type ThumbnailObjectUrlResult =
   | { status: 'hit'; url: string }
   | { status: 'miss'; reason: string };
 
+export const NATIVE_GALLERY_COPIES_CLEARED = 'hn-native-gallery-copies-cleared';
+
 const MANIFEST_LIFETIME_MS = 12_000;
 let manifest: {
   expires: number;
@@ -74,6 +76,7 @@ export function clearThumbnailManifest(): void {
 export async function clearPhotoCopiesIncludingNative(clearWeb: () => Promise<void>, release = false): Promise<void> {
   clearThumbnailManifest();
   if (typeof window === 'undefined' || !('HavanaNativePhotos' in window)) return clearWeb();
+  window.dispatchEvent(new Event(NATIVE_GALLERY_COPIES_CLEARED));
   const results = await Promise.allSettled([clearWeb(), import('./native-photo-port').then(port => port.clearNativePhotoCopies(release))]);
   if (results.some(result => result.status === 'rejected')) throw Error('offline_clear_failed');
   const native = results[1];

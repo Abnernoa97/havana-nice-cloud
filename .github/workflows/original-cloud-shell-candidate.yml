@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs tests/native-initial-session-retention.test.mjs tests/native-viewer-source-policy.test.mjs tests/native-fast-thumbnail-read.test.mjs tests/native-catalog-batch-read.test.mjs
+          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs tests/native-initial-session-retention.test.mjs tests/native-viewer-source-policy.test.mjs tests/native-fast-thumbnail-read.test.mjs tests/native-catalog-batch-read.test.mjs tests/native-gallery-continuity.test.mjs
           LAB="$RUNNER_TEMP/original-cloud-lab"
           mkdir -p "$LAB"
           git archive HEAD | tar -x -C "$LAB"

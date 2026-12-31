@@ -29,5 +29,20 @@ assets = base / "assets"
 assets.mkdir(exist_ok=True)
 (assets / "sn10-local-video.webm").write_bytes(base64.b64decode(
     (root / "tests/fixtures/original-cloud-lab/silent-video.webm.b64").read_text()))
-# No replacement HTML, renderer, catalog bridge or gallery. Exact bundled production UI.
+# Only the disposable lab receives a controllable input to the actual gallery
+# component. This never ships, changes storage, or replaces its renderer.
+replace(root / "src/features/gallery/GalleryThumbnail.tsx",
+        "  const fileSessionConfirmed = useContext(GalleryFileSession);",
+        """  const realFileSessionConfirmed = useContext(GalleryFileSession);
+  const [labPhase,setLabPhase]=useState('');
+  useEffect(()=>{
+    const handle=(event:Event)=>setLabPhase((event as CustomEvent<string>).detail);
+    window.addEventListener('hn-lab-gallery-phase',handle);
+    return()=>window.removeEventListener('hn-lab-gallery-phase',handle);
+  },[]);
+  const fileSessionConfirmed = labPhase ? labPhase==='confirmed'||labPhase==='online' : realFileSessionConfirmed;
+  if(labPhase==='online'){localMode='online';authenticatedItem=sourceItem;}
+  else if(labPhase==='pending'){localMode='pending';authenticatedItem=undefined;}
+  else if(labPhase){localMode='offline';authenticatedItem=undefined;}""")
+# No replacement HTML, renderer, catalog bridge or gallery.
 print("ORIGINAL_CLOUD_LAB: reserved origin, no INTERNET, no production signer, actual bundled frontend")
