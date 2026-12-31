@@ -83,13 +83,17 @@ export function useInitialCatalogSession([
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
       const cached = previous?.data;
+      // The Android catalog reader validates the exact local access proof.
+      const localFirst = window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true &&
+        window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true &&
+        !!cached && hasReadableCatalogShape(cached);
       if (cached && hasReadableCatalogShape(cached)) {
         liveCatalogRef.current = previous;
         // The saved catalog is allowed only under the existing opt-in and
         // authentication rules. Don't block the ONLINE first gallery paint
         // on Offline settings or a scan of thousands of cache keys.
         const offlinePrefsRead = offlineSettings().catch(() => null);
-        if (navigator.onLine) {
+        if (navigator.onLine && !localFirst) {
           void offlinePrefsRead.then(prefs => { if (prefs) setOfflinePrefs(prefs); });
         } else {
           const prefs = await offlinePrefsRead;
@@ -100,7 +104,8 @@ export function useInitialCatalogSession([
         // catalog before a local-first image can be exposed.
         if (navigator.onLine) setAwaitingOnlineSession(true);
         setAuth({ configured: true, authenticated: true });
-        setOfflineMode(!navigator.onLine);
+        // The admitted local catalog paints without waiting for the server.
+        setOfflineMode(localFirst || !navigator.onLine);
         setGoogleStatus(cached.google);
         setGoogleAccounts(cached.accounts);
         setFolders(cached.folders);
@@ -109,6 +114,7 @@ export function useInitialCatalogSession([
       }
       // Only a confirmed live session can expose the separate online index.
       const restoreOnlineStartupIndex=async()=>{
+        if(localFirst)return;
         const saved=await onlineIndexRead;
         const verifiedSaved=saved&&hasVerifiedBootstrapCatalog(saved.data,saved.etag)?saved:null;
         onlineStartupSavedEtagRef.current=verifiedSaved?.etag??null;
@@ -138,7 +144,7 @@ export function useInitialCatalogSession([
 
         if (status.authenticated) {
           await restoreOnlineStartupIndex();
-          setOfflineMode(!navigator.onLine);
+          if(!localFirst)setOfflineMode(!navigator.onLine);
           setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
@@ -177,7 +183,7 @@ export function useInitialCatalogSession([
 
               if(scope&&scope.ticket!==scope.port.credentialGeneration())return;
               await restoreOnlineStartupIndex();
-              setOfflineMode(!navigator.onLine);
+              if(!localFirst)setOfflineMode(!navigator.onLine);
               setFileSessionConfirmed(true);
               setAuth({ configured: true, authenticated: true });
               try { await loadPrivateData(); }

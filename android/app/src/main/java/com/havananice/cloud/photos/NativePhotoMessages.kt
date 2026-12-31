@@ -316,6 +316,13 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         } else {
                             val catalog = NativePhotoStore.get(activity).photoCatalog()
                             val enabled = NativeOfflinePreferences.read(activity)?.enabled == true
+                            // The original UI may read the same device-owned, exact
+                            // catalog admission used by Smart Offline. No cookie or
+                            // network is needed for this read-only check. Never use
+                            // device proof to issue a server session or authorize a write.
+                            val nativeProof = if (op == "access-read" && enabled && !accessDenied &&
+                                NativePhotoQueueFeature.ENABLED) NativeOfflineAccess.nativeReaderProof(activity)
+                                else null
                             val grant = if (op == "access-authorize") {
                                 check(enabled && catalog != null && catalog.etag == request.getString("etag"))
                                 val lease=NativePhotoQueueFeature.ENABLED
@@ -326,8 +333,11 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                         accessDenied = false
                                     }
                                 }finally{if(lease)NativePhotoQueueController.endLegacyCatalogMutation()}
-                            } else if (accessDenied) null else NativeOfflineAccess.read(activity)
-                            val allowed = enabled && grant?.allows(catalog, NativeOfflineAccess.currentBinding(activity)) == true
+                            } else if (accessDenied) null else nativeProof?.grant ?: NativeOfflineAccess.read(activity)
+                            val allowed = enabled && (if (nativeProof != null)
+                                nativeProof.grant.allows(catalog, null) &&
+                                    nativeProof == NativeOfflineAccess.nativeReaderProof(activity)
+                                else grant?.allows(catalog, NativeOfflineAccess.currentBinding(activity)) == true)
                             JSONObject().put("ok", true).put("allowed", allowed)
                                 .put("etag", if (allowed) grant?.etag else JSONObject.NULL)
                                 .put("sha", if (allowed) grant?.sha else JSONObject.NULL)
@@ -818,4 +828,3 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         private const val MAX_WIRE = 1_400_000
     }
 }
-

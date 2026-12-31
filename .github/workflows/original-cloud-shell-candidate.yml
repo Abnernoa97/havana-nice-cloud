@@ -1,0 +1,55 @@
+name: HAVANA CLOUD · Original bundled interface (NO DEPLOY)
+on:
+  pull_request:
+    paths:
+      - 'android/**'
+      - 'src/**'
+      - 'scripts/stage-android-cloud-shell.mjs'
+      - 'tests/original-cloud-entry.test.mjs'
+      - '.github/workflows/original-cloud-shell-candidate.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: original-cloud-shell-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Verify original entry and package original app (debug key, no artifact)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --test tests/original-cloud-entry.test.mjs
+          FLAG=android/app/src/main/java/com/havananice/cloud/photos/NativePhotoQueueController.kt
+          sed -i 's/const val ENABLED = false/const val ENABLED = true/' "$FLAG"
+          grep -F 'const val ENABLED = true' "$FLAG"
+          (cd android && env -u HNC_SIGNING_KEYSTORE HNC_BUNDLE_CLOUD_SHELL=1 HNC_APK_VARIANT=debug bash build-media3-apk.sh)
+          APK=android/app/build/outputs/apk/debug/app-debug.apk
+          unzip -p "$APK" assets/hn-cloud-shell/index.html > "$RUNNER_TEMP/bundled-index.html"
+          grep -F 'data-hn-android-shell="1"' "$RUNNER_TEMP/bundled-index.html"
+          cmp "$RUNNER_TEMP/bundled-index.html" android/app/src/main/assets/hn-cloud-shell/index.html
+          python3 - <<'PY'
+          import zipfile, pathlib
+          base=pathlib.Path('android/app/src/main/assets/hn-cloud-shell')
+          with zipfile.ZipFile('android/app/build/outputs/apk/debug/app-debug.apk') as apk:
+              names=set(apk.namelist())
+              for p in base.rglob('*'):
+                  if p.is_file():
+                      assert 'assets/hn-cloud-shell/'+p.relative_to(base).as_posix() in names, p
+          print('Original APK UI assets present; no production signer, no artifact, no deployment')
+          PY
