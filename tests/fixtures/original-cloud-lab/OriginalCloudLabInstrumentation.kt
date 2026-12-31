@@ -102,15 +102,15 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
                     if(js(script)=="true")return
                     Thread.sleep(100)
                 }while(SystemClock.elapsedRealtime()<deadline)
-                error("$label: "+js("JSON.stringify({url:location.href,secure:isSecureContext,bridge:typeof HavanaNativePhotos,body:document.body?.innerText?.slice(0,300)})"))
+                error("$label: "+js("JSON.stringify({url:location.href,secure:isSecureContext,online:navigator.onLine,bridge:typeof HavanaNativePhotos,body:document.body?.innerText?.slice(0,300),tiles:Array.from(document.querySelectorAll('[data-media-key]')).map(x=>x.getAttribute('data-media-key')),images:Array.from(document.images).map(i=>({src:i.getAttribute('src')?.slice(0,50),class:i.className,complete:i.complete,width:i.naturalWidth,loading:i.loading,rect:i.getBoundingClientRect().toJSON(),parent:i.parentElement?.getBoundingClientRect().toJSON()}))})"))
             }
             waitFor("original gallery, tabs and album","!!document.querySelector('.galleryAlbumsRoot') && document.body.innerText.includes('Álbumes') && document.body.innerText.includes('Book') && document.body.innerText.includes('$folder')")
             check(activity.isTrustedNativePage())
             waitFor("decoded native album thumbnail","Array.from(document.images).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
             android.util.Log.i("OriginalCloudLab","Local album rendered in "+(SystemClock.elapsedRealtime()-started)+"ms")
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
-            waitFor("original folder view","!!document.querySelector('.galleryInsideAlbum')")
-            waitFor("decoded native photo thumbnail","Array.from(document.images).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")
+            waitFor("decoded native photo thumbnail","Array.from(document.querySelectorAll('[data-media-key=SN10-photo] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
             check(store.photoUsage().used==before.used&&NativePhotoLabNetwork.calls.isEmpty())
             check(NativeOfflineAccess.nativeReaderProof(app)?.deviceOwned==true)
         }finally{runOnMainSync{activity.finish()}}

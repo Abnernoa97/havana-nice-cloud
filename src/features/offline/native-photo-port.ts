@@ -271,9 +271,19 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   active = true;
   let readToken: string | undefined;
   let readDone = false;
+  // Explicit busy is not a missing copy. Retry only busy, never an uncertain
+  // token or offset after a timeout. Keep the existing single read owner.
+  const readRequest = async (request:Record<string,unknown>, timeout:number, cleanup=false):Promise<Reply|null> => {
+    for(let attempt=0;attempt<12&&!blocked&&version===epoch&&(cleanup||!cancelled());attempt++) {
+      const reply=await send(request,timeout);
+      if(!reply?.busy)return reply;
+      await new Promise<void>(resolve=>setTimeout(resolve,100));
+    }
+    return null;
+  };
   try {
     if (streaming) {
-      const info = await send({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
+      const info = await readRequest({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
       if(info?.ok && typeof info.token==='string' && info.token && !info.inline)readToken=info.token;
       if (!info?.ok || !info.mime?.startsWith('image/') || blocked || cancelled() || version!==epoch ||
           !Number.isSafeInteger(info.bytes) || !info.bytes || info.bytes < 1 || info.bytes > maxImage ||
@@ -294,7 +304,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
       const parts: Uint8Array[] = [];
       let offset = 0;
       while (offset < info.bytes && !blocked && !cancelled() && version === epoch) {
-        const part = await send({op:'photo-read-next',token:info.token,offset},5000);
+        const part = await readRequest({op:'photo-read-next',token:info.token,offset},5000);
         if (cancelled() || !part?.ok || !part.data) return;
         const raw = atob(part.data);
         if (raw.length < 1 || raw.length > partSize || offset + raw.length > info.bytes) return;
@@ -306,7 +316,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
       readDone = true;
       return new Response(new Blob(parts as BlobPart[],{type:info.mime}),{headers:{'content-type':info.mime,'content-length':String(offset)}});
     }
-    const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 1500);
+    const reply = await readRequest({op: 'read', ...identity(item, kind, bytes)}, 1500);
     if (blocked || cancelled() || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
     const raw = atob(reply.data);
     if (raw.length < 1 || raw.length > limit || (bytes > 0 && raw.length !== bytes) ||
@@ -314,7 +324,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     const data = Uint8Array.from(raw, char => char.charCodeAt(0));
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(raw.length)}});
   } catch { return; } finally {
-    if (readToken && !readDone && !blocked && version === epoch) await send({op:'photo-read-close'},1500);
+    if (readToken && !readDone && !blocked && version === epoch) await readRequest({op:'photo-read-close'},1500,true);
     active = false; release();
   }
 }
