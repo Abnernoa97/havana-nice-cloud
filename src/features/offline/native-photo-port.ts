@@ -272,7 +272,7 @@ export async function loadNativePhotoInventory(previewDigests?: Map<string,strin
   const digests = new Map<string,string>();
   let after = '';
   for (let page = 0; page < 2048; page++) {
-    const reply = await catalogMessage({op:'catalog-inventory',after,...(previewDigests ? {previewDigests:true} : {})}, 15000,version);
+    const reply = await catalogMessage({op:'catalog-inventory',after,etag:catalog.etag,sha:catalog.sha,...(previewDigests ? {previewDigests:true} : {})}, 15000,version);
     if (!reply?.ok || !Array.isArray(reply.rows) || reply.rows.length > 32 ||
         typeof reply.after !== 'string' || typeof reply.done !== 'boolean') throw Error('native_inventory_unconfirmed');
     for (const row of reply.rows) {

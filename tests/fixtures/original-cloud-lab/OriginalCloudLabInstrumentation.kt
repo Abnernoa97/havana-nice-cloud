@@ -33,7 +33,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(AppConfig.BASE_URL=="https://native-photo-lab.invalid")
             check(app.checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_DENIED)
             check(NativePhotoQueueFeature.ENABLED)
-            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); else -> error("unknown phase") }
+            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); else -> error("unknown phase") }
             finish(Activity.RESULT_OK, Bundle().apply { putString("stream","ORIGINAL_CLOUD_OK:$phase\n") })
         } catch(e:Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream","ORIGINAL_CLOUD_FAIL:$phase\n"+e.stackTraceToString()) })
@@ -199,6 +199,62 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             NativePhotoLabNetwork.forbidCookie=false
             NativePhotoLabNetwork.enabled=false
             runOnMainSync{activity.finish()}
+        }
+    }
+    private fun syncRecovery(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val before=checkNotNull(store.photoCatalog())
+        val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+        val beforeBytes=store.photoUsage().used
+        val old=ByteArrayOutputStream().apply{for(i in 0 until before.parts)write(checkNotNull(store.photoCatalogPart(i)))}.toByteArray()
+        val catalog=JSONObject(old.toString(Charsets.UTF_8))
+        val items=catalog.getJSONArray("items")
+        val original=(0 until items.length()).map{items.getJSONObject(it)}.first{it.getString("key")=="g-lab"}
+        for(i in 0..3)items.put(JSONObject(original.toString()).put("key","g-missing-$i").put("remoteId","missing-$i"))
+        items.put(JSONObject(original.toString()).put("key","g-next").put("remoteId","gnext"))
+        catalog.getJSONObject("catalogIntegrity").put("revision","sn10-sync-recovery").put("items",items.length())
+        val image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+        image.eraseColor(android.graphics.Color.GREEN)
+        NativePhotoLabNetwork.jpeg=ByteArrayOutputStream().use{check(image.compress(Bitmap.CompressFormat.JPEG,90,it));it.toByteArray()}
+        image.recycle()
+        NativePhotoLabNetwork.protocol=true
+        NativePhotoLabNetwork.enabled=true
+        NativePhotoLabNetwork.forbidCookie=true
+        NativePhotoLabNetwork.catalogTag="\"hn-catalog-sn10-sync-recovery\""
+        NativePhotoLabNetwork.catalogExpectedTag=before.etag
+        NativePhotoLabNetwork.catalogStatus=200
+        NativePhotoLabNetwork.catalogBody=catalog.toString().toByteArray(Charsets.UTF_8)
+        fun run():JSONObject {
+            val ticket=java.util.UUID.randomUUID().toString()
+            check(NativePhotoQueueController.startDevice(app,ticket,false))
+            repeat(600){
+                val state=NativePhotoQueueController.deviceStatus(ticket)
+                if(state!=null&&state.optString("state")!="running")return state
+                Thread.sleep(50)
+            }
+            error("recovery queue timeout")
+        }
+        try {
+            val result=run()
+            check(result.getString("state")=="partial"&&result.getString("reason")=="pending")
+            check(result.getInt("confirmed")==2&&result.getInt("missing")==8)
+            val updated=checkNotNull(store.photoCatalog())
+            val plan=NativePhotoPlanner.plan(store,updated){true}
+            check(plan.pending.size==8&&plan.thumbnailsReady==4&&plan.previewsReady==4)
+            check(store.photoUsage().used>=beforeBytes)
+            check(NativePhotoLabNetwork.calls.count{it.startsWith("g-missing-")}==8)
+            check(NativePhotoLabNetwork.calls.count{it.startsWith("g-next/")}==2)
+            NativePhotoLabNetwork.catalogExpectedTag=updated.etag
+            NativePhotoLabNetwork.catalogStatus=304
+            val offset=NativePhotoLabNetwork.calls.size
+            val resumed=run()
+            check(resumed.getInt("confirmed")==0&&resumed.getInt("attempted")==8)
+            check(NativePhotoLabNetwork.calls.drop(offset).none{it.startsWith("g-missing-")||it.startsWith("g-next/")})
+            check(NativeOfflineAccess.nativeReaderProof(app)?.credentialWitness==proof.credentialWitness)
+        }finally{
+            NativePhotoQueueController.cancelAndAwait()
+            NativePhotoLabNetwork.enabled=false
+            NativePhotoLabNetwork.forbidCookie=false
         }
     }
     private fun open(app:Context) {

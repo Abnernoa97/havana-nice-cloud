@@ -31,10 +31,15 @@ internal object NativePhotoQualityRetry {
     private fun active(until:Long?,now:Long):Boolean =
         until!=null&&now>=0&&until>now&&until-now<=MISSING_MS
 
-    private fun prefs(context:Context)=context.getSharedPreferences("hn_native_photo_quality_retry_v1",Context.MODE_PRIVATE)
+    private fun prefs(context:Context,pending:Boolean)=context.getSharedPreferences(
+        if(pending)"hn_native_photo_pending_retry_v1" else "hn_native_photo_quality_retry_v1",Context.MODE_PRIVATE)
+    fun pendingKey(identity:NativePhotoIdentity,source:NativePhotoSourcePolicy.Source):String {
+        val fields=listOf(identity.storageId(),source.toString())
+        return NativePhotoFiles.sha256(fields.joinToString(""){it.length.toString()+":"+it}.toByteArray(Charsets.UTF_8))
+    }
 
-    @Synchronized fun read(context:Context,now:Long=System.currentTimeMillis()):Snapshot?=runCatching {
-        val raw=prefs(context).getString(STATE,null)?:return Snapshot(emptyMap())
+    @Synchronized fun read(context:Context,now:Long=System.currentTimeMillis(),pending:Boolean=false):Snapshot?=runCatching {
+        val raw=prefs(context,pending).getString(STATE,null)?:return Snapshot(emptyMap())
         check(raw.length<=512*1024)
         val json=JSONObject(raw)
         check(json.length()<=MAX_ENTRIES+1)
@@ -52,18 +57,19 @@ internal object NativePhotoQualityRetry {
     /** Only exact negative results are remembered. Retain most recent
      * unexpired entries if the bounded local table fills. */
     @Synchronized fun defer(context:Context,key:String,delay:Long,
-                           providerHold:Boolean=false,now:Long=System.currentTimeMillis()):Boolean=runCatching {
+                           providerHold:Boolean=false,now:Long=System.currentTimeMillis(),pending:Boolean=false):Boolean=runCatching {
         check(NativeOfflineFiles.validDigest(key)&&delay in 1..MISSING_MS&&now in 0..Long.MAX_VALUE-MISSING_MS)
-        val old=checkNotNull(read(context,now)).until.toMutableMap()
+        val old=checkNotNull(read(context,now,pending)).until.toMutableMap()
         old[if(providerHold)HOLD else key]=now+delay
         val json=JSONObject()
         old[HOLD]?.let{json.put(HOLD,it)}
         old.entries.filter{it.key!=HOLD}.sortedByDescending{it.value}.take(MAX_ENTRIES)
             .forEach{json.put(it.key,it.value)}
-        prefs(context).edit().putString(STATE,json.toString()).commit()
+        prefs(context,pending).edit().putString(STATE,json.toString()).commit()
     }.getOrDefault(false)
 
     @Synchronized fun clear(context:Context) {
-        check(prefs(context).edit().remove(STATE).commit())
+        check(prefs(context,false).edit().remove(STATE).commit())
+        check(prefs(context,true).edit().remove(STATE).commit())
     }
 }
