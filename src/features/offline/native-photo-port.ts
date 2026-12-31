@@ -628,21 +628,21 @@ export async function inspectOriginals(selections:OriginalSelection[]):Promise<O
 /** Gallery-only local-first open. Old APKs and PWA retain the previous route.
  * A confirmed miss can fall back to existing OPFS. A timeout after launching
  * must not start a second player. */
-export async function openPreparedGalleryVideo(selection:OriginalSelection):Promise<'opened'|'miss'|'unconfirmed'> {
-  if (!bridge() || (blocked && !videoRecovered) || selection.kind!=='video') return 'miss';
+export async function openPreparedGalleryVideo(selection:OriginalSelection, deviceLocal=false):Promise<'opened'|'miss'|'unconfirmed'> {
+  if (!bridge() || (blocked && !videoRecovered) || selection.kind!=='video') return deviceLocal?'unconfirmed':'miss';
   try {
     const native=(window as Window & {HavanaNativeUploads?: {
       supportsNativeCompressedOffline?:()=>boolean;
     }}).HavanaNativeUploads;
-    if(native?.supportsNativeCompressedOffline?.()!==true) return 'miss';
+    if(native?.supportsNativeCompressedOffline?.()!==true) return deviceLocal?'unconfirmed':'miss';
     const version=epoch;
-    for(let attempt=0;attempt<3 && (!blocked || videoRecovered) && version===epoch;attempt++) {
-      const reply=await send({op:'original-play',selection},120000);
+    for(let attempt=0;attempt<(deviceLocal?12:3) && (!blocked || videoRecovered) && version===epoch;attempt++) {
+      const reply=await send({op:deviceLocal?'original-play-local':'original-play',selection},120000);
       if ((blocked && !videoRecovered) || version!==epoch || !reply) return 'unconfirmed';
-      if (!reply.busy) return reply.ok?'opened':'miss';
+      if (!reply.busy) return reply.ok?'opened':deviceLocal&&reply.state!=='miss'?'unconfirmed':'miss';
       await new Promise<void>(resolve=>setTimeout(resolve,150));
     }
-    return 'miss';
+    return deviceLocal?'unconfirmed':'miss';
   } catch { return 'unconfirmed'; }
 }
 

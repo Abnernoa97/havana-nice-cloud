@@ -32,6 +32,8 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var catalogTransfer: CatalogTransfer? = null
     private var photoTransfer: NativePhotoChunkTransfer? = null
     private val thumbnailRetention=NativeThumbnailRetention()
+    // Reuse only a still-current, credential-bound native catalog projection.
+    private var galleryVideoLibrary:NativeOfflineLibrary?=null
     private data class PhotoRead(val token: String, val mime: String, val bytes: Long,
         val stream: java.io.InputStream, var offset: Long = 0)
     private var photoRead: PhotoRead? = null
@@ -55,6 +57,61 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 if (!closed && activity.isTrustedNativePage()) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
+            }
+            if (op == "original-play-local") {
+                // Exact native catalog selection; no URL, path, cookie or HTTP.
+                if (!NativePhotoQueueFeature.ENABLED || blocked || clearing || accessDenied) {
+                    respond(JSONObject().put("ok",false).put("state","denied"));return@addWebMessageListener
+                }
+                if (busy || accessBusy || credentialBusy) {
+                    respond(JSONObject().put("ok",false).put("busy",true));return@addWebMessageListener
+                }
+                busy=true
+                val epoch=generation
+                val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
+                fun current()=!closed&&!blocked&&!accessDenied&&generation==epoch&&
+                    accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch
+                executor.execute {
+                    var token:String?=null
+                    val result=runCatching {
+                        check(current())
+                        val selection=checkNotNull(request.optJSONObject("selection"))
+                        val media=checkNotNull(NativeOriginalSelection.parseSelection(selection.toString()))
+                        check(media.kind==NativeOfflineFiles.Kind.VIDEO)
+                        val proof=NativeOfflineAccess.nativeReaderProof(activity)
+                        if(proof==null) {
+                            check(current())
+                            JSONObject().put("ok",false).put("state","miss")
+                        } else {
+                            val library=galleryVideoLibrary?.takeIf{it.deviceOwned()&&it.current()}
+                                ?:checkNotNull(NativeOfflineLibrary.open(activity)).also{galleryVideoLibrary=it}
+                            check(library.deviceOwned()&&library.current()&&current())
+                            token=NativeOriginalPlayback.authorizeOfflineVideo(activity,library,media.storageId())
+                            check(library.current()&&current())
+                            JSONObject().put("ok",token!=null).put("state",if(token==null)"miss" else "ready")
+                        }
+                    }.getOrElse{JSONObject().put("ok",false).put("state","denied")}
+                    activity.runOnUiThread {
+                        busy=false
+                        val grant=token
+                        if(current()&&!clearing&&activity.isTrustedNativePage()) {
+                            if(grant!=null&&result.optBoolean("ok")&&galleryVideoLibrary?.current()==true) {
+                                val launched=runCatching {
+                                    activity.startActivity(android.content.Intent(activity,NativeVideoActivity::class.java)
+                                        .putExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT,grant))
+                                    true
+                                }.getOrDefault(false)
+                                if(!launched)NativeOriginalPlayback.discard(grant)
+                                respond(JSONObject().put("ok",launched).put("state",if(launched)"opened" else "denied"))
+                            } else {
+                                if(grant!=null)NativeOriginalPlayback.discard(grant)
+                                respond(if(grant!=null)JSONObject().put("ok",false).put("state","denied") else result)
+                            }
+                        } else if(grant!=null)NativeOriginalPlayback.discard(grant)
+                    }
+                }
+                return@addWebMessageListener
             }
             if (op in setOf("original-download","original-read","original-configure","original-status","original-cancel","original-list","original-play","original-inspect","original-sync","original-sync-pause")) {
                 val videoOp=op=="original-sync" || op=="original-sync-pause" ||

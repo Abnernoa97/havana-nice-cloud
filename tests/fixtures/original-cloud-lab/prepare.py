@@ -1,4 +1,5 @@
 """Prepare the disconnected ORIGINAL UI APK only in a disposable archive."""
+import base64
 import pathlib
 import shutil
 import sys
@@ -24,5 +25,9 @@ replace(manifest, '<application\n', '<instrumentation android:name="com.havanani
 replace(manifest, 'android:label="HAVANA NICE CLOUD"', 'android:label="HAVANA CLOUD LAB ONLY"')
 shutil.copyfile(root / "tests/fixtures/native-photo-lab/NativePhotoLabNetwork.kt", cloud / "offline/NativeOfflineNetwork.kt")
 shutil.copyfile(root / "tests/fixtures/original-cloud-lab/OriginalCloudLabInstrumentation.kt", cloud / "app/OriginalCloudLabInstrumentation.kt")
+assets = base / "assets"
+assets.mkdir(exist_ok=True)
+(assets / "sn10-local-video.webm").write_bytes(base64.b64decode(
+    (root / "tests/fixtures/original-cloud-lab/silent-video.webm.b64").read_text()))
 # No replacement HTML, renderer, catalog bridge or gallery. Exact bundled production UI.
 print("ORIGINAL_CLOUD_LAB: reserved origin, no INTERNET, no production signer, actual bundled frontend")

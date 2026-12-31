@@ -43,6 +43,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
     private val revision="2026-01-01T00:00:00Z"
     private val folder="SN10 Album local"
     private val photo="SN10-photo"
+    private val video="SN10-video"
     private fun seed(app:Context) {
         val store=NativePhotoStore.get(app)
         check(store.photoCatalog()==null)
@@ -63,9 +64,15 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             .put("accountEmail","lab@example.invalid").put("storageProvider","google-drive").put("name","SN10-local.jpg")
             .put("size",body.size).put("mimeType","image/jpeg").put("eventName","").put("folderKey","sn10-folder")
             .put("uploadedAt",revision).put("source","app"))
+        val videoBytes=app.assets.open("sn10-local-video.webm").use{it.readBytes()}
+        val videoRow=JSONObject().put("key",video).put("remoteId","lab-video-remote").put("accountId",account)
+            .put("accountEmail","lab@example.invalid").put("storageProvider","google-drive").put("name","SN10-local.mp4")
+            .put("size",videoBytes.size*4L).put("mimeType","video/mp4").put("eventName","")
+            .put("folderKey","sn10-folder").put("uploadedAt",revision).put("source","app")
+        items.put(videoRow)
         val json=JSONObject().put("google",JSONObject().put("configured",true)).put("accounts",accounts).put("folders",folders).put("items",items)
             .put("catalogIntegrity",JSONObject().put("consistent",true).put("revision","sn10-original")
-                .put("accounts",1).put("folders",1).put("items",1))
+                .put("accounts",1).put("folders",1).put("items",2))
         val bytes=json.toString().toByteArray(Charsets.UTF_8)
         check(store.savePhotoCatalog(listOf(bytes),"\"hn-catalog-sn10-original\"",NativePhotoFiles.sha256(bytes)))
         NativeOfflinePreferences.initialize(app,null){NativeOfflinePreferences.State(true,false,2L*1024*1024*1024,null)}
@@ -74,7 +81,14 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             NativeDeviceCredential.save(app,NativePhotoLabNetwork.token)
             NativeOfflineAccess.authorize(app,checkNotNull(store.photoCatalog()))
             check(NativeOfflineAccess.promoteLegacy(app))
-            check(NativeOfflineAccess.nativeReaderProof(app)?.deviceOwned==true)
+            val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+            check(proof.deviceOwned)
+            val media=checkNotNull(NativeOriginalSelection.parse(NativeOfflineFiles.Kind.VIDEO,videoRow))
+            val inventory=store.originals
+            val spec=NativeOriginalInventory.Body("video/webm",videoBytes.size.toLong(),NativeOfflineFiles.sha256(videoBytes),true)
+            val lease=checkNotNull(inventory.reserveOrRecover(media,inventory.generation(),proof.grant.binding,spec))
+            check(ByteArrayInputStream(videoBytes).use{inventory.writeReserved(lease,it,proof.grant.binding,{true},{true})})
+            check(inventory.hasVerifiedCopy(media,proof.grant.binding))
         }finally{NativePhotoLabNetwork.enabled=false}
         check(NativePhotoLabNetwork.calls.isEmpty())
     }
@@ -111,6 +125,32 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
             waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")
             waitFor("decoded native photo thumbnail","Array.from(document.querySelectorAll('[data-media-key=SN10-photo] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            waitFor("original gallery video tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-video]')")
+            val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
+            val player=try {
+                check(js("(()=>{const el=document.querySelector('[data-media-key=SN10-video]');if(!el)return false;el.click();return true})()")=="true")
+                checkNotNull(waitForMonitorWithTimeout(monitor,25000)){"native local video player not launched"} as NativeVideoActivity
+            }finally{removeMonitor(monitor)}
+            try {
+                val deadline=SystemClock.elapsedRealtime()+25000
+                var ready=false
+                fun views(view:android.view.View):Sequence<android.view.View> = sequence {
+                    yield(view)
+                    if(view is ViewGroup)for(i in 0 until view.childCount)yieldAll(views(view.getChildAt(i)))
+                }
+                do {
+                    runOnMainSync {
+                        val mediaPlayer=views(player.window.decorView).filterIsInstance<androidx.media3.ui.PlayerView>().singleOrNull()?.player
+                        check(mediaPlayer?.playerError==null)
+                        ready=mediaPlayer!=null&&mediaPlayer.videoSize.width==96&&mediaPlayer.videoSize.height==64&&
+                            VideoDiagnostics.playbackMetrics().contains(" / local / first-frame:")
+                    }
+                    if(!ready)Thread.sleep(100)
+                }while(!ready&&SystemClock.elapsedRealtime()<deadline)
+                check(ready){"native local video first frame not rendered"}
+                check(player.intent.getStringExtra(NativeVideoActivity.EXTRA_ORIGINAL_GRANT)!=null)
+                check(player.intent.getStringExtra(NativeVideoActivity.EXTRA_PAYLOAD)==null)
+            }finally{runOnMainSync{player.finish()}}
             check(store.photoUsage().used==before.used&&NativePhotoLabNetwork.calls.isEmpty())
             check(NativeOfflineAccess.nativeReaderProof(app)?.deviceOwned==true)
         }finally{runOnMainSync{activity.finish()}}

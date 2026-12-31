@@ -73,8 +73,9 @@ internal object NativeOriginalPlayback {
         }
     }
 
-    /** Native-only path; never reachable by the WebView bridge.
-     * No cookie alone, no HTTP, no arbitrary ID outside the attested catalog. */
+    /** Device-owned player handoff, also used by the installed original gallery.
+     * No cookie alone, no HTTP, no arbitrary ID outside the attested catalog.
+     * The bridge must independently enforce trusted origin and revocation barriers. */
     fun authorizeOfflineVideo(context:Context,library:NativeOfflineLibrary,id:String):String?=runCatching {
         if(!NativePhotoQueueFeature.ENABLED)return null
         val admission=library.videoAdmission(id)?:return null
