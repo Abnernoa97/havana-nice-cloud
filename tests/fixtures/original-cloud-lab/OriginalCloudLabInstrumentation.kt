@@ -33,7 +33,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(AppConfig.BASE_URL=="https://native-photo-lab.invalid")
             check(app.checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_DENIED)
             check(NativePhotoQueueFeature.ENABLED)
-            when(phase) { "seed" -> seed(app); "open", "reopen" -> open(app); else -> error("unknown phase") }
+            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); else -> error("unknown phase") }
             finish(Activity.RESULT_OK, Bundle().apply { putString("stream","ORIGINAL_CLOUD_OK:$phase\n") })
         } catch(e:Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream","ORIGINAL_CLOUD_FAIL:$phase\n"+e.stackTraceToString()) })
@@ -92,6 +92,99 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
         }finally{NativePhotoLabNetwork.enabled=false}
         check(NativePhotoLabNetwork.calls.isEmpty())
     }
+    /** Actual original profile control, native authenticated synthetic
+     * response, pause before commit, resume missing receipts, local reopen. */
+    private fun sync(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val before=checkNotNull(store.photoCatalog())
+        val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
+        val bytesBefore=store.photoUsage().used
+        val image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+        image.eraseColor(android.graphics.Color.GREEN)
+        val jpeg=ByteArrayOutputStream().use{check(image.compress(Bitmap.CompressFormat.JPEG,90,it));it.toByteArray()}
+        image.recycle()
+        val old=ByteArrayOutputStream().apply{for(i in 0 until before.parts)write(checkNotNull(store.photoCatalogPart(i)))}.toByteArray()
+        val catalog=JSONObject(old.toString(Charsets.UTF_8))
+        catalog.getJSONArray("items").put(JSONObject().put("key","g-lab").put("remoteId","gremote").put("accountId",account)
+            .put("accountEmail","lab@example.invalid").put("storageProvider","google-drive").put("name","SN10-new.jpg")
+            .put("size",jpeg.size).put("mimeType","image/jpeg").put("eventName","").put("folderKey","sn10-folder")
+            .put("uploadedAt",revision).put("driveModifiedAt","r2").put("source","app"))
+        catalog.getJSONObject("catalogIntegrity").put("revision","sn10-sync").put("items",3)
+        val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        val arrived=CountDownLatch(1)
+        val release=CountDownLatch(1)
+        fun js(script:String):String {
+            val done=CountDownLatch(1)
+            var value:String?=null
+            runOnMainSync{
+                val view=activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as WebView
+                view.evaluateJavascript(script){value=it;done.countDown()}
+            }
+            check(done.await(5,TimeUnit.SECONDS))
+            return checkNotNull(value)
+        }
+        fun waitUntil(label:String,checkReady:()->Boolean){
+            val deadline=SystemClock.elapsedRealtime()+30000
+            do{if(checkReady())return;Thread.sleep(100)}while(SystemClock.elapsedRealtime()<deadline)
+            error(label+": "+js("document.body.innerText.slice(0,1200)"))
+        }
+        fun button(label:String,click:Boolean=false):String=js("(()=>{const b=Array.from(document.querySelectorAll('.hnOfflineActions button')).find(x=>!x.disabled&&x.textContent.trim().startsWith("+JSONObject.quote(label)+"));if(!b)return false;"+(if(click)"b.click();" else "")+"return true})()")
+        fun status():JSONObject?=NativePhotoQueueController.deviceTicketFor(proof.credentialWitness)?.let(NativePhotoQueueController::deviceStatus)
+        try{
+            waitUntil("original profile entry missing"){js("!!document.querySelector('button[aria-label=\"Perfil y almacenamiento\"]')")=="true"}
+            check(js("document.querySelector('button[aria-label=\"Perfil y almacenamiento\"]').click();true")=="true")
+            waitUntil("Smart Offline sync button unavailable"){button("SINCRONIZAR")=="true"}
+            NativePhotoLabNetwork.protocol=true
+            NativePhotoLabNetwork.jpeg=jpeg
+            NativePhotoLabNetwork.catalogTag="\"hn-catalog-sn10-sync\""
+            NativePhotoLabNetwork.catalogExpectedTag=before.etag
+            NativePhotoLabNetwork.catalogStatus=200
+            NativePhotoLabNetwork.catalogBody=catalog.toString().toByteArray(Charsets.UTF_8)
+            NativePhotoLabNetwork.catalogArrived=arrived
+            NativePhotoLabNetwork.catalogRelease=release
+            NativePhotoLabNetwork.forbidCookie=true
+            NativePhotoLabNetwork.enabled=true
+            check(button("SINCRONIZAR",true)=="true")
+            check(arrived.await(20,TimeUnit.SECONDS)){"original sync did not reach native bootstrap"}
+            check(status()?.getString("state")=="running")
+            waitUntil("pause button unavailable"){button("PAUSAR")=="true"}
+            check(button("PAUSAR",true)=="true")
+            waitUntil("native pause was not requested"){status()?.optBoolean("pauseRequested")==true}
+            release.countDown()
+            waitUntil("native queue did not pause"){status()?.optString("state")=="paused"}
+            check(store.photoCatalog()==before&&store.photoUsage().used==bytesBefore)
+            NativePhotoLabNetwork.catalogArrived=null
+            NativePhotoLabNetwork.catalogRelease=null
+            waitUntil("resume sync button unavailable"){button("SINCRONIZAR")=="true"}
+            check(button("SINCRONIZAR",true)=="true")
+            waitUntil("native catalog and new photo did not commit"){
+                val p=status()
+                p?.optString("state")=="complete"&&store.photoCatalog()?.etag==NativePhotoLabNetwork.catalogTag
+            }
+            val updated=checkNotNull(store.photoCatalog())
+            check(NativeOfflineAccess.nativeReaderProof(app)?.grant?.etag==updated.etag)
+            val plan=NativePhotoPlanner.plan(store,updated){true}
+            check(plan.photos==2&&plan.thumbnailsReady==2&&plan.previewsReady==2&&plan.pending.isEmpty())
+            check(NativePhotoLabNetwork.calls.count{it=="g-lab/thumbnail"}==1)
+            check(NativePhotoLabNetwork.calls.count{it=="g-lab/preview"}==1)
+            check(NativePhotoLabNetwork.calls.none{it.startsWith("SN10-photo/")})
+            // The same original one-button action hands video sync to the
+            // device-scoped WorkManager job. No real network may execute here.
+            waitUntil("native video batch was not scheduled"){NativeOriginalScheduler.deviceStatus(app,null).id!=null}
+            if(button("PAUSAR")=="true")check(button("PAUSAR",true)=="true")
+            waitUntil("video sync still running after pause"){!NativeOriginalScheduler.deviceStatus(app,null).active()}
+            check(store.photoUsage().used>=bytesBefore)
+            check(NativeOfflineAccess.nativeReaderProof(app)?.grant?.etag==updated.etag)
+        }finally{
+            release.countDown()
+            NativePhotoLabNetwork.catalogRelease=null
+            NativePhotoLabNetwork.catalogArrived=null
+            NativePhotoQueueController.cancelAndAwait()
+            NativePhotoLabNetwork.forbidCookie=false
+            NativePhotoLabNetwork.enabled=false
+            runOnMainSync{activity.finish()}
+        }
+    }
     private fun open(app:Context) {
         val store=NativePhotoStore.get(app)
         val before=store.photoUsage()
@@ -125,6 +218,9 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
             waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")
             waitFor("decoded native photo thumbnail","Array.from(document.querySelectorAll('[data-media-key=SN10-photo] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            if(phase=="synced-reopen") {
+                waitFor("new synchronized photo survived process restart","Array.from(document.querySelectorAll('[data-media-key=g-lab] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            }
             waitFor("original gallery video tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-video]')")
             val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
             val player=try {

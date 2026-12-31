@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs
+          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs
           LAB="$RUNNER_TEMP/original-cloud-lab"
           mkdir -p "$LAB"
           git archive HEAD | tar -x -C "$LAB"
@@ -130,13 +130,13 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed open reopen; do
-            timeout 150 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/original-lab-$phase.log"
+          for phase in seed open reopen sync synced-reopen; do
+            timeout 200 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/original-lab-$phase.log"
             grep -F "ORIGINAL_CLOUD_OK:$phase" "$RUNNER_TEMP/original-lab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/original-lab-$phase.log"
             ! grep -q ORIGINAL_CLOUD_FAIL "$RUNNER_TEMP/original-lab-$phase.log"
             "$ADB" -s "$SERIAL" shell am force-stop "$PKG"
-            if [[ "$phase" == open ]]; then
+            if [[ "$phase" == open || "$phase" == sync ]]; then
               # Remove browser data ONLY on this disconnected disposable APK.
               [[ "$PKG" == com.havananice.cloud.snlab ]]
               "$ADB" -s "$SERIAL" shell "run-as $PKG sh -c 'test -d app_webview && rm -rf app_webview cache/WebView && test ! -e app_webview'"
