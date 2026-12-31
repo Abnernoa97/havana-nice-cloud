@@ -128,8 +128,10 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             waitFor("original gallery video tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-video]')")
             val monitor=addMonitor(NativeVideoActivity::class.java.name,null,false)
             val player=try {
-                check(js("(()=>{const el=document.querySelector('[data-media-key=SN10-video]');if(!el)return false;el.click();return true})()")=="true")
-                checkNotNull(waitForMonitorWithTimeout(monitor,25000)){"native local video player not launched"} as NativeVideoActivity
+                check(js("(()=>{const el=document.querySelector('[data-media-key=SN10-video] button.mediaOpenButton');if(!el||el.disabled)return false;el.click();return true})()")=="true")
+                checkNotNull(waitForMonitorWithTimeout(monitor,25000)){
+                    "native local player not launched: "+js("JSON.stringify({body:document.body.innerText.slice(0,1000),shell:document.documentElement.dataset.hnAndroidShell,media:window.HavanaNativeMedia?.isAvailable?.(),compressed:window.HavanaNativeUploads?.supportsNativeCompressedOffline?.()})")
+                } as NativeVideoActivity
             }finally{removeMonitor(monitor)}
             try {
                 val deadline=SystemClock.elapsedRealtime()+25000
