@@ -96,7 +96,7 @@ export async function nativeOfflineAccessMessage(request:Record<string,unknown>)
 
 // Queue status never enters the photo streaming writer's single-flight lock.
 export function nativePhotoQueueMessage(request:Record<string,unknown>):Promise<Reply|null>{
-  if(blocked&&request.op!=='photo-queue-pause')return Promise.resolve(null);
+  if(blocked&&request.op!=='photo-queue-pause'&&request.op!=='photo-device-pause')return Promise.resolve(null);
   return send(request,5000);
 }
 
@@ -584,9 +584,9 @@ export async function queueOriginal(selection: OriginalSelection): Promise<strin
   return reply.job;
 }
 export type OriginalJob = {job: string | null; state: string; ready?:number;total?:number;skipped?:number};
-export async function originalStatus(job?: string): Promise<OriginalJob | null> {
+export async function originalStatus(job?: string, deviceLocal=false): Promise<OriginalJob | null> {
   if ((blocked && !videoRecovered) || !bridge()) return null;
-  const reply = await send({op:'original-status',job},5000);
+  const reply = await send({op:deviceLocal?'original-device-status':'original-status',job},5000);
   if (!reply?.ok || !reply.state || !['IDLE','ENQUEUED','RUNNING','BLOCKED','SUCCEEDED','FAILED','CANCELLED'].includes(reply.state)) return null;
   return {job:reply.job ?? null,state:reply.state,ready:reply.ready,total:reply.total,skipped:reply.skipped};
 }
@@ -648,7 +648,7 @@ export async function openPreparedGalleryVideo(selection:OriginalSelection, devi
 
 /** Existing Smart Offline Sync requests the same persistent Android transfer
  * owner after verifying its catalogue. Older APKs/PWA remain unchanged. */
-export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(state:OriginalJob)=>void):
+export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(state:OriginalJob)=>void,deviceLocal=false):
     Promise<'unsupported'|'complete'|'partial'|'paused'|'pending'> {
   if(!bridge() || (blocked && !videoRecovered && !clearSucceeded)) return 'unsupported';
   const version=epoch;
@@ -659,7 +659,7 @@ export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(
     }}).HavanaNativeUploads;
     if(native?.supportsNativeCompressedOffline?.()!==true) return 'unsupported';
     for(let attempt=0;attempt<3 && (!blocked || videoRecovered || clearSucceeded) && version===epoch && !signal.aborted;attempt++) {
-      const reply=await send({op:'original-sync'},60000);
+      const reply=await send({op:deviceLocal?'original-device-sync':'original-sync'},60000);
       if(version!==epoch) return 'pending';
       if(!reply?.busy) { job=reply?.ok && reply.job ? reply.job:null; if(job && blocked) videoRecovered=true; break; }
       await new Promise<void>(resolve=>setTimeout(resolve,200));
@@ -670,13 +670,13 @@ export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(
       if(signal.aborted) {
         // Exact job only. A stale cancel cannot stop a successor/audio job.
         for(let attempt=0;attempt<5 && (!blocked || videoRecovered) && version===epoch;attempt++) {
-          const reply=await send({op:'original-sync-pause',job},10000);
+          const reply=await send({op:deviceLocal?'original-device-pause':'original-sync-pause',job},10000);
           if(reply?.ok) return 'paused';
           await new Promise<void>(resolve=>setTimeout(resolve,300));
         }
         return 'pending';
       }
-      const status=await originalStatus(job);
+      const status=await originalStatus(job,deviceLocal);
       if(status?.job===job) {
         failures=0;
         onProgress(status);

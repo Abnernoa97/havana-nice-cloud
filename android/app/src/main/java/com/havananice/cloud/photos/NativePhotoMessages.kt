@@ -14,6 +14,9 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
     @Volatile private var accessGeneration = 0L
     private var accessBusy = false
     @Volatile private var accessDenied = false
+    // Only a confirmed explicit release permits the same device to obtain
+    // a fresh proof after copies were removed. Logout does not.
+    @Volatile private var deviceReadmissionAllowed = false
     private val journalOwner = java.util.UUID.randomUUID().toString()
     private var credentialBusy = false
     @Volatile private var credentialGeneration = 0L
@@ -109,6 +112,43 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 respond(if(grant!=null)JSONObject().put("ok",false).put("state","denied") else result)
                             }
                         } else if(grant!=null)NativeOriginalPlayback.discard(grant)
+                    }
+                }
+                return@addWebMessageListener
+            }
+            if(op in setOf("original-device-sync","original-device-status","original-device-pause")) {
+                if(!NativePhotoQueueFeature.ENABLED||blocked||clearing||accessDenied) {
+                    respond(JSONObject().put("ok",false));return@addWebMessageListener
+                }
+                if(busy||accessBusy||credentialBusy) {
+                    respond(JSONObject().put("ok",false).put("busy",true));return@addWebMessageListener
+                }
+                busy=true
+                val epoch=generation
+                val grantEpoch=accessGeneration
+                val credentialEpoch=credentialGeneration
+                fun current()=!closed&&!blocked&&!accessDenied&&generation==epoch&&
+                    accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch
+                executor.execute {
+                    val result=runCatching {
+                        check(current())
+                        when(op){
+                            "original-device-sync"-> {
+                                val job=NativeOriginalScheduler.enqueueDeviceSync(activity)
+                                JSONObject().put("ok",job!=null).put("job",job?:JSONObject.NULL)
+                            }
+                            "original-device-pause"-> JSONObject().put("ok",
+                                NativeOriginalScheduler.pauseDeviceSync(activity,request.getString("job")))
+                            else -> {
+                                val status=NativeOriginalScheduler.deviceStatus(activity,request.optString("job").takeIf{it.isNotBlank()})
+                                JSONObject().put("ok",true).put("job",status.id?:JSONObject.NULL).put("state",status.state)
+                                    .put("ready",status.ready).put("total",status.total).put("skipped",status.skipped)
+                            }
+                        }
+                    }.getOrElse{JSONObject().put("ok",false)}
+                    activity.runOnUiThread {
+                        busy=false
+                        if(current()&&!clearing)respond(result)
                     }
                 }
                 return@addWebMessageListener
@@ -237,6 +277,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
             }
             if (op in setOf("credential-read", "credential-write", "credential-revoke")) {
                 if(op!="credential-read") { credentialGeneration++; NativePhotoQueueController.cancelAll() }
+                if(op=="credential-revoke")deviceReadmissionAllowed=false
                 // Independent of photo opt-in and clear barriers; never expose
                 // credential methods on the legacy all-frame JavascriptInterface.
                 if (credentialBusy) {
@@ -262,6 +303,48 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         if (epoch == generation && !closed) respond(result)
                     }
                 }
+                return@addWebMessageListener
+            }
+            if (op in setOf("photo-device-start","photo-device-status","photo-device-pause")) {
+                if (!NativePhotoQueueFeature.ENABLED || blocked || clearing ||
+                    (accessDenied && !deviceReadmissionAllowed)) {
+                    respond(JSONObject().put("ok",false));return@addWebMessageListener
+                }
+                // Ticket ownership follows the encrypted native credential,
+                // not this page. Poll or pause never authenticates to a server.
+                val witness=NativeDeviceCredential.recordWitness(activity)
+                if(witness==null) {
+                    respond(JSONObject().put("ok",false));return@addWebMessageListener
+                }
+                val ticket=request.optString("runId")
+                val existing=NativePhotoQueueController.deviceTicketFor(witness)
+                if(op=="photo-device-status" || op=="photo-device-pause") {
+                    if(existing==null||existing!=ticket) {
+                        respond(JSONObject().put("ok",false));return@addWebMessageListener
+                    }
+                    if(op=="photo-device-pause") {
+                        respond(JSONObject().put("ok",NativePhotoQueueController.pauseDevice(ticket)))
+                    } else {
+                        if(deviceReadmissionAllowed&&NativeOfflineAccess.nativeReaderProof(activity)?.credentialWitness==witness){
+                            accessDenied=false;deviceReadmissionAllowed=false
+                        }
+                        respond(NativePhotoQueueController.deviceStatus(ticket)?:JSONObject().put("ok",false))
+                    }
+                    return@addWebMessageListener
+                }
+                if(busy||accessBusy||credentialBusy) {
+                    respond(JSONObject().put("ok",false).put("busy",true));return@addWebMessageListener
+                }
+                if(!ticket.matches(Regex("[a-f0-9-]{36}"))||!request.has("wifiOnly")||
+                    request.get("wifiOnly") !is Boolean) {
+                    respond(JSONObject().put("ok",false));return@addWebMessageListener
+                }
+                if(existing!=null&&NativePhotoQueueController.deviceStatus(existing)?.optString("state")=="running"){
+                    respond(JSONObject().put("ok",true).put("runId",existing).put("resumed",true))
+                    return@addWebMessageListener
+                }
+                val started=NativePhotoQueueController.startDevice(activity,ticket,request.getBoolean("wifiOnly"))
+                respond(JSONObject().put("ok",started).put("runId",ticket))
                 return@addWebMessageListener
             }
             if (op in setOf("photo-queue-start","photo-queue-status","photo-queue-pause")) {
@@ -358,7 +441,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     respond(JSONObject().put("ok", false).put("busy", accessBusy && !blocked && !clearing))
                     return@addWebMessageListener
                 }
-                if (revoke) { accessDenied = true; accessGeneration++; NativePhotoQueueController.cancelAll() }
+                if (revoke) { accessDenied = true; deviceReadmissionAllowed=false; accessGeneration++; NativePhotoQueueController.cancelAll() }
                 accessBusy = true
                 val epoch = generation
                 val accessEpoch = accessGeneration
@@ -755,6 +838,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 if (allowed) {
                     releaseToken = null
                     blocked = false
+                    deviceReadmissionAllowed = true
                 }
                 respond(JSONObject().put("ok", allowed))
                 return@addWebMessageListener
@@ -773,6 +857,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 clearing = true
                 // Barrier: prior IO finishes first, later reads/imports are denied.
                 blocked = true
+                deviceReadmissionAllowed=false
                 videoRecovered=false
                 clearSucceeded=false
                 generation++

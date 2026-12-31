@@ -1843,6 +1843,24 @@ export default function App() {
       setOfflineNote, setOfflineSyncDetail,
       loadPrivateData: automatic ? loadAutomaticPrivateData : loadPrivateData,
       liveCatalogRef, offlineCatalogSaveRef, refreshOfflineOverview, nativeVideoOnly,
+      reloadNativeCatalog: async signal=>{
+        if(signal.aborted)return null;
+        const version=++privateDataReadVersionRef.current;
+        clearThumbnailManifest();
+        const snapshot=await (await import('../features/offline/native-catalog-authority'))
+          .readAuthoritativeNativeCatalog<OfflineSnapshot<FolderRecord,MediaRecord,GoogleAccount,GoogleStatus>>();
+        if(!snapshot||signal.aborted||version!==privateDataReadVersionRef.current)return null;
+        const old=liveCatalogRef.current;
+        liveCatalogRef.current=snapshot;
+        // Do not turn native catalog proof into an online WebView session.
+        if(old?.etag!==snapshot.etag)catalogProofRef.current=null;
+        setGoogleStatus(snapshot.data.google);
+        setGoogleAccounts(snapshot.data.accounts);
+        setFolders(snapshot.data.folders);
+        setMediaItems(current=>retainUnchangedCatalogRecords(current,
+          snapshot.data.items.filter(item=>!mediaTrashPendingRef.current.has(item.key))));
+        return snapshot.data.items;
+      },
       syncVideoCopies: async (signal,photoNote) => {
         if(!offlinePrefs?.enabled || !window.HavanaNativeMedia?.isAvailable?.() || signal.aborted) return;
         await (await import('../features/offline/native-video-sync-progress')).syncNativeVideoProgress(signal,setOfflineSyncDetail,
@@ -1888,7 +1906,8 @@ export default function App() {
       // Preserve the original manual-enable request, but use the same
       // once-per-session path as an already-enabled app reopening later.
       requestOfflinePersistence();
-      await loadPrivateData();
+      if(document.documentElement.dataset.hnAndroidShell!=='1'||
+          window.HavanaNativeUploads?.supportsNativePhotoQueue?.()!==true)await loadPrivateData();
       await refreshOfflineOverview(mediaItems, true);
       setOfflineNote('Biblioteca offline activada. Pulsa Sincronizar para preparar tus fotos.');
     } catch {

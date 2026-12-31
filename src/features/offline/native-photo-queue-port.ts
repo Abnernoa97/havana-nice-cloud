@@ -7,21 +7,32 @@ const delay=()=>new Promise<void>(resolve=>setTimeout(resolve,800));
  * start or the old web downloader. Any uncertain termination requests pause. */
 export async function runNativePhotoQueue(revision:string,automatic:boolean,signal:AbortSignal,
     current:()=>boolean,onProgress:(progress:QueueProgress)=>void,
-    message:Message=nativePhotoQueueMessage,wait:()=>Promise<void>=delay):Promise<QueueProgress>{
-  if(!/^[A-Za-z0-9_-]{1,128}$/.test(revision)||signal.aborted||!current())throw Error('native_queue_revision');
-  const runId=crypto.randomUUID(), etag='"hn-catalog-'+revision+'"';
-  const pause=()=>message({op:'photo-queue-pause',runId}).catch(()=>null);
+    message:Message=nativePhotoQueueMessage,wait:()=>Promise<void>=delay,deviceLocal=false):Promise<QueueProgress>{
+  if((!deviceLocal&&!/^[A-Za-z0-9_-]{1,128}$/.test(revision))||signal.aborted||!current())throw Error('native_queue_revision');
+  let runId=crypto.randomUUID();
+  const etag='"hn-catalog-'+revision+'"', prefix=deviceLocal?'photo-device-':'photo-queue-';
+  const pause=()=>message({op:prefix+'pause',runId}).catch(()=>null);
   const abort=()=>{void pause();};
   signal.addEventListener('abort',abort,{once:true});
   let finished=false;
   try{
-    const start=await message({op:'photo-queue-start',runId,etag,wifiOnly:automatic});
-    // ACK can be lost; query the same ticket, never start twice.
-    if(start&&(!start.ok||start.runId!==runId))throw Error('native_queue_start_denied');
+    const request={op:prefix+'start',runId,wifiOnly:automatic,...(deviceLocal?{}:{etag})};
+    let start=await message(request);
+    // Retry only a confirmed busy response, never an uncertain start.
+    if(deviceLocal)for(let attempt=0;start?.busy&&attempt<12&&!signal.aborted&&current();attempt++){
+      await wait();
+      if(signal.aborted||!current())break;
+      start=await message(request);
+    }
+    // ACK can be lost; query the same ticket, never start twice. A reopened
+    // page can attach only to a ticket returned by the device-scoped bridge.
+    if(start&&(!start.ok||!start.runId||(!deviceLocal&&start.runId!==runId)||
+      (deviceLocal&&!/^[a-f0-9-]{36}$/.test(start.runId))))throw Error('native_queue_start_denied');
+    if(deviceLocal&&start?.ok)runId=start.runId!;
     let misses=0,paused=false,pausedPolls=0;
     while(true){
       if((signal.aborted||!current())&&!paused){paused=true;await pause();}
-      const reply=await message({op:'photo-queue-status',runId});
+      const reply=await message({op:prefix+'status',runId});
       if(reply?.ok&&reply.runId===runId){
         const {state,total,attempted,confirmed,missing,unverified,reason}=reply;
         const counts=[total,attempted,confirmed,missing,unverified];
