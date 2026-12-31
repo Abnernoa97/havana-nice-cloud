@@ -83,14 +83,28 @@ internal object NativePhotoQueue {
             runCatching{emit(progress)}
             var lastEmit=SystemClock.elapsedRealtime()
             val transfer=NativePhotoTransfer(app)
-            var failures=0
-            var rejectedProofs=0
-            var remoteFailures=0
             val pendingRetry=NativePhotoQualityRetry.read(app,retryNow,pending=true)
                 ?:throw IllegalStateException("pending_retry_unconfirmed")
-            // Cooldown is not completion: never modifies receipts or the plan.
-            fun deferSource(key:String):Boolean =
-                authorized()&&NativePhotoQualityRetry.defer(app,key,NativePhotoQualityRetry.TEMPORARY_MS,pending=true)
+            // Isolate a failing source class (provider, representation, proof).
+            // A 404 is file-specific; a long streak or rejected proof opens
+            // only that lane. Remaining lanes still run in this same session.
+            val missingRun=HashMap<String,Int>()
+            val proofRun=HashMap<String,Int>()
+            val heldLanes=HashSet<String>()
+            val deferred=LinkedHashMap<String,Long>()
+            fun flushDeferred():Boolean {
+                if(deferred.isEmpty())return true
+                if(!authorized()||!NativePhotoQualityRetry.deferPending(app,deferred))return false
+                deferred.clear()
+                return true
+            }
+            fun deferSource(key:String,delay:Long):Boolean {
+                deferred[key]=delay
+                return deferred.size<16||flushDeferred()
+            }
+            fun success(lane:String){missingRun.remove(lane);proofRun.remove(lane)}
+            fun missing(lane:String){proofRun.remove(lane);val n=(missingRun[lane]?:0)+1;missingRun[lane]=n;if(n>=16)heldLanes.add(lane)}
+            fun rejected(lane:String){val n=(proofRun[lane]?:0)+1;proofRun[lane]=n;if(n>=3)heldLanes.add(lane)}
             // Only explicit sync admits quality upgrades. The automatic Wi-Fi
             // path must not retry optional missing derivatives in a loop.
             // Give normal missing copies first priority, then one bounded
@@ -148,7 +162,9 @@ internal object NativePhotoQueue {
                 val row=checkNotNull(plan.rows[identity.mediaKey])
                 val source=NativePhotoSourcePolicy.resolve(row,identity)
                 val retryKey=NativePhotoQualityRetry.pendingKey(identity,source)
-                if(!pendingRetry.allows(retryKey,retryNow)){
+                val lane=listOf(row.source.provider?: "google-drive",identity.kind,
+                    if(source.google!=null)"google" else if(source.hasProof())"stored" else if(source.legacyGrid!=null)"grid" else "no-proof").joinToString("|")
+                if(lane in heldLanes||!pendingRetry.allows(retryKey,retryNow)){
                     progress=progress.copy(attempted=progress.attempted+1,unverified=progress.unverified+1)
                     val now=SystemClock.elapsedRealtime()
                     if(now-lastEmit>=800){runCatching{emit(progress)};lastEmit=now}
@@ -161,38 +177,42 @@ internal object NativePhotoQueue {
                         // Each pending identity occurs once. GRID outcomes intentionally do
                         // not count as an official photo. Physical scan reconciles on finish.
                         val overview=progress.overview?.include(identity.kind,store.confirmedTransferBytes(identity))
-                        progress=progress.copy(confirmed=progress.confirmed+1,overview=overview);failures=0;rejectedProofs=0
+                        progress=progress.copy(confirmed=progress.confirmed+1,overview=overview);success(lane)
                     }
                     NativePhotoTransfer.Outcome.GRID_READY,NativePhotoTransfer.Outcome.GRID_STORED->{
                         // Useful display view only: the official photo remains pending.
-                        progress=progress.copy(unverified=progress.unverified+1);failures=0;rejectedProofs=0
+                        progress=progress.copy(unverified=progress.unverified+1);success(lane)
+                        // A recovered original-locator grid is visible offline
+                        // but does not certify the missing stored derivative.
+                        if(source.hasProof()&&!deferSource(retryKey,NativePhotoQualityRetry.MISSING_MS)){reason="retry_unconfirmed";break}
                     }
                     NativePhotoTransfer.Outcome.MISSING,NativePhotoTransfer.Outcome.GRID_UNAVAILABLE->{
                         progress=progress.copy(missing=progress.missing+1)
-                        failures++;remoteFailures++;rejectedProofs=0
-                        if(!deferSource(retryKey)){reason="retry_unconfirmed";break}
+                        missing(lane)
+                        if(!deferSource(retryKey,NativePhotoQualityRetry.MISSING_MS)){reason="retry_unconfirmed";break}
                     }
                     NativePhotoTransfer.Outcome.UNVERIFIED_SOURCE->{
                         progress=progress.copy(unverified=progress.unverified+1)
                         // A missing local proof costs no remote request. A failed
                         // remote attestation, however, is a reason to throttle.
                         if(source.hasProof()||source.legacyGrid!=null){
-                            failures++;remoteFailures++;rejectedProofs++
-                            if(!deferSource(retryKey)){reason="retry_unconfirmed";break}
+                            rejected(lane)
+                            if(!deferSource(retryKey,NativePhotoQualityRetry.TEMPORARY_MS)){reason="retry_unconfirmed";break}
                         }
                     }
                     else->{state="paused";reason=outcome.name.lowercase();break}
                 }
-                // Isolated missing files do not stop the queue. Bound systemic failures.
-                if(failures>=8||rejectedProofs>=3||remoteFailures>=24){reason="source_hold";break}
-                if(progress.attempted>=64&&failures==0){
+                // Persist exact rejections before leaving a lane suspended.
+                if(lane in heldLanes&&!flushDeferred()){reason="retry_unconfirmed";break}
+                if(progress.attempted>=64&&heldLanes.isEmpty()){
                     val hold=improveQuality()
                     if(hold!=null){state="paused";reason=hold;break}
                 }
                 val now=SystemClock.elapsedRealtime()
                 if(now-lastEmit>=800){runCatching{emit(progress)};lastEmit=now}
             }
-            if(reason==null&&plan.photos>0&&failures==0){
+            if(authorized()&&!flushDeferred()&&reason==null)reason="retry_unconfirmed"
+            if(reason==null&&plan.photos>0&&heldLanes.isEmpty()){
                 improveQuality()?.let{state="paused";reason=it}
             }
             if(reason==null){
