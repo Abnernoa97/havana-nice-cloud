@@ -17,7 +17,6 @@ import android.widget.Button
 import android.webkit.ValueCallback
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.ActivityCompat
 
 class MainActivity : ComponentActivity() {
@@ -28,21 +27,6 @@ class MainActivity : ComponentActivity() {
     private var rendererAvailable = false
     private var lastRendererRecovery = -60_001L
     private var originalReconnect: NativeOriginalReconnect? = null
-    private val entryExecutor=java.util.concurrent.Executors.newSingleThreadExecutor()
-    @Volatile private var nativeEntryGeneration=0L
-    private var nativeEntryLanding=false
-    private var nativeEntryChecking=false
-    private var nativeEntryResumed=false
-    private var nativeEntryAutoOpen=false
-    private var nativeEntryLaunchPending=false
-    private var nativeEntryDenied=false
-    private var nativeEntryDeviceOwned=false
-    private var nativeEnrollmentStop:NativePhotoCancellation?=null
-    private var nativeEnrollmentPassword:CharArray?=null
-    private var nativeEnrollmentView:NativeEnrollmentView?=null
-    private var nativeEnrollmentRetryOnResume=false
-
-
 
     fun isTrustedNativePage(): Boolean = trustedPage
 
@@ -70,19 +54,6 @@ class MainActivity : ComponentActivity() {
     }
     private val documentPickers = NativeDocumentPickers(this, ::notifyWebStatus)
 
-    // Stable explicit key, independent of the document pickers' registration order.
-    private val nativeLibraryLauncher=activityResultRegistry.register("hn.offline.library",this,ActivityResultContracts.StartActivityForResult()) { result ->
-        nativeEntryLaunchPending=false
-        nativeEntryAutoOpen=false
-        // Cerrar or system Back in the offline library closes this task,
-        // rather than exposing a second home screen or an old web page.
-        if(NativePhotoQueueFeature.ENABLED&&nativeEntryLanding&&!isFinishing){
-            if(!isOfflineNow()&&result.resultCode==RESULT_OK)restoreCloudSurface()
-            else if(nativeEntryDeviceOwned||isOfflineNow())finish()
-            else chooseStartupSurface()
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         documentPickers.restore(savedInstanceState)
@@ -91,10 +62,10 @@ class MainActivity : ComponentActivity() {
         VideoDiagnostics.capturePreviousProcessExit(this)
         VideoDiagnostics.mark(this, "app:main_onCreate")
 
-        nativeEntryLaunchPending=savedInstanceState?.getBoolean("nativeLibraryLaunchPending") == true
-        if(NativePhotoQueueFeature.ENABLED&&nativeEntryLaunchPending)showNativeChecking()
-        else if(NativePhotoQueueFeature.ENABLED)chooseStartupSurface()
-        else createCloudWebView()
+        // Keep cookie flushing off the launch critical path.
+        CookieManager.getInstance().setAcceptCookie(true)
+
+        createCloudWebView()
         UploadScheduler.ensureRunning(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -106,187 +77,13 @@ class MainActivity : ComponentActivity() {
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (!nativeEntryLanding && rendererAvailable && webView.canGoBack()) webView.goBack()
+                if (rendererAvailable && webView.canGoBack()) webView.goBack()
                 else if (!moveTaskToBack(true)) finish()
             }
         })
     }
 
-    /** No validated network means local mode. A failed connectivity probe
-     * also fails closed; it must not force an offline user into web login. */
-    private fun isOfflineNow():Boolean=runCatching {
-        NativeOfflineNetwork(this).connectionIdentity()==null
-    }.getOrDefault(true)
-
-    /** One entry for cold start and returning from the foreground/background.
-     * The proof check stays off the main thread; the library independently
-     * revalidates the proof before displaying any catalog data or pixels. */
-    private fun chooseStartupSurface() {
-        if(nativeEntryChecking||nativeEntryLaunchPending||isFinishing||isDestroyed)return
-        val ticket=++nativeEntryGeneration
-        nativeEntryChecking=true
-        nativeEntryAutoOpen=false
-        showNativeChecking()
-        entryExecutor.execute {
-            val app=applicationContext
-            NativeOfflineAccess.promoteLegacy(app)
-            val offer=NativeOfflineLibrary.canOffer(app)
-            val deviceOwned=offer&&runCatching{NativeOfflineAccess.nativeReaderProof(app)!=null}.getOrDefault(false)
-            val hasCredential=runCatching{NativeDeviceCredential.recordWitness(app)!=null}.getOrDefault(false)
-            val disabled=runCatching{NativeOfflinePreferences.read(app)?.enabled==false}.getOrDefault(true)
-            runOnUiThread {
-                if(ticket!=nativeEntryGeneration||isFinishing||isDestroyed)return@runOnUiThread
-                nativeEntryChecking=false
-                nativeEntryDeviceOwned=deviceOwned
-                if(offer&&(deviceOwned||isOfflineNow())){
-                    if(nativeEntryResumed)openNativeLibrary() else nativeEntryAutoOpen=true
-                }else if(isOfflineNow())showNativeLanding(false)
-                else showNativeEnrollment(hasCredential,disabled)
-            }
-        }
-    }
-
-    private fun clearEnrollmentView(){
-        nativeEnrollmentView?.clearPassword()
-        nativeEnrollmentView=null
-    }
-
-    private fun showNativeChecking(message:String="Verificando biblioteca local…"){
-        clearEnrollmentView()
-        nativeEntryLanding=true
-        nativeEntryDenied=false
-        setContentView(android.widget.TextView(this).apply{
-            text=message;gravity=android.view.Gravity.CENTER;textSize=18f
-        })
-    }
-
-    private fun showNativeLanding(offer:Boolean){
-        clearEnrollmentView()
-        nativeEntryLanding=true
-        nativeEntryDenied=!offer
-        setContentView(android.widget.LinearLayout(this).apply{
-            orientation=android.widget.LinearLayout.VERTICAL
-            gravity=android.view.Gravity.CENTER
-            val pad=(24*resources.displayMetrics.density).toInt()
-            setPadding(pad,pad,pad,pad)
-            addView(android.widget.TextView(this@MainActivity).apply{
-                text=if(offer)"HAVANA CLOUD · Biblioteca sin conexión"
-                    else "Biblioteca local no autorizada. Conecta Internet para verificar tu sesión. No se borrarán las copias guardadas."
-                textSize=20f
-                gravity=android.view.Gravity.CENTER
-            })
-            addView(Button(this@MainActivity).apply{
-                text=if(offer)"Abrir biblioteca local" else "Reintentar"
-                setOnClickListener{if(offer)openNativeLibrary() else chooseStartupSurface()}
-            })
-            addView(Button(this@MainActivity).apply{
-                text="Volver a la nube";setOnClickListener{resumeCloudFromLanding()}
-            })
-        })
-    }
-
-    /** Missing authorization is handled inside Android. The previous cloud
-     * surface stays available only through an explicit user action. */
-    private fun showNativeEnrollment(hasCredential:Boolean,disabled:Boolean,message:String?=null){
-        clearEnrollmentView()
-        nativeEntryLanding=true
-        nativeEntryDenied=false
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        val view=NativeEnrollmentView(this,hasCredential,disabled,message,
-            ::startNativeEnrollment,::resumeCloudFromLanding)
-        nativeEnrollmentView=view
-        setContentView(view)
-    }
-
-    private fun startNativeEnrollment(password:CharArray?){
-        if(nativeEntryChecking||nativeEntryLaunchPending||!nativeEntryResumed||isFinishing||isDestroyed){
-            password?.fill('\u0000');return
-        }
-        val ticket=++nativeEntryGeneration
-        val stop=NativePhotoCancellation()
-        nativeEnrollmentStop=stop
-        nativeEnrollmentPassword=password
-        nativeEntryChecking=true
-        showNativeChecking("Verificando autorización…")
-        entryExecutor.execute{
-            val app=applicationContext
-            val current={nativeEntryGeneration==ticket&&stop.running()}
-            val outcome=if(password==null)NativeDeviceEnrollment.recover(app,stop,current)
-                else NativeDeviceEnrollment.enroll(app,password,stop,current)
-            val hasCredential=runCatching{NativeDeviceCredential.recordWitness(app)!=null}.getOrDefault(false)
-            val disabled=runCatching{NativeOfflinePreferences.read(app)?.enabled==false}.getOrDefault(true)
-            runOnUiThread{
-                if(ticket!=nativeEntryGeneration||nativeEnrollmentStop!==stop||isFinishing||isDestroyed)return@runOnUiThread
-                nativeEnrollmentStop=null
-                nativeEnrollmentPassword?.fill('\u0000');nativeEnrollmentPassword=null
-                nativeEntryChecking=false
-                if(outcome==NativeDeviceEnrollment.Outcome.READY){
-                    chooseStartupSurface()
-                }else{
-                    val message=when(outcome){
-                        NativeDeviceEnrollment.Outcome.NEED_PASSWORD->"Introduce tu contraseña para autorizar este teléfono."
-                        NativeDeviceEnrollment.Outcome.REJECTED->"Contraseña incorrecta. Intenta nuevamente."
-                        NativeDeviceEnrollment.Outcome.RATE_LIMITED->"Demasiados intentos. Espera antes de reintentar."
-                        NativeDeviceEnrollment.Outcome.OFFLINE->"Sin conexión. Las copias guardadas no se han borrado."
-                        NativeDeviceEnrollment.Outcome.DISABLED->"El almacenamiento local está desactivado."
-                        NativeDeviceEnrollment.Outcome.BUSY->"Otra operación local está en curso. Reintenta cuando termine."
-                        else->"No se pudo verificar la biblioteca. Reintenta sin borrar tus copias."
-                    }
-                    showNativeEnrollment(hasCredential,disabled,message)
-                }
-            }
-        }
-    }
-
-    private fun openNativeLibrary(){
-        if(!NativePhotoQueueFeature.ENABLED||!nativeEntryLanding||nativeEntryChecking||
-            !nativeEntryResumed||nativeEntryLaunchPending||isFinishing)return
-        if(!isOfflineNow()&&!nativeEntryDeviceOwned){chooseStartupSurface();return}
-        nativeEntryLaunchPending=true
-        runCatching{nativeLibraryLauncher.launch(Intent(this,NativeOfflineLibraryActivity::class.java))}
-            .onFailure{nativeEntryLaunchPending=false;showNativeLanding(true);VideoDiagnostics.recordThrowable(this,"native_library_launch_failure",it)}
-    }
-
-    private fun resumeCloudFromLanding(){
-        if(!nativeEntryLanding||nativeEntryChecking||nativeEntryLaunchPending||isFinishing)return
-        if(!isOfflineNow())restoreCloudSurface()
-        else android.widget.Toast.makeText(this,"Recupera la conexión para volver a la nube.",android.widget.Toast.LENGTH_SHORT).show()
-    }
-
-    /** Preserve the existing online renderer when transitioning from a warm
-     * launch. Do not reload it, clear cookies/storage or interrupt uploads. */
-    private fun restoreCloudSurface(){
-        clearEnrollmentView()
-        window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
-        nativeEntryLanding=false
-        nativeEntryDeviceOwned=false
-        nativeEntryDenied=false
-        nativeEntryAutoOpen=false
-        if(rendererAvailable){
-            (webView.parent as? android.view.ViewGroup)?.removeView(webView)
-            setContentView(webView)
-            resumeCloudRuntime()
-        } else createCloudWebView()
-    }
-
-    /** A retained cloud Activity may become offline while in Recents or when
-     * airplane mode is toggled from quick settings. Reevaluate on resume/focus. */
-    private fun routeOfflineIfNeeded():Boolean {
-        if(!NativePhotoQueueFeature.ENABLED)return false
-        if(nativeEntryChecking||nativeEntryLaunchPending)return true
-        if(nativeEntryLanding){
-            if(nativeEntryDenied&&!isOfflineNow())chooseStartupSurface()
-            return true
-        }
-        if(!isOfflineNow())return false
-        chooseStartupSurface()
-        return true
-    }
-
     private fun createCloudWebView() {
-        // Cookie persistence is handled on pause/close, never on the cold
-        // launch critical path. Offline entry does not initialize a renderer.
-        CookieManager.getInstance().setAcceptCookie(true)
         invalidateNativePage()
         rendererAvailable = false
         photoMessages = NativePhotoMessages(this)
@@ -377,7 +174,7 @@ class MainActivity : ComponentActivity() {
         disposeWebView(view)
         val now = SystemClock.elapsedRealtime()
         VideoDiagnostics.mark(this, "app:webview_renderer_gone")
-        if (isFinishing || isDestroyed || nativeEntryLanding || routeOfflineIfNeeded()) return
+        if (isFinishing || isDestroyed) return
         if (now - lastRendererRecovery >= 60_000L) {
             lastRendererRecovery = now
             createCloudWebView()
@@ -395,7 +192,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         documentPickers.save(outState)
-        outState.putBoolean("nativeLibraryLaunchPending",nativeEntryLaunchPending)
         super.onSaveInstanceState(outState)
     }
 
@@ -413,22 +209,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        nativeEntryResumed=true
-        if(nativeEnrollmentRetryOnResume){
-            nativeEnrollmentRetryOnResume=false
-            chooseStartupSurface()
-        }
-        if(nativeEntryAutoOpen){nativeEntryAutoOpen=false;openNativeLibrary()}
-        if(!routeOfflineIfNeeded())resumeCloudRuntime()
-    }
-
-    override fun onWindowFocusChanged(hasFocus:Boolean){
-        super.onWindowFocusChanged(hasFocus)
-        if(hasFocus&&nativeEntryResumed)routeOfflineIfNeeded()
-    }
-
-    private fun resumeCloudRuntime(){
-        if (rendererAvailable&&!nativeEntryLanding) {
+        if (rendererAvailable) {
             UploadScheduler.resumeVisible(this)
             photoMessages?.ensureRepairs()
             notifyWebStatus()
@@ -443,28 +224,13 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        nativeEntryGeneration++
-        nativeEnrollmentStop?.cancel()
-        nativeEnrollmentStop=null
-        nativeEnrollmentPassword?.fill('\u0000');nativeEnrollmentPassword=null
-        clearEnrollmentView()
-        entryExecutor.shutdownNow()
-        if (rendererAvailable) {CookieManager.getInstance().flush();disposeWebView(webView)}
+        if (rendererAvailable) disposeWebView(webView)
+        CookieManager.getInstance().flush()
         super.onDestroy()
     }
 
     override fun onPause() {
-        nativeEntryResumed=false
-        nativeEnrollmentView?.clearPassword()
-        if(nativeEnrollmentStop!=null){
-            nativeEntryGeneration++
-            nativeEnrollmentStop?.cancel()
-            nativeEnrollmentStop=null
-            nativeEnrollmentPassword?.fill('\u0000');nativeEnrollmentPassword=null
-            nativeEntryChecking=false
-            nativeEnrollmentRetryOnResume=true
-        }
-        if(rendererAvailable)CookieManager.getInstance().flush()
+        CookieManager.getInstance().flush()
         super.onPause()
     }
 
@@ -533,5 +299,3 @@ class MainActivity : ComponentActivity() {
         )
     }
 }
-
-
