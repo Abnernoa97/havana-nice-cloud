@@ -84,8 +84,13 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
         val json=JSONObject().put("google",JSONObject().put("configured",true)).put("accounts",accounts).put("folders",folders).put("items",items)
             .put("catalogIntegrity",JSONObject().put("consistent",true).put("revision","sn10-original")
                 .put("accounts",2).put("folders",1).put("items",3))
+        // Force multiple batches on the real offline bridge; parser still
+        // validates the exact catalog digest and all three actual media rows.
+        json.put("labPadding","x".repeat(600_000))
         val bytes=json.toString().toByteArray(Charsets.UTF_8)
-        check(store.savePhotoCatalog(listOf(bytes),"\"hn-catalog-sn10-original\"",NativePhotoFiles.sha256(bytes)))
+        val parts=(0 until bytes.size step 65536).map{bytes.copyOfRange(it,minOf(it+65536,bytes.size))}
+        check(parts.size>8)
+        check(store.savePhotoCatalog(parts,"\"hn-catalog-sn10-original\"",NativePhotoFiles.sha256(bytes)))
         NativeOfflinePreferences.initialize(app,null){NativeOfflinePreferences.State(true,false,2L*1024*1024*1024,null)}
         NativePhotoLabNetwork.enabled=true
         try{
@@ -226,6 +231,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(activity.isTrustedNativePage())
             waitFor("decoded native album thumbnail","Array.from(document.images).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
             check(NativePhotoMessages.fastThumbnailHits.get()>0){"native fast thumbnail lane did not deliver the decoded album"}
+            check(NativePhotoMessages.catalogBatchReads.get()>=2){"native catalog was not delivered through multiple bounded batches"}
             android.util.Log.i("OriginalCloudLab","Local album rendered in "+(SystemClock.elapsedRealtime()-started)+"ms; fast hits="+NativePhotoMessages.fastThumbnailHits.get())
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
             waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")

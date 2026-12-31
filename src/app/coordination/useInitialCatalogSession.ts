@@ -75,7 +75,12 @@ export function useInitialCatalogSession([
       const credentialScope=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true
         ? import('../../features/offline/native-device-credential').then(port=>({port,ticket:port.credentialGeneration()})).catch(()=>null) : Promise.resolve(null);
       // Read the online launch index concurrently with the session request.
-      const onlineIndexRead=navigator.onLine?loadOnlineStartupCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null):Promise.resolve(null);
+      // Installed native startup must not deserialize a second full browser
+      // catalog while loading its authoritative device catalog. Only fetch
+      // the legacy online index if the native admission was unavailable.
+      const nativeStartupHost=window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true;
+      const readOnlineIndex=()=>loadOnlineStartupCatalog<OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>>().catch(()=>null);
+      const onlineIndexRead=navigator.onLine&&!nativeStartupHost?readOnlineIndex():null;
       // Render the already verified phone catalog IMMEDIATELY, whether
       // Android reports Wi-Fi or not. Authentication is then checked silently.
       // Nothing here downloads photos or turns on offline storage for opt-outs.
@@ -115,7 +120,7 @@ export function useInitialCatalogSession([
       // Only a confirmed live session can expose the separate online index.
       const restoreOnlineStartupIndex=async()=>{
         if(localFirst)return;
-        const saved=await onlineIndexRead;
+        const saved=await (onlineIndexRead??(navigator.onLine?readOnlineIndex():Promise.resolve(null)));
         const verifiedSaved=saved&&hasVerifiedBootstrapCatalog(saved.data,saved.etag)?saved:null;
         onlineStartupSavedEtagRef.current=verifiedSaved?.etag??null;
         const index=verifiedSaved?verifiedSaved:

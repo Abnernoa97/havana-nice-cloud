@@ -46,6 +46,9 @@ class NativeUploadBridge(
     fun supportsFastNativePhotoRead(): Boolean = NativePhotoQueueFeature.ENABLED && activity.isTrustedNativePage()
 
     @JavascriptInterface
+    fun supportsNativeCatalogBatchRead(): Boolean = NativePhotoQueueFeature.ENABLED && activity.isTrustedNativePage()
+
+    @JavascriptInterface
     fun supportsNativeCompressedOffline(): Boolean = activity.isTrustedNativePage()
 
     @JavascriptInterface
