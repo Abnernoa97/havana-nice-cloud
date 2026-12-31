@@ -1,3 +1,4 @@
+import { resetNativePhotoReader } from './native-photo-reader-state';
 import { nativeOfflineAccessMessage } from './native-photo-port';
 
 let generation=0;
@@ -16,5 +17,6 @@ export async function authorizeNativeOfflineAccess(revision:string,current:()=>b
 export async function revokeNativeOfflineAccess():Promise<void>{
   if(!nativeOfflineAccessSupported())return;
   generation++;
+  resetNativePhotoReader();
   await nativeOfflineAccessMessage({op:'access-revoke'});
 }
