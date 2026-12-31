@@ -113,6 +113,11 @@ run_gradle() {
   "$LOCAL_GRADLE" "$@"
 }
 
+if [[ "$VARIANT" == release || "${HNC_BUNDLE_CLOUD_SHELL:-0}" == 1 ]]; then
+  # Build the exact existing UI from the locked source at APK build time.
+  (cd "$ROOT_DIR/.." && npm ci && npm run build && node scripts/stage-android-cloud-shell.mjs)
+fi
+
 ensure_tools
 ensure_sdk_packages
 

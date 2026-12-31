@@ -68,3 +68,12 @@ dependencies {
     implementation 'androidx.media3:media3-database:1.10.1'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }
+
+// A release APK without the original bundled UI is never distributable.
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    doFirst {
+        if (!file('src/main/assets/hn-cloud-shell/index.html').isFile()) {
+            throw new GradleException('Build the original Cloud UI before assembling a release APK')
+        }
+    }
+}

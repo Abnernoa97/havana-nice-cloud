@@ -87,6 +87,8 @@ class MainActivity : ComponentActivity() {
         invalidateNativePage()
         rendererAvailable = false
         photoMessages = NativePhotoMessages(this)
+        val shell = NativeCloudShell(applicationContext)
+        shell.installServiceWorkerInterceptor()
         webView = WebView(this).apply {
             NativeWebViewSettings.configure(this)
             webChromeClient = object : WebChromeClient() {
@@ -102,6 +104,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): android.webkit.WebResourceResponse? =
+                    shell.intercept(request)
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val url = request.url.toString()
                     if (!request.isForMainFrame) return false
@@ -157,7 +161,7 @@ class MainActivity : ComponentActivity() {
 
         rendererAvailable = true
         setContentView(webView)
-        webView.loadUrl(AppConfig.BASE_URL)
+        shell.open(webView)
     }
 
     private fun disposeWebView(view: WebView) {

@@ -49,10 +49,12 @@ import App from './App';
  * Never force a reload during photo sync, OPFS compression or Drive uploads:
  * offer a user-initiated refresh that preserves all private offline storage.
  */
+const bundledAndroidShell = document.documentElement.dataset.hnAndroidShell === '1';
+
 function AppShellUpdateNotice() {
   const [available, setAvailable] = useState(false);
   useEffect(() => {
-    if (!('serviceWorker' in navigator)) return;
+    if (bundledAndroidShell || !('serviceWorker' in navigator)) return;
     let previous = navigator.serviceWorker.controller;
     const onChange = () => {
       const current = navigator.serviceWorker.controller;
@@ -92,7 +94,13 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 );
 
-if ('serviceWorker' in navigator) {
+if (bundledAndroidShell && 'serviceWorker' in navigator) {
+  // Remove obsolete shell registrations only; never touch the media caches,
+  // IndexedDB, localStorage, credentials or native offline copies.
+  void navigator.serviceWorker.getRegistrations().then(registrations =>
+    Promise.all(registrations.map(registration => registration.unregister()))
+  ).catch(() => {});
+} else if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' })
       .then(registration => {
