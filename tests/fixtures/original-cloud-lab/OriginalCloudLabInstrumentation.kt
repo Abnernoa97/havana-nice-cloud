@@ -236,6 +236,22 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
             waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")
             waitFor("decoded native photo thumbnail","Array.from(document.querySelectorAll('[data-media-key=SN10-photo] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            waitFor("decoded Drime tile","Array.from(document.querySelectorAll('[data-media-key=\\\"drime:1\\\"] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            // Actual mounted original gallery, exact local bytes, no network.
+            // Force the session/catalog inputs that previously restarted reads.
+            check(js("(()=>{const keys=['SN10-photo','drime:1'];window.__hnGalleryFrames=keys.map(key=>{const node=document.querySelector('[data-media-key='+JSON.stringify(key)+'] img.galleryThumbImage');return {node,src:node.getAttribute('src')};});window.__hnGalleryChanges=0;window.__hnGalleryObserver=new MutationObserver(records=>{window.__hnGalleryChanges+=records.length});for(const f of window.__hnGalleryFrames)window.__hnGalleryObserver.observe(f.node,{attributes:true,attributeFilter:['src','class']});return window.__hnGalleryFrames.every(f=>f.node.classList.contains('is-ready'));})()")=="true")
+            for(next in listOf("confirmed","online","offline","confirmed","offline")){
+                js("window.dispatchEvent(new CustomEvent('hn-lab-gallery-phase',{detail:"+JSONObject.quote(next)+"}));true")
+                Thread.sleep(350)
+                check(js("window.__hnGalleryChanges===0&&window.__hnGalleryFrames.every(f=>f.node.isConnected&&f.node.getAttribute('src')===f.src&&f.node.complete&&f.node.naturalWidth===96&&f.node.classList.contains('is-ready'))")=="true"){
+                    "gallery frame changed during "+next+": "+js("JSON.stringify({changes:window.__hnGalleryChanges,frames:window.__hnGalleryFrames.map(f=>({same:f.node.getAttribute('src')===f.src,ready:f.node.className,width:f.node.naturalWidth}))})")
+                }
+            }
+            js("window.__hnGalleryObserver.disconnect();window.dispatchEvent(new CustomEvent('hn-lab-gallery-phase',{detail:'pending'}));true")
+            waitFor("revoked gallery permission hides both local frames","window.__hnGalleryFrames.every(f=>!f.node.getAttribute('src')&&!f.node.classList.contains('is-ready'))")
+            js("window.dispatchEvent(new CustomEvent('hn-lab-gallery-phase',{detail:''}));true")
+            waitFor("permitted native frames return","window.__hnGalleryFrames.every(f=>f.node.complete&&f.node.naturalWidth===96&&f.node.classList.contains('is-ready'))")
+            android.util.Log.i("OriginalCloudLab","Native gallery frames stable through five session/catalog transitions; revoked access hides them")
             // Open the actual full-screen viewer, not merely the tile.
             for((key,name) in listOf(photo to "SN10-local.jpg","drime:1" to "SN10-drime.jpg")){
                 val selector="[data-media-key="+JSONObject.quote(key)+"] button.mediaOpenButton"
