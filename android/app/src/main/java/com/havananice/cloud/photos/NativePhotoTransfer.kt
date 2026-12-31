@@ -25,11 +25,35 @@ internal class NativePhotoCancellation {
     @Synchronized fun cancel(){stopped=true;active?.cancel()}
 }
 
+/** Run-scoped transport. OkHttp connection reuse is lost when each copy
+ * builds a client with a new network-bound DNS object. Never rebind an
+ * admitted run to another network or another Wi-Fi policy. */
+internal class NativePhotoRunTransport<T>(
+    private val connection:()->String?,private val wifiAvailable:()->Boolean,
+    private val create:(Boolean)->T
+) {
+    private data class Bound<T>(val connection:String,val wifiOnly:Boolean,val client:T)
+    private var bound:Bound<T>?=null
+    @Synchronized fun get(wifiOnly:Boolean):T {
+        val current=checkNotNull(connection())
+        check(!wifiOnly||wifiAvailable())
+        bound?.let{
+            check(it.connection==current&&it.wifiOnly==wifiOnly)
+            return it.client
+        }
+        val client=create(wifiOnly)
+        check(connection()==current&&(!wifiOnly||wifiAvailable()))
+        bound=Bound(current,wifiOnly,client)
+        return client
+    }
+}
+
 /** Candidate only: bounded native transfer, no worker/bridge activation. */
 internal class NativePhotoTransfer(context:Context) {
     private val app=context.applicationContext
     private val store=NativePhotoStore.get(app)
     private val network=NativeOfflineNetwork(app)
+    private val runTransport=NativePhotoRunTransport(network::connectionIdentity,network::onWifi){wifi->network.client(40,wifi)}
     private val root=File(app.filesDir,"hn_native_photo_stage_v1")
     enum class Outcome { READY, STORED, GRID_READY, GRID_STORED, GRID_UNAVAILABLE, PAUSED, UNAUTHORIZED, LIMITED, MISSING, CAPACITY, UNVERIFIED_SOURCE, FAILED }
     private class Paused:IllegalStateException()
@@ -109,7 +133,7 @@ internal class NativePhotoTransfer(context:Context) {
                     catch(_:Exception){null}
                 }
             }
-            val client by lazy { network.client(40,wifiOnly) }
+            val client by lazy { runTransport.get(wifiOnly) }
             fun fetch(candidate:NativePhotoSourcePolicy.Source):Outcome {
                 if(!authorized())return Outcome.PAUSED
                 if(!candidate.hasProof())return Outcome.UNVERIFIED_SOURCE
@@ -165,7 +189,7 @@ internal class NativePhotoTransfer(context:Context) {
         if(store.openVerified(grid.target)?.use{true}==true)return Outcome.GRID_READY
         val request=network.request(source.url,auth.cookie).header("x-hn-offline-sync","1")
             .header("x-hn-drime-native-grid","1").build()
-        val call=network.client(40,wifiOnly).newCall(request)
+        val call=runTransport.get(wifiOnly).newCall(request)
         if(!cancellation.attach(call))return Outcome.PAUSED
         try {
             return call.execute().use { response ->

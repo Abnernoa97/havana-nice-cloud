@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
