@@ -225,7 +225,8 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             waitFor("original gallery, tabs and album","!!document.querySelector('.galleryAlbumsRoot') && document.body.innerText.includes('Álbumes') && document.body.innerText.includes('Book') && document.body.innerText.includes('$folder')")
             check(activity.isTrustedNativePage())
             waitFor("decoded native album thumbnail","Array.from(document.images).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
-            android.util.Log.i("OriginalCloudLab","Local album rendered in "+(SystemClock.elapsedRealtime()-started)+"ms")
+            check(NativePhotoMessages.fastThumbnailHits.get()>0){"native fast thumbnail lane did not deliver the decoded album"}
+            android.util.Log.i("OriginalCloudLab","Local album rendered in "+(SystemClock.elapsedRealtime()-started)+"ms; fast hits="+NativePhotoMessages.fastThumbnailHits.get())
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
             waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")
             waitFor("decoded native photo thumbnail","Array.from(document.querySelectorAll('[data-media-key=SN10-photo] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
