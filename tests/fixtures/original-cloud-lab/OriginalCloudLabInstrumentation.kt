@@ -56,8 +56,14 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             val id=NativePhotoIdentity(account,photo,revision,kind)
             check(ByteArrayInputStream(body).use{store.importVerified(id,"image/jpeg",body.size.toLong(),sha,it)})
         }
+        for(kind in listOf("thumbnail","preview")){
+            val id=NativePhotoIdentity("drime:primary","drime:1",revision,kind)
+            check(ByteArrayInputStream(body).use{store.importVerified(id,"image/jpeg",body.size.toLong(),sha,it)})
+        }
         val accounts=JSONArray().put(JSONObject().put("id",account).put("email","lab@example.invalid")
             .put("displayName","Lab").put("quotaLimit",JSONObject.NULL).put("quotaUsage",0).put("connectedAt",revision))
+            .put(JSONObject().put("id","drime:primary").put("email","drime@example.invalid")
+                .put("displayName","Drime Lab").put("quotaLimit",JSONObject.NULL).put("quotaUsage",0).put("connectedAt",revision))
         val folders=JSONArray().put(JSONObject().put("key","sn10-folder").put("name",folder)
             .put("parentKey",JSONObject.NULL).put("createdAt",revision))
         val items=JSONArray().put(JSONObject().put("key",photo).put("remoteId","lab-remote").put("accountId",account)
@@ -70,9 +76,14 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             .put("size",videoBytes.size*4L).put("mimeType","video/mp4").put("eventName","")
             .put("folderKey","sn10-folder").put("uploadedAt",revision).put("source","app")
         items.put(videoRow)
+        items.put(JSONObject().put("key","drime:1").put("remoteId","1").put("remoteHash","original_1")
+            .put("accountId","drime:primary").put("accountEmail","drime@example.invalid")
+            .put("storageProvider","drime").put("name","SN10-drime.jpg").put("size",body.size)
+            .put("mimeType","image/jpeg").put("eventName","").put("folderKey","sn10-folder")
+            .put("uploadedAt",revision).put("source","app"))
         val json=JSONObject().put("google",JSONObject().put("configured",true)).put("accounts",accounts).put("folders",folders).put("items",items)
             .put("catalogIntegrity",JSONObject().put("consistent",true).put("revision","sn10-original")
-                .put("accounts",1).put("folders",1).put("items",2))
+                .put("accounts",2).put("folders",1).put("items",3))
         val bytes=json.toString().toByteArray(Charsets.UTF_8)
         check(store.savePhotoCatalog(listOf(bytes),"\"hn-catalog-sn10-original\"",NativePhotoFiles.sha256(bytes)))
         NativeOfflinePreferences.initialize(app,null){NativeOfflinePreferences.State(true,false,2L*1024*1024*1024,null)}
@@ -109,7 +120,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             .put("accountEmail","lab@example.invalid").put("storageProvider","google-drive").put("name","SN10-new.jpg")
             .put("size",jpeg.size).put("mimeType","image/jpeg").put("eventName","").put("folderKey","sn10-folder")
             .put("uploadedAt",revision).put("driveModifiedAt","r2").put("source","app"))
-        catalog.getJSONObject("catalogIntegrity").put("revision","sn10-sync").put("items",3)
+        catalog.getJSONObject("catalogIntegrity").put("revision","sn10-sync").put("items",4)
         val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
         val arrived=CountDownLatch(1)
         val release=CountDownLatch(1)
@@ -164,7 +175,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             val updated=checkNotNull(store.photoCatalog())
             check(NativeOfflineAccess.nativeReaderProof(app)?.grant?.etag==updated.etag)
             val plan=NativePhotoPlanner.plan(store,updated){true}
-            check(plan.photos==2&&plan.thumbnailsReady==2&&plan.previewsReady==2&&plan.pending.isEmpty())
+            check(plan.photos==3&&plan.thumbnailsReady==3&&plan.previewsReady==3&&plan.pending.isEmpty())
             check(NativePhotoLabNetwork.calls.count{it=="g-lab/thumbnail"}==1)
             check(NativePhotoLabNetwork.calls.count{it=="g-lab/preview"}==1)
             check(NativePhotoLabNetwork.calls.none{it.startsWith("SN10-photo/")})
@@ -218,6 +229,17 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
             waitFor("original folder view and local media tile","!!document.querySelector('.galleryInsideAlbum [data-media-key=SN10-photo]')")
             waitFor("decoded native photo thumbnail","Array.from(document.querySelectorAll('[data-media-key=SN10-photo] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            // Open the actual full-screen viewer, not merely the tile.
+            for((key,name) in listOf(photo to "SN10-local.jpg","drime:1" to "SN10-drime.jpg")){
+                val selector="[data-media-key="+JSONObject.quote(key)+"] button.mediaOpenButton"
+                check(js("(()=>{const b=document.querySelector("+JSONObject.quote(selector)+");if(!b)return false;b.click();return true})()")=="true")
+                val slide=".mediaViewerScreen .mediaViewerSlide[aria-label="+JSONObject.quote(name)+"]"
+                waitFor("decoded full local photo "+name,
+                    "Array.from(document.querySelectorAll("+JSONObject.quote(slide+" .viewerImageDisplay.is-ready")+")).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+                check(js("Array.from(document.querySelectorAll("+JSONObject.quote(slide+" img[src]")+")).every(i=>i.src.startsWith('blob:'))")=="true")
+                check(js("document.querySelector('.mediaViewerScreen button.viewerClose').click();true")=="true")
+                waitFor("return to original album","!document.querySelector('.mediaViewerScreen')&&!!document.querySelector('.galleryInsideAlbum')")
+            }
             if(phase=="synced-reopen") {
                 waitFor("new synchronized photo survived process restart","Array.from(document.querySelectorAll('[data-media-key=g-lab] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
             }
