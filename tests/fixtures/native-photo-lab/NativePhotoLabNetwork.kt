@@ -135,7 +135,22 @@ internal object NativePhotoLabNetwork {
         val key=parts[2];val kind=parts[3]
         check(kind=="thumbnail"||kind=="preview"||kind=="display")
         calls.add("$key/$kind")
+        if(key.matches(Regex("g-missing-([0-9]|1[0-2])"))){
+            check(kind!="display"&&req.header("x-hn-native-photo")=="1")
+            return response.code(404).body(ByteArray(0).toResponseBody()).build()
+        }
         when(key){
+            "drime:3" -> {
+                check(req.url.queryParameter("drimeId")=="3"&&req.url.queryParameter("drimeHash")=="original_3"&&req.url.queryParameter("drimeSize")=="1000")
+                if(req.header("x-hn-drime-native-grid")=="1"){
+                    check(kind=="thumbnail"&&req.header("x-hn-drime-snapshot")==null)
+                    return response.code(200).header("Content-Type","image/jpeg")
+                        .header("x-hn-drime-native-grid","%5B%223%22%2C%22original_3%22%2C1000%5D")
+                        .header("x-hn-thumbnail-cache","DRIME").body(jpeg.toResponseBody("image/jpeg".toMediaType())).build()
+                }
+                check(!req.header("x-hn-drime-snapshot").isNullOrEmpty())
+                return response.code(404).body(ByteArray(0).toResponseBody()).build()
+            }
             "drime:1" -> {
                 check(req.url.queryParameter("drimeId")=="1" && req.url.queryParameter("drimeHash")=="original_1")
                 check(req.url.queryParameter("drimeSize")=="1000" && !req.header("x-hn-drime-snapshot").isNullOrEmpty())
@@ -146,10 +161,6 @@ internal object NativePhotoLabNetwork {
                     return response.code(200).header("Content-Type","image/jpeg")
                         .body(display.toResponseBody("image/jpeg".toMediaType())).build()
                 }
-            }
-            "g-missing-0","g-missing-1","g-missing-2","g-missing-3" -> {
-                check(kind!="display"&&req.header("x-hn-native-photo")=="1")
-                return response.code(404).body(ByteArray(0).toResponseBody()).build()
             }
             "g-lab","g-next" -> {
                 check(kind!="display")

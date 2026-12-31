@@ -68,6 +68,22 @@ internal object NativePhotoQualityRetry {
         prefs(context,pending).edit().putString(STATE,json.toString()).commit()
     }.getOrDefault(false)
 
+    /** Ordinary failures are batched to avoid O(n²) SharedPreferences writes.
+     * Each record is a retry hint, never a completed transfer. */
+    @Synchronized fun deferPending(context:Context,delays:Map<String,Long>,
+        now:Long=System.currentTimeMillis()):Boolean=runCatching {
+        check(delays.size<=32&&now in 0..Long.MAX_VALUE-MISSING_MS)
+        val old=checkNotNull(read(context,now,pending=true)).until.toMutableMap()
+        for((key,delay) in delays){
+            check(NativeOfflineFiles.validDigest(key)&&delay in 1..MISSING_MS)
+            old[key]=now+delay
+        }
+        val json=JSONObject()
+        old.entries.filter{it.key!=HOLD}.sortedByDescending{it.value}.take(MAX_ENTRIES)
+            .forEach{json.put(it.key,it.value)}
+        prefs(context,true).edit().putString(STATE,json.toString()).commit()
+    }.getOrDefault(false)
+
     @Synchronized fun clear(context:Context) {
         check(prefs(context,false).edit().remove(STATE).commit())
         check(prefs(context,true).edit().remove(STATE).commit())

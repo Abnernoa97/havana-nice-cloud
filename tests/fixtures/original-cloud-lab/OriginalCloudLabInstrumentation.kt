@@ -210,8 +210,11 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
         val catalog=JSONObject(old.toString(Charsets.UTF_8))
         val items=catalog.getJSONArray("items")
         val original=(0 until items.length()).map{items.getJSONObject(it)}.first{it.getString("key")=="g-lab"}
-        for(i in 0..3)items.put(JSONObject(original.toString()).put("key","g-missing-$i").put("remoteId","missing-$i"))
+        for(i in 0..12)items.put(JSONObject(original.toString()).put("key","g-missing-$i").put("remoteId","missing-$i"))
         items.put(JSONObject(original.toString()).put("key","g-next").put("remoteId","gnext"))
+        val drime=(0 until items.length()).map{items.getJSONObject(it)}.first{it.getString("key")=="drime:1"}
+        items.put(JSONObject(drime.toString()).put("key","drime:3").put("remoteId","3").put("remoteHash","original_3").put("size",1000)
+            .put("drimeThumbnail",JSONObject().put("remoteId","4").put("remoteHash","missing_thumb_4").put("size",100).put("sha256","a".repeat(64))))
         catalog.getJSONObject("catalogIntegrity").put("revision","sn10-sync-recovery").put("items",items.length())
         val image=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
         image.eraseColor(android.graphics.Color.GREEN)
@@ -237,19 +240,22 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
         try {
             val result=run()
             check(result.getString("state")=="partial"&&result.getString("reason")=="pending")
-            check(result.getInt("confirmed")==2&&result.getInt("missing")==8)
+            check(result.getInt("confirmed")==2&&result.getInt("missing")==27&&result.getInt("unverified")==1)
             val updated=checkNotNull(store.photoCatalog())
             val plan=NativePhotoPlanner.plan(store,updated){true}
-            check(plan.pending.size==8&&plan.thumbnailsReady==4&&plan.previewsReady==4)
+            check(plan.pending.size==28&&plan.thumbnailsReady==4&&plan.previewsReady==4)
+            val grid=checkNotNull(NativeThumbnailRetentionPolicy.gridIdentity(plan.rows.getValue("drime:3")))
+            check(store.openVerified(grid)?.use{true}==true)
+            check(NativePhotoLabNetwork.calls.count{it=="drime:3/thumbnail"}==2)
             check(store.photoUsage().used>=beforeBytes)
-            check(NativePhotoLabNetwork.calls.count{it.startsWith("g-missing-")}==8)
+            check(NativePhotoLabNetwork.calls.count{it.startsWith("g-missing-")}==26)
             check(NativePhotoLabNetwork.calls.count{it.startsWith("g-next/")}==2)
             NativePhotoLabNetwork.catalogExpectedTag=updated.etag
             NativePhotoLabNetwork.catalogStatus=304
             val offset=NativePhotoLabNetwork.calls.size
             val resumed=run()
-            check(resumed.getInt("confirmed")==0&&resumed.getInt("attempted")==8)
-            check(NativePhotoLabNetwork.calls.drop(offset).none{it.startsWith("g-missing-")||it.startsWith("g-next/")})
+            check(resumed.getInt("confirmed")==0&&resumed.getInt("attempted")==28)
+            check(NativePhotoLabNetwork.calls.drop(offset).none{it.startsWith("g-missing-")||it.startsWith("g-next/")||it.startsWith("drime:3/")})
             check(NativeOfflineAccess.nativeReaderProof(app)?.credentialWitness==proof.credentialWitness)
         }finally{
             NativePhotoQueueController.cancelAndAwait()

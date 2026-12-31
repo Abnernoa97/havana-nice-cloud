@@ -69,6 +69,15 @@ internal object NativePhotoSourcePolicy {
     private fun arrLocator(metadata:Metadata):String =
         listOf(json(checkNotNull(metadata.remoteId)),json(checkNotNull(metadata.remoteHash)),checkNotNull(metadata.size).toString())
             .joinToString(",",prefix="[",postfix="]")
+    /** A rejected stored derivative may have a valid original-locator grid.
+     * Separate receipt: never substitute these bytes for the declared SHA. */
+    fun missingThumbnailGrid(row:NativePhotoPendingPlan.Row,identity:NativePhotoIdentity,source:Source):Source? {
+        if(identity.kind!="thumbnail"||!row.mime.startsWith("image/")||
+            row.source.provider!="drime"||source.expected==null||source.google!=null||
+            source.fallback!=null||!locator(row.source))return null
+        val grid=NativeThumbnailRetentionPolicy.gridIdentity(row)?:return null
+        return source.copy(hint=null,expected=null,legacyGrid=LegacyGrid(grid,encode(arrLocator(row.source))))
+    }
     fun resolve(row:NativePhotoPendingPlan.Row,identity:NativePhotoIdentity):Source{
         require(!row.trashed&&(row.mime.startsWith("image/")||
             identity.kind=="thumbnail"&&row.mime.startsWith("video/"))&&identity.valid()&&

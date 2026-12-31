@@ -134,6 +134,7 @@ internal class NativePhotoTransfer(context:Context) {
                 }
             }
             val client by lazy { runTransport.get(wifiOnly) }
+            var storedThumbnailMissing=false
             fun fetch(candidate:NativePhotoSourcePolicy.Source):Outcome {
                 if(!authorized())return Outcome.PAUSED
                 if(!candidate.hasProof())return Outcome.UNVERIFIED_SOURCE
@@ -150,7 +151,12 @@ internal class NativePhotoTransfer(context:Context) {
                         when(response.code){
                             401,403->return Outcome.UNAUTHORIZED
                             429,503->return Outcome.LIMITED
-                            404->{fallback=candidate.fallback!=null;return@use Outcome.MISSING}
+                            404->{
+                                fallback=candidate.fallback!=null
+                                if(!qualityUpgrade&&identity.kind=="thumbnail"&&candidate.expected!=null&&row.source.provider=="drime")
+                                    storedThumbnailMissing=true
+                                return@use Outcome.MISSING
+                            }
                             410,415->return Outcome.MISSING
                             412->return Outcome.UNVERIFIED_SOURCE
                             200->Unit
@@ -173,7 +179,14 @@ internal class NativePhotoTransfer(context:Context) {
                 } finally { cancellation.detach(call) }
                 return if(fallback)fetch(checkNotNull(candidate.fallback)) else result
             }
-            fetch(source)
+            val result=fetch(source)
+            if(result==Outcome.MISSING&&storedThumbnailMissing){
+                val gridSource=NativePhotoSourcePolicy.missingThumbnailGrid(row,identity,source)
+                val grid=gridSource?.legacyGrid
+                if(gridSource!=null&&grid!=null)
+                    copyLegacyGrid(gridSource,row,identity,grid,wifiOnly,cancellation,auth,::authorized)
+                else result
+            } else result
         } catch(_:Paused){Outcome.PAUSED}
         catch(_:Capacity){Outcome.CAPACITY}
         catch(_:Exception){if(authorized())Outcome.FAILED else Outcome.PAUSED}

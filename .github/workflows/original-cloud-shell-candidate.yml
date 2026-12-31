@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery' || github.head_ref == 'candidate/sn10n-warm-revisit' || github.head_ref == 'candidate/sn10o-sync-recovery'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery' || github.head_ref == 'candidate/sn10n-warm-revisit' || github.head_ref == 'candidate/sn10o-sync-recovery' || github.head_ref == 'candidate/sn10p-source-lanes'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
