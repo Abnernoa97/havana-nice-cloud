@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs
+          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs tests/native-initial-session-retention.test.mjs
           LAB="$RUNNER_TEMP/original-cloud-lab"
           mkdir -p "$LAB"
           git archive HEAD | tar -x -C "$LAB"

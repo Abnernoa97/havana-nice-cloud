@@ -126,7 +126,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
         fun waitUntil(label:String,checkReady:()->Boolean){
             val deadline=SystemClock.elapsedRealtime()+30000
             do{if(checkReady())return;Thread.sleep(100)}while(SystemClock.elapsedRealtime()<deadline)
-            error(label+": "+js("document.body.innerText.slice(0,1200)"))
+            error(label+": "+js("JSON.stringify({body:document.body.innerText.slice(0,1200),online:navigator.onLine})")+" proof="+(NativeOfflineAccess.nativeReaderProof(app)!=null)+" queue="+NativePhotoQueueController.deviceStatus(NativePhotoQueueController.deviceTicket().orEmpty())+" calls="+NativePhotoLabNetwork.calls)
         }
         fun button(label:String,click:Boolean=false):String=js("(()=>{const b=Array.from(document.querySelectorAll('.hnOfflineActions button')).find(x=>!x.disabled&&x.textContent.trim().startsWith("+JSONObject.quote(label)+"));if(!b)return false;"+(if(click)"b.click();" else "")+"return true})()")
         fun status():JSONObject?=NativePhotoQueueController.deviceTicketFor(proof.credentialWitness)?.let(NativePhotoQueueController::deviceStatus)
