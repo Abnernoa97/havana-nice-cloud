@@ -8,6 +8,7 @@ import { recordCloudActivity } from '../../services/cloud-activity';
 import { usePhotoGestures } from './usePhotoGestures';
 import type { MediaRecord, LocalThumbnailPermission, PrepareHistoricalDisplay } from '../../services/media-types';
 import { originalMediaContentUrl, mediaSourceUrl } from '../../services/original-media-url';
+import { nativeViewerSourcePolicy } from './native-viewer-source-policy';
 
 const DrimeDisplayLayer=lazy(()=>import('./DrimeDisplayLayer'));
 
@@ -85,11 +86,15 @@ export default function ViewerPhotoSurface({
   // Only the active slide and its immediate neighbor can prepare media.
   // These are reads of the same verified photo Cache Storage, with NO network
   // prefetch. This gives the next slide a decoded photo before the swipe lands.
-  const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'preview').includes('?drimeId=');
+  const installedNative=document.documentElement.dataset.hnAndroidShell==='1'&&
+    window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
+  const nativeLocalFirst=installedNative&&prepareLocal&&canReadLocal;
+  const localReadSessionUrl=nativeLocalFirst?null:sessionUrl;
+  const canRecoverDirect=!nativeLocalFirst&&isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'preview').includes('?drimeId=');
   useEffect(() => {
     // A live verified Drime JPEG already in memory is the same preview.
     // Do not open two redundant local receipt/bridge reads in this case.
-    if (!prepareLocal || !canReadLocal || (isDrime && sessionUrl)) return;
+    if (!prepareLocal || !canReadLocal || (isDrime && localReadSessionUrl)) return;
     let cancelled = false;
     const controller=window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true?new AbortController():null;
     const nativeOptions=controller?{signal:controller.signal,priority:()=>activeReadPriority.current?3:0.5}:undefined;
@@ -98,14 +103,17 @@ export default function ViewerPhotoSurface({
     let previewObjectUrl: string | null = null;
     let thumbnailObjectUrl: string | null = null;
     let previewExpired=false;
-    const deadline=isDrime&&(localMode==='online'||canRecoverDirect)&&!sessionUrl?window.setTimeout(()=>{
+    const deadline=!nativeLocalFirst&&isDrime&&(localMode==='online'||canRecoverDirect)&&!sessionUrl?window.setTimeout(()=>{
       previewExpired=true;
       if(!cancelled)setLocalPreview({identity:previewIdentity,url:null});
     },DRIME_LOCAL_READ_GRACE_MS):undefined;
     // A verified Drime thumbnail and ordinary preview are the same JPEG.
     // Start with the thumbnail receipt; only a miss needs a preview receipt.
     // Offline and Google retain their existing two independent local layers.
-    const sameDrimeDerivative=Boolean(isDrime&&localMode==='online'&&verifiedDerivative);
+    const sameDrimeDerivative=Boolean(!nativeLocalFirst&&isDrime&&localMode==='online'&&verifiedDerivative);
+    // Prioritize the small persistent body before the full local preview.
+    // The native bridge serializes these reads; both remain cancellable.
+    const earlyThumbnail=nativeLocalFirst?readThumbnail():null;
     const previewRead=sameDrimeDerivative
       ? readThumbnail().then(result=>result.status!=='hit'&&!cancelled&&!previewExpired?readPreview():result)
       : readPreview();
@@ -130,7 +138,7 @@ export default function ViewerPhotoSurface({
     // A cached thumbnail is a genuine photo immediately available while the
     // larger cached preview finishes reading/decoding. It MUST NOT trigger a
     // remote thumbnail request merely because a neighbor is being prepared.
-    if (!sameDrimeDerivative) void readThumbnail().then(result => {
+    if (!sameDrimeDerivative) void (earlyThumbnail??readThumbnail()).then(result => {
       if (cancelled) {
         if (result.status === 'hit') URL.revokeObjectURL(result.url);
         return;
@@ -151,7 +159,7 @@ export default function ViewerPhotoSurface({
       if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
       if (thumbnailObjectUrl) URL.revokeObjectURL(thumbnailObjectUrl);
     };
-  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,sessionUrl,canRecoverDirect]);
+  }, [previewIdentity, canReadLocal, prepareLocal, readLocalPhoto,isDrime,localMode,localReadSessionUrl,canRecoverDirect,nativeLocalFirst]);
 
   // A catalog version, account or authorization change invalidates decoded
   // viewer state as well as the object URL, preventing a previous photo from
@@ -184,19 +192,27 @@ export default function ViewerPhotoSurface({
   // preview request merely because a cached startup screen exists.
   const localUrl = canReadLocal && localPreview?.identity === previewIdentity
     ? localPreview.url : undefined;
-  const canPrepareDrime=Boolean(isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
+  const nativeThumb=canReadLocal&&localThumbnail?.identity===previewIdentity?localThumbnail.url:undefined;
+  const localPolicy=nativeViewerSourcePolicy({installedNative,localFirst:nativeLocalFirst,online:navigator.onLine!==false,
+    offline:offlineMode||localMode==='offline',sessionConfirmed:fileSessionConfirmed,
+    preview:localUrl,thumbnail:nativeThumb});
+  const nativeRemoteAllowed=localPolicy.allowAutomaticRemote;
+  const canPrepareDrime=Boolean(nativeRemoteAllowed&&isDrime&&prepareLocal&&navigator.onLine!==false&&!item.trashedAt&&!item.driveTrashed&&(fileSessionConfirmed&&(localMode!=='offline'||previewBase.includes('?drimeId='))||verifiedDerivative&&!offlineMode&&localMode!=='pending'&&localMode!=='offline'));
   const remotePreview=repairedUrl&&!item.drimeThumbnail&&!item.drimeDisplayPreview ? undefined : isActive ? displayUrl : canPrepareDrime ? displayUrl : undefined;
   // Drime's ordinary preview and thumbnail carry the same small JPEG. A
   // verified local thumbnail can paint immediately without a second download.
   const drimeLocalThumb=isDrime&&canReadLocal&&localThumbnail?.identity===previewIdentity?localThumbnail.url:undefined;
   // An explicitly opened, directly addressable Drime file needs the HTTP
   // session, not a successful SQL catalog refresh or a local receipt read.
-  const canOpenDirect=isDrime&&isActive&&navigator.onLine!==false&&(fileSessionConfirmed||previewBase.includes('?drimeId=')&&localMode!=='pending');
-  const candidatePreviewSrc = canOpenDirect || canPrepareDrime ? (sessionUrl || localUrl || drimeLocalThumb || remotePreview) : localMode === 'pending' ? undefined
+  const canOpenDirect=nativeRemoteAllowed&&isDrime&&isActive&&navigator.onLine!==false&&(fileSessionConfirmed||previewBase.includes('?drimeId=')&&localMode!=='pending');
+  const legacyCandidatePreviewSrc = canOpenDirect || canPrepareDrime ? (sessionUrl || localUrl || drimeLocalThumb || remotePreview) : localMode === 'pending' ? undefined
     : sessionUrl || (!canReadLocal ? remotePreview
       : localUrl || drimeLocalThumb || (localUrl === undefined ? undefined : remotePreview));
   // Only an immediate Drime neighbor with a confirmed session or verified proof may fetch its small derivative.
   // Promotion to active changes queue priority, not request identity or decoded bytes.
+  const candidatePreviewSrc=nativeLocalFirst
+    ? localPolicy.source || (nativeRemoteAllowed?legacyCandidatePreviewSrc:undefined)
+    : nativeRemoteAllowed?legacyCandidatePreviewSrc:undefined;
   const recoveringCatalog = localMode === 'offline';
   const drimeRemote = useDrimeRemoteImage(candidatePreviewSrc, isDrime && (canOpenDirect || canPrepareDrime || (isActive && localMode !== 'pending' && ((!offlineMode && !recoveringCatalog) || (recoveringCatalog && isActive && navigator.onLine !== false)))) && !!candidatePreviewSrc && !candidatePreviewSrc.startsWith('blob:'), isActive?2:1, previewIdentity, 1024*1024, verifiedDerivative, recoveringCatalog, authenticatedItem, item);
   const originalUrl = originalMediaContentUrl(item,navigator.onLine!==false);
@@ -205,15 +221,16 @@ export default function ViewerPhotoSurface({
   const queueOriginal = isDrime && (!fileSessionConfirmed || recoveringCatalog) && !originalUrl.includes('?drimeId=') && item.size > 0 && item.size <= 64*1024*1024;
   // Catalog recovery is not loss of Internet. The server still authorizes
   // the original against its current catalog; never send snapshot hints here.
-  const canRequestOriginal=canOpenDirect||(localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode));
+  const legacyCanRequestOriginal=canOpenDirect||(localMode!=='pending'&&(isDrime?navigator.onLine!==false:localMode!=='offline'&&!offlineMode));
+  const canRequestOriginal=installedNative?localPolicy.allowExplicitOriginal&&legacyCanRequestOriginal:legacyCanRequestOriginal;
   // A directly addressable active photo with no derivative is a first-class
   // original image from the first render, not a fallback waiting on a timer.
-  const directPrimary=isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
+  const directPrimary=nativeRemoteAllowed&&isDrime&&isActive&&canRequestOriginal&&originalUrl.includes('?drimeId=')&&!item.drimeThumbnail&&!item.drimeDisplayPreview;
   // Keep only a fully decoded, exact live original within the existing ±1
   // window. A cold neighbor never receives an original request.
   // Null localMode can mean Smart Offline is disabled; this is only the
   // existing online DOM node, never permission to read persistent storage.
-  const continuity=prepareLocal&&!offlineMode&&!queueOriginal&&item.size<=16*1024*1024
+  const continuity=nativeRemoteAllowed&&prepareLocal&&!offlineMode&&!queueOriginal&&item.size<=16*1024*1024
     ? drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false):'';
   const retainDecodedOriginal=!!continuity&&retainedOriginal?.proof===continuity&&retainedOriginal.src===originalUrl&&decodedOriginal===originalUrl;
   useLayoutEffect(()=>{if(!continuity||retainedOriginal?.proof!==continuity)setRetainedOriginal(null);},[continuity,retainedOriginal?.proof]);
@@ -274,38 +291,39 @@ export default function ViewerPhotoSurface({
   const placeholderSrc = !prepareLocal || localMode === 'pending' ? undefined
     : canReadLocal && localThumbnail?.identity === previewIdentity && localThumbnail.url
       ? localThumbnail.url
-      : sessionUrl || repairedUrl || (!isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined);
+      : nativeLocalFirst&&!nativeRemoteAllowed?undefined:
+        sessionUrl || repairedUrl || (nativeRemoteAllowed&&!isDrime && isActive && displayFailed ? `/api/media/${encodeURIComponent(item.key)}/thumbnail` : undefined);
 
   // Drime preview and thumbnail reference the same verified derivative.
   // If that derivative fails, repeating it cannot guarantee a usable photo.
   // Recover only the explicitly opened photo, once, through the existing
   // authenticated original endpoint. No grid/neighbor full-file prefetch.
   useEffect(() => {
-    if (!isDrime || !isActive || (!displayFailed&&!recoveringCatalog&&drimeRemote.status!=='limited'&&drimeRemote.status!=='error') || remoteAccessDenied || visibleHd ||
+    if (!nativeRemoteAllowed || !isDrime || !isActive || (!displayFailed&&!recoveringCatalog&&drimeRemote.status!=='limited'&&drimeRemote.status!=='error') || remoteAccessDenied || visibleHd ||
         !canRequestOriginal || navigator.onLine === false ||
         originalRequestedRef.current) return;
     originalRequestedRef.current = true;
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
-  }, [isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity, drimeRemote.status]);
+  }, [nativeRemoteAllowed,isDrime, isActive, displayFailed, remoteAccessDenied, visibleHd, canRequestOriginal, recoveringCatalog, previewIdentity, drimeRemote.status]);
   // As with the Google image path, a confirmed original does not depend on a
   // missing optional preview. Open only the active photo, not its neighbors.
   useEffect(() => {
-    if (!isDrime || !isActive || !canRequestOriginal || remoteAccessDenied ||
+    if (!nativeRemoteAllowed || !isDrime || !isActive || !canRequestOriginal || remoteAccessDenied ||
         item.drimeThumbnail || item.drimeDisplayPreview || visibleDisplay || visibleHd || originalReady ||
         (placeholderSrc && placeholderReady === placeholderSrc) || originalRequestedRef.current ||
         (!fileSessionConfirmed && !originalUrl.includes('?drimeId='))) return;
     originalRequestedRef.current = true;
     recordCloudActivity('galleryOriginalOnDemand');
     setLoadOriginal(true);
-  }, [isDrime,isActive,canRequestOriginal,remoteAccessDenied,item.drimeThumbnail,item.drimeDisplayPreview,visibleDisplay,visibleHd,originalReady,placeholderSrc,placeholderReady,fileSessionConfirmed,originalUrl,previewIdentity]);
+  }, [nativeRemoteAllowed,isDrime,isActive,canRequestOriginal,remoteAccessDenied,item.drimeThumbnail,item.drimeDisplayPreview,visibleDisplay,visibleHd,originalReady,placeholderSrc,placeholderReady,fileSessionConfirmed,originalUrl,previewIdentity]);
   // An explicitly opened photo must not wait for a slow derivative request.
   // Give its small layer a short head start; if no pixels are visible yet,
   // the independent original lane can recover the active photo. Never prefetch
   // full neighbors or issue a second original, and cancel on slide/proof change.
   const hasVisiblePixels=visibleDisplay||visibleHd||originalReady||!!(placeholderSrc&&placeholderReady===placeholderSrc);
   useEffect(()=>{
-    if(!isDrime||!isActive||!canRequestOriginal||remoteAccessDenied||hasVisiblePixels||
+    if(!nativeRemoteAllowed||!isDrime||!isActive||!canRequestOriginal||remoteAccessDenied||hasVisiblePixels||
        originalRequestedRef.current||!originalUrl.includes('?drimeId='))return;
     const timer=window.setTimeout(()=>{
       if(originalRequestedRef.current||navigator.onLine===false)return;
@@ -314,7 +332,7 @@ export default function ViewerPhotoSurface({
       setLoadOriginal(true);
     },1800);
     return()=>window.clearTimeout(timer);
-  },[isDrime,isActive,canRequestOriginal,remoteAccessDenied,hasVisiblePixels,originalUrl,previewIdentity]);
+  },[nativeRemoteAllowed,isDrime,isActive,canRequestOriginal,remoteAccessDenied,hasVisiblePixels,originalUrl,previewIdentity]);
   // A neighboring preview may decode before it becomes active. Count a
   // successful local view when the user actually sees it, not when preload
   // happens silently. Count at most once per active visit.
@@ -393,7 +411,7 @@ export default function ViewerPhotoSurface({
             setDecodedPreview(null);
             if(isDrime&&previewSrc&&previewSrc===sessionUrl){
               discardSessionPreview();
-            } else if(isDrime&&previewSrc&&previewSrc===drimeLocalThumb){
+            } else if(previewSrc&&(nativeLocalFirst&&previewSrc===nativeThumb||isDrime&&previewSrc===drimeLocalThumb)){
               setLocalThumbnail({identity:previewIdentity,url:null});
             } else if (previewSrc?.startsWith('blob:') && previewSrc===localUrl) {
               // Do not bypass authorization or download an original if a
@@ -407,7 +425,7 @@ export default function ViewerPhotoSurface({
           }}
         />
       )}
-      {isDrime && prepareLocal && (!offlineMode || canRecoverDirect) && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
+      {nativeRemoteAllowed && isDrime && prepareLocal && (!offlineMode || canRecoverDirect) && item.drimeDisplayPreview && <Suspense fallback={null}><DrimeDisplayLayer item={item} live={authenticatedItem} mode={localMode} isActive={isActive} imageRef={hdRef} onReady={schedulePaint} onVisibilityChange={setVisibleHd}/></Suspense>}
       {((isActive && requestOriginalNow && canRequestOriginal) || retainDecodedOriginal) && (
         <img
           ref={fullImageRef}

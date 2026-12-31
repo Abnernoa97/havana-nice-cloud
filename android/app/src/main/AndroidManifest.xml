@@ -20,11 +20,6 @@
         android:usesCleartextTraffic="false">
 
         <activity
-            android:name=".NativeOfflineLibraryActivity"
-            android:exported="false"
-            android:hardwareAccelerated="true" />
-
-        <activity
             android:name=".NativeVideoActivity"
             android:configChanges="keyboard|keyboardHidden|orientation|screenSize|smallestScreenSize|uiMode"
             android:exported="false"

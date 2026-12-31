@@ -96,7 +96,7 @@ export async function nativeOfflineAccessMessage(request:Record<string,unknown>)
 
 // Queue status never enters the photo streaming writer's single-flight lock.
 export function nativePhotoQueueMessage(request:Record<string,unknown>):Promise<Reply|null>{
-  if(blocked&&request.op!=='photo-queue-pause')return Promise.resolve(null);
+  if(blocked&&request.op!=='photo-queue-pause'&&request.op!=='photo-device-pause')return Promise.resolve(null);
   return send(request,5000);
 }
 
@@ -271,9 +271,19 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   active = true;
   let readToken: string | undefined;
   let readDone = false;
+  // Explicit busy is not a missing copy. Retry only busy, never an uncertain
+  // token or offset after a timeout. Keep the existing single read owner.
+  const readRequest = async (request:Record<string,unknown>, timeout:number, cleanup=false):Promise<Reply|null> => {
+    for(let attempt=0;attempt<12&&!blocked&&version===epoch&&(cleanup||!cancelled());attempt++) {
+      const reply=await send(request,timeout);
+      if(!reply?.busy)return reply;
+      await new Promise<void>(resolve=>setTimeout(resolve,100));
+    }
+    return null;
+  };
   try {
     if (streaming) {
-      const info = await send({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
+      const info = await readRequest({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
       if(info?.ok && typeof info.token==='string' && info.token && !info.inline)readToken=info.token;
       if (!info?.ok || !info.mime?.startsWith('image/') || blocked || cancelled() || version!==epoch ||
           !Number.isSafeInteger(info.bytes) || !info.bytes || info.bytes < 1 || info.bytes > maxImage ||
@@ -294,7 +304,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
       const parts: Uint8Array[] = [];
       let offset = 0;
       while (offset < info.bytes && !blocked && !cancelled() && version === epoch) {
-        const part = await send({op:'photo-read-next',token:info.token,offset},5000);
+        const part = await readRequest({op:'photo-read-next',token:info.token,offset},5000);
         if (cancelled() || !part?.ok || !part.data) return;
         const raw = atob(part.data);
         if (raw.length < 1 || raw.length > partSize || offset + raw.length > info.bytes) return;
@@ -306,7 +316,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
       readDone = true;
       return new Response(new Blob(parts as BlobPart[],{type:info.mime}),{headers:{'content-type':info.mime,'content-length':String(offset)}});
     }
-    const reply = await send({op: 'read', ...identity(item, kind, bytes)}, 1500);
+    const reply = await readRequest({op: 'read', ...identity(item, kind, bytes)}, 1500);
     if (blocked || cancelled() || version !== epoch || !reply?.ok || !reply.data || reply.data.length > 1_400_000 || !reply.mime?.startsWith('image/')) return;
     const raw = atob(reply.data);
     if (raw.length < 1 || raw.length > limit || (bytes > 0 && raw.length !== bytes) ||
@@ -314,7 +324,7 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     const data = Uint8Array.from(raw, char => char.charCodeAt(0));
     return new Response(data, {headers: {'content-type': reply.mime, 'content-length': String(raw.length)}});
   } catch { return; } finally {
-    if (readToken && !readDone && !blocked && version === epoch) await send({op:'photo-read-close'},1500);
+    if (readToken && !readDone && !blocked && version === epoch) await readRequest({op:'photo-read-close'},1500,true);
     active = false; release();
   }
 }
@@ -574,9 +584,9 @@ export async function queueOriginal(selection: OriginalSelection): Promise<strin
   return reply.job;
 }
 export type OriginalJob = {job: string | null; state: string; ready?:number;total?:number;skipped?:number};
-export async function originalStatus(job?: string): Promise<OriginalJob | null> {
+export async function originalStatus(job?: string, deviceLocal=false): Promise<OriginalJob | null> {
   if ((blocked && !videoRecovered) || !bridge()) return null;
-  const reply = await send({op:'original-status',job},5000);
+  const reply = await send({op:deviceLocal?'original-device-status':'original-status',job},5000);
   if (!reply?.ok || !reply.state || !['IDLE','ENQUEUED','RUNNING','BLOCKED','SUCCEEDED','FAILED','CANCELLED'].includes(reply.state)) return null;
   return {job:reply.job ?? null,state:reply.state,ready:reply.ready,total:reply.total,skipped:reply.skipped};
 }
@@ -618,27 +628,27 @@ export async function inspectOriginals(selections:OriginalSelection[]):Promise<O
 /** Gallery-only local-first open. Old APKs and PWA retain the previous route.
  * A confirmed miss can fall back to existing OPFS. A timeout after launching
  * must not start a second player. */
-export async function openPreparedGalleryVideo(selection:OriginalSelection):Promise<'opened'|'miss'|'unconfirmed'> {
-  if (!bridge() || (blocked && !videoRecovered) || selection.kind!=='video') return 'miss';
+export async function openPreparedGalleryVideo(selection:OriginalSelection, deviceLocal=false):Promise<'opened'|'miss'|'unconfirmed'> {
+  if (!bridge() || (blocked && !videoRecovered) || selection.kind!=='video') return deviceLocal?'unconfirmed':'miss';
   try {
     const native=(window as Window & {HavanaNativeUploads?: {
       supportsNativeCompressedOffline?:()=>boolean;
     }}).HavanaNativeUploads;
-    if(native?.supportsNativeCompressedOffline?.()!==true) return 'miss';
+    if(native?.supportsNativeCompressedOffline?.()!==true) return deviceLocal?'unconfirmed':'miss';
     const version=epoch;
-    for(let attempt=0;attempt<3 && (!blocked || videoRecovered) && version===epoch;attempt++) {
-      const reply=await send({op:'original-play',selection},120000);
+    for(let attempt=0;attempt<(deviceLocal?12:3) && (!blocked || videoRecovered) && version===epoch;attempt++) {
+      const reply=await send({op:deviceLocal?'original-play-local':'original-play',selection},120000);
       if ((blocked && !videoRecovered) || version!==epoch || !reply) return 'unconfirmed';
-      if (!reply.busy) return reply.ok?'opened':'miss';
+      if (!reply.busy) return reply.ok?'opened':deviceLocal&&reply.state!=='miss'?'unconfirmed':'miss';
       await new Promise<void>(resolve=>setTimeout(resolve,150));
     }
-    return 'miss';
+    return deviceLocal?'unconfirmed':'miss';
   } catch { return 'unconfirmed'; }
 }
 
 /** Existing Smart Offline Sync requests the same persistent Android transfer
  * owner after verifying its catalogue. Older APKs/PWA remain unchanged. */
-export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(state:OriginalJob)=>void):
+export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(state:OriginalJob)=>void,deviceLocal=false):
     Promise<'unsupported'|'complete'|'partial'|'paused'|'pending'> {
   if(!bridge() || (blocked && !videoRecovered && !clearSucceeded)) return 'unsupported';
   const version=epoch;
@@ -649,7 +659,7 @@ export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(
     }}).HavanaNativeUploads;
     if(native?.supportsNativeCompressedOffline?.()!==true) return 'unsupported';
     for(let attempt=0;attempt<3 && (!blocked || videoRecovered || clearSucceeded) && version===epoch && !signal.aborted;attempt++) {
-      const reply=await send({op:'original-sync'},60000);
+      const reply=await send({op:deviceLocal?'original-device-sync':'original-sync'},60000);
       if(version!==epoch) return 'pending';
       if(!reply?.busy) { job=reply?.ok && reply.job ? reply.job:null; if(job && blocked) videoRecovered=true; break; }
       await new Promise<void>(resolve=>setTimeout(resolve,200));
@@ -660,13 +670,13 @@ export async function syncNativeCompressedVideos(signal:AbortSignal,onProgress:(
       if(signal.aborted) {
         // Exact job only. A stale cancel cannot stop a successor/audio job.
         for(let attempt=0;attempt<5 && (!blocked || videoRecovered) && version===epoch;attempt++) {
-          const reply=await send({op:'original-sync-pause',job},10000);
+          const reply=await send({op:deviceLocal?'original-device-pause':'original-sync-pause',job},10000);
           if(reply?.ok) return 'paused';
           await new Promise<void>(resolve=>setTimeout(resolve,300));
         }
         return 'pending';
       }
-      const status=await originalStatus(job);
+      const status=await originalStatus(job,deviceLocal);
       if(status?.job===job) {
         failures=0;
         onProgress(status);

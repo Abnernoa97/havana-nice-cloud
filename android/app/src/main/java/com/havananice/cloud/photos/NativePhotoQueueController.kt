@@ -133,8 +133,9 @@ internal object NativePhotoQueueController {
             try {
                 val store=NativePhotoStore.get(app)
                 val network=NativeOfflineNetwork(app)
-                val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(app))
-                check(proof.credentialWitness==witness)
+                // First sync (or an explicit local-copy release) may have no
+                // catalog proof yet. Only the native authenticated refresh
+                // below may issue one; a credential alone never admits reads.
                 fun current()=session.stop.running()&&NativeDeviceCredential.recordWitness(app)==witness&&
                     NativeOfflinePreferences.read(app)?.let{it.enabled&&(!wifiOnly||it.autoWifi)}==true
                 check(current()&&network.connectionIdentity()!=null&&(!wifiOnly||network.onWifi()))

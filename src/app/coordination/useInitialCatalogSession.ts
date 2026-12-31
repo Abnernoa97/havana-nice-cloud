@@ -83,13 +83,17 @@ export function useInitialCatalogSession([
         OfflineSnapshot<FolderRecord, MediaRecord, GoogleAccount, GoogleStatus>
       >().catch(() => null);
       const cached = previous?.data;
+      // The Android catalog reader validates the exact local access proof.
+      const localFirst = window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true &&
+        window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true &&
+        !!cached && hasReadableCatalogShape(cached);
       if (cached && hasReadableCatalogShape(cached)) {
         liveCatalogRef.current = previous;
         // The saved catalog is allowed only under the existing opt-in and
         // authentication rules. Don't block the ONLINE first gallery paint
         // on Offline settings or a scan of thousands of cache keys.
         const offlinePrefsRead = offlineSettings().catch(() => null);
-        if (navigator.onLine) {
+        if (navigator.onLine && !localFirst) {
           void offlinePrefsRead.then(prefs => { if (prefs) setOfflinePrefs(prefs); });
         } else {
           const prefs = await offlinePrefsRead;
@@ -100,7 +104,8 @@ export function useInitialCatalogSession([
         // catalog before a local-first image can be exposed.
         if (navigator.onLine) setAwaitingOnlineSession(true);
         setAuth({ configured: true, authenticated: true });
-        setOfflineMode(!navigator.onLine);
+        // The admitted local catalog paints without waiting for the server.
+        setOfflineMode(localFirst || !navigator.onLine);
         setGoogleStatus(cached.google);
         setGoogleAccounts(cached.accounts);
         setFolders(cached.folders);
@@ -109,6 +114,7 @@ export function useInitialCatalogSession([
       }
       // Only a confirmed live session can expose the separate online index.
       const restoreOnlineStartupIndex=async()=>{
+        if(localFirst)return;
         const saved=await onlineIndexRead;
         const verifiedSaved=saved&&hasVerifiedBootstrapCatalog(saved.data,saved.etag)?saved:null;
         onlineStartupSavedEtagRef.current=verifiedSaved?.etag??null;
@@ -127,6 +133,16 @@ export function useInitialCatalogSession([
         setFolders(index.data.folders);
         setMediaItems(index.data.items);
       };
+      // A native device proof already opened the gallery. A failed web
+      // transport or temporarily busy native reader must not turn that
+      // admitted gallery into a password screen during a native sync.
+      const retainAdmittedNativeView=()=>{
+        if(!localFirst||!liveCatalogRef.current)return false;
+        setOfflineMode(true);
+        setFileSessionConfirmed(false);
+        setAwaitingOnlineSession(false);
+        return true;
+      };
       let sessionRefused=false;
       try {
         const sessionCheck = await (onlineSessionCheck ?? requestInitialSession().then(
@@ -138,7 +154,7 @@ export function useInitialCatalogSession([
 
         if (status.authenticated) {
           await restoreOnlineStartupIndex();
-          setOfflineMode(!navigator.onLine);
+          if(!localFirst)setOfflineMode(!navigator.onLine);
           setFileSessionConfirmed(true);
           setAuth(status);
           try { await loadPrivateData(); }
@@ -147,10 +163,14 @@ export function useInitialCatalogSession([
           return;
         }
 
-        sessionRefused=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true;
+        const nativeCredentialSupported=window.HavanaNativeUploads?.supportsNativeDeviceCredential?.()===true;
+        // A missing/expired browser session is not a rejection of the
+        // separately admitted Android credential. Only that credential's
+        // explicit refusal (or revocation) can invalidate its local view.
+        sessionRefused=nativeCredentialSupported&&!localFirst;
         if (window.HavanaNativeUploads?.isAvailable?.()) {
           const scope=await credentialScope;
-          if(sessionRefused&&!scope)throw Error('native_credential_unconfirmed');
+          if(nativeCredentialSupported&&!scope)throw Error('native_credential_unconfirmed');
           const nativeCredential=scope?.port;
           const token = scope?await scope.port.readDeviceCredential(scope.ticket):window.localStorage.getItem('hn_trusted_device_token');
 
@@ -170,14 +190,14 @@ export function useInitialCatalogSession([
 
               if(scope&&scope.ticket!==scope.port.credentialGeneration())return;
               sessionRefused=false;
-              if (trusted.deviceToken) {
+              if (trusted.deviceToken && trusted.deviceToken!==token) {
                 if(scope)await scope.port.saveDeviceCredential(trusted.deviceToken,scope.ticket).catch(()=>undefined);
                 else window.localStorage.setItem('hn_trusted_device_token', trusted.deviceToken);
               }
 
               if(scope&&scope.ticket!==scope.port.credentialGeneration())return;
               await restoreOnlineStartupIndex();
-              setOfflineMode(!navigator.onLine);
+              if(!localFirst)setOfflineMode(!navigator.onLine);
               setFileSessionConfirmed(true);
               setAuth({ configured: true, authenticated: true });
               try { await loadPrivateData(); }
@@ -186,11 +206,18 @@ export function useInitialCatalogSession([
             }
 
             if(nativeCredential){
-              if(scope&&scope.ticket===scope.port.credentialGeneration()&&(trustedResponse.status===401||trustedResponse.status===403))await nativeCredential.revokeDeviceCredential();
+              if(scope&&scope.ticket===scope.port.credentialGeneration()&&(trustedResponse.status===401||trustedResponse.status===403)){
+                sessionRefused=true;
+                await nativeCredential.revokeDeviceCredential();
+              }
             }else window.localStorage.removeItem('hn_trusted_device_token');
+          } else if(nativeCredentialSupported && scope) {
+            // Explicit durable empty credential is still a real revocation.
+            sessionRefused=true;
           }
         }
 
+        if(!sessionRefused&&retainAdmittedNativeView())return;
         if(sessionRefused&&window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()===true)
           await (await import('../../features/offline/native-offline-access')).revokeNativeOfflineAccess().catch(()=>undefined);
         liveCatalogRef.current = null; catalogProofRef.current = null;
@@ -205,6 +232,9 @@ export function useInitialCatalogSession([
         setAuth(status);
       } catch {
         setAwaitingOnlineSession(false);
+        // Keep the already admitted snapshot. Do not demand a second catalog
+        // read while the native sync owns the bridge or disk.
+        if(!sessionRefused&&retainAdmittedNativeView())return;
         // Offline access is explicit opt-in on this device. Never override an
         // authoritative unauthenticated server response with a local snapshot.
         try {

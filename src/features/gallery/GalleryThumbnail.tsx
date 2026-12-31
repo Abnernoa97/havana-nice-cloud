@@ -36,6 +36,7 @@ export default function GalleryThumbnail({
   // A retained album row can lag behind the authenticated catalog delta.
   const item=liveDrimeDerivatives(sourceItem,authenticatedItem,localMode,fileSessionConfirmed,navigator.onLine!==false);
   const isVideo = item.mimeType.startsWith('video/');
+  const nativeLocalHost=window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
   const isDrime = item.storageProvider === 'drime' || item.accountId === 'drime:primary';
   const [attempt, setAttempt] = useState(0);
   // Decoded readiness belongs to the actual image URL, not catalog mode.
@@ -108,7 +109,7 @@ export default function GalleryThumbnail({
     let observer: IntersectionObserver | null = null;
     let deadline: number | undefined;
     let expired = false;
-    const nativeScheduled=window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
+    const nativeScheduled=nativeLocalHost;
     const controller=nativeScheduled?new AbortController():null;
     let visibleObserver:IntersectionObserver|null=null;
     let visible=false;
@@ -121,12 +122,13 @@ export default function GalleryThumbnail({
       if(controller){
         if(node&&typeof IntersectionObserver!=='undefined'){
           visibleObserver=new IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);});
-          visibleObserver.observe(node);
+          // Observe the sized tile, not an image that has no source yet.
+          visibleObserver.observe(node.closest('.mediaPreview,.folderPreview') ?? node);
         } else visible=true;
       }
       // Drime online: a stalled local receipt/bridge must not hold a visible
       // tile indefinitely. No timeout fallback while offline or unverified.
-      if ((localMode === 'online'&&(isDrime||fileSessionConfirmed&&navigator.onLine!==false))||canRecoverDirect) deadline = window.setTimeout(() => {
+      if (!nativeScheduled && ((localMode === 'online'&&(isDrime||fileSessionConfirmed&&navigator.onLine!==false))||canRecoverDirect)) deadline = window.setTimeout(() => {
         expired = true;
         if (!cancelled) {
           if(isDrime||nativeScheduled)recordParity(isDrime?'drime':'google','thumbnail-local-wait','unknown',performance.now()-started);
@@ -167,7 +169,7 @@ export default function GalleryThumbnail({
       observer = new IntersectionObserver(entries => {
         if (entries.some(entry => entry.isIntersecting)) start();
       }, { rootMargin: '500px' });
-      observer.observe(image);
+      observer.observe(nativeScheduled ? image.closest('.mediaPreview,.folderPreview') ?? image : image);
     }
 
     return () => {
@@ -178,7 +180,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed]);
+  }, [identity, canReadLocal, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed,nativeLocalHost]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
@@ -198,9 +200,12 @@ export default function GalleryThumbnail({
   // undefined = wait for nearby local verification; null = verified miss.
   // Online Drime can also fall back after the bounded local wait above.
   const canReadDirect = isDrime && fileSessionConfirmed && navigator.onLine !== false && thumbnailBase.includes('?drimeId=');
+  // Native offline admission is not permission to contact the server.
+  // Allow online fallback only after the independent session is confirmed.
+  const allowRemoteFallback=!(nativeLocalHost && localMode==='offline' && !fileSessionConfirmed);
   const normalCandidateSrc = localMode === 'pending' ? (canReadDirect ? remoteSrc : undefined)
-    : sessionCandidateUrl || (!canReadLocal ? remoteSrc
-      : localUrl === undefined ? undefined : localUrl || remoteSrc);
+    : sessionCandidateUrl || (!canReadLocal ? (allowRemoteFallback?remoteSrc:undefined)
+      : localUrl === undefined ? undefined : localUrl || (allowRemoteFallback?remoteSrc:undefined));
   const recoveringCatalog = localMode === 'offline';
   const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
   const recoveredRoute=!!continuityKey&&!!drimeSessionThumbnailMemory.gridProof(continuityKey,identity);
@@ -310,7 +315,7 @@ export default function GalleryThumbnail({
       src={displayedSrc}
       alt=""
       aria-hidden="true"
-      loading={priority ? 'eager' : 'lazy'}
+      loading={priority || (nativeLocalHost && displayedSrc?.startsWith('blob:')) ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : 'auto'}
       decoding="async"
       draggable={false}
@@ -353,4 +358,3 @@ export default function GalleryThumbnail({
     />
   );
 }
-

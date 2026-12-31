@@ -1,11 +1,20 @@
 import { hasVerifiedBootstrapCatalog } from '../../services/catalog-conditional-version';
 import { loadAuthorizedNativePhotoCatalog, saveNativePhotoCatalog } from './native-photo-port';
+import { nativePhotoReadEpoch, primeNativePhotoManifest } from './native-photo-reader-state';
+import { indexNativePhotoManifest } from './native-photo-reader';
+import type { LocalPhotoRecord } from './receipt-policy';
 
 /** The private Android catalog, not the compatibility WebView index, is
  * authoritative on a host that explicitly supports this contract. */
 export async function readAuthoritativeNativeCatalog<T extends object>(): Promise<{data:T;etag:string|null}|null> {
+  const readerEpoch=nativePhotoReadEpoch();
   const saved = await loadAuthorizedNativePhotoCatalog<T & {nativeCatalogHttpEtag?:string|null}>();
   if (!saved || !hasVerifiedBootstrapCatalog(saved.data, saved.etag)) return null;
+  // The bridge already read and verified the complete catalog and exact proof.
+  // First visible album covers should not transfer that entire catalog again.
+  const records=(saved.data as {items?:LocalPhotoRecord[]}).items;
+  if(Array.isArray(records)&&readerEpoch===nativePhotoReadEpoch())
+    primeNativePhotoManifest(indexNativePhotoManifest(records),readerEpoch);
   const data = {...saved.data};
   const hasHttp = Object.hasOwn(data, 'nativeCatalogHttpEtag');
   const http = data.nativeCatalogHttpEtag;

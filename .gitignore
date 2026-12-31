@@ -8,3 +8,6 @@ dist
 
 # Android signing material must never be committed.
 /.ci/debug.keystore.b64
+
+# Generated from the pinned original frontend during Android builds.
+/android/app/src/main/assets/hn-cloud-shell/

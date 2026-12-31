@@ -8,11 +8,13 @@ const policy=strip(read('src/services/catalog-conditional-version.ts'));
 const helper=strip(read('src/features/offline/native-catalog-authority.ts'));
 const catalog={accounts:[{id:'a'}],folders:[{key:'folder',name:'Folder'}],items:[{key:'photo',accountId:'a'}],google:{},catalogIntegrity:{consistent:true,revision:'r1',accounts:1,folders:1,items:1}};
 const tag='"hn-catalog-r1"';
-function lab(saved,ack=true){
-  const saves=[];
-  const f=new Function('loadAuthorizedNativePhotoCatalog','saveNativePhotoCatalog',policy+helper+';return {readAuthoritativeNativeCatalog,commitAuthoritativeNativeCatalog};')(
-    async()=>saved,async(...args)=>{saves.push(args);return ack});
-  return {...f,saves};
+function lab(saved,ack=true,resetDuringRead=false){
+  const saves=[],primes=[];
+  let epoch=0;
+  const f=new Function('loadAuthorizedNativePhotoCatalog','saveNativePhotoCatalog','nativePhotoReadEpoch','primeNativePhotoManifest','indexNativePhotoManifest',policy+helper+';return {readAuthoritativeNativeCatalog,commitAuthoritativeNativeCatalog};')(
+    async()=>{if(resetDuringRead)epoch++;return saved},async(...args)=>{saves.push(args);return ack},
+    ()=>epoch,(index,ticket)=>{primes.push({index,ticket});return true},records=>new Map(records.map(record=>[record.key,record])));
+  return {...f,saves,primes};
 }
 test('Android admits the complete verified native catalog, never a mismatched revision or corrupt shape',async()=>{
   assert.deepEqual(await lab({data:catalog,etag:tag}).readAuthoritativeNativeCatalog(),{data:catalog,etag:tag});
@@ -88,4 +90,17 @@ test('authenticated 304 migration is capability and active-catalog gated; no new
   assert.match(admission,/!current\(\)\|\|!\(await offlineSettings\(\)\).enabled\|\|!current\(\)/);
   assert.doesNotMatch(admission,/fetch\(/);
   assert.match(bridge,/fun supportsNativeCatalogAuthority\(\): Boolean = activity.isTrustedNativePage\(\)/);
+});
+
+test('only an exact admitted catalog primes the reader; reset during bridge read blocks adoption',async()=>{
+  const valid=lab({data:catalog,etag:tag});
+  await valid.readAuthoritativeNativeCatalog();
+  assert.equal(valid.primes.length,1);
+  assert.equal(valid.primes[0].index.get('photo'),catalog.items[0]);
+  const refused=lab({data:catalog,etag:'\"hn-catalog-other\"'});
+  assert.equal(await refused.readAuthoritativeNativeCatalog(),null);
+  assert.equal(refused.primes.length,0);
+  const reset=lab({data:catalog,etag:tag},true,true);
+  await reset.readAuthoritativeNativeCatalog();
+  assert.equal(reset.primes.length,0);
 });

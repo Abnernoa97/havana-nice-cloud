@@ -9,6 +9,18 @@ type NativePhotoReadPort = {
   readConfirmedNativePhoto(item:LocalPhotoRecord,kind:LocalPhotoKind,options?:NativePhotoReadOptions):Promise<Response|undefined>;
 };
 
+/** Same exact account/version index for the initial authorized snapshot and
+ * subsequent gallery reads. No media bodies or persistent cache are created. */
+export function indexNativePhotoManifest(records:readonly LocalPhotoRecord[]):Map<string,LocalPhotoRecord>{
+  const index=new Map<string,LocalPhotoRecord>();
+  for(const record of records){
+    if(!isVisibleThumbnailMedia(record,'thumbnail'))continue;
+    const key=nativePhotoKey(record,'thumbnail');
+    if(key)index.set(key,record);
+  }
+  return index;
+}
+
 /** One authorization path for native reads. The manifest contains identities,
  * not bodies. A reset invalidates even a read already decoding its body. */
 export async function readNativePhotoBlob(
@@ -27,13 +39,7 @@ export async function readNativePhotoBlob(
       const pending = readNativePhotoManifest(() => port.loadNativePhotoCatalog<{items:LocalPhotoRecord[]}>()
         .then(saved => {
           if (!saved || !Array.isArray(saved.data.items)) return null;
-          const index = new Map<string,LocalPhotoRecord>();
-          for (const record of saved.data.items) {
-            if (!isVisibleThumbnailMedia(record,'thumbnail')) continue;
-            const key = nativePhotoKey(record, 'thumbnail');
-            if (key) index.set(key, record);
-          }
-          return index;
+          return indexNativePhotoManifest(saved.data.items);
         }).catch(() => null));
       const saved = await pending;
       if (invalidated()) return { status: 'invalidated' };

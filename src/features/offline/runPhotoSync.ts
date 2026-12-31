@@ -36,6 +36,7 @@ export interface OfflinePhotoSyncContext {
   offlineCatalogSaveRef: RefObject<Promise<void>>;
   syncVideoCopies?: (signal:AbortSignal, photoNote?:string) => Promise<void>;
   nativeVideoOnly?: boolean;
+  reloadNativeCatalog?: (signal:AbortSignal)=>Promise<MediaRecord[]|null>;
 }
 
 // Only the network source changes; the stable offline URL remains /preview
@@ -110,6 +111,48 @@ export async function runPhotoSync(
       previewsReady:offlineStats?.previewsReady ?? 0,
       storedBytes:offlineStats?.storedBytes ?? 0});
     try {
+      // The installed app sends one local control request. Android owns
+      // authentication, conditional catalog refresh, proof and downloads.
+      // No browser bootstrap, legacy writer, or browser storage fallback.
+      const deviceLocal=document.documentElement.dataset.hnAndroidShell==='1'&&
+        window.HavanaNativeUploads?.supportsNativePhotoQueue?.()===true;
+      if(deviceLocal){
+        phase='preparación Android';
+        const settings=await offlineSettings();
+        if(!settings.enabled)throw Error('Activa primero la biblioteca sin conexión');
+        if(controller.signal.aborted)return;
+        if(context.nativeVideoOnly){
+          await context.syncVideoCopies?.(controller.signal);
+          if(!controller.signal.aborted)catalogForSync=await context.reloadNativeCatalog?.(controller.signal)??catalogForSync;
+          return;
+        }
+        await (await import('./native-photo-port')).alignNativePhotoQuota(settings.maxBytes);
+        if(controller.signal.aborted)return;
+        phase='cola nativa Android';
+        const result=await (await import('./native-photo-queue-port')).runNativePhotoQueue(
+          '',automatic,controller.signal,()=>!controller.signal.aborted,p=>{
+            setOfflineSyncDetail(previous=>previous?{...previous,kind:p.quality?.active?'Mejorando calidad Android':'Preparando copias Android',
+              done:p.quality?.active?p.quality.attempted:p.attempted,total:p.quality?.active?p.quality.total:p.total,
+              errorCount:p.missing+p.unverified,...(p.overview?{...p.overview,nativeOverviewConfirmed:true}:{} )}:previous);
+          },undefined,undefined,true);
+        if(controller.signal.aborted)return;
+        const exhausted=result.state==='partial'&&result.attempted===result.total&&
+          (result.reason==='pending'||result.reason==='empty_catalog'&&result.total===0);
+        const photoNote=result.state==='complete'?'Biblioteca local verificada.':
+          exhausted&&result.reason==='empty_catalog'?'No hay fotografías en el catálogo.':
+          exhausted?'Fotos: quedan copias pendientes de verificación. Las preparadas se conservan.':
+          result.reason==='capacity'?'Se alcanzó el límite offline configurado.':
+          'Sincronización Android parcial o pausada. Las copias preparadas se conservan.';
+        setOfflineNote(photoNote);
+        catalogForSync=await context.reloadNativeCatalog?.(controller.signal)??catalogForSync;
+        if(!controller.signal.aborted&&(result.state==='complete'||exhausted)){
+          phase='videos Android';
+          if(catalogForSync.some(item=>item.mimeType.startsWith('video/')))
+            await context.syncVideoCopies?.(controller.signal,photoNote);
+          if(!controller.signal.aborted)catalogForSync=await context.reloadNativeCatalog?.(controller.signal)??catalogForSync;
+        }
+        return;
+      }
       // Never synchronize or prune using a stale offline catalog. The API
       // response proves access to this private gallery on this device.
       const liveItems = await loadPrivateData();
