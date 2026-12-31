@@ -1,7 +1,7 @@
 import { MAX_RESPONSE, sameLocalPhotoVersion, isVisibleThumbnailMedia, gridRetentionIdentity, nativeGridThumbnailRecord, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoKey } from './native-photo-identity';
 import { readBoundedImageBlob } from './photo-source-validation';
-import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest } from './native-photo-reader-state';
+import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest, thumbnailMemoryKey, getNativeWarmThumbnail, putNativeWarmThumbnail } from './native-photo-reader-state';
 
 type NativeRead = { status: 'hit'; blob: Blob } | { status: 'miss' | 'invalidated' };
 type NativePhotoReadPort = {
@@ -49,6 +49,11 @@ export async function readNativePhotoBlob(
     if (!authorized || !isVisibleThumbnailMedia(authorized,kind) || !sameLocalPhotoVersion(item, authorized) ||
         authorized.driveModifiedAt !== item.driveModifiedAt || authorized.uploadedAt !== item.uploadedAt)
       return { status: 'miss' };
+    const warmKey=kind==='thumbnail'?thumbnailMemoryKey(item):'';
+    if(warmKey&&warmKey===thumbnailMemoryKey(authorized)){
+      const cached=getNativeWarmThumbnail(warmKey,current);
+      if(cached&&!invalidated())return {status:'hit',blob:cached};
+    }
     let response = await port.readConfirmedNativePhoto(item, kind, options);
     let maxBytes=MAX_RESPONSE;
     if(!response&&kind==='thumbnail'&&!invalidated()){
@@ -65,7 +70,10 @@ export async function readNativePhotoBlob(
     if (!response) return { status: 'miss' };
     const blob = await readBoundedImageBlob(response, maxBytes);
     if (invalidated()) return { status: 'invalidated' };
-    if (blob.type.startsWith('image/') && blob.size > 0) return { status: 'hit', blob };
+    if (blob.type.startsWith('image/') && blob.size > 0) {
+      if(warmKey&&warmKey===thumbnailMemoryKey(authorized))putNativeWarmThumbnail(warmKey,blob,current);
+      return { status: 'hit', blob };
+    }
   } catch { /* The existing browser verifier remains the fallback. */ }
   return { status: invalidated() ? 'invalidated' : 'miss' };
 }

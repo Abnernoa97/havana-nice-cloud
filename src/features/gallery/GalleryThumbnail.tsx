@@ -6,6 +6,7 @@ import { DRIME_LOCAL_READ_GRACE_MS, drimeSessionThumbnailMemory, drimeThumbnailP
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
 import { nativeGalleryMediaKey, retainNativeGalleryNetworkSource } from './native-gallery-continuity';
+import { hasWarmNativeThumbnail, discardWarmNativeThumbnail } from '../offline/native-photo-reader-state';
 import { NATIVE_GALLERY_COPIES_CLEARED } from '../../features/offline/thumbnails';
 import { useLocalPhotoReadAccess, readLocalGeneratedDrimePreview } from '../../hooks/useLocalPhotoReadAccess';
 import { recordCloudActivity } from '../../services/cloud-activity';
@@ -191,7 +192,10 @@ export default function GalleryThumbnail({
     // Only check visible/nearby thumbnails. Avoid opening thousands of
     // IndexedDB transactions for an album that hasn't been scrolled into view.
     const image = imageRef.current;
-    if (!image || typeof IntersectionObserver === 'undefined') {
+    const warm=nativeScheduled&&hasWarmNativeThumbnail(item);
+    const rect=warm?image?.getBoundingClientRect():undefined;
+    const warmNearby=warm&&(priority||!!rect&&rect.bottom>=-500&&rect.top<=window.innerHeight+500);
+    if (warmNearby || !image || typeof IntersectionObserver === 'undefined') {
       start();
     } else {
       observer = new IntersectionObserver(entries => {
@@ -299,7 +303,7 @@ export default function GalleryThumbnail({
       // One corrupt local photo must not poison the entire gallery or trigger
       // original-size downloads. First fall back to the prior thumbnail path.
       recordCloudActivity('galleryLocalThumbnailFallback');
-      if(nativeLocalHost)revokeNativeLease();
+      if(nativeLocalHost){discardWarmNativeThumbnail(item);revokeNativeLease();}
       setLocalResult({ identity: resultIdentity, url: null });
       return;
     }

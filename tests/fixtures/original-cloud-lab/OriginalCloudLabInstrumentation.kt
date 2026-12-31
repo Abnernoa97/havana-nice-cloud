@@ -252,6 +252,16 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             js("window.dispatchEvent(new CustomEvent('hn-lab-gallery-phase',{detail:''}));true")
             waitFor("permitted native frames return","window.__hnGalleryFrames.every(f=>f.node.complete&&f.node.naturalWidth===96&&f.node.classList.contains('is-ready'))")
             android.util.Log.i("OriginalCloudLab","Native gallery frames stable through five session/catalog transitions; revoked access hides them")
+            if(phase=="synced-reopen")waitFor("synced image before warm revisit","Array.from(document.querySelectorAll('[data-media-key=g-lab] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
+            val warmHits=NativePhotoMessages.fastThumbnailHits.get()
+            repeat(3){
+                check(js("document.querySelector('button.galleryBack').click();true")=="true")
+                waitFor("revisit root album with decoded cover","!!document.querySelector('.galleryAlbumsRoot') && Array.from(document.querySelectorAll('[data-folder-key=sn10-folder] img')).some(i=>i.complete&&i.naturalWidth===96&&i.classList.contains('is-ready'))")
+                check(js("document.querySelector('[data-folder-key=sn10-folder]').click();true")=="true")
+                waitFor("reopened folder decoded Google and Drime tiles","['SN10-photo','drime:1'].every(k=>{const i=document.querySelector('[data-media-key='+JSON.stringify(k)+'] img.galleryThumbImage');return i&&i.complete&&i.naturalWidth===96&&i.classList.contains('is-ready')})")
+            }
+            check(NativePhotoMessages.fastThumbnailHits.get()==warmHits){"Revisiting a folder reread already verified Android thumbnails: "+warmHits+" -> "+NativePhotoMessages.fastThumbnailHits.get()}
+            android.util.Log.i("OriginalCloudLab","Three root/folder revisits reused Android thumbnails without another native body read")
             // Open the actual full-screen viewer, not merely the tile.
             for((key,name) in listOf(photo to "SN10-local.jpg","drime:1" to "SN10-drime.jpg")){
                 val selector="[data-media-key="+JSONObject.quote(key)+"] button.mediaOpenButton"
