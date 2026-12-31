@@ -1,6 +1,6 @@
 {
-  "version": "1.1.61",
-  "versionCode": 63,
+  "version": "1.1.68",
+  "versionCode": 70,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,14 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
-    "qualityRun": 52812180528,
-    "androidRun": 52812180519,
-    "emulatorRun": 52812180658,
+    "approvedSourceCommit": "5589bb1a66c6bc6db3e41befc2c625e49d2eee9e",
+    "qualityRun": 53023596795,
+    "androidRun": 53023596829,
+    "emulatorRun": 53023596829,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07E; physical acceptance pending"
+    "scope": "SN10O: exact-descriptor native retry cooldown, bounded source failure protection, independent verified inventory and explicit pause reason. 46 tests and six disconnected emulator phases passed; physical device acceptance pending.",
+    "baselineQualityRun": 52812180528
   }
 }
