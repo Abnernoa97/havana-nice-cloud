@@ -258,15 +258,15 @@ export async function loadNativePhotoInventory(previewDigests?: Map<string,strin
   }
   throw Error('native_inventory_incomplete');
 }
-/** Small thumbnails (and definite misses) do not queue behind streamed
+/** Small photos (and definite misses) do not queue behind streamed
  * previews, catalog work or the shared writer. Older hosts retain the
  * previous protocol; errors/large bodies are never classified as misses. */
-async function readFastNativeThumbnail(item:LocalPhotoRecord,bytes:number,options:NativePhotoReadOptions,version:number):Promise<{settled:boolean;response?:Response}> {
-  const host=(window as Window & {HavanaNativeUploads?:{supportsFastNativeThumbnailRead?:()=>boolean}}).HavanaNativeUploads;
-  try{if(host?.supportsFastNativeThumbnailRead?.()!==true)return {settled:false};}
+async function readFastNativePhoto(item:LocalPhotoRecord,kind:LocalPhotoKind,bytes:number,options:NativePhotoReadOptions,version:number):Promise<{settled:boolean;response?:Response}> {
+  const host=(window as Window & {HavanaNativeUploads?:{supportsFastNativePhotoRead?:()=>boolean}}).HavanaNativeUploads;
+  try{if(host?.supportsFastNativePhotoRead?.()!==true)return {settled:false};}
   catch{return {settled:false};}
   if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
-  const reply=await send({op:'photo-thumbnail-fast',...identity(item,'thumbnail',bytes)},1500);
+  const reply=await send({op:'photo-small-fast',...identity(item,kind,bytes)},1500);
   if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
   if(!reply?.ok)return {settled:false};
   if(reply.state==='miss')return {settled:true};
@@ -284,8 +284,8 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   const streaming = streamingSupported();
   if (!bridge() || blocked || options.signal?.aborted || bytes > (streaming ? maxImage : limit) || (bytes !== -1 && bytes < 1)) return;
   const version = epoch;
-  if(streaming&&kind==='thumbnail'){
-    const fast=await readFastNativeThumbnail(item,bytes,options,version);
+  if(streaming){
+    const fast=await readFastNativePhoto(item,kind,bytes,options,version);
     if(fast.settled)return fast.response;
   }
   const release=await acquireNativePhotoRead(options);

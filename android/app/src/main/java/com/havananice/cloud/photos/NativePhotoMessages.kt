@@ -61,7 +61,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                     runCatching { reply.postMessage(result.put("id", id).toString()) }
                 }
             }
-            if (op == "photo-thumbnail-fast") {
+            if (op == "photo-small-fast") {
                 // Independent, bounded read-only lane: never acquire the shared
                 // streaming/catalog busy flag, never close a photo session.
                 if (!NativePhotoQueueFeature.ENABLED || blocked || clearing || accessDenied) {
@@ -77,31 +77,22 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         val result=runCatching {
                             check(current())
                             val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(activity))
+                            val kind=request.optString("kind")
+                            check(kind=="thumbnail"||kind=="preview")
                             val identity=NativePhotoIdentity(request.optString("accountId"),request.optString("key"),
-                                request.optString("revision"),"thumbnail")
-                            check(identity.valid())
-                            val opened=NativePhotoStore.get(activity).openChunkRead(identity)
-                            val response=if(opened==null)JSONObject().put("ok",true).put("state","miss")
-                            else opened.third.use { input ->
-                                if(opened.second !in 1L..131072L)JSONObject().put("ok",true).put("state","stream")
-                                else {
-                                    val bytes=ByteArray(opened.second.toInt())
-                                    var offset=0
-                                    while(offset<bytes.size) {
-                                        val count=input.read(bytes,offset,bytes.size-offset)
-                                        check(count>0);offset+=count
-                                    }
-                                    check(input.read()==-1)
-                                    JSONObject().put("ok",true).put("state","hit").put("mime",opened.first)
-                                        .put("bytes",opened.second).put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
-                                }
+                                request.optString("revision"),kind)
+                            val read=NativePhotoStore.get(activity).readSmallPhoto(identity)
+                            val response=JSONObject().put("ok",true).put("state",read.state)
+                            read.data?.let { bytes ->
+                                response.put("mime",read.mime).put("bytes",bytes.size)
+                                    .put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
                             }
                             check(current()&&NativeOfflineAccess.nativeReaderProof(activity)==proof)
                             response
                         }.getOrElse{JSONObject().put("ok",false).put("state","fallback")}
                         activity.runOnUiThread {
                             if(current()&&!clearing){
-                                if(result.optString("state")=="hit")fastThumbnailHits.incrementAndGet()
+                                if(request.optString("kind")=="thumbnail"&&result.optString("state")=="hit")fastThumbnailHits.incrementAndGet()
                                 respond(result)
                             }
                         }

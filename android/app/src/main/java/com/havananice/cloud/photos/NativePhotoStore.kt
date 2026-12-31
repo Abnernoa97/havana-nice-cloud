@@ -195,6 +195,28 @@ internal class NativePhotoStore private constructor(context: Context) :
         return Triple(saved.mime, saved.bytes, runCatching { verifiedFile(saved)?.inputStream() }.getOrNull() ?: return null)
     }
 
+    /** Small verified reads and negative lookups do not open a streaming
+     * session. A large candidate is handed off without hashing it twice. */
+    data class SmallPhotoRead(val state:String,val mime:String?=null,val data:ByteArray?=null)
+    @Synchronized
+    fun readSmallPhoto(identity:NativePhotoIdentity):SmallPhotoRead {
+        require(identity.valid())
+        val saved=receipt(identity)?:return SmallPhotoRead("miss")
+        if(!NativePhotoFiles.validMetadata(saved.mime,saved.bytes,saved.sha))return SmallPhotoRead("miss")
+        if(saved.bytes>131072L)return SmallPhotoRead("stream")
+        val file=verifiedFile(saved)?:return SmallPhotoRead("miss")
+        val bytes=ByteArray(saved.bytes.toInt())
+        file.inputStream().use{input->
+            var offset=0
+            while(offset<bytes.size){
+                val count=input.read(bytes,offset,bytes.size-offset)
+                check(count>0);offset+=count
+            }
+            check(input.read()==-1)
+        }
+        return SmallPhotoRead("hit",saved.mime,bytes)
+    }
+
     /** Both queue admission and worker preflight use the same exact receipt.
      * A conflicting size/invalid historical receipt cannot authorize repair.
      * No receipt is modified or discarded by this read-only check.
