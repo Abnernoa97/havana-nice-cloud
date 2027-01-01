@@ -1,6 +1,6 @@
 {
-  "version": "1.1.61",
-  "versionCode": 63,
+  "version": "1.1.73",
+  "versionCode": 75,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,19 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
-    "qualityRun": 52812180528,
-    "androidRun": 52812180519,
-    "emulatorRun": 52812180658,
+    "approvedSourceCommit": "4291371ff22342f545d9453205df9f53e249ecc0",
+    "qualityRun": 53114954372,
+    "androidRun": 53114954372,
+    "emulatorRun": 53114954372,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07E; physical acceptance pending"
+    "scope": "GAL05A: exact authenticated Drime painted display revisit in existing bounded RAM, early visibility and verified native read continuity. SN11 intact; physical performance acceptance pending.",
+    "baselineQualityRun": 52812180528,
+    "priorStableCandidateRun": 53097547940,
+    "galleryGates": [
+      53089641203,
+      53090510249
+    ]
   }
 }
