@@ -1,7 +1,7 @@
 import { MAX_RESPONSE, sameLocalPhotoVersion, isVisibleThumbnailMedia, gridRetentionIdentity, nativeGridThumbnailRecord, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoKey } from './native-photo-identity';
 import { readBoundedImageBlob } from './photo-source-validation';
-import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest, thumbnailMemoryKey, getNativeWarmThumbnail, putNativeWarmThumbnail } from './native-photo-reader-state';
+import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest, thumbnailMemoryKey, getNativeWarmThumbnail, putNativeWarmThumbnail, joinNativeThumbnailRead } from './native-photo-reader-state';
 
 type NativeRead = { status: 'hit'; blob: Blob } | { status: 'miss' | 'invalidated' };
 type NativePhotoReadPort = {
@@ -54,26 +54,35 @@ export async function readNativePhotoBlob(
       const cached=getNativeWarmThumbnail(warmKey,current);
       if(cached&&!invalidated())return {status:'hit',blob:cached};
     }
-    let response = await port.readConfirmedNativePhoto(item, kind, options);
-    let maxBytes=MAX_RESPONSE;
-    if(!response&&kind==='thumbnail'&&!invalidated()){
-      const proof=gridRetentionIdentity(item);
-      if(proof&&proof===gridRetentionIdentity(authorized)){
-        const derived=await nativeGridThumbnailRecord(item);
-        if(derived&&!invalidated()){
-          response=await port.readConfirmedNativePhoto(derived,'thumbnail',options);
-          maxBytes=131072;
+    const admittedRecord=authorized;
+    const admittedWarmKey=warmKey&&warmKey===thumbnailMemoryKey(admittedRecord)?warmKey:'';
+    const readBody=async(readOptions:NativePhotoReadOptions):Promise<Blob|null>=>{
+      const stale=()=>readOptions.signal?.aborted===true||current!==nativePhotoReadEpoch();
+      let response = await port.readConfirmedNativePhoto(item,kind,readOptions);
+      let maxBytes=MAX_RESPONSE;
+      if(!response&&kind==='thumbnail'&&!stale()){
+        const proof=gridRetentionIdentity(item);
+        if(proof&&proof===gridRetentionIdentity(admittedRecord)){
+          const derived=await nativeGridThumbnailRecord(item);
+          if(derived&&!stale()){
+            response=await port.readConfirmedNativePhoto(derived,'thumbnail',readOptions);
+            maxBytes=131072;
+          }
         }
       }
-    }
-    if (invalidated()) return { status: 'invalidated' };
-    if (!response) return { status: 'miss' };
-    const blob = await readBoundedImageBlob(response, maxBytes);
-    if (invalidated()) return { status: 'invalidated' };
-    if (blob.type.startsWith('image/') && blob.size > 0) {
-      if(warmKey&&warmKey===thumbnailMemoryKey(authorized))putNativeWarmThumbnail(warmKey,blob,current);
-      return { status: 'hit', blob };
-    }
+      if(stale()||!response)return null;
+      const blob=await readBoundedImageBlob(response,maxBytes);
+      if(stale()||!blob.type.startsWith('image/')||blob.size<1)return null;
+      if(admittedWarmKey)putNativeWarmThumbnail(admittedWarmKey,blob,current);
+      return blob;
+    };
+    // Both callers independently pass the existing account/revision gate.
+    // Only thumbnail bytes are shared, never previews or originals.
+    const blob=admittedWarmKey
+      ? await joinNativeThumbnailRead(admittedWarmKey,current,options,readBody)
+      : await readBody(options);
+    if(invalidated())return {status:'invalidated'};
+    if(blob)return {status:'hit',blob};
   } catch { /* The existing browser verifier remains the fallback. */ }
   return { status: invalidated() ? 'invalidated' : 'miss' };
 }
