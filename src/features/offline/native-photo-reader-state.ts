@@ -1,18 +1,34 @@
-import { gridRetentionIdentity, isVisibleThumbnailMedia, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
+import { gridRetentionIdentity, isVisibleThumbnailMedia, sameLocalPhotoVersion, type LocalPhotoAccess, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoKey } from './native-photo-identity';
 
 type Manifest = Map<string,LocalPhotoRecord>;
 let manifest: Promise<Manifest|null>|null = null;
+let admittedManifest:Manifest|null=null;
 let epoch = 0;
 
 // Volatile working set of verified Android thumbnail bytes. Never stores
-// originals, previews, credentials, misses or object URLs. The native private
+// originals, previews, credentials or misses. A bounded, revocable display URL
+// belongs to each already verified warm blob, not to a second cache. The native private
 // receipt stays the durable owner; no second disk/browser cache.
 const MAX_WARM_BYTES = 24 * 1024 * 1024;
 const MAX_WARM_ENTRIES = 512;
 const MAX_WARM_THUMBNAIL = 128 * 1024;
 const warmThumbnails = new Map<string,Blob>();
 let warmBytes = 0;
+type WarmDisplay={url:string;refs:number;retired:boolean;revoked:boolean};
+const warmDisplays=new Map<string,WarmDisplay>();
+const retiredDisplays=new Set<WarmDisplay>();
+function revokeDisplay(entry:WarmDisplay):void {
+  if(!entry.revoked){entry.revoked=true;URL.revokeObjectURL(entry.url);}
+  retiredDisplays.delete(entry);
+}
+function retireDisplay(key:string):void {
+  const entry=warmDisplays.get(key);
+  if(!entry)return;
+  warmDisplays.delete(key);entry.retired=true;
+  if(entry.refs===0)revokeDisplay(entry);else retiredDisplays.add(entry);
+}
+export type NativeWarmDisplayLease={url:string;release:()=>void};
 export function thumbnailMemoryKey(item:LocalPhotoRecord):string {
   const key=nativePhotoKey(item,'thumbnail');
   return key?JSON.stringify([key,item.mimeType,item.uploadedAt,item.driveModifiedAt??null,gridRetentionIdentity(item)]):'';
@@ -32,7 +48,35 @@ export function getNativeWarmThumbnail(key:string,expectedEpoch:number):Blob|nul
   warmThumbnails.set(key,blob);
   return blob;
 }
+/** Synchronous display admission is deliberately narrower than the async
+ * reader: offline must already have the exact authorized native manifest.
+ * Warm bytes alone never grant access; no IO or authorization is initiated. */
+export function acquireAuthorizedWarmNativeThumbnail(item:LocalPhotoRecord,access:LocalPhotoAccess):NativeWarmDisplayLease|null {
+  if(!isVisibleThumbnailMedia(item,'thumbnail'))return null;
+  const authorized=access.mode==='authenticated'&&access.sessionConfirmed===true?access.catalogItem:
+    access.mode==='offline'&&access.offlineOptIn===true?admittedManifest?.get(nativePhotoKey(item,'thumbnail')??''):undefined;
+  if(!authorized||!isVisibleThumbnailMedia(authorized,'thumbnail')||!sameLocalPhotoVersion(item,authorized)||
+      item.driveModifiedAt!==authorized.driveModifiedAt||item.uploadedAt!==authorized.uploadedAt)return null;
+  const key=thumbnailMemoryKey(item);
+  if(!key||key!==thumbnailMemoryKey(authorized))return null;
+  const blob=getNativeWarmThumbnail(key,epoch);
+  if(!blob)return null;
+  let entry=warmDisplays.get(key);
+  if(!entry){
+    try{entry={url:URL.createObjectURL(blob),refs:0,retired:false,revoked:false};}
+    catch{return null;}
+    warmDisplays.set(key,entry);
+  }
+  entry.refs++;
+  const held=entry;
+  let released=false;
+  return {url:held.url,release:()=>{
+    if(released)return;released=true;held.refs--;
+    if(held.retired&&held.refs===0)revokeDisplay(held);
+  }};
+}
 export function discardNativeWarmThumbnail(key:string):void {
+  retireDisplay(key);
   const blob=warmThumbnails.get(key);
   if(blob){warmThumbnails.delete(key);warmBytes-=blob.size;}
 }
@@ -110,12 +154,17 @@ export function joinNativeThumbnailRead(key:string,expectedEpoch:number,options:
 export const nativePhotoReadEpoch = () => epoch;
 function invalidateManifestAndFlights():void {
   manifest = null;
+  admittedManifest=null;
   epoch++;
   const flights=Array.from(thumbnailFlights.values());
   thumbnailFlights.clear();
   for(const flight of flights)flight.controller.abort();
 }
 export function resetNativePhotoReader(): void {
+  // Existing mounted components own their leases until their access/identity
+  // changes (or explicit copy-clear event). Do not blank an admitted frame on
+  // a routine reconnect. Retired URLs cannot be acquired by a new component.
+  for(const key of warmDisplays.keys())retireDisplay(key);
   warmThumbnails.clear();
   warmBytes=0;
   invalidateManifestAndFlights();
@@ -156,15 +205,21 @@ export function refreshNativePhotoReader(records:readonly LocalPhotoRecord[]):vo
   invalidateManifestAndFlights();
 }
 export function readNativePhotoManifest(load:()=>Promise<Manifest|null>):Promise<Manifest|null>{
-  return manifest ??= load();
+  if(manifest)return manifest;
+  const pending=load();
+  manifest=pending;
+  const ticket=epoch;
+  void pending.then(index=>{if(epoch===ticket&&manifest===pending)admittedManifest=index;},()=>{});
+  return pending;
 }
 /** Reuse the exact catalog just admitted from Android. A logout/reset or an
  * already-started reader owns its own epoch; never overwrite it. */
 export function primeNativePhotoManifest(index:Manifest, expectedEpoch:number):boolean {
   if(expectedEpoch!==epoch || manifest!==null)return false;
+  admittedManifest=index;
   manifest=Promise.resolve(index);
   return true;
 }
 export function discardNativePhotoManifest(pending:Promise<Manifest|null>):void {
-  if (manifest === pending) manifest = null;
+  if (manifest === pending) {manifest = null;admittedManifest=null;}
 }
