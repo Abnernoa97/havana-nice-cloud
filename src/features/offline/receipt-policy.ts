@@ -9,7 +9,7 @@ export interface OfflineMedia {
 }
 // Shared, storage-independent photo read contract for web and Android.
 export type LocalPhotoKind = 'thumbnail' | 'preview';
-export type NativePhotoReadOptions={signal?:AbortSignal;priority?:()=>number};
+export type NativePhotoReadOptions={signal?:AbortSignal;priority?:()=>number;speculative?:boolean};
 export interface LocalPhotoRecord {
   key: string;
   accountId: string;

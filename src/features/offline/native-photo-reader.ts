@@ -1,7 +1,7 @@
 import { MAX_RESPONSE, sameLocalPhotoVersion, isVisibleThumbnailMedia, gridRetentionIdentity, nativeGridThumbnailRecord, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoKey } from './native-photo-identity';
 import { readBoundedImageBlob } from './photo-source-validation';
-import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest, thumbnailMemoryKey, getNativeWarmThumbnail, putNativeWarmThumbnail, joinNativeThumbnailRead } from './native-photo-reader-state';
+import { nativePhotoReadEpoch, readNativePhotoManifest, discardNativePhotoManifest, canSpeculativelyReadNativeThumbnail, thumbnailMemoryKey, getNativeWarmThumbnail, putNativeWarmThumbnail, joinNativeThumbnailRead } from './native-photo-reader-state';
 
 type NativeRead = { status: 'hit'; blob: Blob } | { status: 'miss' | 'invalidated' };
 type NativePhotoReadPort = {
@@ -28,6 +28,7 @@ export async function readNativePhotoBlob(
 ): Promise<NativeRead> {
   if (typeof window === 'undefined' || !('HavanaNativePhotos' in window) ||
       !isVisibleThumbnailMedia(item,kind) || !['thumbnail', 'preview'].includes(kind)) return { status: 'miss' };
+  if(options.speculative&&(kind!=='thumbnail'||!canSpeculativelyReadNativeThumbnail(item,access)))return {status:'miss'};
   const current = nativePhotoReadEpoch();
   const invalidated=()=>options.signal?.aborted===true||current!==nativePhotoReadEpoch();
   if(invalidated())return {status:'invalidated'};

@@ -173,7 +173,10 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                         }.getOrElse{JSONObject().put("ok",false).put("state","fallback")}
                         activity.runOnUiThread {
                             if(current()&&!clearing){
-                                if(request.optString("kind")=="thumbnail"&&result.optString("state")=="hit")fastThumbnailHits.incrementAndGet()
+                                if(request.optString("kind")=="thumbnail"&&result.optString("state")=="hit"){
+                                    fastThumbnailHits.incrementAndGet()
+                                    if(request.optBoolean("speculative",false))fastSpeculativeThumbnailHits.incrementAndGet()
+                                }
                                 val body=frame
                                 if(body!=null&&result.optBoolean("ok")){
                                     runCatching{reply.postMessage(body)}.onSuccess{fastBinaryThumbnailHits.incrementAndGet()}
@@ -1121,6 +1124,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         internal val catalogBatchReads=java.util.concurrent.atomic.AtomicInteger()
         internal val fastThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
         internal val fastBinaryThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
+        internal val fastSpeculativeThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
         private val inventoryExecutor=java.util.concurrent.ThreadPoolExecutor(1,1,0L,
             java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(4))
         private val thumbnailExecutor=java.util.concurrent.ThreadPoolExecutor(2,2,0L,

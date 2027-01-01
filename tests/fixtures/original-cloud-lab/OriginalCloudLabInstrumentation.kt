@@ -34,7 +34,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(AppConfig.BASE_URL=="https://native-photo-lab.invalid")
             check(app.checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_DENIED)
             check(NativePhotoQueueFeature.ENABLED)
-            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); "permanent" -> permanent(app); "read-contention" -> readContention(app); else -> error("unknown phase") }
+            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); "permanent" -> permanent(app); "read-contention" -> readContention(app); "warm-intent" -> warmIntent(app); else -> error("unknown phase") }
             finish(Activity.RESULT_OK, Bundle().apply { putString("stream","ORIGINAL_CLOUD_OK:$phase\n"+benchmark) })
         } catch(e:Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream","ORIGINAL_CLOUD_FAIL:$phase\n"+e.stackTraceToString()) })
@@ -159,6 +159,71 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             benchmark="NATIVE_SMALL_READ_MS p50=${times[63]} p95=${times[121]} max=${times.last()} body=${body.size} reads=${times.size}\n"
         }finally{pool.shutdownNow()}
     }
+    /** Isolated final phase: first entry into a six-image album; four cover
+     * images may already be warm, two physical copies cannot be cover tiles. */
+    private fun warmIntent(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val previous=checkNotNull(store.photoCatalog())
+        val old=ByteArrayOutputStream().apply{for(i in 0 until previous.parts)write(checkNotNull(store.photoCatalogPart(i)))}.toByteArray()
+        val catalog=JSONObject(old.toString(Charsets.UTF_8))
+        val folders=catalog.getJSONArray("folders")
+        val items=catalog.getJSONArray("items")
+        folders.put(JSONObject().put("key","warm-intent-folder").put("name","A Lab Warm Intent")
+            .put("parentKey",JSONObject.NULL).put("createdAt",revision))
+        val bitmap=Bitmap.createBitmap(96,96,Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.MAGENTA)
+        val body=ByteArrayOutputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,90,it));it.toByteArray()}
+        bitmap.recycle()
+        val sha=NativePhotoFiles.sha256(body)
+        for(i in 0 until 6){
+            val key="intent-$i"
+            check(ByteArrayInputStream(body).use{store.importVerified(NativePhotoIdentity(account,key,revision,"thumbnail"),"image/jpeg",body.size.toLong(),sha,it)})
+            items.put(JSONObject().put("key",key).put("remoteId",key).put("accountId",account)
+                .put("accountEmail","lab@example.invalid").put("storageProvider","google-drive").put("name","Intent-$i.jpg")
+                .put("size",body.size).put("mimeType","image/jpeg").put("eventName","").put("folderKey","warm-intent-folder")
+                .put("uploadedAt",revision).put("source","app"))
+        }
+        catalog.getJSONObject("catalogIntegrity").put("revision","sn10-warm-intent").put("folders",folders.length()).put("items",items.length())
+        val bytes=catalog.toString().toByteArray(Charsets.UTF_8)
+        val parts=(0 until bytes.size step 65536).map{bytes.copyOfRange(it,minOf(it+65536,bytes.size))}
+        check(store.savePhotoCatalog(parts,"\"hn-catalog-sn10-warm-intent\"",NativePhotoFiles.sha256(bytes)))
+        NativePhotoLabNetwork.enabled=true
+        try{
+            NativeOfflineAccess.authorize(app,checkNotNull(store.photoCatalog()))
+            check(NativeOfflineAccess.promoteLegacy(app))
+            check(NativeOfflineAccess.nativeReaderProof(app)?.deviceOwned==true)
+        }finally{NativePhotoLabNetwork.enabled=false}
+        val activity=startActivitySync(Intent(app,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) as MainActivity
+        try{
+            fun js(script:String):String {
+                val done=CountDownLatch(1);var reply:String?=null
+                runOnMainSync{
+                    val view=activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0) as WebView
+                    view.evaluateJavascript(script){reply=it;done.countDown()}
+                }
+                check(done.await(5,TimeUnit.SECONDS));return checkNotNull(reply)
+            }
+            fun waitFor(label:String,condition:()->Boolean){
+                val deadline=SystemClock.elapsedRealtime()+25000
+                do{if(condition())return;Thread.sleep(40)}while(SystemClock.elapsedRealtime()<deadline)
+                error(label+": "+js("document.body.innerText.slice(0,500)"))
+            }
+            waitFor("warm intent root covers decoded"){js("(()=>{const t=document.querySelector('[data-folder-key=warm-intent-folder]');return !!t&&Array.from(t.querySelectorAll('img')).length===4&&Array.from(t.querySelectorAll('img')).every(i=>i.complete&&i.naturalWidth>0)})()")=="true"}
+            val speculativeBefore=NativePhotoMessages.fastSpeculativeThumbnailHits.get()
+            // Pointer down/up without automatic click deliberately lets the
+            // prefetch finish; the actual navigation must not wait for it.
+            check(js("(()=>{const b=document.querySelector('[data-folder-key=warm-intent-folder]');const r=b.getBoundingClientRect(),p={bubbles:true,pointerId:7,isPrimary:true,button:0,clientX:r.left+r.width/2,clientY:r.top+r.height/2};b.dispatchEvent(new PointerEvent('pointerdown',p));b.dispatchEvent(new PointerEvent('pointerup',p));return !!document.querySelector('.galleryAlbumsRoot')})()")=="true")
+            waitFor("two non-cover thumbnails prepared ahead of navigation"){NativePhotoMessages.fastSpeculativeThumbnailHits.get()>=speculativeBefore+2}
+            check(js("!!document.querySelector('.galleryAlbumsRoot')")=="true")
+            check(js("(()=>{window.__hnIntentFrame=null;document.querySelector('[data-folder-key=warm-intent-folder]').click();let tries=0;const frame=()=>{const n=Array.from(document.querySelectorAll('.galleryInsideAlbum [data-media-key^=intent-] img.galleryThumbImage'));if(n.length===6)window.__hnIntentFrame=n.filter(i=>{const r=i.closest('.mediaPreview').getBoundingClientRect();return r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth;}).map(i=>({src:i.getAttribute('src'),decoded:i.complete&&i.naturalWidth>0}));else if(++tries<20)requestAnimationFrame(frame);};requestAnimationFrame(frame);return true})()")=="true")
+            waitFor("intent frame captured"){js("!!window.__hnIntentFrame")=="true"}
+            check(js("window.__hnIntentFrame.length>0&&window.__hnIntentFrame.every(i=>i.src&&i.src.startsWith('blob:'))")=="true"){"first intended folder frame missing warm source: "+js("JSON.stringify(window.__hnIntentFrame)")}
+            waitFor("intent album decoded"){js("Array.from(document.querySelectorAll('.galleryInsideAlbum [data-media-key^=intent-] img')).filter(i=>i.complete&&i.naturalWidth>0).length===6")=="true"}
+            android.util.Log.i("OriginalCloudLab","Cold intent: "+js("JSON.stringify(window.__hnIntentFrame.map(i=>i.decoded))"))
+            check(NativePhotoLabNetwork.calls.isEmpty())
+        }finally{activity.finish();waitForIdleSync()}
+    }
+
     private fun permanent(app:Context) {
         val store=NativePhotoStore.get(app)
         val inventory=store.originals
