@@ -60,3 +60,94 @@ test('working set enforces byte cap and never retains HD or oversized images',()
  assert.equal(a.getNativeWarmThumbnail('tiny0',epoch),null);
  assert.ok(a.getNativeWarmThumbnail('tiny599',epoch));
 });
+
+function delayedFixture(records=[item]){
+  const requests=[];
+  const a=lab({loadNativePhotoCatalog:async()=>({data:{items:records},etag:'"hn-catalog-lab"'}),
+    readConfirmedNativePhoto:(record,kind,options)=>new Promise(resolve=>requests.push({record,kind,options,resolve}))});
+  return {a,requests};
+}
+const tick=()=>new Promise(resolve=>setImmediate(resolve));
+test('two visible surfaces share one verified native thumbnail read, including video covers',async()=>{
+  const video={...item,key:'video',mimeType:'video/mp4'};
+  const {a,requests}=delayedFixture([item,video]);
+  for(const media of [item,video]){
+    const first=a.read(media,'thumbnail',offline,{priority:()=>0});
+    const second=a.read({...media},'thumbnail',offline,{priority:()=>1});
+    await tick();
+    const request=requests.at(-1);
+    assert.equal(request.record.key,media.key);
+    assert.equal(request.options.priority(),1);
+    request.resolve(new Response(photo()));
+    const [x,y]=await Promise.all([first,second]);
+    assert.equal(x.status,'hit');assert.equal(x.blob,y.blob);
+  }
+  assert.equal(requests.length,2);
+});
+test('one cancelled tile does not cancel another authorized subscriber',async()=>{
+  const {a,requests}=delayedFixture();
+  const controller=new AbortController();
+  const first=a.read(item,'thumbnail',offline,{signal:controller.signal,priority:()=>2});
+  const second=a.read(item,'thumbnail',offline,{priority:()=>1});
+  await tick();assert.equal(requests.length,1);
+  controller.abort();
+  assert.equal((await first).status,'invalidated');
+  assert.equal(requests[0].options.signal.aborted,false);
+  assert.equal(requests[0].options.priority(),1);
+  requests[0].resolve(new Response(photo()));
+  assert.equal((await second).status,'hit');
+});
+test('reset invalidates all waiting surfaces and late bytes cannot repopulate RAM',async()=>{
+  const {a,requests}=delayedFixture();
+  const first=a.read(item,'thumbnail',offline);
+  const second=a.read(item,'thumbnail',offline);
+  await tick();assert.equal(requests.length,1);
+  a.resetNativePhotoReader();
+  assert.equal(requests[0].options.signal.aborted,true);
+  assert.deepEqual((await Promise.all([first,second])).map(x=>x.status),['invalidated','invalidated']);
+  requests[0].resolve(new Response(photo()));await tick();
+  assert.equal(a.hasWarmNativeThumbnail(item),false);
+});
+test('all cancelled subscribers abort their flight; a fresh tile can retry',async()=>{
+  const {a,requests}=delayedFixture();
+  const c=new AbortController();
+  const pending=a.read(item,'thumbnail',offline,{signal:c.signal});
+  await tick();c.abort();assert.equal((await pending).status,'invalidated');
+  assert.equal(requests[0].options.signal.aborted,true);
+  const next=a.read(item,'thumbnail',offline);
+  await tick();assert.equal(requests.length,2);
+  requests[0].resolve(new Response(photo()));
+  requests[1].resolve(new Response(photo()));assert.equal((await next).status,'hit');
+});
+test('different revisions and unauthorized records never join a thumbnail flight',async()=>{
+  const newer={...item,uploadedAt:'v2'};
+  const {a,requests}=delayedFixture([item,newer]);
+  const first=a.read(item,'thumbnail',offline);
+  const second=a.read(newer,'thumbnail',offline);
+  const denied=a.read(item,'thumbnail',{mode:'authenticated',sessionConfirmed:true,catalogItem:{...item,accountId:'other'}});
+  await tick();assert.equal(requests.length,2);assert.equal((await denied).status,'miss');
+  for(const request of requests)request.resolve(new Response(photo()));
+  assert.ok((await Promise.all([first,second])).every(x=>x.status==='hit'));
+});
+
+test('a missing thumbnail is not cached and a later read can succeed',async()=>{
+  const {a,requests}=delayedFixture();
+  const first=a.read(item,'thumbnail',offline);
+  const second=a.read(item,'thumbnail',offline);
+  await tick();assert.equal(requests.length,1);
+  requests[0].resolve(undefined);
+  assert.deepEqual((await Promise.all([first,second])).map(x=>x.status),['miss','miss']);
+  assert.equal(a.hasWarmNativeThumbnail(item),false);
+  const next=a.read(item,'thumbnail',offline);
+  await tick();assert.equal(requests.length,2);
+  requests[1].resolve(new Response(photo()));assert.equal((await next).status,'hit');
+});
+test('preview and thumbnail are not combined',async()=>{
+  const {a,requests}=delayedFixture();
+  const small=a.read(item,'thumbnail',offline);
+  const preview=a.read(item,'preview',offline);
+  await tick();assert.equal(requests.length,2);
+  assert.deepEqual(requests.map(x=>x.kind).sort(),['preview','thumbnail']);
+  for(const request of requests)request.resolve(new Response(photo()));
+  assert.ok((await Promise.all([small,preview])).every(x=>x.status==='hit'));
+});
