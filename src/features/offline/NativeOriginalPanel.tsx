@@ -131,7 +131,8 @@ export default function NativeOriginalPanel({mediaItems, unifiedVideo=false, syn
           void act(async () => setUsage(await configureOriginal(kind,quota,usage.hours)));
         }}>{ORIGINAL_QUOTAS.map(bytes => <option key={bytes} value={bytes}>{formatFileSize(bytes)}</option>)}</select>
       </label>
-      {!compactVideo && <label className="hnOfflineField"><span>Retención de nuevas copias</span>
+      {!compactVideo && usage.permanent && <small>Copias permanentes · hasta liberación explícita o revocación</small>}
+      {!compactVideo && !usage.permanent && <label className="hnOfflineField"><span>Retención de nuevas copias</span>
         <select value={usage.hours} disabled={busy || isRunning} onChange={event => {
           const hours = Number(event.currentTarget.value);
           void act(async () => setUsage(await configureOriginal(kind,usage.quota,hours)));

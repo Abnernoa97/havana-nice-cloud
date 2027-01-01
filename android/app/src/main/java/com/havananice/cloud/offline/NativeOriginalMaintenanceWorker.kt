@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 /** Candidate maintenance is exclusively local. The committed catalog
  * controls visibility; background cloud reconciliation must not revoke a
  * physically verified local library copy. Explicit clear, integrity checks
- * and the already configured temporary-copy retention still apply. */
+ * and cleanup of expired/revoked legacy receipts and abandoned leases still apply. */
 internal object NativeOriginalLocalMaintenance {
     fun run(inventory:NativeOriginalInventory):Boolean {
         if(!NativePhotoQueueFeature.ENABLED)return false

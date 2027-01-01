@@ -5,6 +5,18 @@ import java.util.UUID
 
 /** Additive schema migrations, invoked only by the existing NativePhotoStore owner. */
 internal object NativeOriginalSchema {
+    // Promote only still-valid, authenticated legacy receipts with the exact
+    // old 24/48/72h policy. Do not revive expired or revoked (zero) receipts,
+    // change bindings, touch bodies, or confer playback authorization.
+    fun retainVerifiedCopies(db:SQLiteDatabase,now:Long,enabled:Boolean) {
+        if(!enabled||db.isReadOnly)return
+        db.execSQL("""UPDATE original_copies SET expires_at=?
+            WHERE expires_at>? AND expires_at<? AND verified_at>0 AND length(session_binding)=64
+            AND session_binding NOT GLOB '*[^0-9a-f]*'
+            AND length(sha256)=64 AND sha256 NOT GLOB '*[^0-9a-f]*'
+            AND expires_at-verified_at IN (86400000,172800000,259200000)""".trimIndent(),
+            arrayOf(NativeOriginalPolicy.PERMANENT_EXPIRY,now,NativeOriginalPolicy.PERMANENT_EXPIRY))
+    }
     // Additive metadata only; photo tables and existing receipts unchanged.
     fun migrateCompressed(db: SQLiteDatabase) {
         db.execSQL("ALTER TABLE original_copies ADD COLUMN primary_mime TEXT")

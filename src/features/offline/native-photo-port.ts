@@ -2,7 +2,7 @@ import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type Loca
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number;sha256?:string};
-type Reply = { part?:number; count?:number; qualityTotal?:number; qualityAttempted?:number; qualityConfirmed?:number; qualityActive?:boolean; binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { part?:number; count?:number; qualityTotal?:number; qualityAttempted?:number; qualityConfirmed?:number; qualityActive?:boolean; binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; permanent?:boolean; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string | ArrayBuffer>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -625,13 +625,13 @@ export type OriginalSelection = {
 };
 export const ORIGINAL_QUOTAS = [512 * 1024 ** 2, 2 * 1024 ** 3, 5 * 1024 ** 3];
 export const ORIGINAL_HOURS = [24, 48, 72];
-export type OriginalUsage = {quota: number; used: number; reserved: number; hours: number; inventoryVersion?:number};
+export type OriginalUsage = {quota: number; used: number; reserved: number; hours: number; inventoryVersion?:number; permanent?:boolean};
 function originalUsage(reply: Reply | null): OriginalUsage | null {
   if (!reply?.ok || !ORIGINAL_QUOTAS.includes(reply.quota ?? 0) ||
       !ORIGINAL_HOURS.includes(reply.hours ?? 0) ||
       !Number.isSafeInteger(reply.used) || !Number.isSafeInteger(reply.reserved) ||
       reply.used! < 0 || reply.reserved! < 0) return null;
-  return {quota:reply.quota!,used:reply.used!,reserved:reply.reserved!,hours:reply.hours!,inventoryVersion:reply.inventoryVersion};
+  return {quota:reply.quota!,used:reply.used!,reserved:reply.reserved!,hours:reply.hours!,inventoryVersion:reply.inventoryVersion,permanent:reply.permanent===true};
 }
 export async function readOriginalUsage(kind: OriginalKind): Promise<OriginalUsage | null> {
   if (!bridge() || blocked) return null;

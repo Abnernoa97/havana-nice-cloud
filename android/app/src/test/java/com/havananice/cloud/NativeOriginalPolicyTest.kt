@@ -39,6 +39,11 @@ class NativeOriginalPolicyTest {
         for (hours in listOf(24,48,72)) {
             assertEquals(start+hours*3600000L,NativeOriginalPolicy.expiresAt(start,hours))
         }
+        for (hours in listOf(24,48,72)) {
+            assertEquals(NativeOriginalPolicy.PERMANENT_EXPIRY,NativeOriginalPolicy.receiptExpiry(start,hours,false,true))
+            assertEquals(NativeOriginalPolicy.PERMANENT_EXPIRY,NativeOriginalPolicy.receiptExpiry(start,hours,true,false))
+            assertEquals(start+hours*3600000L,NativeOriginalPolicy.receiptExpiry(start,hours,false,false))
+        }
         assertFalse(NativeOriginalPolicy.validHours(0))
         assertFalse(NativeOriginalPolicy.validHours(96))
     }
