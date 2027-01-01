@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const paths=['receipt-policy.ts','native-photo-identity.ts','native-photo-reader-state.ts','native-photo-reader.ts'];
 function lab(port){
   const code=stripTypeScriptTypes(paths.map(path=>readFileSync(new URL('../src/features/offline/'+path,import.meta.url),'utf8').replace(/^import .*$/gm,'')).join('\n'),{mode:'strip'}).replace(/\bexport\s+/g,'');
-  return new Function('port','window','readBoundedImageBlob',code+';return {read:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,port,options),resetNativePhotoReader,refreshNativePhotoReader,hasWarmNativeThumbnail,discardWarmNativeThumbnail,nativePhotoReadEpoch,putNativeWarmThumbnail,getNativeWarmThumbnail};')(port,{HavanaNativePhotos:{}},async response=>response.blob());
+  return new Function('port','window','readBoundedImageBlob',code+';return {read:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,port,options),resetNativePhotoReader,refreshNativePhotoReader,acquireAuthorizedWarmNativeThumbnail,hasWarmNativeThumbnail,discardWarmNativeThumbnail,nativePhotoReadEpoch,putNativeWarmThumbnail,getNativeWarmThumbnail};')(port,{HavanaNativePhotos:{}},async response=>response.blob());
 }
 const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
 const offline={mode:'offline',offlineOptIn:true};
@@ -223,4 +223,44 @@ test('only authoritative Android publication uses selective retention; explicit 
    assert.deepEqual(calls,native?[['refresh',[item]]]:[['reset']]);
    run.clearThumbnailManifest();assert.deepEqual(calls.at(-1),['reset']);
  }
+});
+
+test('verified warm thumbnail reuses one stable display URL across remounts',async()=>{
+ const {a,reads}=fixture();
+ await a.read(item,'thumbnail',offline);
+ const first=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
+ assert.ok(first?.url.startsWith('blob:'));first.release();
+ const next=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
+ assert.equal(next.url,first.url);assert.equal(reads(),1);
+ assert.equal((await fetch(next.url)).status,200);
+ next.release();a.resetNativePhotoReader();
+ await assert.rejects(fetch(next.url));
+});
+test('synchronous display requires an already admitted exact catalog and permission',async()=>{
+ const {a}=fixture();
+ await a.read(item,'thumbnail',offline);
+ for(const [record,access] of [[item,{mode:'offline',offlineOptIn:false}],[item,{mode:'authenticated',sessionConfirmed:false,catalogItem:item}],[item,{mode:'authenticated',sessionConfirmed:true,catalogItem:{...item,accountId:'other'}}],[{...item,uploadedAt:'new'},offline],[{...item,trashedAt:'gone'},offline]])
+   assert.equal(a.acquireAuthorizedWarmNativeThumbnail(record,access),null);
+ const first=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
+ assert.ok(first);first.release();
+ a.refreshNativePhotoReader([item]);
+ assert.equal(a.acquireAuthorizedWarmNativeThumbnail(item,offline),null);
+ await a.read(item,'thumbnail',offline);
+ const next=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
+ assert.equal(next.url,first.url);next.release();a.resetNativePhotoReader();
+});
+test('retiring a warm URL never blanks another mounted valid lease, and last release revokes it',async()=>{
+ const {a}=fixture();await a.read(item,'thumbnail',offline);
+ const x=a.acquireAuthorizedWarmNativeThumbnail(item,offline),y=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
+ assert.equal(x.url,y.url);
+ a.discardWarmNativeThumbnail(item);
+ assert.equal(a.acquireAuthorizedWarmNativeThumbnail(item,offline),null);
+ x.release();assert.equal((await fetch(y.url)).status,200);
+ y.release();y.release();await assert.rejects(fetch(y.url));
+});
+test('explicit reset cannot grant a new display lease; mounted lease is released by its owner',async()=>{
+ const {a}=fixture();await a.read(item,'thumbnail',offline);
+ const x=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
+ a.resetNativePhotoReader();assert.equal(a.acquireAuthorizedWarmNativeThumbnail(item,offline),null);
+ x.release();await assert.rejects(fetch(x.url));
 });

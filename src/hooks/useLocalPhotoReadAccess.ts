@@ -3,6 +3,7 @@ import { sameLocalPhotoVersion, type LocalPhotoAccess } from '../features/offlin
 import {
   readLocalPhotoObjectUrl, type ThumbnailObjectUrlResult,
 } from '../features/offline/thumbnails';
+import { acquireAuthorizedWarmNativeThumbnail, type NativeWarmDisplayLease } from '../features/offline/native-photo-reader-state';
 import type { NativePhotoReadOptions } from '../features/offline/receipt-policy';
 import type { LocalThumbnailPermission, MediaRecord } from '../services/media-types';
 
@@ -26,6 +27,7 @@ export function useLocalPhotoReadAccess({
   rejectVideo: boolean;
 }): {
   canReadLocal: boolean;
+  acquireWarmThumbnail:()=>NativeWarmDisplayLease|null;
   readLocalPhoto: (kind: LocalPhotoKind, options?:NativePhotoReadOptions) => Promise<ThumbnailObjectUrlResult>;
 } {
   // Identity contains every cache version/security field used by the reader.
@@ -46,6 +48,7 @@ export function useLocalPhotoReadAccess({
         : { mode: 'authenticated', sessionConfirmed: true, catalogItem: authenticatedItem! };
     return {
       canReadLocal,
+      acquireWarmThumbnail:()=>access?acquireAuthorizedWarmNativeThumbnail(item,access):null,
       readLocalPhoto: (kind: LocalPhotoKind, options?:NativePhotoReadOptions): Promise<ThumbnailObjectUrlResult> => {
         // Never convert a revoked online session into an offline permission.
         if (!access) return Promise.resolve({ status: 'miss', reason: 'unauthorized' });

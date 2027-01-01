@@ -1,0 +1,8 @@
+# GAL08A — Primer fotograma de miniaturas verificadas calientes
+01-01-2027. Base probada en Samsung S23 1.1.74 / fd4f40b0038930ee50fa3d01307e1d554ec25085. Usuario confirma mejora considerable y carpetas físicamente disponibles sin Internet, aún un pestañeo al entrar.
+
+Causa comprobada en código: incluso con un Blob caliente el componente montaba src=undefined, entraba en un efecto pasivo, esperaba Promise y creaba un nuevo object URL y solicitaba decode async. El Blob cacheado no conservaba la identidad de imagen del WebView. No confirma que sea la única causa física.
+
+Cambio: el mismo propietario acotado RAM (24 MiB, 512 entradas, 128 KiB por miniatura) conserva un URL revocable por Blob, con leases de los componentes existentes. Evicción retira URL sin dañar lectores activos, liberación final revoca. Reset impide nuevas admisiones; los componentes de acceso/identidad y el evento de liberar copias conservan limpieza propia. Una miniatura caliente en viewport obtiene URL exacta en layout antes del primer pintado, con decoding sync solo para pequeña verificada. Offline exige manifiesto nativo ya admitido; online exacta autorización previa. Primer acceso frío no se atrasa artificialmente y mantiene ruta asíncrona; preparar ventana inicial fría será siguiente si mediciones muestran necesidad. No copia o almacén físico nuevo.
+
+29/29 pruebas locales (leases, invalidación, autorización y continuidad). Lab original ampliado para 3 reaperturas con URL estable desde primer frame con DOM y registro de decoded; no afirmar tiempo/píxel físico hasta prueba. Sin deploy, subida, SQL ni motor Smart Offline.

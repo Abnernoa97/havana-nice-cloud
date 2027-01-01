@@ -108,7 +108,7 @@ export default function GalleryThumbnail({
   const revisitAllowed=nativeDrimeRevisitAllowed(item,authenticatedItem,localMode,nativeLocalHost,fileSessionConfirmed,navigator.onLine!==false);
   const revisitProof=revisitAllowed&&continuityKey?drimeSessionThumbnailMemory.gridProof(continuityKey,identity):null;
   const {url:revisitUrl,discard:discardRevisit}=useDrimeSessionImage(revisitProof,!!revisitProof&&(priority||nearby||ready));
-  const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
+  const { canReadLocal, readLocalPhoto, acquireWarmThumbnail } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: false,
   });
 
@@ -117,13 +117,13 @@ export default function GalleryThumbnail({
   const nativeKey = nativeLocalHost ? nativeGalleryMediaKey(item) : '';
   const resultIdentity = nativeLocalHost ? nativeKey : identity;
   const localAccess = canReadLocal && (!nativeLocalHost || (!item.driveTrashed && (localMode !== 'online' || !authenticatedItem?.driveTrashed)));
-  const nativeLease = useRef<{identity:string;url:string}|null>(null);
+  const nativeLease = useRef<{identity:string;url:string;release:()=>void;warm:boolean}|null>(null);
   const revokeNativeLease = () => {
     const lease = nativeLease.current;
     nativeLease.current = null;
-    if (lease) URL.revokeObjectURL(lease.url);
+    if (lease) lease.release();
   };
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!nativeLocalHost || !localAccess) return;
     const clear = () => { revokeNativeLease(); setLocalResult({identity:nativeKey,url:null}); };
     window.addEventListener(NATIVE_GALLERY_COPIES_CLEARED, clear);
@@ -132,6 +132,19 @@ export default function GalleryThumbnail({
       revokeNativeLease();
     };
   }, [nativeLocalHost, nativeKey, localAccess]);
+  // A hot, exact Android thumbnail can acquire its existing display URL
+  // before the first paint. Cold or not-yet-authorized entries keep the
+  // normal async local reader. Do not materialize distant tiles.
+  useLayoutEffect(()=>{
+    if(!nativeLocalHost||!localAccess||nativeLease.current?.identity===nativeKey)return;
+    const node=imageRef.current;
+    const box=(node?.closest('.mediaPreview,.folderPreview')??node)?.getBoundingClientRect();
+    if(box&&!priority&&(box.bottom<0||box.top>window.innerHeight||box.right<0||box.left>window.innerWidth))return;
+    const warm=acquireWarmThumbnail();
+    if(!warm)return;
+    nativeLease.current={identity:nativeKey,url:warm.url,release:warm.release,warm:true};
+    setLocalResult({identity:nativeKey,url:warm.url});
+  },[nativeLocalHost,localAccess,nativeKey,acquireWarmThumbnail,priority]);
   const admittedLocal=localAccess&&localResult?.identity===resultIdentity&&
     (!nativeLocalHost||!localResult.url||nativeLease.current?.url===localResult.url)?localResult.url:undefined;
   const warmRevisit=chooseNativeDrimeRevisitSource(revisitUrl,admittedLocal,decodedSrc);
@@ -194,9 +207,13 @@ export default function GalleryThumbnail({
         if (result.status === 'hit') {
           if (nativeScheduled) {
             revokeNativeLease();
-            nativeLease.current = { identity: nativeKey, url: result.url };
+            const warm=acquireWarmThumbnail();
+            if(warm){
+              URL.revokeObjectURL(result.url);
+              nativeLease.current={identity:nativeKey,url:warm.url,release:warm.release,warm:true};
+            }else nativeLease.current={identity:nativeKey,url:result.url,release:()=>URL.revokeObjectURL(result.url),warm:false};
           } else objectUrl = result.url;
-          setLocalResult({ identity: resultIdentity, url: result.url });
+          setLocalResult({ identity: resultIdentity, url: nativeScheduled?nativeLease.current?.url??result.url:result.url });
         } else {
           recordCloudActivity('galleryLocalThumbnailMiss');
           setLocalResult({ identity: resultIdentity, url: null });
@@ -233,7 +250,7 @@ export default function GalleryThumbnail({
       observer?.disconnect();
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [identity, localAccess, readLocalPhoto, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed,nativeLocalHost,nativeKey,resultIdentity]);
+  }, [identity, localAccess, readLocalPhoto, acquireWarmThumbnail, isDrime, localMode, sessionCandidateUrl,canRecoverDirect,fileSessionConfirmed,nativeLocalHost,nativeKey,resultIdentity]);
 
   // A changed Drive revision must request a fresh edge/browser thumbnail.
   // The Service Worker still matches the existing, version-verified private
@@ -381,7 +398,7 @@ export default function GalleryThumbnail({
       aria-hidden="true"
       loading={priority || (nativeLocalHost && displayedSrc?.startsWith('blob:')) ? 'eager' : 'lazy'}
       fetchPriority={priority ? 'high' : 'auto'}
-      decoding="async"
+      decoding={nativeLocalHost&&nativeLease.current?.warm&&displayedSrc===nativeLease.current.url?"sync":"async"}
       draggable={false}
       onLoad={(event) => {
         if (retryTimerRef.current !== null) window.clearTimeout(retryTimerRef.current);

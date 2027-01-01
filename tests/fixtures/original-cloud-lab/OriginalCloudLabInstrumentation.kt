@@ -406,11 +406,16 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             android.util.Log.i("OriginalCloudLab","Native gallery frames stable through five session/catalog transitions; revoked access hides them")
             if(phase=="synced-reopen")waitFor("synced image before warm revisit","Array.from(document.querySelectorAll('[data-media-key=g-lab] img')).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
             val warmHits=NativePhotoMessages.fastThumbnailHits.get()
+            val warmSources=js("[\"SN10-photo\",\"drime:1\"].map(k=>document.querySelector(\'[data-media-key=\'+JSON.stringify(k)+\'] img.galleryThumbImage\').getAttribute(\'src\'))")
             repeat(3){
                 check(js("document.querySelector('button.galleryBack').click();true")=="true")
                 waitFor("revisit root album with decoded cover","!!document.querySelector('.galleryAlbumsRoot') && Array.from(document.querySelectorAll('[data-folder-key=sn10-folder] img')).some(i=>i.complete&&i.naturalWidth===96&&i.classList.contains('is-ready'))")
-                check(js("document.querySelector('[data-folder-key=sn10-folder]').click();true")=="true")
+                check(js("(()=>{window.__hnFirstWarmFrame=null;document.querySelector('[data-folder-key=sn10-folder]').click();let tries=0;const frame=()=>{const nodes=['SN10-photo','drime:1'].map(k=>document.querySelector('[data-media-key='+JSON.stringify(k)+'] img.galleryThumbImage'));if(nodes.every(Boolean)){window.__hnFirstWarmFrame={src:nodes.map(n=>n.getAttribute('src')),decoded:nodes.map(n=>n.complete&&n.naturalWidth>0)};}else if(++tries<15)requestAnimationFrame(frame);};requestAnimationFrame(frame);return true;})()")=="true")
                 waitFor("reopened folder decoded Google and Drime tiles","['SN10-photo','drime:1'].every(k=>{const i=document.querySelector('[data-media-key='+JSON.stringify(k)+'] img.galleryThumbImage');return i&&i.complete&&i.naturalWidth===96&&i.classList.contains('is-ready')})")
+                check(js("[\"SN10-photo\",\"drime:1\"].map(k=>document.querySelector(\'[data-media-key=\'+JSON.stringify(k)+\'] img.galleryThumbImage\').getAttribute(\'src\'))")==warmSources){"warm revisit replaced stable display URLs"}
+                waitFor("first rendered warm frame captured","!!window.__hnFirstWarmFrame")
+                check(js("window.__hnFirstWarmFrame.src")==warmSources){"first warm frame lacked exact display URLs: "+js("JSON.stringify(window.__hnFirstWarmFrame)")}
+                android.util.Log.i("OriginalCloudLab","First warm frame: "+js("JSON.stringify(window.__hnFirstWarmFrame.decoded)"))
             }
             check(NativePhotoMessages.fastThumbnailHits.get()==warmHits){"Revisiting a folder reread already verified Android thumbnails: "+warmHits+" -> "+NativePhotoMessages.fastThumbnailHits.get()}
             android.util.Log.i("OriginalCloudLab","Three root/folder revisits reused Android thumbnails without another native body read")
