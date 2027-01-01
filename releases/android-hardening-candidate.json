@@ -1,6 +1,6 @@
 {
-  "version": "1.1.61",
-  "versionCode": 63,
+  "version": "1.1.71",
+  "versionCode": 73,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,19 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
-    "qualityRun": 52812180528,
-    "androidRun": 52812180519,
-    "emulatorRun": 52812180658,
+    "approvedSourceCommit": "b8be8119254330240f00193124342e1210535032",
+    "qualityRun": 53090510249,
+    "androidRun": 53090510249,
+    "emulatorRun": 53090510249,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07E; physical acceptance pending"
+    "scope": "GAL-01/02: coalesced thumbnail reads, visible-first scheduling, no changes to SN10Q persistence or native writes. Physical acceptance pending.",
+    "baselineQualityRun": 52812180528,
+    "priorStableCandidateRun": 53085600229,
+    "galleryGates": [
+      53089641203,
+      53090510249
+    ]
   }
 }
