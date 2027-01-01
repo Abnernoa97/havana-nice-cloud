@@ -1,6 +1,6 @@
 {
-  "version": "1.1.61",
-  "versionCode": 63,
+  "version": "1.1.74",
+  "versionCode": 76,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,21 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
-    "qualityRun": 52812180528,
-    "androidRun": 52812180519,
-    "emulatorRun": 52812180658,
+    "approvedSourceCommit": "fd4f40b0038930ee50fa3d01307e1d554ec25085",
+    "qualityRun": 53118010465,
+    "androidRun": 53118010484,
+    "emulatorRun": 53118010465,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07E; physical acceptance pending"
+    "scope": "GAL04A native monitor isolation; GAL05A painted revisit; GAL06A exact RAM retention; GAL07A fast lane binary and timing telemetry. SN11 retained. Physical acceptance pending.",
+    "baselineQualityRun": 52812180528,
+    "priorStableCandidateRun": 53115691810,
+    "galleryGates": [
+      53114954372,
+      53116479294,
+      53117095140,
+      53118010465
+    ]
   }
 }
