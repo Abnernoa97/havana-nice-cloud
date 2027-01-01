@@ -25,29 +25,51 @@ internal class NativePhotoStore private constructor(context: Context) :
         val kind: String, val bytes: Long, val sha256: String)
     data class VerifiedPhotoPage(val rows: List<VerifiedPhoto>, val after: String, val done: Boolean)
 
-    /** Page by stable receipt ID; a damaged body is never reported as ready. */
-    @Synchronized
+    private data class InventoryCandidate(val id:String,val identity:NativePhotoIdentity,
+        val receipt:NativePhotoQueries.Receipt) {
+        fun verified()=VerifiedPhoto(identity.accountId,identity.mediaKey,identity.revision,
+            identity.kind,receipt.bytes,receipt.sha)
+    }
+    private data class InventorySlice(val rows:List<InventoryCandidate>,val after:String,val done:Boolean)
+    private val inventoryColumns=arrayOf("id","account_id","media_key","revision","kind","file_name","mime","bytes","sha256")
+    private fun inventoryCandidate(cursor:android.database.Cursor)=InventoryCandidate(cursor.getString(0),
+        NativePhotoIdentity(cursor.getString(1),cursor.getString(2),cursor.getString(3),cursor.getString(4)),
+        NativePhotoQueries.Receipt(cursor.getString(5),cursor.getString(6),cursor.getLong(7),cursor.getString(8)))
+
+    /** Page by stable receipt ID. Snapshot and recheck exact rows under the
+     * store monitor; hash physical bodies outside it. A writer or clear
+     * between those phases cannot publish a stale or replaced receipt. */
     fun verifiedPhotoPage(after: String, limit: Int): VerifiedPhotoPage {
         require(limit in 1..32 && (after.isEmpty() || NativeOfflineFiles.validDigest(after)))
-        val rows = mutableListOf<VerifiedPhoto>()
-        var last = after
-        var scanned = 0
-        var hasMore = false
-        readableDatabase.query("photo_copies",
-            arrayOf("id", "account_id", "media_key", "revision", "kind", "file_name", "mime", "bytes", "sha256"),
-            if (after.isEmpty()) null else "id>?", if (after.isEmpty()) null else arrayOf(after),
-            null, null, "id ASC", (limit + 1).toString()).use { cursor ->
-            while (cursor.moveToNext()) {
-                if (scanned == limit) { hasMore = true; break }
-                scanned++
-                last = cursor.getString(0)
-                val receipt = NativePhotoQueries.Receipt(cursor.getString(5), cursor.getString(6),
-                    cursor.getLong(7), cursor.getString(8))
-                if (verifiedFile(receipt) != null) rows.add(VerifiedPhoto(cursor.getString(1),
-                    cursor.getString(2), cursor.getString(3), cursor.getString(4), receipt.bytes, receipt.sha))
+        val snapshot=synchronized(this){
+            val rows=mutableListOf<InventoryCandidate>()
+            var last=after
+            var hasMore=false
+            readableDatabase.query("photo_copies",inventoryColumns,
+                if(after.isEmpty()) null else "id>?",if(after.isEmpty()) null else arrayOf(after),
+                null,null,"id ASC",(limit+1).toString()).use{cursor->
+                while(cursor.moveToNext()){
+                    if(rows.size==limit){hasMore=true;break}
+                    val row=inventoryCandidate(cursor)
+                    rows.add(row);last=row.id
+                }
             }
-            return VerifiedPhotoPage(rows, last, !hasMore)
+            InventorySlice(rows,last,!hasMore)
         }
+        // The physical verification may take many disk reads. Do not block
+        // the visible thumbnail bridge or the writer throughout this page.
+        val verified=snapshot.rows.filter{runCatching{verifiedFile(it.receipt)!=null}.getOrDefault(false)}
+        if(verified.isEmpty())return VerifiedPhotoPage(emptyList(),snapshot.after,snapshot.done)
+        val exact=synchronized(this){
+            val ids=verified.map{it.id}.toTypedArray()
+            val current=HashMap<String,InventoryCandidate>()
+            readableDatabase.query("photo_copies",inventoryColumns,
+                "id IN ("+ids.joinToString(","){"?"}+")",ids,null,null,null).use{cursor->
+                while(cursor.moveToNext()){val row=inventoryCandidate(cursor);current[row.id]=row}
+            }
+            verified.filter{current[it.id]==it}.map{it.verified()}
+        }
+        return VerifiedPhotoPage(exact,snapshot.after,snapshot.done)
     }
 
     @Synchronized
@@ -225,23 +247,20 @@ internal class NativePhotoStore private constructor(context: Context) :
     /** Small verified reads and negative lookups do not open a streaming
      * session. A large candidate is handed off without hashing it twice. */
     data class SmallPhotoRead(val state:String,val mime:String?=null,val data:ByteArray?=null)
-    @Synchronized
     fun readSmallPhoto(identity:NativePhotoIdentity):SmallPhotoRead {
         require(identity.valid())
-        val saved=receipt(identity)?:return SmallPhotoRead("miss")
+        val saved=synchronized(this){receipt(identity)}?:return SmallPhotoRead("miss")
         if(!NativePhotoFiles.validMetadata(saved.mime,saved.bytes,saved.sha))return SmallPhotoRead("miss")
         if(saved.bytes>131072L)return SmallPhotoRead("stream")
-        val file=verifiedFile(saved)?:return SmallPhotoRead("miss")
-        val bytes=ByteArray(saved.bytes.toInt())
-        file.inputStream().use{input->
-            var offset=0
-            while(offset<bytes.size){
-                val count=input.read(bytes,offset,bytes.size-offset)
-                check(count>0);offset+=count
-            }
-            check(input.read()==-1)
+        // Verify the exact returned bytes without monopolizing the monitor
+        // used by synchronization and other visible tiles.
+        val bytes=NativePhotoFiles.readVerifiedSmall(root,saved.fileName,saved.mime,saved.bytes,saved.sha)
+        return synchronized(this){
+            // A replaced or explicitly cleared receipt cannot escape as a hit.
+            if(receipt(identity)!=saved)SmallPhotoRead("fallback")
+            else if(bytes==null)SmallPhotoRead("miss")
+            else SmallPhotoRead("hit",saved.mime,bytes)
         }
-        return SmallPhotoRead("hit",saved.mime,bytes)
     }
 
     /** Both queue admission and worker preflight use the same exact receipt.

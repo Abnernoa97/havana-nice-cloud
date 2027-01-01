@@ -37,6 +37,23 @@ class NativePhotoFilesTest {
         assertNull(NativePhotoFiles.resolve(root, "../other"))
     }
 
+    @Test fun smallReadReturnsTheExactVerifiedBytesAndRejectsDamagedOrOversizedBodies() {
+        val root=temp.newFolder()
+        val data=ByteArray(131072){(it%251).toByte()}
+        val sha=NativePhotoFiles.sha256(data)
+        val file=NativePhotoFiles.writeVerified(root,ByteArrayInputStream(data),data.size.toLong(),sha)!!
+        assertArrayEquals(data,NativePhotoFiles.readVerifiedSmall(root,file.name,"image/jpeg",data.size.toLong(),sha))
+        assertNull(NativePhotoFiles.readVerifiedSmall(root,file.name,"video/mp4",data.size.toLong(),sha))
+        assertNull(NativePhotoFiles.readVerifiedSmall(root,file.name,"image/jpeg",data.size.toLong()+1,sha))
+        assertNull(NativePhotoFiles.readVerifiedSmall(root,"../outside","image/jpeg",data.size.toLong(),sha))
+        file.writeBytes(data.copyOf().apply{this[10]=(this[10]+1).toByte()})
+        assertNull(NativePhotoFiles.readVerifiedSmall(root,file.name,"image/jpeg",data.size.toLong(),sha))
+        file.writeBytes(data+byteArrayOf(1))
+        assertNull(NativePhotoFiles.readVerifiedSmall(root,file.name,"image/jpeg",data.size.toLong(),sha))
+        file.delete()
+        assertNull(NativePhotoFiles.readVerifiedSmall(root,file.name,"image/jpeg",data.size.toLong(),sha))
+    }
+
     @Test fun rejectsSymbolicLinksEvenInsidePrivateRoot() {
         val root = temp.newFolder()
         val data = byteArrayOf(1, 2, 3)
