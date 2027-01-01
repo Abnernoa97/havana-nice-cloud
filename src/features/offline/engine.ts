@@ -1,3 +1,4 @@
+import type { NativePhotoCauses } from './native-photo-causes';
 import { subscribeRetentionHandoff, type RetentionMemory, type RetentionMemoryProof } from './thumbnail-retention-handoff';
 import { createThumbnailRetentionQueue, createRetainedNativeInventory, retainNativeBatch, RETENTION_BATCH, type QueuedRetentionCandidate } from './thumbnail-retention-queue';
 import { hasConfirmedPhotoWriter, getOriginWriteCapacity } from '../../services/offline-origin-capacity';
@@ -16,6 +17,7 @@ export interface OfflineSnapshot<F = unknown, M = OfflineMedia, A = unknown, G =
 /** Active download. */
 export interface OfflineSyncProgress {
   nativeOverviewConfirmed?: boolean;
+  nativePhotoCauses?: NativePhotoCauses;
   done: number;
   total: number;
   kind: string;

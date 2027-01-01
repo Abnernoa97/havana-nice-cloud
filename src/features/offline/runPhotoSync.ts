@@ -1,3 +1,4 @@
+import { nativePhotoActualErrors } from './native-photo-causes';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { MediaRecord } from '../../services/media-types';
 import type { OfflineProgress, OfflineSyncProgress, OfflineSnapshot } from './engine';
@@ -133,7 +134,7 @@ export async function runPhotoSync(
           '',automatic,controller.signal,()=>!controller.signal.aborted,p=>{
             setOfflineSyncDetail(previous=>previous?{...previous,kind:p.quality?.active?'Mejorando calidad Android':'Preparando copias Android',
               done:p.quality?.active?p.quality.attempted:p.attempted,total:p.quality?.active?p.quality.total:p.total,
-              errorCount:p.missing+p.unverified,...(p.overview?{...p.overview,nativeOverviewConfirmed:true}:{} )}:previous);
+              errorCount:nativePhotoActualErrors(p.causes,p.missing+p.unverified),nativePhotoCauses:p.causes,...(p.overview?{...p.overview,nativeOverviewConfirmed:true}:{} )}:previous);
           },undefined,undefined,true);
         if(controller.signal.aborted)return;
         const exhausted=result.state==='partial'&&result.attempted===result.total&&
@@ -217,7 +218,7 @@ export async function runPhotoSync(
           revision,automatic,controller.signal,isCurrentSyncCatalog,p=>{
             setOfflineSyncDetail(previous=>previous?{...previous,kind:p.quality?.active?'Mejorando calidad Android':'Preparando copias Android',
               done:p.quality?.active?p.quality.attempted:p.attempted,total:p.quality?.active?p.quality.total:p.total,
-              errorCount:p.missing+p.unverified,
+              errorCount:nativePhotoActualErrors(p.causes,p.missing+p.unverified),nativePhotoCauses:p.causes,
               ...(p.overview&&isCurrentSyncCatalog()?{...p.overview,nativeOverviewConfirmed:true}:{} )}:previous);
           });
         // An exhausted photo plan may have legacy derivatives without proof.

@@ -1,3 +1,4 @@
+import { summarizeNativePhotoCauses } from './native-photo-causes';
 import { lazy, Suspense, useCallback, useLayoutEffect, useRef, useState } from 'react';
 // OPFS video compression and transfer code loads only when Profile is opened.
 // Keep the main gallery and photo-first offline engine lightweight.
@@ -165,7 +166,19 @@ export default function OfflineProfileSection({
                             {offlineSyncDetail.total > 0 && (
                               <small>{offlineSyncDetail.done.toLocaleString('es-MX')} de {offlineSyncDetail.total.toLocaleString('es-MX')} tareas revisadas (miniaturas + fotos)</small>
                             )}
-                            {offlineSyncDetail.errorCount > 0 && <small>{offlineSyncDetail.errorCount} fallos</small>}
+                            {offlineSyncDetail.nativePhotoCauses ? <>
+                              {offlineSyncDetail.errorCount>0&&<small>{offlineSyncDetail.errorCount} respuestas no válidas o ausentes</small>}
+                              {summarizeNativePhotoCauses(offlineSyncDetail.nativePhotoCauses).map(row=>
+                                <small key={row.provider+'.'+row.kind}>{row.provider==='drime'?'Drime':row.provider==='google'?'Google Drive':'Otro'} · {row.kind==='thumbnail'?'miniaturas':'fotos'}: {[
+                                  row.missing&&`${row.missing} no disponibles`,
+                                  row.rejected&&`${row.rejected} rechazadas por verificación`,
+                                  row.noProof&&`${row.noProof} sin fuente verificable`,
+                                  row.held&&`${row.held} aplazadas por protección`,
+                                  row.cooldown&&`${row.cooldown} pendientes de reintento`,
+                                  row.grid&&`${row.grid} recuperadas para cuadrícula`,
+                                  row.failed&&`${row.failed} fallos de transferencia`
+                                ].filter(Boolean).join(' · ')}</small>)}
+                            </> : offlineSyncDetail.errorCount > 0 && <small>{offlineSyncDetail.errorCount} pendientes o fallos sin clasificar</small>}
                           </div>
                         )}
                         <div className="hnOfflineActions">

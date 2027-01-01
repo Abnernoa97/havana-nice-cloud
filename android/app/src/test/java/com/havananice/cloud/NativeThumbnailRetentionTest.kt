@@ -41,6 +41,14 @@ class NativeThumbnailRetentionTest {
         assertNull(NativeThumbnailRetentionPolicy.admit(google,gid,"drime",null,jpeg))
         assertNull(NativeThumbnailRetentionPolicy.admit(google,gid,"google",proof,ByteArray(131073)))
     }
+    @Test fun invalidDerivativeCanRecoverOnlyTheIndependentGrid() {
+        val invalid=row.copy(mime="image/jpeg",source=row.source.copy(thumbnail=row.source.thumbnail!!.copy(sha256="invalid")))
+        val source=NativePhotoSourcePolicy.resolve(invalid,id)
+        assertFalse(source.hasProof())
+        assertNotNull(source.legacyGrid)
+        assertNull(NativePhotoSourcePolicy.resolve(invalid,id.copy(kind="preview")).legacyGrid)
+        assertNotEquals(id,source.legacyGrid!!.target)
+    }
     @Test fun legacyPrivateLocatorAllowsOnlySeparateGridNeverAnOfficialOrPreviewProof() {
         val legacy=row.copy(mime="image/jpeg",source=row.source.copy(thumbnail=null))
         val source=NativePhotoSourcePolicy.resolve(legacy,id)

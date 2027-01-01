@@ -167,6 +167,7 @@ internal object NativePhotoQueueController {
             .put("reason",result?.reason?:JSONObject.NULL).put("pauseRequested",result==null&&!session.stop.running()).put("total",p.total)
             .put("attempted",p.attempted).put("confirmed",p.confirmed)
             .put("missing",p.missing).put("unverified",p.unverified)
+            .put("causes",JSONObject(p.causes))
             .put("qualityTotal",p.qualityTotal).put("qualityAttempted",p.qualityAttempted)
             .put("qualityConfirmed",p.qualityConfirmed).put("qualityActive",p.qualityActive)
             .put("overview",p.overview?.let { JSONObject().put("photoCount",it.photoCount)

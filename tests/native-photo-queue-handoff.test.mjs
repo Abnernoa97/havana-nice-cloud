@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {parseNativePhotoCauses,nativePhotoActualErrors} from '../src/features/offline/native-photo-causes.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const root='android/app/src/main/java/com/havananice/cloud/photos/';
 const js=stripTypeScriptTypes(read('src/features/offline/native-photo-queue-port.ts')
- .replace(/^import .*$/m,'').replace('export async function','async function'),{mode:'strip'});
-const run=new Function('nativePhotoQueueMessage',js+';return runNativePhotoQueue')(()=>{throw Error('unexpected default transport')});
+  .replace(/^import .*$/gm,'').replace('export async function','async function'),{mode:'strip'});
+const run=new Function('nativePhotoQueueMessage','parseNativePhotoCauses',js+';return runNativePhotoQueue')(()=>{throw Error('unexpected default transport')},parseNativePhotoCauses);
 const status=(req,state='complete')=>({ok:true,runId:req.runId,state,total:2,attempted:2,confirmed:2,missing:0,unverified:0});
 test('lost start acknowledgement observes the same ticket, no second start',async()=>{
  const calls=[];
@@ -103,9 +104,9 @@ for(const scenario of ['grant-ok','grant-denied','catalog-changed','bridge-old']
   };
   const host={HavanaNativePhotos:{},HavanaNativeUploads:{supportsNativePhotoQueue:()=>true,
    supportsNativeOfflineAccess:()=>scenario!=='bridge-old'}};
-  const flow=new Function('window','loadModule','recordDiagnosticAction','offlineSettings','runOfflinePhotoSync',
+  const flow=new Function('window','loadModule','recordDiagnosticAction','offlineSettings','runOfflinePhotoSync','nativePhotoActualErrors',
    flowJs+';return runPhotoSync')(host,async key=>{assert.ok(modules[key],key);return modules[key]},()=>{},
-    async()=>({enabled:true,maxBytes:2048*1024*1024}),()=>assert.fail('legacy writer called'));
+    async()=>({enabled:true,maxBytes:2048*1024*1024}),()=>assert.fail('legacy writer called'),nativePhotoActualErrors);
   await flow(false,context);
   const expected=['catalog','quota'];if(scenario!=='bridge-old')expected.push('grant');
   if(scenario==='grant-ok')expected.push('queue');expected.push('inventory');
@@ -147,8 +148,8 @@ for(const [name,result,expectedVideo] of [
     calls.push('photo');if(name==='catalog changed')version.current++;return result;}}
   };
   const host={HavanaNativePhotos:{},HavanaNativeUploads:{supportsNativePhotoQueue:()=>true,supportsNativeOfflineAccess:()=>true}};
-  const flow=new Function('window','loadModule','recordDiagnosticAction','offlineSettings','runOfflinePhotoSync',
-   flowJs+';return runPhotoSync')(host,async key=>modules[key],()=>{},async()=>({enabled:true,maxBytes:2*1024**3}),()=>assert.fail('legacy writer called'));
+  const flow=new Function('window','loadModule','recordDiagnosticAction','offlineSettings','runOfflinePhotoSync','nativePhotoActualErrors',
+   flowJs+';return runPhotoSync')(host,async key=>modules[key],()=>{},async()=>({enabled:true,maxBytes:2*1024**3}),()=>assert.fail('legacy writer called'),nativePhotoActualErrors);
   await flow(false,context);
   assert.deepEqual(calls,expectedVideo?['photo','video','inventory']:['photo','inventory']);
   if(name==='legacy derivatives pending')assert.match(note,/pendientes de verificación/);

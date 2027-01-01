@@ -2,10 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {stripTypeScriptTypes} from 'node:module';
+import {parseNativePhotoCauses} from '../src/features/offline/native-photo-causes.ts';
 const read=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8');
 const queue=read('src/features/offline/native-photo-queue-port.ts');
-const js=stripTypeScriptTypes(queue).replace(/^import[^\n]+\n/,'').replace('export async','async');
-const run=new Function('nativePhotoQueueMessage',js+'\nreturn runNativePhotoQueue;')(()=>{throw Error('unexpected default')});
+const js=stripTypeScriptTypes(queue).replace(/^import[^\n]+\n/gm,'').replace('export async','async');
+const run=new Function('nativePhotoQueueMessage','parseNativePhotoCauses',js+'\nreturn runNativePhotoQueue;')(()=>{throw Error('unexpected default')},parseNativePhotoCauses);
 const id='aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const done=(runId)=>({ok:true,runId,state:'complete',total:4,attempted:4,confirmed:4,missing:0,unverified:0});
 test('device start requests no browser catalog and attaches to existing ticket',async()=>{
@@ -62,4 +63,10 @@ test('installed Android sync takes native route before legacy browser bootstrap'
  assert.match(route,/deviceTicketFor\(witness\)/);
  assert.match(route,/startDevice\(/);
  assert.doesNotMatch(route,/sessionCookie|currentBinding/);
+});
+
+test('device bridge reports exact categorized pending work without altering counts',async()=>{
+ const result=await run('',false,new AbortController().signal,()=>true,()=>{},async request=>request.op==='photo-device-start'?{ok:true,runId:id}:{ok:true,runId:id,state:'partial',total:4,attempted:4,confirmed:1,missing:1,unverified:2,causes:{'drime.thumbnail.held':2,'google.preview.missing':1}},async()=>{},true);
+ assert.deepEqual(result.causes,{'drime.thumbnail.held':2,'google.preview.missing':1});
+ assert.equal(result.unverified,2);
 });
