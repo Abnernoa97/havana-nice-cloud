@@ -63,6 +63,7 @@ test('cancelled thumbnail result cannot be returned or enter a new stream',async
   const f=fixture((req,send)=>{finish=send;});
   const controller=new AbortController();
   const pending=f.read(item,'thumbnail',{signal:controller.signal});
+  await new Promise(resolve=>setImmediate(resolve));
   controller.abort();finish(hit);
   assert.equal(await pending,undefined);
   assert.deepEqual(f.requests.map(r=>r.op),['photo-small-fast']);
@@ -75,4 +76,50 @@ test('native fast lane is bounded and does not touch shared stream state',()=>{
   assert.match(lane,/NativeOfflineAccess\.nativeReaderProof\(activity\)==proof/);
   assert.match(lane,/if\(current\(\)&&!clearing\)\{[\s\S]*respond\(result\)/);
   assert.match(m,/ArrayBlockingQueue<Runnable>\(32\)/);
+});
+
+const flush=()=>new Promise(resolve=>setImmediate(resolve));
+test('fast bridge reserves visible slots and caps concurrent requests',async()=>{
+  const waiting=[];
+  const f=fixture((req,send)=>waiting.push({req,send}));
+  const low=Array.from({length:6},(_,i)=>f.read({...item,key:'near-'+i},'thumbnail',{priority:()=>0}));
+  await flush();assert.equal(waiting.length,2);
+  const high=Array.from({length:3},(_,i)=>f.read({...item,key:'visible-'+i},'thumbnail',{priority:()=>1}));
+  await flush();assert.deepEqual(waiting.map(x=>x.req.key),['near-0','near-1','visible-0','visible-1']);
+  waiting[0].send(hit);await flush();
+  assert.equal(waiting[4].req.key,'visible-2');
+  let index=1;
+  while(index<9){waiting[index++].send(hit);await flush();}
+  assert.ok((await Promise.all([...low,...high])).every(Boolean));
+});
+test('cancelled queued near tile never reaches the native bridge',async()=>{
+  const waiting=[];
+  const f=fixture((req,send)=>waiting.push({req,send}));
+  const a=f.read({...item,key:'a'},'thumbnail',{priority:()=>0});
+  const b=f.read({...item,key:'b'},'thumbnail',{priority:()=>0});
+  const controller=new AbortController();
+  const c=f.read({...item,key:'cancel'},'thumbnail',{priority:()=>0,signal:controller.signal});
+  await flush();controller.abort();assert.equal(await c,undefined);
+  waiting.forEach(x=>x.send(hit));await Promise.all([a,b]);
+  assert.deepEqual(f.requests.map(x=>x.key),['a','b']);
+});
+test('dynamic visibility is reevaluated before granting a queued fast slot',async()=>{
+  const waiting=[];
+  const f=fixture((req,send)=>waiting.push({req,send}));
+  const a=f.read({...item,key:'a'},'thumbnail',{priority:()=>0});
+  const b=f.read({...item,key:'b'},'thumbnail',{priority:()=>0});
+  const earlier=f.read({...item,key:'earlier'},'thumbnail',{priority:()=>0});
+  let visible=false;
+  const promoted=f.read({...item,key:'promoted'},'thumbnail',{priority:()=>visible?1:0});
+  await flush();visible=true;waiting[0].send(hit);
+  await flush();assert.equal(waiting[2].req.key,'promoted');
+  waiting[1].send(hit);await flush();
+  waiting[2].send(hit);waiting[3].send(hit);
+  assert.ok((await Promise.all([a,b,earlier,promoted])).every(Boolean));
+});
+
+test('immediate cancellation before fast dispatch sends no request',async()=>{
+ const f=fixture(()=>{throw Error('unexpected dispatch');});
+ const controller=new AbortController();const pending=f.read(item,'thumbnail',{signal:controller.signal});
+ controller.abort();assert.equal(await pending,undefined);assert.equal(f.requests.length,0);
 });
