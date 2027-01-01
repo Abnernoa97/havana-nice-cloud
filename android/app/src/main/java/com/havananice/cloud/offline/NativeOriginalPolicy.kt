@@ -7,6 +7,9 @@ internal object NativeOriginalPolicy {
     const val DEFAULT_QUOTA = 2L * GIB
     const val DEFAULT_HOURS = 48
     const val LEASE_MS = 24L * 60 * 60 * 1000
+    const val PERMANENT_EXPIRY = 253402300799999L
+    fun receiptExpiry(now:Long,hours:Int,compressed:Boolean,permanent:Boolean):Long =
+        if(compressed||permanent) PERMANENT_EXPIRY else expiresAt(now,hours)
     fun validQuota(bytes: Long): Boolean = bytes in setOf(512L * MIB, DEFAULT_QUOTA, 5L * GIB)
     fun validHours(hours: Int): Boolean = hours in setOf(24, 48, 72)
 

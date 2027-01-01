@@ -123,6 +123,11 @@ internal class NativePhotoStore private constructor(context: Context) :
         }.getOrDefault(false)
     }
 
+    override fun onOpen(db: SQLiteDatabase) {
+        super.onOpen(db)
+        NativeOriginalSchema.retainVerifiedCopies(db,System.currentTimeMillis(),NativePhotoQueueFeature.ENABLED)
+    }
+
     override fun onCreate(db: SQLiteDatabase) = NativePhotoSchema.onCreate(db)
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) =

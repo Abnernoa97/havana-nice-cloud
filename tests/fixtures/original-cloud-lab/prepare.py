@@ -29,6 +29,8 @@ assets = base / "assets"
 assets.mkdir(exist_ok=True)
 (assets / "sn10-local-video.webm").write_bytes(base64.b64decode(
     (root / "tests/fixtures/original-cloud-lab/silent-video.webm.b64").read_text()))
+(assets / "sn10-local-audio.m4a").write_bytes(base64.b64decode(
+    (root / "tests/fixtures/native-photo-lab/silent-audio.m4a.b64").read_text()))
 # Only the disposable lab receives a controllable input to the actual gallery
 # component. This never ships, changes storage, or replaces its renderer.
 replace(root / "src/features/gallery/GalleryThumbnail.tsx",

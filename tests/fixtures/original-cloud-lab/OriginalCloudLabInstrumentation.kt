@@ -33,7 +33,7 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(AppConfig.BASE_URL=="https://native-photo-lab.invalid")
             check(app.checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_DENIED)
             check(NativePhotoQueueFeature.ENABLED)
-            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); else -> error("unknown phase") }
+            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); "permanent" -> permanent(app); else -> error("unknown phase") }
             finish(Activity.RESULT_OK, Bundle().apply { putString("stream","ORIGINAL_CLOUD_OK:$phase\n") })
         } catch(e:Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream","ORIGINAL_CLOUD_FAIL:$phase\n"+e.stackTraceToString()) })
@@ -106,6 +106,44 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(ByteArrayInputStream(videoBytes).use{inventory.writeReserved(lease,it,proof.grant.binding,{true},{true})})
             check(inventory.hasVerifiedCopy(media,proof.grant.binding))
         }finally{NativePhotoLabNetwork.enabled=false}
+        check(NativePhotoLabNetwork.calls.isEmpty())
+    }
+    /** Actual SQLite receipts and private bodies in the isolated package. */
+    private fun permanent(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val inventory=store.originals
+        val binding=checkNotNull(NativeOfflineAccess.nativeReaderProof(app)).grant.binding
+        val audio=app.assets.open("sn10-local-audio.m4a").use{it.readBytes()}
+        val video=app.assets.open("sn10-local-video.webm").use{it.readBytes()}
+        fun save(kind:NativeOfflineFiles.Kind,key:String,body:ByteArray,mime:String,name:String):NativeOriginalMedia {
+            val media=checkNotNull(NativeOriginalMedia.fromCatalog(kind,account,key,"remote-"+key,revision,name,mime,
+                body.size.toLong(),NativeOfflineFiles.sha256(body),false))
+            val lease=checkNotNull(inventory.reserveOrRecover(media,inventory.generation(),binding))
+            check(ByteArrayInputStream(body).use{inventory.writeReserved(lease,it,binding,{true},{true})})
+            check(inventory.hasVerifiedCopy(media,binding))
+            check(inventory.saved(kind,binding).single{it.id==media.storageId()}.expires==NativeOriginalPolicy.PERMANENT_EXPIRY)
+            return media
+        }
+        val a=save(NativeOfflineFiles.Kind.AUDIO,"retention-audio",audio,"audio/mp4","retention.m4a")
+        val v=save(NativeOfflineFiles.Kind.VIDEO,"retention-video",video,"video/webm","retention.webm")
+        val revoked=save(NativeOfflineFiles.Kind.AUDIO,"retention-revoked",audio,"audio/mp4","revoked.m4a")
+        val now=System.currentTimeMillis()
+        fun expiry(media:NativeOriginalMedia,expires:Long) {
+            val db=store.writableDatabase
+            check(db.update("original_copies",android.content.ContentValues().apply {
+                put("verified_at",now);put("expires_at",expires)
+            },"id=?",arrayOf(media.storageId()))==1)
+        }
+        expiry(a,now+86400000L);expiry(v,now+172800000L);expiry(revoked,0L)
+        store.close()
+        check(inventory.hasVerifiedCopy(a,binding)&&inventory.hasVerifiedCopy(v,binding))
+        check(!inventory.hasVerifiedCopy(revoked,binding))
+        for(media in listOf(a,v)) {
+            check(inventory.saved(media.kind,binding).single{it.id==media.storageId()}.expires==NativeOriginalPolicy.PERMANENT_EXPIRY)
+            check(!inventory.hasVerifiedCopy(media,"f".repeat(64)))
+        }
+        check(NativeOriginalLocalMaintenance.run(inventory))
+        check(inventory.hasVerifiedCopy(a,binding)&&inventory.hasVerifiedCopy(v,binding))
         check(NativePhotoLabNetwork.calls.isEmpty())
     }
     /** Actual original profile control, native authenticated synthetic

@@ -28,9 +28,9 @@ internal class NativeOriginalRecordValues(private val originalPaths: NativeOrigi
                 put("primary_sha256",media.sourceSha)
             }
             put("file_name", verified.file.name); put("verified_at", now)
-            // Compressed library copies persist until clear or catalog revocation.
-            // Retention of temporary original/audio downloads remains unchanged.
-            put("expires_at", if(body.compressed) 253402300799999L else NativeOriginalPolicy.expiresAt(now, hours))
+            // Smart Offline receipts never expire by age; leases still do.
+            // Keep the historical policy for builds with the native flag off.
+            put("expires_at", NativeOriginalPolicy.receiptExpiry(now,hours,body.compressed,NativePhotoQueueFeature.ENABLED))
             put("session_binding",binding); put("display_name",media.displayName)
         }
 }

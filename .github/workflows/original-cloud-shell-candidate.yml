@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery' || github.head_ref == 'candidate/sn10n-warm-revisit' || github.head_ref == 'candidate/sn10o-sync-recovery' || github.head_ref == 'candidate/sn10p-source-lanes'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery' || github.head_ref == 'candidate/sn10n-warm-revisit' || github.head_ref == 'candidate/sn10o-sync-recovery' || github.head_ref == 'candidate/sn10p-source-lanes' || github.head_ref == 'candidate/sn10q-permanent-retention'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -130,7 +130,7 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed open reopen sync synced-reopen sync-recovery; do
+          for phase in seed open reopen sync synced-reopen sync-recovery permanent; do
             timeout 200 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/original-lab-$phase.log"
             grep -F "ORIGINAL_CLOUD_OK:$phase" "$RUNNER_TEMP/original-lab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/original-lab-$phase.log"

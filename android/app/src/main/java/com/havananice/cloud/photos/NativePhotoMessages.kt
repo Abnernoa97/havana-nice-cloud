@@ -351,6 +351,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                                 val usage = originals.usage(kind)
                                 JSONObject().put("ok",true).put("quota",usage.quota).put("used",usage.used)
                                     .put("reserved",usage.reserved).put("hours",usage.hours).put("inventoryVersion",2)
+                                    .put("permanent",NativePhotoQueueFeature.ENABLED)
                             }
                         }
                     }.getOrElse { JSONObject().put("ok",false) }
