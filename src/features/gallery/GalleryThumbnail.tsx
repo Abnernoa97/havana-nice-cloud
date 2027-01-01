@@ -1,11 +1,11 @@
 import { mediaSourceUrl } from '../../services/original-media-url';
-import { createContext, useContext, useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { parityProvider, recordParity, observeUploadThumbnail } from '../../services/gallery-parity-metrics';
 import { useDrimeRemoteImage, useDrimeSessionImage, retainDecodedDrimeThumbnail, useGoogleThumbnailRetention, offerGeneratedDrimePreview } from '../../hooks/useDrimeRemoteImage';
 import { DRIME_LOCAL_READ_GRACE_MS, drimeSessionThumbnailMemory, drimeThumbnailProof, drimePaintContinuityKey, retainPaintedNetworkSource, liveDrimeDerivatives, acceptLateDrimeThumbnail } from '../../services/drime-thumbnail-memory';
 import { drimeDisplayProof } from '../../services/drime-display-proof';
 import {drimeCachedSnapshotHint} from '../../../integrations/drime/edge-thumbnail';
-import { nativeGalleryMediaKey, retainNativeGalleryNetworkSource } from './native-gallery-continuity';
+import { nativeGalleryMediaKey, retainNativeGalleryNetworkSource, nativeDrimeRevisitAllowed, chooseNativeDrimeRevisitSource } from './native-gallery-continuity';
 import { hasWarmNativeThumbnail, discardWarmNativeThumbnail } from '../offline/native-photo-reader-state';
 import { NATIVE_GALLERY_COPIES_CLEARED } from '../../features/offline/thumbnails';
 import { useLocalPhotoReadAccess, readLocalGeneratedDrimePreview } from '../../hooks/useLocalPhotoReadAccess';
@@ -51,13 +51,20 @@ export default function GalleryThumbnail({
   const retryTimerRef = useRef<number | null>(null);
   const imageRef = useRef<HTMLImageElement>(null);
   const [nearby,setNearby]=useState(false);
-  useEffect(()=>{
+  useLayoutEffect(()=>{
     if(!isDrime)return;
     const node=imageRef.current;
     if(!node||typeof IntersectionObserver==='undefined'){setNearby(true);return;}
+    const tile=node.closest('.mediaPreview,.folderPreview')??node;
+    if(nativeLocalHost){
+      // A remounted cover already has a layout box. Don't wait for the
+      // asynchronous first observer delivery to restore its painted bytes.
+      const rect=tile.getBoundingClientRect();
+      setNearby(rect.bottom>=-500&&rect.top<=window.innerHeight+500&&rect.right>0&&rect.left<window.innerWidth);
+    }
     const observer=new IntersectionObserver(entries=>setNearby(entries.some(e=>e.isIntersecting)),{rootMargin:'500px'});
-    observer.observe(node);return()=>observer.disconnect();
-  },[isDrime]);
+    observer.observe(nativeLocalHost?tile:node);return()=>observer.disconnect();
+  },[isDrime,nativeLocalHost]);
   const [localResult, setLocalResult] = useState<{ identity: string; url: string | null } | null>(null);
 
   const identity = [
@@ -97,6 +104,10 @@ export default function GalleryThumbnail({
   // On approach it can reuse bytes delivered by another mounted surface.
   // A decoded tile keeps its existing URL while it remains mounted.
   const {session:sessionThumb,url:sessionUrl,discard:discardSessionThumb}=useDrimeSessionImage(proof,isDrime && (priority || nearby || ready));
+  const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
+  const revisitAllowed=nativeDrimeRevisitAllowed(item,authenticatedItem,localMode,nativeLocalHost,fileSessionConfirmed,navigator.onLine!==false);
+  const revisitProof=revisitAllowed&&continuityKey?drimeSessionThumbnailMemory.gridProof(continuityKey,identity):null;
+  const {url:revisitUrl,discard:discardRevisit}=useDrimeSessionImage(revisitProof,!!revisitProof&&(priority||nearby||ready));
   const { canReadLocal, readLocalPhoto } = useLocalPhotoReadAccess({
     item, localMode, authenticatedItem, identity, rejectVideo: false,
   });
@@ -121,8 +132,11 @@ export default function GalleryThumbnail({
       revokeNativeLease();
     };
   }, [nativeLocalHost, nativeKey, localAccess]);
-  const sessionCandidateUrl = isDrime && localResult?.identity===resultIdentity && localResult.url &&
-    (nativeLocalHost || decodedSrc===localResult.url) ? null : sessionUrl;
+  const admittedLocal=localAccess&&localResult?.identity===resultIdentity&&
+    (!nativeLocalHost||!localResult.url||nativeLease.current?.url===localResult.url)?localResult.url:undefined;
+  const warmRevisit=chooseNativeDrimeRevisitSource(revisitUrl,admittedLocal,decodedSrc);
+  const sessionCandidateUrl = warmRevisit ?? (isDrime && admittedLocal &&
+    (nativeLocalHost || decodedSrc===admittedLocal) ? null : sessionUrl);
   const canRecoverDirect=isDrime&&localMode==='offline'&&navigator.onLine!==false&&mediaSourceUrl(item,'thumbnail').includes('?drimeId=');
   useEffect(() => {
     if (!localAccess || (!nativeLocalHost && sessionCandidateUrl)) return;
@@ -246,7 +260,6 @@ export default function GalleryThumbnail({
     : sessionCandidateUrl || (!canReadLocal ? (allowRemoteFallback?remoteSrc:undefined)
       : localUrl === undefined ? undefined : localUrl || (allowRemoteFallback?remoteSrc:undefined));
   const recoveringCatalog = localMode === 'offline';
-  const continuityKey=drimePaintContinuityKey(item,authenticatedItem,localMode===null?'online':localMode,fileSessionConfirmed,navigator.onLine!==false);
   const recoveredRoute=!!continuityKey&&!!drimeSessionThumbnailMemory.gridProof(continuityKey,identity);
   // Try the normal direct provider thumbnail first, even without a sidecar.
   // Only a confirmed failed paint enters the serial recovery lane.
@@ -296,6 +309,12 @@ export default function GalleryThumbnail({
   const handleError = () => {
     recordDiagnosticAction('thumbnailError');
     setDecodedSrc(null);
+
+    if (revisitUrl && src===revisitUrl) {
+      // A failed display-only bitmap must not poison a native receipt.
+      discardRevisit();
+      return;
+    }
 
     if (isDrime && proof && sessionThumb && src === sessionUrl) {
       // A JPEG can fail browser decode even with matching MIME and size.
@@ -373,9 +392,13 @@ export default function GalleryThumbnail({
           setDecodedSrc(decoded);
           paintedKey.current=decoded===src?continuityKey:'';
           if(nativeLocalHost&&decoded===src)nativePaintedKey.current=nativeKey;
-          if(continuityKey&&authenticatedItem&&(!proof||useHd)&&decoded&&decoded===src&&decoded.startsWith('/api/media/')){
+          if(continuityKey&&authenticatedItem&&(!proof||useHd||revisitAllowed&&!sessionThumb)&&decoded&&decoded===src&&decoded.startsWith('/api/media/')){
             const generation=drimeSessionThumbnailMemory.generation;
-            void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(continuityKey,node,decoded,generation,(blob,g)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>g===drimeSessionThumbnailMemory.generation),identity)).catch(()=>{});
+            // For a verified derivative without already available session
+            // bytes, retain only painted pixels in the existing RAM owner.
+            // Do not introduce a new native write or a second network read.
+            const retain=(!proof||useHd)?(blob:Blob,g:number)=>offerGeneratedDrimePreview(authenticatedItem,blob,()=>g===drimeSessionThumbnailMemory.generation):undefined;
+            void import('../../services/drime-grid-recovery').then(m=>m.fromViewer(continuityKey,node,decoded,generation,retain,identity)).catch(()=>{});
           }
           if(authenticatedItem&&authenticatedItem.key===item.key&&authenticatedItem.accountId===item.accountId&&authenticatedItem.remoteId===item.remoteId&&!item.trashedAt&&!item.driveTrashed&&!authenticatedItem.trashedAt&&!authenticatedItem.driveTrashed)
             observeUploadThumbnail(item);

@@ -24,3 +24,19 @@ export function retainNativeGalleryNetworkSource(next:string|undefined,paintedKe
   };
   return next.startsWith('/api/media/')&&route(next)===route(decoded)?decoded:next;
 }
+
+/** An online painted derivative may survive a remount only inside the exact
+ * live account/version. The display bytes do not grant offline access. */
+export function nativeDrimeRevisitAllowed(item:MediaRecord,live:MediaRecord|undefined,mode:string|null,
+    nativeHost:boolean,session:boolean,connected:boolean):boolean{
+  return nativeHost&&session&&connected&&mode==='online'&&!!live&&
+    item.storageProvider==='drime'&&item.accountId==='drime:primary'&&
+    !item.trashedAt&&!item.driveTrashed&&!live.trashedAt&&!live.driveTrashed&&
+    nativeGalleryMediaKey(item)===nativeGalleryMediaKey(live);
+}
+/** A verified local result wins unless this exact display frame has already
+ * painted. Don't blank a visible frame to replace it with the same content. */
+export function chooseNativeDrimeRevisitSource(grid:string|undefined,local:string|null|undefined,
+    decoded:string|null):string|undefined{
+  return grid&&(!local||decoded===grid)?grid:undefined;
+}
