@@ -137,7 +137,7 @@ export default function GalleryThumbnail({
     const controller=nativeScheduled?new AbortController():null;
     let visibleObserver:IntersectionObserver|null=null;
     let visible=false;
-    const nativeOptions=controller?{signal:controller.signal,priority:()=>visible?1:0}:undefined;
+    const nativeOptions=controller?{signal:controller.signal,priority:()=>visible?(priority?2:1):0}:undefined;
     const clearRead = () => { cancelled=true; controller?.abort(); observer?.disconnect(); visibleObserver?.disconnect(); };
     if(nativeScheduled)window.addEventListener(NATIVE_GALLERY_COPIES_CLEARED, clearRead);
     const start = () => {
@@ -147,9 +147,14 @@ export default function GalleryThumbnail({
       const node=imageRef.current;
       if(controller){
         if(node&&typeof IntersectionObserver!=='undefined'){
+          // Initialize before requesting: IntersectionObserver delivers its
+          // first event asynchronously, which otherwise ranks a visible tile
+          // as speculative work at the exact time its request is queued.
+          const tile=node.closest('.mediaPreview,.folderPreview') ?? node;
+          const box=tile.getBoundingClientRect();
+          visible=box.bottom>0&&box.top<window.innerHeight&&box.right>0&&box.left<window.innerWidth;
           visibleObserver=new IntersectionObserver(entries=>{visible=entries.some(entry=>entry.isIntersecting);});
-          // Observe the sized tile, not an image that has no source yet.
-          visibleObserver.observe(node.closest('.mediaPreview,.folderPreview') ?? node);
+          visibleObserver.observe(tile);
         } else visible=true;
       }
       // Drime online: a stalled local receipt/bridge must not hold a visible
@@ -193,9 +198,10 @@ export default function GalleryThumbnail({
     // IndexedDB transactions for an album that hasn't been scrolled into view.
     const image = imageRef.current;
     const warm=nativeScheduled&&hasWarmNativeThumbnail(item);
-    const rect=warm?image?.getBoundingClientRect():undefined;
+    const rect=nativeScheduled?(image?.closest('.mediaPreview,.folderPreview')??image)?.getBoundingClientRect():undefined;
+    const visibleNow=!!rect&&rect.bottom>0&&rect.top<window.innerHeight&&rect.right>0&&rect.left<window.innerWidth;
     const warmNearby=warm&&(priority||!!rect&&rect.bottom>=-500&&rect.top<=window.innerHeight+500);
-    if (warmNearby || !image || typeof IntersectionObserver === 'undefined') {
+    if (visibleNow || warmNearby || !image || typeof IntersectionObserver === 'undefined') {
       start();
     } else {
       observer = new IntersectionObserver(entries => {

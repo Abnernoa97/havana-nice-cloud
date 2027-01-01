@@ -298,6 +298,61 @@ export async function loadNativePhotoInventory(previewDigests?: Map<string,strin
   }
   throw Error('native_inventory_incomplete');
 }
+// Read-only fast bridge admission. Android owns two worker threads; at
+// most four fast requests are in flight, with two slots reserved from
+// speculative nearby work. Visible work can overtake queued prefetches.
+// No change to the streaming writer, synchronization or disk receipts.
+const FAST_READ_LIMIT=4;
+const FAST_BACKGROUND_LIMIT=2;
+let fastReadActive=0;
+let fastBackgroundActive=0;
+type FastWaiter={rank:()=>number;grant:(background:boolean)=>void};
+const fastReadWaiters:FastWaiter[]=[];
+function pumpFastPhotoReads():void {
+  while(fastReadActive<FAST_READ_LIMIT){
+    let selected=-1,best=-Infinity;
+    for(let i=0;i<fastReadWaiters.length;i++){
+      let rank=0;
+      try{rank=fastReadWaiters[i].rank();}catch{/* optional visibility hint */}
+      if(!Number.isFinite(rank))rank=0;
+      if(rank<=0&&fastBackgroundActive>=FAST_BACKGROUND_LIMIT)continue;
+      if(rank>best){selected=i;best=rank;}
+    }
+    if(selected<0)return;
+    const [next]=fastReadWaiters.splice(selected,1);
+    const background=best<=0;
+    fastReadActive++;
+    if(background)fastBackgroundActive++;
+    next.grant(background);
+  }
+}
+function acquireFastPhotoRead(options:NativePhotoReadOptions):Promise<(()=>void)|null>{
+  if(options.signal?.aborted)return Promise.resolve(null);
+  return new Promise(resolve=>{
+    const abort=()=>{
+      const at=fastReadWaiters.indexOf(waiter);
+      if(at<0)return;
+      fastReadWaiters.splice(at,1);
+      options.signal?.removeEventListener('abort',abort);
+      resolve(null);
+      pumpFastPhotoReads();
+    };
+    const waiter:FastWaiter={rank:options.priority??(()=>2),grant:background=>{
+      options.signal?.removeEventListener('abort',abort);
+      let released=false;
+      resolve(()=>{
+        if(released)return;
+        released=true;
+        fastReadActive--;
+        if(background)fastBackgroundActive--;
+        pumpFastPhotoReads();
+      });
+    }};
+    fastReadWaiters.push(waiter);
+    options.signal?.addEventListener('abort',abort,{once:true});
+    if(options.signal?.aborted)abort();else pumpFastPhotoReads();
+  });
+}
 /** Small photos (and definite misses) do not queue behind streamed
  * previews, catalog work or the shared writer. Older hosts retain the
  * previous protocol; errors/large bodies are never classified as misses. */
@@ -306,7 +361,13 @@ async function readFastNativePhoto(item:LocalPhotoRecord,kind:LocalPhotoKind,byt
   try{if(host?.supportsFastNativePhotoRead?.()!==true)return {settled:false};}
   catch{return {settled:false};}
   if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
-  const reply=await send({op:'photo-small-fast',...identity(item,kind,bytes)},1500);
+  const release=await acquireFastPhotoRead(options);
+  if(!release)return {settled:true};
+  let reply:Reply|null;
+  try{
+    if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
+    reply=await send({op:'photo-small-fast',...identity(item,kind,bytes)},1500);
+  } finally { release(); }
   if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
   if(!reply?.ok)return {settled:false};
   if(reply.state==='miss')return {settled:true};
