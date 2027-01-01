@@ -21,7 +21,7 @@ import {
 } from './cache';
 import { readBoundedImageBlob } from './photo-source-validation';
 import type { NativePhotoReadOptions } from './receipt-policy';
-import { nativePhotoReadEpoch, resetNativePhotoReader } from './native-photo-reader-state';
+import { nativePhotoReadEpoch, resetNativePhotoReader, refreshNativePhotoReader } from './native-photo-reader-state';
 
 export type ThumbnailObjectUrlResult =
   | { status: 'hit'; url: string }
@@ -59,7 +59,9 @@ function manifestRead(): Promise<{
  * its existing settings read or extending its cross-tab freshness window.
  * Unchanged receipts and image URLs are untouched. No SQL/network or bytes. */
 export function publishThumbnailManifest(snapshot: NonNullable<Awaited<ReturnType<LocalCacheReadPorts['readSnapshot']>>>): void {
-  resetNativePhotoReader();
+  if(typeof window!=='undefined'&&window.HavanaNativeUploads?.supportsNativeCatalogAuthority?.()===true)
+    refreshNativePhotoReader(snapshot.data.items);
+  else resetNativePhotoReader();
   const previous = manifest;
   if (!previous || Date.now() >= previous.expires) return;
   const promise = previous.promise.then(({ settings }) => ({ settings, snapshot }));

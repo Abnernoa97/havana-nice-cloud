@@ -285,7 +285,11 @@ export function useCatalogReadCoordinator([
         .then(()=>persistStartupIndex(data,responseEtag,negotiated.snapshotProof??undefined).catch(()=>undefined))
         .then(() => saveOfflineCatalog(
           data, bootstrapResponse.headers.get('etag') ?? undefined,
-          () => publishThumbnailManifest({ data, etag: responseEtag ?? undefined }),
+          () => {
+            if(isLatestRead()&&confirmedOnlineCatalogRef.current&&liveCatalogRef.current?.data===data)
+              publishThumbnailManifest({ data, etag: responseEtag ?? undefined });
+            else clearThumbnailManifest();
+          },
         ))
         .then(async()=>{
           if(window.HavanaNativeUploads?.supportsNativeOfflineAccess?.()!==true)return;

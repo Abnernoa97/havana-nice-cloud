@@ -1,4 +1,4 @@
-import { gridRetentionIdentity, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
+import { gridRetentionIdentity, isVisibleThumbnailMedia, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { nativePhotoKey } from './native-photo-identity';
 
 type Manifest = Map<string,LocalPhotoRecord>;
@@ -108,14 +108,52 @@ export function joinNativeThumbnailRead(key:string,expectedEpoch:number,options:
 }
 
 export const nativePhotoReadEpoch = () => epoch;
-export function resetNativePhotoReader(): void {
+function invalidateManifestAndFlights():void {
   manifest = null;
-  warmThumbnails.clear();
-  warmBytes=0;
   epoch++;
   const flights=Array.from(thumbnailFlights.values());
   thumbnailFlights.clear();
   for(const flight of flights)flight.controller.abort();
+}
+export function resetNativePhotoReader(): void {
+  warmThumbnails.clear();
+  warmBytes=0;
+  invalidateManifestAndFlights();
+}
+/** Called only after the current authenticated catalog has committed to its
+ * authoritative Android store. Revoke the old manifest and flights even
+ * when retaining bytes. The next reader must independently admit the new
+ * catalog/access; unchanged RAM entries are not an authorization grant. */
+export function refreshNativePhotoReader(records:readonly LocalPhotoRecord[]):void {
+  const candidateMediaKeys=new Set<string>();
+  const mediaKeyByWarmKey=new Map<string,string>();
+  for(const key of warmThumbnails.keys()){
+    try{
+      const identity=JSON.parse(JSON.parse(key)[0]);
+      if(typeof identity[1]==='string'){
+        candidateMediaKeys.add(identity[1]);
+        mediaKeyByWarmKey.set(key,identity[1]);
+      }
+    }catch{/* an unrecognized key cannot survive publication */}
+  }
+  const exact=new Set<string>();
+  const seen=new Set<string>();
+  const ambiguous=new Set<string>();
+  if(candidateMediaKeys.size){
+    for(const record of records){
+      if(!candidateMediaKeys.has(record?.key))continue;
+      if(seen.has(record.key)){ambiguous.add(record.key);continue;}
+      seen.add(record.key);
+      if(!isVisibleThumbnailMedia(record,'thumbnail'))continue;
+      const key=thumbnailMemoryKey(record);
+      if(warmThumbnails.has(key))exact.add(key);
+    }
+  }
+  for(const key of warmThumbnails.keys()){
+    const mediaKey=mediaKeyByWarmKey.get(key);
+    if(!mediaKey||!exact.has(key)||ambiguous.has(mediaKey))discardNativeWarmThumbnail(key);
+  }
+  invalidateManifestAndFlights();
 }
 export function readNativePhotoManifest(load:()=>Promise<Manifest|null>):Promise<Manifest|null>{
   return manifest ??= load();

@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const paths=['receipt-policy.ts','native-photo-identity.ts','native-photo-reader-state.ts','native-photo-reader.ts'];
 function lab(port){
   const code=stripTypeScriptTypes(paths.map(path=>readFileSync(new URL('../src/features/offline/'+path,import.meta.url),'utf8').replace(/^import .*$/gm,'')).join('\n'),{mode:'strip'}).replace(/\bexport\s+/g,'');
-  return new Function('port','window','readBoundedImageBlob',code+';return {read:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,port,options),resetNativePhotoReader,hasWarmNativeThumbnail,discardWarmNativeThumbnail,nativePhotoReadEpoch,putNativeWarmThumbnail,getNativeWarmThumbnail};')(port,{HavanaNativePhotos:{}},async response=>response.blob());
+  return new Function('port','window','readBoundedImageBlob',code+';return {read:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,port,options),resetNativePhotoReader,refreshNativePhotoReader,hasWarmNativeThumbnail,discardWarmNativeThumbnail,nativePhotoReadEpoch,putNativeWarmThumbnail,getNativeWarmThumbnail};')(port,{HavanaNativePhotos:{}},async response=>response.blob());
 }
 const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
 const offline={mode:'offline',offlineOptIn:true};
@@ -150,4 +150,77 @@ test('preview and thumbnail are not combined',async()=>{
   assert.deepEqual(requests.map(x=>x.kind).sort(),['preview','thumbnail']);
   for(const request of requests)request.resolve(new Response(photo()));
   assert.ok((await Promise.all([small,preview])).every(x=>x.status==='hit'));
+});
+
+test('confirmed publication retains exact unchanged bytes, but requires fresh native manifest authorization',async()=>{
+ const records=[item];
+ const {a,reads,catalogs}=fixture(records);
+ const first=await a.read(item,'thumbnail',offline);
+ assert.equal(first.status,'hit');
+ const epoch=a.nativePhotoReadEpoch();
+ a.refreshNativePhotoReader(records);
+ assert.equal(a.nativePhotoReadEpoch(),epoch+1);
+ assert.equal(a.hasWarmNativeThumbnail(item),true);
+ const second=await a.read(item,'thumbnail',offline);
+ assert.equal(second.status,'hit');assert.equal(first.blob,second.blob);
+ assert.equal(reads(),1);assert.equal(catalogs(),2);
+ assert.equal((await a.read(item,'thumbnail',{mode:'offline',offlineOptIn:false})).status,'miss');
+ a.resetNativePhotoReader();assert.equal(a.hasWarmNativeThumbnail(item),false);
+});
+test('publication prunes deleted, changed, trashed, duplicate and different-account thumbnails',async()=>{
+ for(const records of [[],[{...item,uploadedAt:'v2'}],[{...item,accountId:'another'}],[{...item,trashedAt:'gone'}],[{...item,driveTrashed:true}],[{...item,mimeType:'image/png'}],[item,item]]){
+   const {a}=fixture();
+   await a.read(item,'thumbnail',offline);
+   a.refreshNativePhotoReader(records);
+   assert.equal(a.hasWarmNativeThumbnail(item),false);
+ }
+});
+test('publication invalidates old flights and stale catalog admissions',async()=>{
+ const {a,requests}=delayedFixture();
+ const first=a.read(item,'thumbnail',offline);
+ await tick();assert.equal(requests.length,1);
+ a.refreshNativePhotoReader([item]);
+ assert.equal(requests[0].options.signal.aborted,true);
+ assert.equal((await first).status,'invalidated');
+ requests[0].resolve(new Response(photo()));await tick();
+ assert.equal(a.hasWarmNativeThumbnail(item),false);
+});
+test('large catalog retains only bounded warmed exact photo and video keys',async()=>{
+ const video={...item,key:'video',mimeType:'video/mp4'};
+ const {a}=fixture([item,video]);
+ await a.read(item,'thumbnail',offline);await a.read(video,'thumbnail',offline);
+ const records=Array.from({length:20219},(_,i)=>({...item,key:'untouched-'+i}));
+ a.refreshNativePhotoReader([...records,item,video]);
+ assert.equal(a.hasWarmNativeThumbnail(item),true);
+ assert.equal(a.hasWarmNativeThumbnail(video),true);
+ a.refreshNativePhotoReader([...records,{...video,driveModifiedAt:'v2'}]);
+ assert.equal(a.hasWarmNativeThumbnail(item),false);
+ assert.equal(a.hasWarmNativeThumbnail(video),false);
+});
+
+test('retained RAM never authorizes an offline read after native proof is refused',async()=>{
+ let authorized=true,reads=0;
+ const a=lab({
+   loadNativePhotoCatalog:async()=>authorized?{data:{items:[item]},etag:'"hn-catalog-lab"'}:null,
+   readConfirmedNativePhoto:async()=>{reads++;return new Response(photo())}
+ });
+ assert.equal((await a.read(item,'thumbnail',offline)).status,'hit');
+ a.refreshNativePhotoReader([item]);authorized=false;
+ assert.equal(a.hasWarmNativeThumbnail(item),true);
+ assert.equal((await a.read(item,'thumbnail',offline)).status,'miss');
+ assert.equal(reads,1);
+ a.resetNativePhotoReader();assert.equal(a.hasWarmNativeThumbnail(item),false);
+});
+test('only authoritative Android publication uses selective retention; explicit clear stays unconditional',()=>{
+ const source=readFileSync(new URL('../src/features/offline/thumbnails.ts',import.meta.url),'utf8');
+ const code=stripTypeScriptTypes(source.slice(source.indexOf('export function publishThumbnailManifest('),source.indexOf('// Explicit cleanup')), {mode:'strip'}).replaceAll('export ','');
+ for(const native of [true,false]){
+   const calls=[];
+   const run=new Function('window','refreshNativePhotoReader','resetNativePhotoReader','let manifest=null;'+code+';return {publishThumbnailManifest,clearThumbnailManifest};')(
+     {HavanaNativeUploads:{supportsNativeCatalogAuthority:()=>native}},
+     records=>calls.push(['refresh',records]),()=>calls.push(['reset']));
+   run.publishThumbnailManifest({data:{items:[item]}});
+   assert.deepEqual(calls,native?[['refresh',[item]]]:[['reset']]);
+   run.clearThumbnailManifest();assert.deepEqual(calls.at(-1),['reset']);
+ }
 });
