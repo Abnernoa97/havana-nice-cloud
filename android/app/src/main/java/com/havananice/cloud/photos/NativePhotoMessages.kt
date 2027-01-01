@@ -129,28 +129,56 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
                 val credentialEpoch=credentialGeneration
                 fun current()=!closed&&!blocked&&!accessDenied&&generation==readEpoch&&
                     accessGeneration==grantEpoch&&credentialGeneration==credentialEpoch
+                val binaryRequested=request.optString("kind")=="thumbnail"&&request.optBoolean("binaryThumbnail",false)&&
+                    WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER)
+                val queuedAt=android.os.SystemClock.elapsedRealtimeNanos()
                 try {
                     thumbnailExecutor.execute {
+                        val started=android.os.SystemClock.elapsedRealtimeNanos()
+                        var frame:ByteArray?=null
                         val result=runCatching {
                             check(current())
                             val proof=checkNotNull(NativeOfflineAccess.nativeReaderProof(activity))
+                            val admitted=android.os.SystemClock.elapsedRealtimeNanos()
                             val kind=request.optString("kind")
                             check(kind=="thumbnail"||kind=="preview")
                             val identity=NativePhotoIdentity(request.optString("accountId"),request.optString("key"),
                                 request.optString("revision"),kind)
                             val read=NativePhotoStore.get(activity).readSmallPhoto(identity)
+                            val readAt=android.os.SystemClock.elapsedRealtimeNanos()
                             val response=JSONObject().put("ok",true).put("state",read.state)
                             read.data?.let { bytes ->
                                 response.put("mime",read.mime).put("bytes",bytes.size)
-                                    .put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
+                                if(!binaryRequested)response.put("data",Base64.encodeToString(bytes,Base64.NO_WRAP))
                             }
+                            val recheckAt=android.os.SystemClock.elapsedRealtimeNanos()
                             check(current()&&NativeOfflineAccess.nativeReaderProof(activity)==proof)
+                            val verifiedAt=android.os.SystemClock.elapsedRealtimeNanos()
+                            if(request.optBoolean("readTiming",false)){
+                                response.put("queueMs",(started-queuedAt)/1_000_000.0)
+                                    .put("proofMs",((admitted-started)+(verifiedAt-recheckAt))/1_000_000.0)
+                                    .put("readMs",(readAt-admitted)/1_000_000.0)
+                            }
+                            if(binaryRequested&&read.data!=null){
+                                val bytes=read.data
+                                check(read.state=="hit"&&bytes.size in 1..131072)
+                                val header=response.put("inline",true).put("id",id).toString().toByteArray(Charsets.UTF_8)
+                                check(header.size in 1..512)
+                                frame=ByteArray(2+header.size+bytes.size).also{
+                                    it[0]=(header.size ushr 8).toByte();it[1]=header.size.toByte()
+                                    header.copyInto(it,2);bytes.copyInto(it,2+header.size)
+                                }
+                            }
                             response
                         }.getOrElse{JSONObject().put("ok",false).put("state","fallback")}
                         activity.runOnUiThread {
                             if(current()&&!clearing){
                                 if(request.optString("kind")=="thumbnail"&&result.optString("state")=="hit")fastThumbnailHits.incrementAndGet()
-                                respond(result)
+                                val body=frame
+                                if(body!=null&&result.optBoolean("ok")){
+                                    runCatching{reply.postMessage(body)}.onSuccess{fastBinaryThumbnailHits.incrementAndGet()}
+                                        .onFailure{respond(JSONObject().put("ok",false).put("state","fallback"))}
+                                }else respond(result)
                             }
                         }
                     }
@@ -1092,6 +1120,7 @@ internal class NativePhotoMessages(private val activity: MainActivity) {
         private val executor = Executors.newSingleThreadExecutor()
         internal val catalogBatchReads=java.util.concurrent.atomic.AtomicInteger()
         internal val fastThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
+        internal val fastBinaryThumbnailHits=java.util.concurrent.atomic.AtomicInteger()
         private val inventoryExecutor=java.util.concurrent.ThreadPoolExecutor(1,1,0L,
             java.util.concurrent.TimeUnit.MILLISECONDS,java.util.concurrent.ArrayBlockingQueue<Runnable>(4))
         private val thumbnailExecutor=java.util.concurrent.ThreadPoolExecutor(2,2,0L,

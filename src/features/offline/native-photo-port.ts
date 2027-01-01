@@ -1,8 +1,9 @@
+import { recordParity, type ParityMetric, type ParitySource } from '../../services/gallery-parity-metrics';
 import { PHOTO_CACHE_NAME, type LocalPhotoAccess, type LocalPhotoKind, type LocalPhotoRecord, type NativePhotoReadOptions } from './receipt-policy';
 import { readBoundedImageBlob } from './photo-source-validation';
 import { readNativePhotoBlob as verifiedNativePhotoBlob } from './native-photo-reader';
 type NativePhotoRow = {accountId:string;key:string;revision:string;kind:LocalPhotoKind;bytes:number;sha256?:string};
-type Reply = { part?:number; count?:number; qualityTotal?:number; qualityAttempted?:number; qualityConfirmed?:number; qualityActive?:boolean; binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; causes?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; permanent?:boolean; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
+type Reply = { queueMs?:number; proofMs?:number; readMs?:number; part?:number; count?:number; qualityTotal?:number; qualityAttempted?:number; qualityConfirmed?:number; qualityActive?:boolean; binaryBody?:Uint8Array<ArrayBuffer>; inline?:boolean; overview?:unknown; causes?:unknown; attempted?:number; confirmed?:number; missing?:number; unverified?:number; reason?:string|null; allowed?:boolean; runId?:string; resumed?:boolean; credential?:unknown; initialized?:boolean; settings?:unknown; releaseToken?: string; capacityDenied?: boolean; bytes?: number; ready?:number; total?:number; skipped?:number; inventoryVersion?:number; id: string; ok: boolean; mime?: string; data?: string; quota?: number; used?: number; reserved?: number; available?: number; busy?: boolean; hours?: number; permanent?:boolean; job?: string | null; state?: string; items?: unknown; etag?: string; sha?: string; parts?: number; rows?:NativePhotoRow[]; after?:string; done?:boolean; token?:string };
 type Bridge = { postMessage(message: string): void; onmessage: ((event: MessageEvent<string | ArrayBuffer>) => void) | null };
 const limit = 1024 * 1024;
 const maxImage = 15 * 1024 * 1024;
@@ -78,8 +79,9 @@ function send(request: Record<string, unknown>, timeout: number): Promise<Reply 
     pending.set(id, reply => {
       if(reply?.binaryBody){
         const image=request.op==='photo-read-start'&&request.kind==='thumbnail'&&request.binaryThumbnail===true&&reply.inline===true;
+        const small=request.op==='photo-small-fast'&&request.kind==='thumbnail'&&request.binaryThumbnail===true&&reply.inline===true&&reply.state==='hit';
         const catalog=request.op==='catalog-read-batch'&&request.binaryCatalog===true&&reply.state==='catalog-batch';
-        if(!image&&!catalog){finish(null);return;}
+        if(!image&&!small&&!catalog){finish(null);return;}
       }
       finish(reply);
     });
@@ -299,11 +301,11 @@ export async function loadNativePhotoInventory(previewDigests?: Map<string,strin
   throw Error('native_inventory_incomplete');
 }
 // Read-only fast bridge admission. Android owns two worker threads; at
-// most four fast requests are in flight, with two slots reserved from
+// most two fast requests are in flight, with one worker reserved from
 // speculative nearby work. Visible work can overtake queued prefetches.
 // No change to the streaming writer, synchronization or disk receipts.
-const FAST_READ_LIMIT=4;
-const FAST_BACKGROUND_LIMIT=2;
+const FAST_READ_LIMIT=2;
+const FAST_BACKGROUND_LIMIT=1;
 let fastReadActive=0;
 let fastBackgroundActive=0;
 type FastWaiter={rank:()=>number;grant:(background:boolean)=>void};
@@ -353,6 +355,11 @@ function acquireFastPhotoRead(options:NativePhotoReadOptions):Promise<(()=>void)
     if(options.signal?.aborted)abort();else pumpFastPhotoReads();
   });
 }
+function photoReadMetric(item:LocalPhotoRecord,kind:LocalPhotoKind,metric:ParityMetric,source:ParitySource,ms:number):void {
+  if(kind!=='thumbnail'||!Number.isFinite(ms)||ms<0||ms>300000)return;
+  // Diagnostics only; neither telemetry nor its absence controls a read.
+  try{recordParity(item.accountId==='drime:primary'?'drime':'google',metric,source,ms);}catch{/* optional */}
+}
 /** Small photos (and definite misses) do not queue behind streamed
  * previews, catalog work or the shared writer. Older hosts retain the
  * previous protocol; errors/large bodies are never classified as misses. */
@@ -361,19 +368,33 @@ async function readFastNativePhoto(item:LocalPhotoRecord,kind:LocalPhotoKind,byt
   try{if(host?.supportsFastNativePhotoRead?.()!==true)return {settled:false};}
   catch{return {settled:false};}
   if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
+  const queued=performance.now();
   const release=await acquireFastPhotoRead(options);
   if(!release)return {settled:true};
+  photoReadMetric(item,kind,'native-fast-queue','local',performance.now()-queued);
   let reply:Reply|null;
   try{
     if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
-    reply=await send({op:'photo-small-fast',...identity(item,kind,bytes)},1500);
+    const started=performance.now();
+    reply=await send({op:'photo-small-fast',...identity(item,kind,bytes),binaryThumbnail:kind==='thumbnail',readTiming:kind==='thumbnail'},1500);
+    const source:ParitySource=reply?.ok?(reply.state==='hit'?'local':'unknown'):'error';
+    photoReadMetric(item,kind,'native-fast-roundtrip',source,performance.now()-started);
+    if(!reply)photoReadMetric(item,kind,'native-fast-timeout','error',performance.now()-started);
+    if(reply?.ok){
+      for(const [metric,ms] of [['native-worker-queue',reply.queueMs],['native-proof',reply.proofMs],['native-disk-read',reply.readMs]] as const)
+        if(typeof ms==='number')photoReadMetric(item,kind,metric,source,ms);
+    }
   } finally { release(); }
   if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
   if(!reply?.ok)return {settled:false};
   if(reply.state==='miss')return {settled:true};
-  if(reply.state!=='hit'||typeof reply.data!=='string'||reply.data.length>174764||
-      !reply.mime?.startsWith('image/')||!Number.isSafeInteger(reply.bytes)||!reply.bytes||
+  if(reply.state!=='hit'||!reply.mime?.startsWith('image/')||!Number.isSafeInteger(reply.bytes)||!reply.bytes||
       reply.bytes<1||reply.bytes>131072||(bytes>0&&reply.bytes!==bytes))return {settled:false};
+  if(reply.binaryBody!==undefined){
+    if(kind!=='thumbnail'||reply.inline!==true||reply.data!==undefined||reply.binaryBody.byteLength!==reply.bytes)return {settled:false};
+    return {settled:true,response:new Response(reply.binaryBody,{headers:{'content-type':reply.mime,'content-length':String(reply.bytes)}})};
+  }
+  if(typeof reply.data!=='string'||reply.data.length>174764)return {settled:false};
   try{
     const raw=atob(reply.data);
     if(raw.length!==reply.bytes)return {settled:false};
@@ -389,7 +410,9 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     const fast=await readFastNativePhoto(item,kind,bytes,options,version);
     if(fast.settled)return fast.response;
   }
+  const streamQueued=performance.now();
   const release=await acquireNativePhotoRead(options);
+  if(release)photoReadMetric(item,kind,'native-stream-queue','unknown',performance.now()-streamQueued);
   if(!release)return;
   const cancelled=()=>options.signal?.aborted===true;
   for (let wait = 0; active && !blocked && !cancelled() && wait < 15; wait++)
@@ -410,7 +433,9 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
   };
   try {
     if (streaming) {
+      const started=performance.now();
       const info = await readRequest({op:'photo-read-start',...identity(item,kind,bytes),inlineThumbnail:kind==='thumbnail',binaryThumbnail:kind==='thumbnail'},15000);
+      photoReadMetric(item,kind,'native-stream-start',info?.ok?'local':'error',performance.now()-started);
       if(info?.ok && typeof info.token==='string' && info.token && !info.inline)readToken=info.token;
       if (!info?.ok || !info.mime?.startsWith('image/') || blocked || cancelled() || version!==epoch ||
           !Number.isSafeInteger(info.bytes) || !info.bytes || info.bytes < 1 || info.bytes > maxImage ||

@@ -381,6 +381,8 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(activity.isTrustedNativePage())
             waitFor("decoded native album thumbnail","Array.from(document.images).some(i=>i.complete&&i.naturalWidth===96&&i.src.startsWith('blob:'))")
             check(NativePhotoMessages.fastThumbnailHits.get()>0){"native fast thumbnail lane did not deliver the decoded album"}
+            if(androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_ARRAY_BUFFER))
+                check(NativePhotoMessages.fastBinaryThumbnailHits.get()>0){"supported binary fast lane did not deliver album thumbnails"}
             check(NativePhotoMessages.catalogBatchReads.get()>=2){"native catalog was not delivered through multiple bounded batches"}
             android.util.Log.i("OriginalCloudLab","Local album rendered in "+(SystemClock.elapsedRealtime()-started)+"ms; fast hits="+NativePhotoMessages.fastThumbnailHits.get())
             check(js("(()=>{const el=Array.from(document.querySelectorAll('button,[role=button]')).find(e=>e.innerText.includes('$folder')); if(!el)return false;el.click();return true})()")=="true")
