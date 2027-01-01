@@ -1,6 +1,6 @@
 {
-  "version": "1.1.61",
-  "versionCode": 63,
+  "version": "1.1.72",
+  "versionCode": 74,
   "package": "com.havananice.cloud",
   "status": "candidate-only",
   "productionReleaseApproved": false,
@@ -17,13 +17,19 @@
     "productionDeploymentAllowed": false
   },
   "nativePhotoQueueCandidate": {
-    "approvedSourceCommit": "b9e4e11c458b479f7dd2b5002092cf6cdc253fc6",
-    "qualityRun": 52812180528,
-    "androidRun": 52812180519,
-    "emulatorRun": 52812180658,
+    "approvedSourceCommit": "819d1435837b2583363e9bab280a107e6a1e2886",
+    "qualityRun": 53097469797,
+    "androidRun": 53097469797,
+    "emulatorRun": 53097469757,
     "protocol": "v1",
     "distributionAllowed": false,
     "activation": "candidate-build-only",
-    "scope": "SN-01 through SN-07E; physical acceptance pending"
+    "scope": "SN11: account-scoped lane guard with bounded recovery probes, exact per-provider pending diagnostics, independent grid fallback for invalid Drime derivative; preserves verified receipt policy. Device distribution of observed causes and physical acceptance pending.",
+    "baselineQualityRun": 52812180528,
+    "priorStableCandidateRun": 53090907914,
+    "galleryGates": [
+      53089641203,
+      53090510249
+    ]
   }
 }
