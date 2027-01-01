@@ -109,7 +109,7 @@ internal object NativePhotoSourcePolicy {
         val small=descriptor(row,metadata,false)
         // A legacy private original locator can authorize only an independent
         // grid view. Never turn that witness into an official photo receipt.
-        val grid=if(identity.kind=="thumbnail"&&metadata.thumbnail==null&&row.mime.startsWith("image/"))
+        val grid=if(identity.kind=="thumbnail"&&small==null&&row.mime.startsWith("image/"))
             NativeThumbnailRetentionPolicy.gridIdentity(row)?.let{
                 LegacyGrid(it,encode(arrLocator(metadata)))
             } else null
