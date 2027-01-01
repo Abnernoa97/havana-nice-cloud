@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit
 /** Real bundled Cloud UI with synthetic, attested device media only. */
 class OriginalCloudLabInstrumentation : Instrumentation() {
     private var phase = ""
+    private var benchmark = ""
     override fun onCreate(arguments: Bundle?) {
         super.onCreate(arguments)
         phase = arguments?.getString("phase").orEmpty()
@@ -33,8 +34,8 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
             check(AppConfig.BASE_URL=="https://native-photo-lab.invalid")
             check(app.checkSelfPermission(Manifest.permission.INTERNET)==PackageManager.PERMISSION_DENIED)
             check(NativePhotoQueueFeature.ENABLED)
-            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); "permanent" -> permanent(app); else -> error("unknown phase") }
-            finish(Activity.RESULT_OK, Bundle().apply { putString("stream","ORIGINAL_CLOUD_OK:$phase\n") })
+            when(phase) { "seed" -> seed(app); "open", "reopen", "synced-reopen" -> open(app); "sync" -> sync(app); "sync-recovery" -> syncRecovery(app); "permanent" -> permanent(app); "read-contention" -> readContention(app); else -> error("unknown phase") }
+            finish(Activity.RESULT_OK, Bundle().apply { putString("stream","ORIGINAL_CLOUD_OK:$phase\n"+benchmark) })
         } catch(e:Throwable) {
             finish(Activity.RESULT_CANCELED, Bundle().apply { putString("stream","ORIGINAL_CLOUD_FAIL:$phase\n"+e.stackTraceToString()) })
         }
@@ -109,6 +110,55 @@ class OriginalCloudLabInstrumentation : Instrumentation() {
         check(NativePhotoLabNetwork.calls.isEmpty())
     }
     /** Actual SQLite receipts and private bodies in the isolated package. */
+    /** Simultaneous physically verified inventory and exact small-body reads. */
+    private fun readContention(app:Context) {
+        val store=NativePhotoStore.get(app)
+        val bitmap=Bitmap.createBitmap(256,256,Bitmap.Config.ARGB_8888)
+        val random=java.util.Random(42)
+        val pixels=IntArray(256*256){random.nextInt() or 0xff000000.toInt()}
+        bitmap.setPixels(pixels,0,256,0,0,256,256)
+        val body=ByteArrayOutputStream().use{check(bitmap.compress(Bitmap.CompressFormat.JPEG,90,it));it.toByteArray()}
+        bitmap.recycle()
+        check(body.size in 1..131072)
+        val sha=NativePhotoFiles.sha256(body)
+        val ids=(0 until 64).map{NativePhotoIdentity(account,"perf-$it",revision,"thumbnail")}
+        for(id in ids)check(ByteArrayInputStream(body).use{store.importVerified(id,"image/jpeg",body.size.toLong(),sha,it)})
+        val start=CountDownLatch(1)
+        val pool=java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val scan=pool.submit(java.util.concurrent.Callable {
+                check(start.await(5,TimeUnit.SECONDS))
+                repeat(4){
+                    val found=HashSet<String>()
+                    var cursor=""
+                    do {
+                        val page=store.verifiedPhotoPage(cursor,32)
+                        for(row in page.rows)if(row.accountId==account&&row.key.startsWith("perf-")&&row.kind=="thumbnail"){
+                            check(row.sha256==sha&&row.bytes==body.size.toLong())
+                            found.add(row.key)
+                        }
+                        if(page.done)break
+                        check(page.after!=cursor)
+                        cursor=page.after
+                    }while(true)
+                    check(found.size==ids.size)
+                }
+            })
+            val reads=pool.submit(java.util.concurrent.Callable {
+                check(start.await(5,TimeUnit.SECONDS))
+                (0 until 128).map{
+                    val t=SystemClock.elapsedRealtimeNanos()
+                    val result=store.readSmallPhoto(ids[it%ids.size])
+                    check(result.state=="hit"&&result.mime=="image/jpeg"&&result.data?.contentEquals(body)==true)
+                    (SystemClock.elapsedRealtimeNanos()-t)/1000000.0
+                }.sorted()
+            })
+            start.countDown()
+            scan.get(45,TimeUnit.SECONDS)
+            val times=reads.get(45,TimeUnit.SECONDS)
+            benchmark="NATIVE_SMALL_READ_MS p50=${times[63]} p95=${times[121]} max=${times.last()} body=${body.size} reads=${times.size}\n"
+        }finally{pool.shutdownNow()}
+    }
     private fun permanent(app:Context) {
         val store=NativePhotoStore.get(app)
         val inventory=store.originals

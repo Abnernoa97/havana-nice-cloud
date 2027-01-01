@@ -106,6 +106,25 @@ internal object NativePhotoFiles {
         return file
     }
 
+    /** Verify the exact delivered bytes in one bounded read. The small
+     * display path must not hash one stream and then reopen another. */
+    fun readVerifiedSmall(root: File, fileName: String, mime: String, bytes: Long, sha: String): ByteArray? = runCatching {
+        if (!validMetadata(mime, bytes, sha) || bytes > 131072L) return null
+        val file = resolve(root,fileName) ?: return null
+        if(!file.isFile || file.length()!=bytes)return null
+        val body=ByteArray(bytes.toInt())
+        file.inputStream().use{ input ->
+            var offset=0
+            while(offset<body.size){
+                val count=input.read(body,offset,body.size-offset)
+                check(count>0);offset+=count
+            }
+            check(input.read()==-1)
+        }
+        if(sha256(body)!=sha)return null
+        body
+    }.getOrNull()
+
     /** Retain exact photo format, limit, and mandatory source digest. */
     fun writeVerified(root: File, source: InputStream, bytes: Long, sha: String): File? =
         NativeOfflineFiles.writeVerified(root, source, bytes, sha, MAX_IMAGE_BYTES,
