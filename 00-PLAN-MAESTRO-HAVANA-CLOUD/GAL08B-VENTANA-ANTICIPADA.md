@@ -1,0 +1,8 @@
+# GAL08B — Primera entrada: anticipación local por intención
+01-01-2027. Base GAL08A c3de306335b74735fc5f6fe4355cf63f335dff34, emulador aprobado: 77 pruebas, 9/9 primeras frames observadas decodificadas para imágenes calientes Google y Drime, sin lectura física adicional.
+
+La prueba física 1.1.74 confirma mejora y un pestañeo al entrar en carpetas sincronizadas. Para la primera entrada fría no existe un Blob ya decodificado. La interacción anterior no hizo lectura de miembros hasta montar sus tiles.
+
+Cambio: gesto sobre un álbum activa una sola ventana (máximo 24 filas de media, según densidad/viewport) por hasta 900 ms, un lector especulativo a la vez, únicamente cuerpos pequeños existentes de Android y catálogo ya autorizado. Precarga usa prioridad cero, no streaming, original, descarga, SQL ni nuevo almacenamiento. Un tile visible comparte un hit en vuelo; si el carril pequeño no basta, la demanda real reintenta normalmente, nunca clasifica un hint como ausencia definitiva. Decodificación oportunista acotada usa URL y caché RAM existentes. Cancelar desplazamiento/gesto/cambio de sesión o álbum. Apertura no espera ninguna precarga. No se pretende que un toque inmediato prepare 24 imágenes en todos los dispositivos; falta medir.
+
+52/52 pruebas locales de ventana, autorización, cancelación, coalescencia, read lane y primer fotograma caliente. Laboratorio real ampliado con fase final aislada: álbum de seis imágenes, dos no son portadas, gesto prepara antes de navegación; se comprueba primer frame de tiles visibles y ausencia de red. CI pendiente. No deploy ni actualización hasta validar.

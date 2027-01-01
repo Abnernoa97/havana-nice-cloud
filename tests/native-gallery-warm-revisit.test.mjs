@@ -5,7 +5,7 @@ import { stripTypeScriptTypes } from 'node:module';
 const paths=['receipt-policy.ts','native-photo-identity.ts','native-photo-reader-state.ts','native-photo-reader.ts'];
 function lab(port){
   const code=stripTypeScriptTypes(paths.map(path=>readFileSync(new URL('../src/features/offline/'+path,import.meta.url),'utf8').replace(/^import .*$/gm,'')).join('\n'),{mode:'strip'}).replace(/\bexport\s+/g,'');
-  return new Function('port','window','readBoundedImageBlob',code+';return {read:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,port,options),resetNativePhotoReader,refreshNativePhotoReader,acquireAuthorizedWarmNativeThumbnail,hasWarmNativeThumbnail,discardWarmNativeThumbnail,nativePhotoReadEpoch,putNativeWarmThumbnail,getNativeWarmThumbnail};')(port,{HavanaNativePhotos:{}},async response=>response.blob());
+  return new Function('port','window','readBoundedImageBlob',code+';return {read:(item,kind,access,options)=>readNativePhotoBlob(item,kind,access,port,options),resetNativePhotoReader,refreshNativePhotoReader,acquireAuthorizedWarmNativeThumbnail,primeNativePhotoManifest,indexNativePhotoManifest,hasWarmNativeThumbnail,discardWarmNativeThumbnail,nativePhotoReadEpoch,putNativeWarmThumbnail,getNativeWarmThumbnail};')(port,{HavanaNativePhotos:{}},async response=>response.blob());
 }
 const item={key:'photo',accountId:'account',mimeType:'image/jpeg',uploadedAt:'v1'};
 const offline={mode:'offline',offlineOptIn:true};
@@ -263,4 +263,29 @@ test('explicit reset cannot grant a new display lease; mounted lease is released
  const x=a.acquireAuthorizedWarmNativeThumbnail(item,offline);
  a.resetNativePhotoReader();assert.equal(a.acquireAuthorizedWarmNativeThumbnail(item,offline),null);
  x.release();await assert.rejects(fetch(x.url));
+});
+
+test('speculative offline hint cannot load or authorize an absent manifest',async()=>{
+ const {a,reads,catalogs}=fixture();
+ assert.equal((await a.read(item,'thumbnail',offline,{speculative:true})).status,'miss');
+ assert.equal(reads(),0);assert.equal(catalogs(),0);
+});
+test('visible tile joins a small speculative hit without another body read',async()=>{
+ const {a,requests}=delayedFixture();
+ a.primeNativePhotoManifest(a.indexNativePhotoManifest([item]),a.nativePhotoReadEpoch());
+ const hint=a.read(item,'thumbnail',offline,{speculative:true,priority:()=>0});
+ await tick();assert.equal(requests.length,1);assert.equal(requests[0].options.speculative,true);
+ const visible=a.read(item,'thumbnail',offline,{priority:()=>2});await tick();
+ assert.equal(requests.length,1);assert.equal(requests[0].options.priority(),2);
+ requests[0].resolve(new Response(photo()));
+ const [h,v]=await Promise.all([hint,visible]);assert.equal(h.status,'hit');assert.equal(v.status,'hit');assert.equal(h.blob,v.blob);
+});
+test('visible tile retries normally after a speculative small-lane miss',async()=>{
+ const {a,requests}=delayedFixture();
+ a.primeNativePhotoManifest(a.indexNativePhotoManifest([item]),a.nativePhotoReadEpoch());
+ const hint=a.read(item,'thumbnail',offline,{speculative:true,priority:()=>0});await tick();
+ const visible=a.read(item,'thumbnail',offline,{priority:()=>2});await tick();assert.equal(requests.length,1);
+ requests[0].resolve(undefined);assert.equal((await hint).status,'miss');await tick();
+ assert.equal(requests.length,2);assert.equal(requests[1].options.speculative,false);
+ requests[1].resolve(new Response(photo()));assert.equal((await visible).status,'hit');
 });

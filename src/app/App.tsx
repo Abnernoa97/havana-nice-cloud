@@ -1,3 +1,4 @@
+import { useNativeAlbumWarmup } from '../features/gallery/useNativeAlbumWarmup';
 import { FormEvent, PointerEvent as ReactPointerEvent, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { clearSemanticSearchIndex } from '../features/ai/semantic-search-session';
 import useAiState from '../features/ai/useAiState';
@@ -1021,6 +1022,8 @@ export default function App() {
     gallerySearch: folderSelection.selection && folderSelection.viewFolderKey !== currentFolderKey ? '' : gallerySearch, folderDragOrder,
   });
   const albumSeparators = useAlbumSeparators(folderSelection.viewFolderKey, childFolders.length);
+  const nativeAlbumWarmup=useNativeAlbumWarmup({folder:folderSelection.viewFolderKey,mode:thumbnailLocalMode,live:onlineCatalogVerified,
+    mediaByFolder:albumCoverIndex.mediaByFolder,density:viewDensity,enabled:!normalizedSearch&&!folderSelection.selection&&!selectedMediaKeys.length&&!folderDragVisual&&!mediaDragVisual});
 
   const {
     galleryGridRef, virtualizeGalleryGrid, galleryRenderMedia,
@@ -2218,11 +2221,14 @@ export default function App() {
           mediaDropFolderKey: mediaDragVisual?.targetFolderKey ?? null,
           localMode: thumbnailLocalMode,
           authenticatedCatalog: onlineCatalogVerified,
-          onPointerDown: beginFolderLongPress,
-          onPointerMove: trackFolderLongPress,
+          onPointerDown: (folder,event)=>{
+            if(event.isPrimary&&event.button===0)nativeAlbumWarmup.press(folder.key,event.clientX,event.clientY);
+            beginFolderLongPress(folder,event);
+          },
+          onPointerMove: event=>{nativeAlbumWarmup.move(event.clientX,event.clientY);trackFolderLongPress(event);},
           onPointerUp: finishFolderPointer,
-          onPointerCancel: cancelFolderPointer,
-          onPointerLeave: leaveFolderPointer,
+          onPointerCancel: event=>{nativeAlbumWarmup.cancel();cancelFolderPointer(event);},
+          onPointerLeave: ()=>{nativeAlbumWarmup.cancel();leaveFolderPointer();},
         }}
         media={galleryRenderMedia}
         selectedKeys={selectedMediaKeys}
@@ -2242,6 +2248,7 @@ export default function App() {
             return;
           }
           if (folderSelection.selection) { folderSelection.openSelectedDestination(folder); return; }
+          nativeAlbumWarmup.open(folder.key);
           openFolderWithHistory(folder.key);
         }}
         onMediaPointerDown={beginMediaLongPress}

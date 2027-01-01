@@ -168,3 +168,14 @@ test('native phase labels remain accepted by bounded anonymous parity metrics',(
  assert.equal(metrics.readParityMetrics().length,8);
  assert.ok(metrics.readParityMetrics().every(x=>x.count===1&&x.p95===14));
 });
+
+test('speculative thumbnail never falls through to the shared stream',async()=>{
+ for(const reply of [{ok:true,state:'stream'},{ok:false,state:'fallback'},{ok:true,state:'miss'}]){
+  const f=fixture((req,send)=>send(reply));
+  assert.equal(await f.read(item,'thumbnail',{speculative:true,priority:()=>0}),undefined);
+  assert.deepEqual(f.requests.map(r=>r.op),['photo-small-fast']);
+ }
+ const old=fixture(()=>{throw Error('old host must not stream navigation hints')},false);
+ assert.equal(await old.read(item,'thumbnail',{speculative:true}),undefined);
+ assert.equal(old.requests.length,0);
+});

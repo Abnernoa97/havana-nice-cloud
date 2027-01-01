@@ -51,14 +51,21 @@ export function getNativeWarmThumbnail(key:string,expectedEpoch:number):Blob|nul
 /** Synchronous display admission is deliberately narrower than the async
  * reader: offline must already have the exact authorized native manifest.
  * Warm bytes alone never grant access; no IO or authorization is initiated. */
-export function acquireAuthorizedWarmNativeThumbnail(item:LocalPhotoRecord,access:LocalPhotoAccess):NativeWarmDisplayLease|null {
+function authorizedWarmKey(item:LocalPhotoRecord,access:LocalPhotoAccess):string|null {
   if(!isVisibleThumbnailMedia(item,'thumbnail'))return null;
   const authorized=access.mode==='authenticated'&&access.sessionConfirmed===true?access.catalogItem:
     access.mode==='offline'&&access.offlineOptIn===true?admittedManifest?.get(nativePhotoKey(item,'thumbnail')??''):undefined;
   if(!authorized||!isVisibleThumbnailMedia(authorized,'thumbnail')||!sameLocalPhotoVersion(item,authorized)||
       item.driveModifiedAt!==authorized.driveModifiedAt||item.uploadedAt!==authorized.uploadedAt)return null;
   const key=thumbnailMemoryKey(item);
-  if(!key||key!==thumbnailMemoryKey(authorized))return null;
+  return key&&key===thumbnailMemoryKey(authorized)?key:null;
+}
+export function canSpeculativelyReadNativeThumbnail(item:LocalPhotoRecord,access:LocalPhotoAccess):boolean {
+  return authorizedWarmKey(item,access)!==null;
+}
+export function acquireAuthorizedWarmNativeThumbnail(item:LocalPhotoRecord,access:LocalPhotoAccess):NativeWarmDisplayLease|null {
+  const key=authorizedWarmKey(item,access);
+  if(!key)return null;
   const blob=getNativeWarmThumbnail(key,epoch);
   if(!blob)return null;
   let entry=warmDisplays.get(key);
@@ -100,6 +107,7 @@ type ThumbnailFlight = {
   subscribers:Set<()=>number>;
   promise:Promise<Blob|null>;
   settled:boolean;
+  speculative:boolean;
 };
 const MAX_THUMBNAIL_FLIGHTS=64;
 const thumbnailFlights=new Map<string,ThumbnailFlight>();
@@ -111,7 +119,7 @@ export function joinNativeThumbnailRead(key:string,expectedEpoch:number,options:
     if(thumbnailFlights.size>=MAX_THUMBNAIL_FLIGHTS)return load(options);
     const controller=new AbortController();
     const subscribers=new Set<()=>number>();
-    const created:ThumbnailFlight={controller,subscribers,settled:false,promise:Promise.resolve(null)};
+    const created:ThumbnailFlight={controller,subscribers,settled:false,speculative:options.speculative===true,promise:Promise.resolve(null)};
     const priority=()=>{
       let rank=0;
       for(const get of subscribers){
@@ -119,7 +127,7 @@ export function joinNativeThumbnailRead(key:string,expectedEpoch:number,options:
       }
       return rank;
     };
-    created.promise=Promise.resolve().then(()=>controller.signal.aborted?null:load({signal:controller.signal,priority}))
+    created.promise=Promise.resolve().then(()=>controller.signal.aborted?null:load({signal:controller.signal,priority,speculative:created.speculative}))
       .catch(()=>null).finally(()=>{
         created.settled=true;
         if(thumbnailFlights.get(key)===created)thumbnailFlights.delete(key);
@@ -141,7 +149,12 @@ export function joinNativeThumbnailRead(key:string,expectedEpoch:number,options:
         if(thumbnailFlights.get(key)===active)thumbnailFlights.delete(key);
         active.controller.abort();
       }
-      resolve(expectedEpoch===epoch&&!options.signal?.aborted?blob:null);
+      if(expectedEpoch!==epoch||options.signal?.aborted){resolve(null);return;}
+      // A hint is restricted to the small lane. A real tile joining it may
+      // still need the normal reader if no small body was available.
+      if(!blob&&active.speculative&&!options.speculative&&!active.controller.signal.aborted){
+        void joinNativeThumbnailRead(key,expectedEpoch,options,load).then(resolve,()=>resolve(null));
+      }else resolve(blob);
     };
     const abort=()=>finish(null);
     options.signal?.addEventListener('abort',abort,{once:true});

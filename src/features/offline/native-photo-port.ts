@@ -376,7 +376,7 @@ async function readFastNativePhoto(item:LocalPhotoRecord,kind:LocalPhotoKind,byt
   try{
     if(options.signal?.aborted||blocked||version!==epoch)return {settled:true};
     const started=performance.now();
-    reply=await send({op:'photo-small-fast',...identity(item,kind,bytes),binaryThumbnail:kind==='thumbnail',readTiming:kind==='thumbnail'},1500);
+    reply=await send({op:'photo-small-fast',...identity(item,kind,bytes),binaryThumbnail:kind==='thumbnail',readTiming:kind==='thumbnail',speculative:options.speculative===true},1500);
     const source:ParitySource=reply?.ok?(reply.state==='hit'?'local':'unknown'):'error';
     photoReadMetric(item,kind,'native-fast-roundtrip',source,performance.now()-started);
     if(!reply)photoReadMetric(item,kind,'native-fast-timeout','error',performance.now()-started);
@@ -410,6 +410,9 @@ async function readNativePhoto(item: LocalPhotoRecord, kind: LocalPhotoKind, byt
     const fast=await readFastNativePhoto(item,kind,bytes,options,version);
     if(fast.settled)return fast.response;
   }
+  // A navigation hint must never reserve the shared stream or read a large
+  // preview. A real visible tile retains the full existing read protocol.
+  if(options.speculative)return;
   const streamQueued=performance.now();
   const release=await acquireNativePhotoRead(options);
   if(release)photoReadMetric(item,kind,'native-stream-queue','unknown',performance.now()-streamQueued);

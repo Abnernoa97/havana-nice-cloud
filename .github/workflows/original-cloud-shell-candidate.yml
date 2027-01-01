@@ -16,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery' || github.head_ref == 'candidate/sn10n-warm-revisit' || github.head_ref == 'candidate/sn10o-sync-recovery' || github.head_ref == 'candidate/sn10p-source-lanes' || github.head_ref == 'candidate/sn10q-permanent-retention' || github.head_ref == 'candidate/gal01-thumbnail-read-coalescence' || github.head_ref == 'candidate/gal02-visible-thumbnail-priority' || github.head_ref == 'candidate/sn11-failure-isolation' || github.head_ref == 'candidate/gal05a-painted-revisit' || github.head_ref == 'candidate/gal04a-native-io-isolation' || github.head_ref == 'candidate/gal06a-exact-warm-publication' || github.head_ref == 'candidate/gal07a-fast-binary-trace' || github.head_ref == 'candidate/gal08a-warm-first-paint'
+    if: github.event_name == 'workflow_dispatch' || github.head_ref == 'candidate/sn10-original-ui-local' || github.head_ref == 'candidate/sn10h-device-sync-hold' || github.head_ref == 'candidate/sn10i-photo-view-hold' || github.head_ref == 'candidate/sn10j-fast-native-thumbnails' || github.head_ref == 'candidate/sn10k-fast-startup' || github.head_ref == 'candidate/sn10l-sync-transport' || github.head_ref == 'candidate/sn10m-stable-gallery' || github.head_ref == 'candidate/sn10n-warm-revisit' || github.head_ref == 'candidate/sn10o-sync-recovery' || github.head_ref == 'candidate/sn10p-source-lanes' || github.head_ref == 'candidate/sn10q-permanent-retention' || github.head_ref == 'candidate/gal01-thumbnail-read-coalescence' || github.head_ref == 'candidate/gal02-visible-thumbnail-priority' || github.head_ref == 'candidate/sn11-failure-isolation' || github.head_ref == 'candidate/gal05a-painted-revisit' || github.head_ref == 'candidate/gal04a-native-io-isolation' || github.head_ref == 'candidate/gal06a-exact-warm-publication' || github.head_ref == 'candidate/gal07a-fast-binary-trace' || github.head_ref == 'candidate/gal08a-warm-first-paint' || github.head_ref == 'candidate/gal08b-album-intent-warmup'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -35,7 +35,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs tests/native-initial-session-retention.test.mjs tests/native-viewer-source-policy.test.mjs tests/native-fast-thumbnail-read.test.mjs tests/native-catalog-batch-read.test.mjs tests/native-gallery-continuity.test.mjs tests/native-gallery-warm-revisit.test.mjs tests/native-photo-causes.test.mjs
+          node --test tests/original-cloud-entry.test.mjs tests/native-gallery-video-local.test.mjs tests/native-local-manifest-prime.test.mjs tests/native-catalog-authority.test.mjs tests/native-device-sync-entry.test.mjs tests/native-initial-session-retention.test.mjs tests/native-viewer-source-policy.test.mjs tests/native-fast-thumbnail-read.test.mjs tests/native-catalog-batch-read.test.mjs tests/native-gallery-continuity.test.mjs tests/native-gallery-warm-revisit.test.mjs tests/native-photo-causes.test.mjs tests/native-album-warmup.test.mjs
           LAB="$RUNNER_TEMP/original-cloud-lab"
           mkdir -p "$LAB"
           git archive HEAD | tar -x -C "$LAB"
@@ -130,7 +130,7 @@ jobs:
           "$ADB" -s "$SERIAL" shell svc data disable
           "$ADB" -s "$SERIAL" install "$SN_LAB_APK"
           "$ADB" -s "$SERIAL" shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-          for phase in seed open reopen sync synced-reopen sync-recovery permanent read-contention; do
+          for phase in seed open reopen sync synced-reopen sync-recovery permanent read-contention warm-intent; do
             timeout 200 "$ADB" -s "$SERIAL" shell am instrument -w -r -e phase "$phase" "$RUNNER" | tee "$RUNNER_TEMP/original-lab-$phase.log"
             grep -F "ORIGINAL_CLOUD_OK:$phase" "$RUNNER_TEMP/original-lab-$phase.log"
             grep -F "INSTRUMENTATION_CODE: -1" "$RUNNER_TEMP/original-lab-$phase.log"
